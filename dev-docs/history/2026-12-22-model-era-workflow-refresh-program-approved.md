@@ -31,3 +31,9 @@ approval. Three of them would have sunk a phase:
 
 The July Codex/Cursor portability plan isn't adopted here. Phase 0 will decide whether to adopt it,
 trim it, or replace it, and should pick whichever option needs less machinery.
+
+**Found while shipping:** the illustration PNG first committed with the plan made the pipeline treat
+this docs-only PR as a visual change (`visual-significance.py` counts any image asset). That would
+have required a walkthrough that `platform: library` can't produce. The image was dropped (Ben has it
+in chat; the plan text is the durable record), and this behavior is logged as a Phase 0 inventory
+candidate.

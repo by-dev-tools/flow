@@ -6,8 +6,6 @@ is approved by machine and comes back only on a LOW-confidence call. Revision 5 
 requirement, which works across agents and tools (see the Goal and Phase 0). Reviewed twice by
 `/flow:review-brief` before approval.
 
-![Flow, simplified: your job today vs after, and the phase order](assets/2026-12-22-model-era-workflow-refresh-phone.png)
-
 ## Goal
 
 Ben sets the direction and approves the plan; a cloud agent takes over and comes back only with
