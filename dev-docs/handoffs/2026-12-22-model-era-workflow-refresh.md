@@ -1,9 +1,10 @@
 # Model-era workflow refresh — program plan
 
-**Status: AT THE PLAN GATE — awaiting Ben's approval.** Revision 4, after two review passes (`/flow:review-brief`: auditor, plan-critic,
-experience lens; then auditor + plan-critic again). Every finding is addressed below. Program of small shippable PRs.
-Sources: Ben, 2026-12-22; Anthropic's "Rethinking Claude Code best practices"
-(claude.dev/blog/rethinking-claude-code-best-practices).
+**Status: 🟢 APPROVED by Ben, 2026-12-22 — "Yes on all."** All three decisions were accepted: run the
+program; Phase 7 (docs-only, dev-docs-only and `docs: land` PRs merge without Ben); each phase's own plan
+is approved by machine and comes back only on a LOW-confidence call. Revision 5 folds in Ben's last
+requirement, which works across agents and tools (see the Goal and Phase 0). Reviewed twice by
+`/flow:review-brief` before approval.
 
 ![Flow, simplified: your job today vs after, and the phase order](assets/2026-12-22-model-era-workflow-refresh-phone.png)
 
@@ -15,6 +16,13 @@ something to look at. The same loop works in two settings: personal projects, wh
 docs in the repo, and work, where **nothing is committed to the company codebase**, docs go to the
 team's own doc system, and the gates and review lenses are tuned to the company's workflow and design
 system — configured by telling flow what's needed, with no code added on the work side.
+
+It also has to work **across agents and tools without added complexity** (Ben, 2026-12-22). Today flow
+runs as Claude Code in Conductor cloud or locally, with prototypes in HTML or code. At work it might be
+a Devin bot, with Paper or Figma for prototypes and Notion for docs. When told which tools are
+available for design, documentation and so on, flow should use them the way the user's workflow
+does. **Flow builds no integrations of its own:** it uses the tools the agent already has (e.g. an MCP
+connection to Figma or Notion), and the profile just says which ones to use for what.
 
 **Mode:** feature (program — each phase one shippable PR, FB-0139)
 
@@ -114,7 +122,17 @@ and work (zero committed files, external docs, tuned lenses, design-system refer
 entirely by conversation? It covers where a profile lives and how it matches a repo, how an external
 doc system is reached (an adapter, like `dispatchBackend`), how lenses and design references are
 declared, what the PR body may carry at work, and where a gate's durable visual lives when nothing
-may be committed (the external doc system, through the same sink). Output: a decision doc and a recommendation. **Needs
+may be committed (the external doc system, through the same sink). Two more questions:
+- **Capabilities.** How does a profile say which tool handles each job (prototype in HTML, code, Paper
+  or Figma; docs in the repo or Notion), so each step uses the agent's own access rather than a flow
+  integration?
+- **Agent portability.** What's the smallest portable core that a non-Claude agent like Devin can
+  follow, with nothing added to the work repo? Weigh it against the July plan
+  (`handoffs/service-agnostic-roadmap-2026-07.md`, Codex + Cursor via a generator and three manifests)
+  and recommend adopting, trimming or replacing that plan. Prefer the option with less machinery.
+
+Known work-side facts (Ben, 2026-12-22): docs go to Notion; prototypes may be in Paper or Figma; the
+agent may be a Devin bot. Anything else is asked as a one-word question. Output: a decision doc and a recommendation. **Needs
 Ben for the work-side facts** (which doc system, which gates and lenses, which design system), asked as
 one-word questions.
 
@@ -260,15 +278,15 @@ up once in the next message ("merged without you: #N, docs-only").
 After Phase 7, over the next program, re-count the friction table: doc/version rebase conflicts,
 status asks, merge clicks on docs-only PRs, re-asked links. Compare against Nov–Dec.
 
-## Decisions for Ben
+## Decisions (resolved by Ben, 2026-12-22: "Yes on all")
 
-1. **May low-risk PRs merge without you (Phase 7)?** **Recommend: yes, docs-only and land PRs only.**
-   Confidence that you want it: LOW until you say. It reverses "Claude never merges".
-2. **Per-phase plans approved by machine?** **Recommend: yes.** You approve this program once; each
-   phase's plan goes through `/flow:critique-plan` + `/flow:audit-plan` + `/flow:gate` and comes back
-   to you only if a LOW-confidence call appears. You still see every PR at merge.
-3. **Work-side facts** (which doc system, gates, lenses, design system): not needed to approve this.
-   Phase 0 asks them as short questions.
+1. **Phase 7 — low-risk PRs merge without Ben: yes.** The covered classes are docs-only, dev-docs-only
+   and `docs: land`. Anything touching shipped skills, `sensitivePaths` or code still waits for him.
+2. **Each phase's plan is approved by machine: yes** (`/flow:critique-plan` + `/flow:audit-plan` +
+   `/flow:gate`). A phase plan comes back to Ben only on a LOW-confidence call. He still sees every
+   non-docs PR at merge.
+3. **Work-side facts:** docs go to Notion; prototypes may be in Paper or Figma; the agent may be a Devin
+   bot. Phase 0 asks anything else as one-word questions.
 
 ## Assumptions
 
@@ -300,9 +318,14 @@ one summary row.
 **Confidence:** MEDIUM · **Why:** The article reports this shift; Phase 4 lands before Phase 6 ·
 **If it flips:** keep procedural text where steps keep failing.
 
-**Assumption:** Ben wants some PRs merged without him.
-**Confidence:** LOW · **Why:** One request, and it reverses a founding rule · **If it flips:**
-drop Phase 7.
+**Assumption:** Ben wants docs-only PRs merged without him.
+**Confidence:** HIGH · **Why:** He approved Phase 7 explicitly on 2026-12-22 ("Yes on all") · **If it
+flips:** drop Phase 7.
+
+**Open question, not a build assumption:** can a non-Claude agent (Devin) run flow from a portable
+core with nothing added to the work repo? This is unknown until Phase 0 answers it, and no phase
+builds on it until then. If the answer is no, the work profile still covers Claude at work, and
+portability becomes its own later decision.
 
 ## Risks
 
