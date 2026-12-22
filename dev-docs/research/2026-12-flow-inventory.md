@@ -72,8 +72,10 @@ quiet, and workers message the coordinator through Conductor. Native threads rep
 - The fix has to run before the session starts: refresh the image, or update flow in the workspace setup script.
 - Setting [`autoUpdate`](https://code.claude.com/docs/en/plugins/loading) on the marketplace helps long-lived machines only. It runs up to ten minutes after the first message.
 
-**Also seen:** `/flow:audit-plan` and `/flow:critique-plan` both warned that their agent (`auditor`, `plan-critic`) "is not loaded" and ran a general agent
-with the same instructions. The registered names are `flow:auditor` and `flow:plan-critic`. Phase 5 should fix the names.
+**Also seen, shipping this PR:**
+- Four skills warned that the agent they name "is not loaded" and ran a general agent with the same instructions: `/flow:audit-plan`, `/flow:critique-plan`,
+  `/flow:audit-skips` and `/flow:audit-coverage`. They ask for names like `auditor`; the registered ones start with `flow:`. Phase 5 should fix the names.
+- The skip audit flagged this docs-only PR because the shared plan file holds 88 "Spec-walk" blocks, all from other PRs. One plan per feature (Phase 2) ends that.
 
 ## 3. Every file
 
