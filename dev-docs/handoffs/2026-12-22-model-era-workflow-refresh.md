@@ -22,6 +22,24 @@ available for design, documentation and so on, flow should use them the way the 
 does. **Flow builds no integrations of its own:** it uses the tools the agent already has (e.g. an MCP
 connection to Figma or Notion), and the profile just says which ones to use for what.
 
+**Added by Ben during Phase 0 (2026-12-22, verbatim).** The design that answers these is
+[`research/2026-12-profiles-and-portability.md`](../research/2026-12-profiles-and-portability.md).
+- "The other setup I might have for both personal and work could be interactive sessions on local and then
+  handing off to Devin to build, which could mean different agents working on different parts of the flow
+  workflow within one feature build. I also want the plugin to be able to handle this smoothly and
+  seamlessly."
+- "similar to being able to plug into a new design language, at work I may want to be able to specify/point
+  to specific review guidelines or ship guidelines or testing guidelines (which might be existing skills or
+  plugins etc) and plugins be able to work with them seamlessly and swap out its default steps for the
+  specified ones and fill in the gaps"
+- "I also don't want to think of the swapping out as necessarily for whole phases. For example I may want to
+  keep the 4 lens review, accessibility review, etc. as is but still add in a design system pass or my
+  company's way pipeline within those steps"
+- "will all this be achievable without a total fork of the repo/plugin? At work I want to inherit updates as
+  I make improvements to the workflow outside of work, but I still want to be able to document my company
+  specific workflow. Could that be achieved with one company specific doc that I maintain that specifies the
+  pointers and custom steps and the rest is just the plugin straight from the public GitHub repo?"
+
 **Mode:** feature (program — each phase one shippable PR, FB-0139)
 
 ## The principle: do only what the model and harness can't (Ben, 2026-12-22)
