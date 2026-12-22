@@ -25,7 +25,9 @@ The plugin extraction umbrella (PRs 1-3 in flow + PRs 4-6 in md-manager) is the 
 > replaced by whatever Ben sets next — not silently carried forward as the implied stopping point
 > once it's been reached.
 
-**Plugin at v1.69.0 (at PR, branch `claude/retro-groups-auto-stacks`, FB-0144 — `/flow:retro` closes out a GROUP of merged PRs in one run, can be run by the agent, and dependent PRs are documented as stacked PRs). Reported from a `byamron/designer` session that merged nine PRs in a batch: one PR number per run, a refused `Skill("flow:retro")` even on "run the retro", and no guidance for PRs that depend on each other. Shared steps run once per group, per-PR steps per PR; the default group is everything merged since the last retro (a per-repo watermark beside the harvest marker); `/flow:land` takes a list and opens one docs PR; branch cleanup verifies the remote tip against `headRefOid` and never force-deletes. The model-invocation flag is gone, replaced by the §2 merge gate that was already underneath it plus an AUTO-INVOCATION clause. Not built: review skills accepting a target (see § Next, "Review skills cold-read the session's own worktree").**
+**Plugin at v1.70.0 (this PR — push-further never blocks, and the marketplace lists deep-dives; FB-0145). The push-further lens now states that it never holds up a PR and that a missing quality the surface doesn't call for (a settings form without fidgetability) is not a finding, pinned by `run_push_further_evals.py` with an allow-list on its bucket labels and a per-check mutation selftest. Puckett's eight lenses appear in the lens only as an optional frame for interaction surfaces. The hands-on version of the idea ships separately, as `/deep-dives:puckett-uncommon-care` in the new public [`by-dev-tools/deep-dives`](https://github.com/by-dev-tools/deep-dives) plugin, listed here by GitHub source, because the incubation repos it serves don't run flow. `plugin-provenance.py` now reads flow's marketplace entry by name. See `dev-docs/history/2026-11-02-push-further-never-blocks-and-deep-dives-in-the-marketplace.md`. **Version re-swept v1.67.0 → v1.70.0 and FB-0141 → FB-0145 at the final rebase:** #188, #189 and #193 merged ahead of this PR with v1.67.0–v1.69.0 and FB-0141/0142/0144.)**
+
+**Previously: v1.69.0 (shipped [#193](https://github.com/by-dev-tools/flow/pull/193) — `/flow:retro` closes out a GROUP of merged PRs in one run, can be run by the agent, and dependent PRs are documented as stacked PRs). Reported from a `byamron/designer` session that merged nine PRs in a batch: one PR number per run, a refused `Skill("flow:retro")` even on "run the retro", and no guidance for PRs that depend on each other. Shared steps run once per group, per-PR steps per PR; the default group is everything merged since the last retro (a per-repo watermark beside the harvest marker); `/flow:land` takes a list and opens one docs PR; branch cleanup verifies the remote tip against `headRefOid` and never force-deletes. The model-invocation flag is gone, replaced by the §2 merge gate that was already underneath it plus an AUTO-INVOCATION clause. Not built: review skills accepting a target (see § Next, "Review skills cold-read the session's own worktree").**
 
 **Previously: v1.68.0 (shipped [#189](https://github.com/by-dev-tools/flow/pull/189) — the skip-legitimacy gate can find its own checker when flow is INSTALLED rather than checked out, FB-0142). `/flow:audit-skips` resolved its stamp checker and its engine as `$CLAUDE_PLUGIN_ROOT/...` else `plugins/flow/...`, and that second arm is flow-repo-relative — in a consumer project it cannot exist. So on any run where the host variable was absent BOTH helpers were unreachable together and the gate reported `stamp_unverifiable` on every single invocation; reported against an installed 1.29.0, reproduced on 1.64.0, and structurally invisible from this checkout for 35 releases because here, and only here, the broken arm is the working one. Resolution is now TWO arms off one root — the host variable (manifest-gated) and the `installPath` in the host's own install record (identity-checked) — and **a successful run reports which arm resolved**, so "which flow graded this?" stops being unanswerable. **The cwd-relative third arm was DELETED by decision, not narrowed** (option C): it ran helper scripts out of whatever repo was open, gated only by a forgeable grep, and the only population it served was "cloned flow, not installed yet" — the same one-time install step everyone performs anyway. Deleting it was NOT sufficient: a RELATIVE root re-opens the same path, measured, so a non-absolute root is now refused too. Three fixtures vendor a hostile `flow_scratch.py` and assert it never runs. Only `audit-skips` is fixed; the ~38-site class and the four fail-open sibling skills are filed below. **Version re-swept v1.66.0 → v1.68.0, and FB re-swept FB-0141 → FB-0142, both at this rebase:** #187 re-swept to v1.66.0 and merged, then #188 re-swept to v1.67.0 AND pushed its own FB-0141 file first (a different relayed request — the `/flow:retro` rename) — both ahead of this PR, so this PR re-sweeps up past both on both axes.)**
 
@@ -659,6 +661,27 @@ Strengthen the consumer-side memory→preflight loop so the agent checks its wor
 **Sequencing rationale:** V1 is the input, V2 is the gate that makes autonomy safe, V3 is the deliverable, V4 is the flywheel. V3-before-V2 produces an unverified-but-pretty walkthrough; V4-before-V1 gives the loop nothing structured to check against.
 
 ## Next
+
+### Decide how much of deep-dives' `main` the flow marketplace should trust (from v1.70.0's staff-engineer lens)
+
+**Owner: Ben, before deep-dives gains a hook, a script, or a `!` block.** `.claude-plugin/marketplace.json`
+lists `deep-dives` by GitHub source with no `ref`/`sha`, so whatever lands on that repo's `main` is
+offered to every user of this marketplace. **Partly closed 2026-11-03:** Ben chose to protect
+deep-dives' `main` (PR required, zero approvals, admins included, no force-push), so every change is
+now a visible PR rather than a silent push. What stays open: protection makes changes *visible*, not
+*reviewed*, and that is enough only while deep-dives ships markdown. It stops being enough the day it
+ships anything that executes. Two further options, unevaluated: pin a `sha` and bump it on purpose,
+or write the trust decision into `.claude/rules/safety.md` so a reviewer does not have to rediscover it. **Surfaces when:** `.claude-plugin/marketplace.json` is edited,
+or deep-dives adds `hooks/`, `scripts/`, or a `!` block.
+
+### Should lens-experience's Lens A still be able to BLOCK on a missing "feel"? (from v1.70.0's /simplify)
+
+v1.70.0 made both push-further lenses state that they never block and that a missing quality the
+surface doesn't call for is not a finding (FB-0145). Lens A of `lens-experience.md` is a different,
+deliberate gate (FB-0046's plan-gate ambition check), and its "experience gap" BLOCKER can still name
+"feel go unaddressed". Left alone on purpose: whether a brief with no stated feel should be held at the
+gate is Ben's call, not a consistency fix. **Surfaces when:** `plugins/flow/agents/lens-experience.md`
+Lens A is edited.
 
 ### The other four forked skills cannot reach their helpers from an installed plugin (FB-0142)
 
