@@ -1,4 +1,4 @@
-# FB-0141 — Uncommon care is two things: an automated lens, and a design session the human is in
+# FB-0145 — Uncommon care is two things: an automated lens, and a design session the human is in
 
 **Date:** 2026-11-01
 **Source:** user direction — Ben, in the session that inventoried the uncommon-care / push-further permutations

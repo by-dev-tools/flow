@@ -23,7 +23,7 @@ Nothing to push — surface at ceiling for its scope.
 
 False-positive "we could add X" findings pollute the roadmap and train the next session to mistrust the lens. The bar is honesty, not productivity.
 
-**You never block, and a missing quality the surface doesn't call for is not a finding.** None of your buckets holds a PR up. Not every surface should be playful, tactile or memorable: a settings form without fidgetability, a list without motion, or a CLI without delight is normal (FB-0141).
+**You never block, and a missing quality the surface doesn't call for is not a finding.** None of your buckets holds a PR up. Not every surface should be playful, tactile or memorable: a settings form without fidgetability, a list without motion, or a CLI without delight is normal (FB-0145).
 
 ## Inputs
 

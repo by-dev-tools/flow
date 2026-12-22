@@ -1,9 +1,9 @@
-# SAFETY — Push-further never blocks, and deep-dives joins the marketplace (v1.67.0)
+# SAFETY — Push-further never blocks, and deep-dives joins the marketplace (v1.70.0)
 
 **Date:** 2026-11-02
 **Branch:** `florence-v6`
 **Commit / PR:** [this commit] · deep-dives itself: `by-dev-tools/deep-dives@f57f4a7`
-**Feedback:** FB-0141
+**Feedback:** FB-0145
 
 **SAFETY:** touches the install surface (`.claude-plugin/marketplace.json`, `.claude/rules/safety.md`).
 Preserved: flow's own entry, its description↔`plugin.json` parity, and version parity, all still
@@ -40,7 +40,7 @@ copies. Flow's lens and `exploration` skill both pointed at a deep-dive skill "n
 ## Design decisions
 
 - **Two surfaces, not one doctrine with two lengths.** The first proposal re-homed the standalone
-  critique in flow as a longer automated pass. Ben's correction (FB-0141) was that the second version
+  critique in flow as a longer automated pass. Ben's correction (FB-0145) was that the second version
   should be a *session the human is in*. Re-homing the automated version would only have produced
   more of the lens's judgment, while the session puts the taste call with the human.
 - **The lens is not bound to the eight lenses.** The first plan re-grounded the lens on all eight,

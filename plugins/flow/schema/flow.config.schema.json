@@ -77,7 +77,7 @@
         "type": "string",
         "enum": ["staff-engineer", "ux-designer", "design-engineer", "push-further", "uncommon-care"]
       },
-      "description": "Which lens agents /flow:staff-review spawns in parallel. Default is the 4-lens baseline. 'uncommon-care' is still accepted so existing configs validate, but it spawns nothing and flow will not ship it: the deeper, hands-on version is a human-run design session in the separate deep-dives plugin (/deep-dives:puckett-uncommon-care), not an automated lens (FB-0141). Removing a lens means /flow:staff-review won't spawn it; document the reason in the project's plan doc.",
+      "description": "Which lens agents /flow:staff-review spawns in parallel. Default is the 4-lens baseline. 'uncommon-care' is still accepted so existing configs validate, but it spawns nothing and flow will not ship it: the deeper, hands-on version is a human-run design session in the separate deep-dives plugin (/deep-dives:puckett-uncommon-care), not an automated lens (FB-0145). Removing a lens means /flow:staff-review won't spawn it; document the reason in the project's plan doc.",
       "default": ["staff-engineer", "ux-designer", "design-engineer", "push-further"],
       "examples": [
         ["staff-engineer", "ux-designer", "design-engineer", "push-further"],
@@ -223,7 +223,7 @@
     "postMergeWaitSeconds": {
       "type": "integer",
       "minimum": 0,
-      "description": "How long /flow:post-merge's merge-detect gate (FB-0072) polls a still-OPEN PR before giving up gracefully. On a merge-queue / auto-merge repo there is a 1–2 min delay between clicking merge and the PR actually merging, so an immediate MERGED-or-fail check would false-fail every time. The gate is three-state: MERGED → proceed; CLOSED-unmerged → fail loud (terminal — running cleanup here would be wrong); OPEN → poll up to this many seconds, then a calm 'still queued, re-run once it lands' exit (never the terminal fail). A non-queue repo merges instantly, so the PR is already MERGED on the first check and the poll never engages — this slot only matters on queue/auto-merge repos. Set 0 for fail-fast (do not poll; an OPEN PR immediately yields the graceful 'not merged yet' exit). Default: 150.",
+      "description": "How long /flow:retro's merge-detect gate (FB-0072) polls a still-OPEN PR before giving up gracefully. On a merge-queue / auto-merge repo there is a 1–2 min delay between clicking merge and the PR actually merging, so an immediate MERGED-or-fail check would false-fail every time. The gate is three-state: MERGED → proceed; CLOSED-unmerged → fail loud (terminal — running cleanup here would be wrong); OPEN → poll up to this many seconds, then a calm 'still queued, re-run once it lands' exit (never the terminal fail). A non-queue repo merges instantly, so the PR is already MERGED on the first check and the poll never engages — this slot only matters on queue/auto-merge repos. Set 0 for fail-fast (do not poll; an OPEN PR immediately yields the graceful 'not merged yet' exit). Default: 150. (The slot's own name is intentionally unchanged from when this skill was called /flow:post-merge — a key rename would silently stop reading any consumer's existing value.)",
       "default": 150
     },
     "ciWaitSeconds": {

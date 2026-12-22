@@ -18,7 +18,7 @@ These files are published when the plugin is installed.
 
 | Path | Purpose |
 |------|---------|
-| `.claude-plugin/marketplace.json` | Marketplace declaration: `flow` (this repo) plus `deep-dives`, a sibling plugin whose source is [`by-dev-tools/deep-dives`](https://github.com/by-dev-tools/deep-dives). Interactive design sessions, deliberately NOT bundled into flow: they are used in incubation repos that do not run flow (FB-0141). `plugin-provenance.py` reads flow's entry **by name**, never by position |
+| `.claude-plugin/marketplace.json` | Marketplace declaration: `flow` (this repo) plus `deep-dives`, a sibling plugin whose source is [`by-dev-tools/deep-dives`](https://github.com/by-dev-tools/deep-dives). Interactive design sessions, deliberately NOT bundled into flow: they are used in incubation repos that do not run flow (FB-0145). `plugin-provenance.py` reads flow's entry **by name**, never by position |
 | `plugins/flow/.claude-plugin/plugin.json` | Plugin manifest |
 | `plugins/flow/agents/auditor.md` | Auditor subagent system prompt |
 | `plugins/flow/agents/plan-critic.md` | Plan-critic subagent system prompt |

@@ -2,9 +2,9 @@
 
 ## Current Focus
 
-**▶ EXECUTED, shipping (this branch `florence-v6`, **v1.67.0**, FB-0141): push-further never
+**▶ EXECUTED, shipping (this branch `florence-v6`, **v1.70.0**, FB-0145): push-further never
 blocks, and the marketplace lists deep-dives.** Plan approved by Ben in conversation, shaped across
-four corrections (all in FB-0141): uncommon care is two things, an unattended review lens and a
+four corrections (all in FB-0145): uncommon care is two things, an unattended review lens and a
 human-in-the-loop design session; the lens stays general and is NOT bound to Puckett's eight
 lenses; a regular feature must never be held up for lacking fidgetability; and the session must not
 require flow, because the repos it serves (ui-playground) incubate ideas and don't run flow. So the
@@ -60,7 +60,10 @@ No UI. Agent prompt text, a Python reader, an eval, manifests and docs.
   throwaway HOME; it cloned `by-dev-tools/deep-dives` and inventoried the skill.
 - **Version re-claimed twice at rebase, 1.65.0 → 1.66.0 → 1.67.0.** #186 landed as 1.65.0; #187 then
   landed with its manifests still at 1.65.0 but its changelog and docs written as v1.66.0, so this PR
-  skips to 1.67.0 rather than collide with either.
+  skips to 1.67.0 rather than collide with either. **Re-swept again at the final rebase, 1.67.0 →
+  1.70.0, and FB-0141 → FB-0145:** #188 (v1.67.0, its own FB-0141), #189 (v1.68.0, FB-0142) and
+  #193 (v1.69.0, FB-0144) all merged ahead of this PR; FB-0143 is the wrap-up docs PR's. Both
+  numbers are this PR's own claims only — #188's FB-0141 references stay untouched.
 
 ### Risks
 
@@ -76,15 +79,236 @@ No UI. Agent prompt text, a Python reader, an eval, manifests and docs.
 - `plugins/flow/skills/ship/lib/plugin-provenance.py`, `plugins/flow/evals/run_plugin_provenance_evals.py`
 - `plugins/flow/evals/run_push_further_evals.py` (new), `.github/workflows/ci.yml`
 - `.claude-plugin/marketplace.json`, `plugins/flow/.claude-plugin/plugin.json`
-- `README.md`, `CLAUDE.md`, `changelog/v1.67.0.md`
+- `README.md`, `CLAUDE.md`, `changelog/v1.70.0.md`
 - `plugins/flow/agents/lens-experience.md` (Lens B carries the same rule),
   `plugins/flow/schema/flow.config.schema.json` (`reviewLenses` no longer promises a flow
   `uncommon-care` lens)
-- `dev-docs/`: `history/`, `feedback/FB-0141-*.md`, `plan.md`, `roadmap.md`
+- `dev-docs/`: `history/`, `feedback/FB-0145-*.md`, `plan.md`, `roadmap.md`
 
 ---
 
-**✓ SHIPPED as #187 (resumed 2026-10-31 after a merge-ping gap from 2026-10-06 — #179 merged, nothing on
+### Previously in focus
+
+**▶ EXECUTED, merged [#193](https://github.com/by-dev-tools/flow/pull/193) (branch `claude/retro-groups-auto-stacks`, **v1.69.0**, FB-0144): `/flow:retro` closes out a GROUP of merged PRs, is model-invocable, and stacked PRs are documented.** `/flow:retro [<PR#> …]` — a list, or none for "everything merged since the last retro" (per-repo watermark, no prompt); shared steps once per group (one `/flow:land` call → one docs PR, one synthesis, one verdict), per-PR steps per PR; branch cleanup verifies the remote tip equals `headRefOid`, skips other-worktree checkouts, and reports squash-merged locals instead of force-deleting. `disable-model-invocation: false` + an AUTO-INVOCATION clause (merge gate §2 is the safety). Stacked PRs documented once in `docs/workflow.md`; the plan-noting follow-up below is implemented there. Review-skill targets (item 4) deliberately NOT built — roadmap § Next.
+
+**Mode:** feature · **Surface:** non-visual (prompts + stdlib Python) · **Pre-execution gate:** plan — the brief from the orchestrating session was the plan.
+
+**Spec-walk:** (declared here so it is the FIRST block `extract-criteria.py` reads; `/flow:verify-build` self-skips on `platform: library`, so each box is verified by the named eval or a recorded bash/zsh smoke test, not a build run)
+
+- [x] `/flow:retro` accepts a list or no argument, and a bare run resolves the default group without prompting — verify: eval `parse-prs-*`, `select-*`, `skill-no-argument-does-not-prompt`, `skill-default-group-uses-watermark` in `run_merge_status_evals.py`
+- [x] `parse-prs` refuses a non-number or a PR URL (exit 2) instead of acting on another repo's PR — verify: eval `parse-prs-refuses-*` + `parse-prs-refuses-a-url-it-would-misattribute`
+- [x] The default group excludes `docs: land` PRs only when title AND `land-` head both match, honors the inclusive watermark boundary, caps at 20 and says so — verify: eval `select-land-title-needs-a-land-head-when-known`, `select-boundary-*`, `select-cap-takes-oldest-and-says-so`
+- [x] The watermark advances monotonically per repo, never on an explicit-list run — verify: eval `advance-*`; prose rule pinned by `skill-default-group-uses-watermark`
+- [x] A group of merged PRs polls under one shared cap; a closed or queued PR is named and left out, and only an all-unmerged group stops — verify: bash+zsh smoke fixture (stubbed `gh`) run against the shipped §2 block (merged/closed/open/mixed, rc 0/1/0)
+- [x] One `/flow:land` call covers the whole group and opens one `docs: land #A #B …` PR; one unmerged number refuses the whole call — verify: eval `skill group 1`–`5` in `run_land_evals.py`, `skill-land-called-once-with-the-group`
+- [x] "Already landed" requires a same-repo, default-based, `land-<N>`-headed, non-closed PR, and PR titles are never printed raw — verify: eval `skill-landing-pr-match-is-not-title-only` + bash+zsh smoke of §3 with spoofed, fork and closed PRs
+- [x] Remote branch deletion happens only when the tip equals `headRefOid`, with a lease, a GitHub-unprotected answer and a matching origin; never for forks, the default or long-lived branches, other-worktree checkouts, or a branch that is the base of an open PR (fail closed on a gh error) — verify: eval `branch-plan-*`, `skill-remote-delete-is-leased-and-protected-checked` + bash+zsh smoke of §5
+- [x] A squash-merged local branch that `git branch -d` refuses is reported left behind, never force-deleted — verify: eval `skill-safe-branch-delete`, `skill-leaves-squash-merged-branches-and-says-so`
+- [x] `/flow:retro` is model-invocable with an AUTO-INVOCATION clause (when to fire, never mid-loop) and its §2 merge gate still refuses unmerged PRs; no flow skill is model-disabled — verify: eval `skill-model-invocable-declared`, `skill-has-auto-invocation-clause`, `skill-clause-forbids-mid-loop`, `skill-merge-gate-still-refuses-closed`; `run_skill_composition_evals.py` retro assertions
+- [x] The shipped shell blocks iterate with `while read`, never `for x in $LIST` (zsh) — verify: eval `skill-iterates-with-while-read-not-for-in-var`; `skill group 1`
+- [x] `/flow:land`'s Step 2 sweep never uses a fork PR's head ref (or one equal to the base branch) as a pattern and matches a head ref only on a boundary — verify: bash+zsh smoke of the shipped §2 block with a fork head `main` and a non-fork head `feat-x` against a doc containing `feat-xylophone`; eval `skill group 5`
+- [x] A bare `/flow:retro` stops with a BLOCKER when `gh` cannot resolve the repo or list merged PRs, and warns when a full 100-row page came back — verify: bash smoke fixture run of the shipped §1b block with a stubbed `gh` (empty output → rc 1; 100 rows → the page-limit warning)
+- [x] The watermark advances only on a default-group run where every merged PR is doc-current, nothing was left out and the page was not full — verify: eval `skill-watermark-advance-conditions-are-all-named` (PROSE pin only; the predicate moving into the helper is queued in the roadmap)
+- [x] The ✅ verdict requires git-state safe, no left-behind local branch, every PR's landing PR merged or named, and nothing left out of §2, and lists each leftover with its PR — verify: eval `skill-verdict-requires-all-four-inputs` (PROSE pin only; not behaviorally tested)
+- [x] Stacked PRs are documented once, in `workflow.md`, with a one-line pointer at `/flow:ship`'s PR-creation step — verify: `git grep -n "Stacked PRs" plugins/flow` returns the workflow.md section, the ship pointer and the retro cross-reference only
+- [x] `/flow:ship` opens with the `gh` projectCards pitfall pointer — verify: `grep -n "gh. pitfall, up front" plugins/flow/skills/ship/SKILL.md`
+
+**Previously: nothing in flight.** #187, #188, and #189 all merged 2026-11-03 – 2026-11-06; reconciled by
+`/flow:land` below. Work is deliberately paused here — no new dispatch queued. The next session
+should read `### Previously in focus` for the last few shipped items and `dev-docs/roadmap.md`
+`## Next` for what's queued but not started, rather than assume anything is mid-flight.
+
+**▶ EXECUTED, merged [#189](https://github.com/by-dev-tools/flow/pull/189) (this branch
+`conductor/fix-audit-skips-cant-find-its-checker-from-installed-plugin`, **v1.68.0**, FB-0142):
+`/flow:audit-skips` can reach its own helpers when flow is INSTALLED rather than checked out.**
+
+**Mode:** feature (bug fix, repro in hand) · **Surface:** non-visual · **Pre-execution gate:** plan
+
+**Gate resolved 2026-11-02:** the `[decision-required]` security blocker on the cwd-relative fallback
+was answered **C — delete it** (reasoning in FB-0142). Implemented: the resolver has two arms and
+refuses when neither resolves; the arm-3 tests are inverted into an exploit-shaped refusal case.
+
+**Measured, not inferred.** An external agent in `byamron/portfolio` saw `stamp_unverifiable` on every
+run against an installed 1.29.0 while `lib/skip-audit-checks.py` worked when invoked directly.
+Reproduced here on 1.64.0: with the working-tree `flow_scratch.py` moved aside so only the
+`$CLAUDE_PLUGIN_ROOT` arm could win, the real forked skill printed the **fallback** path. Executing the
+shipped `!`-block three ways pins the mechanism — CPR set → full audit; CPR **unset** →
+**byte-identical to what the fork printed**; CPR unset with the fallback present → full audit. That
+third run is why this survived 35 releases: in the flow checkout, and only there, the broken arm is the
+working one.
+
+**Two premises in flow's own docs were falsified.** (1) CLAUDE.md § How to Work 3,
+`flow_scratch.py`'s docstring, and the FB-0082 history entry all say `CLAUDE_PLUGIN_ROOT` is set inside
+a `!`-block; measured in one session it was **unset** for `audit-skips`' fork and **set** for
+`audit-plan`'s, both `context: fork`. (2) `plugins/flow/...` is flow-repo-relative, so it is not a
+fallback in a consumer project at all. **Why CPR differs per skill is NOT established** — the fork's
+env could not be probed (installed-SKILL.md edits have no effect; the body is cached at session start,
+and `claude -p` is not logged in here). The fix therefore assumes neither state.
+
+**Fix:** one resolver (`$FPR`) for both helpers, **two arms and no local guess** —
+`$CLAUDE_PLUGIN_ROOT` (manifest-gated) → `installPath` from `installed_plugins.json` (each `flow@*`
+candidate identity-checked against its own `plugin.json`). Neither resolving refuses loudly. The
+cwd-relative third arm from the first cut was deleted by decision (FB-0142 option C).
+
+**Evals:** `run_scratch_isolation_evals.py::test_installed_layout()` + `test_fork_skill_roster()`,
+**37 checks**, all from a simulated
+**consumer** layout with CPR unset and no `plugins/flow/`. Instrument validated against a known
+positive — reverting only `SKILL.md` turns `installed-layout-resolves` red with the field report's exact
+message while `checkout-cpr-unset-resolves` stays green. Sweep 47/47 GREEN by exit code.
+
+**Spec-walk:** (declared here, in `planPath`, because `/flow:audit-coverage` correctly found that
+nothing in this doc covered the diff — the criteria had been written into a scratch file, which is not
+a declaration. Placed inside Current Focus so it is the FIRST Spec-walk block in the file, which is
+the one `extract-criteria.py` reads. Every box names its verification artifact after a pin marker —
+`/flow:autoplan`'s pin gate caught the first draft citing check names with no marker, so they read as
+unpinned.)
+
+- [x] With `CLAUDE_PLUGIN_ROOT` unset and a valid `flow@` install record present, the gate resolves a
+      root and returns real stage verdicts; with the record absent it returns the unresolved-root
+      refusal and never an audit — pinned by eval `installed-layout-resolves` +
+      `-no-record-refuses` + `-no-record-not-audit` (B1)
+- [x] An `installPath` whose own `plugin.json` is not flow's is rejected, not executed from —
+      pinned by eval `installed-layout-imposter-refused`
+- [x] A root carrying a manifest but no engine is accepted by arm 1 and then terminates as a blocking
+      `engine_error` — never a working-tree fallback, never a pass, never "nothing to audit" —
+      pinned by eval `installed-layout-engine-absent-is-engine-error` + `-not-audit` (B2)
+- [x] Two matching install entries produce the arbitrary-pick warning naming every candidate and
+      report `plugin_root_ambiguous: true`; exactly one entry produces neither — verified by eval
+      `installed-layout-resolves-via-record` plus the executed multi-candidate fixture (B3)
+- [x] The resolved root must be ABSOLUTE: a relative `CLAUDE_PLUGIN_ROOT`, or a relative `installPath`
+      in the record, is refused with a warning and never executed — because a relative path resolves
+      against the repo being audited, which re-opens the deleted path. Pinned by eval
+      `relative-root-refused-{host-var,install-record}` + `relative-root-no-execution-*` (the hostile
+      vendored script must not run), all four mutation-verified red
+- [x] There is NO cwd-relative fallback: a repo that vendors a complete, name-matching
+      `plugins/flow` is refused, its scripts are never executed, and the refusal says it will not
+      guess at a local copy — pinned by eval `cwd-arm-deleted-refuses` +
+      `cwd-arm-deleted-no-execution` (a hostile `flow_scratch.py` writes a marker; restoring the arm
+      makes it appear) + `cwd-arm-deleted-reports-no-arm` +
+      `cwd-arm-deleted-refusal-says-it-will-not-guess` + `cwd-arm-stays-deleted`, all six
+      mutation-verified red (B4, resolved as FB-0142 option C)
+- [x] The unresolved-root refusal attributes the failure to flow being unable to locate itself (not to
+      the handoff), ends on an actionable fix naming `CLAUDE_PLUGIN_ROOT`, and does not claim to have
+      read an install record that is absent — pinned by eval
+      `installed-layout-names-the-root-failure` + `-refusal-carries-a-remedy` +
+      `-refusal-honest-about-the-record` (B5)
+- [x] A present-but-unparseable install record is reported loudly rather than falling through
+      silently, and says "could not be parsed" rather than "no entry found" — verified by the
+      executed corrupt-record fixture (an unparseable record yields the warning on stderr)
+- [x] The stamp checker and the engine resolve off ONE root, asserted positively by construction —
+      pinned by eval `installed-one-root-two-helpers` (B6)
+- [x] A successful run reports which arm resolved (`host-var` / `install-record` / `checkout`), and
+      precedence is asserted rather than inferred from fixture starvation — pinned by eval
+      `installed-layout-cpr-wins-precedence` + `-resolves-via-record` +
+      `checkout-cpr-unset-uses-checkout-arm`
+- [x] `read_installed` and this block select the same entry from one fixture — pinned by eval
+      `registry-readers-agree`, mutation-verified by breaking only `read_installed`
+- [x] Every `context: fork` skill is ported or on a ledger with a reason; the ledger's claim is pinned
+      by the broken shape positively, so a port by ANY mechanism retires it; a broken population scan
+      cannot pass vacuously — pinned by eval `roster-count-exact` +
+      `roster-every-fork-skill-accounted` + `roster-no-stale-exemptions` +
+      `roster-exempt-still-unported-*` + `roster-exempt-still-has-broken-shape-*`
+- [x] The edited block contains no backtick (one would truncate the dynamic-context span) — verified
+      by grep with the ANCHORED extractor, after a naive first-backtick scan reported clean on a
+      truncated fragment during this very PR
+- [x] The harness passes under CI's detached HEAD, not only on a named branch — verified by running
+      the eval under `git checkout --detach` after CI caught the branch-dependent case
+- [x] `tools/eval-sweep.sh` GREEN by exit code, and `gh pr checks` consulted before calling anything
+      ready — verified by the CI report quoted in the PR body
+
+**Visual-walk:** N/A — no browser UI in this change.
+
+**Scope questions — ANSWERED by the orchestrator seat, 2026-11-01:** ship `audit-skips` only; route
+the four sibling fork skills to a separate dispatch (FB-0139 chunking); the seat owns extending
+`test_contracts()`'s `idiom_sites` roster for the arm-2 idiom. Both answers are reflected above and in
+the roadmap. What this worker did add, inside its own test rather than `test_contracts()`, is a
+**derived known-broken ledger** so the deferral has a tripwire: every `context: fork` skill must be
+either ported or named with a reason, and a *new* fork skill with the two-arm shape goes red
+(mutation-verified both ways).
+
+**Corrections the review pass forced on this PR's own first draft** — all three were claims, not code:
+1. **The census was ~7x low, and my correction to it was ALSO low.** "Five `!`-block fork skills" →
+   "13 preludes + 17 bare defaults" → finally, by grepping all of `plugins/flow` instead of
+   `skills/*/SKILL.md`: **15 `resolve-doc-slot.sh` preludes + 19 bare
+   `${CLAUDE_PLUGIN_ROOT:-plugins/flow}` defaults**, ~38 sites. Both undercounts had the same cause —
+   a grep scoped to top-level SKILL.md files, which misses nested ones including two in the *sourced*
+   helper `ship/lib/serve-preview.sh`. That bare form is *ungated* cwd-relative execution and is its
+   own security item, now filed separately with the option-C precedent attached.
+2. **"The install record names the exact version in use" was false, and flow had already measured it
+   false.** `ship/lib/plugin-provenance.py::read_running` records: an update rewrites the record but
+   needs a restart, so a session can run 1.29.0 while the record says 1.41.0. Arm 2 fires exactly when
+   CPR is unset. Comment and changelog corrected.
+3. **"A miss degrades to a loud refusal, never a false pass" was false.** An arm-2 miss fell through
+   to a cwd-relative, content-gated-only third arm. Routed to the PR as a `[decision-required]`
+   security blocker rather than patched on the worker's own judgment — and **answered 2026-11-02:
+   delete it.** The sentence is true now, but it was written before it was true, which was the problem.
+
+**⚠️ Still open — not this worker's lane:**
+- **CLAUDE.md § How to Work 3 carries the falsified CPR claim** and is always loaded, so the next
+  session inherits the wrong premise. Correction proposed, not made. FB-0142 carries the measurement.
+  `flow_scratch.py`'s docstring and the FB-0082 history entry repeat it.
+- **Version slot.** #186 and #187 *both* claim v1.65.0; this PR originally took **1.66.0** to stay
+  clear of both. #187 re-swept to v1.66.0 and merged first, then #188 re-swept to v1.67.0 and merged
+  next — both ahead of this PR. **Re-swept a second time at rebase: v1.66.0 → v1.68.0.**
+  **FB number collision too, caught separately from the version number:** #188 pushed its own
+  FB-0141 file first (a different relayed request — the `/flow:retro` rename), so this PR's FB-0141
+  is renumbered to **FB-0142** at the same rebase. Every site in this PR's own content (plan, roadmap,
+  changelog, evals, SKILL.md) is re-swept; #188's own FB-0141 references, inherited unchanged below
+  and in `roadmap.md`, are untouched because they correctly describe #188, not this PR.
+
+
+**▶ EXECUTED, merged [#188](https://github.com/by-dev-tools/flow/pull/188) (this branch `conductor/rename-post-merge-to-retro`, **v1.67.0**, FB-0141):
+`/flow:post-merge` is now `/flow:retro`.** Ben's own words, relayed from `byamron/portfolio`: he
+reaches for it as "the workspace retro," and "post-merge" didn't come to mind when he went looking
+for it by name — even though the name accurately described *when* the skill runs, not *what* it is
+to the person invoking it. Confirmed first, not assumed: Claude Code has no author-definable
+skill-alias mechanism for plugin skills (checked against the official docs before deciding), so this
+is a straight rename with no deprecated-alias period. Renamed the directory + frontmatter `name`,
+then fixed every live reference: `workflow-help`, `docs/workflow.md` (10 occurrences), `/flow:land`'s
+caller text + its `merge-status.py` path, `doctor`'s skill-composition example, three eval harnesses'
+live composition assertions, the `postMergeWaitSeconds` slot's description text (slot name
+unchanged), `README.md`, and the canonical `research/2026-08-23-flow-cloud-workflow-plan.md`. Also
+fixed several not-yet-picked-up `roadmap.md` § Next/§ Later items that named the skill by path —
+forward-looking triggers that would have silently misdirected a future session. Historical records
+(`changelog/`, `dev-docs/history/`, other FB entries, and the "Shipped"/"Prior" narrative in this
+doc's own retained blocks below and in `roadmap.md` § Now) deliberately left naming `post-merge` —
+they describe what was true when those PRs shipped, under the name the skill had then.
+
+**Also filed, not built:** a `roadmap.md` § Next entry for an unrelated gap in the same relay —
+`/flow:ship` Step 5b's doc-currency version gate has no good fallback for a project with no real
+release-versioning discipline (`byamron/portfolio`'s Vite-scaffolded `package.json` stuck at
+`0.0.1`). What the fallback should be is a judgment call with more than one defensible answer, so
+it gets its own future plan rather than a decision made inside this PR.
+
+**Mode:** feature · **Surface:** non-visual (skill rename + doc/eval fan-out; no UI). Small enough to
+run straight through to `/flow:ship` without a separate plan gate, per the dispatch.
+
+### Spec-walk
+
+- [x] `plugins/flow/skills/retro/` exists with frontmatter `name: retro`; `plugins/flow/skills/post-merge/`
+  no longer exists. Verify: `grep -n "^name: retro" plugins/flow/skills/retro/SKILL.md` finds it;
+  `ls plugins/flow/skills/post-merge` fails.
+- [x] Every live `/flow:post-merge` reference across the plugin resolves to `/flow:retro` — the
+  skill-composition evals, `workflow-help`, `docs/workflow.md`, `land/SKILL.md`, `doctor/SKILL.md`,
+  `handoff/SKILL.md`, and `README.md`. Verify: `grep -rn '/flow:post-merge' plugins/flow/ README.md`
+  returns exactly two lines — `doctor/SKILL.md`'s deliberate "`/flow:retro` (formerly
+  `/flow:post-merge`)" historical clarifier, and `flow.config.schema.json`'s `postMergeWaitSeconds`
+  description carrying the same kind of clarifier — not zero, and not more than those two.
+- [x] The `postMergeWaitSeconds` schema slot's description text says `/flow:retro`, not
+  `/flow:post-merge`; the slot name itself is unchanged. Verify: `grep -n "flow:retro"
+  plugins/flow/schema/flow.config.schema.json` finds it in the `postMergeWaitSeconds` entry.
+- [x] No deprecated alias was added, because none exists for plugin skills — confirmed against
+  Claude Code's own docs before deciding, not assumed. Verify: `grep -c "^aliases:"
+  plugins/flow/skills/retro/SKILL.md` returns 0; the rename rationale is stated with its citation in
+  this doc and in FB-0141.
+- [x] `run_land_evals.py`, `run_merge_status_evals.py`, and `run_skill_composition_evals.py` all pass
+  against the renamed skill, including the live composition assertions (`retro` calls `land`, `retro`
+  stays `disable-model-invocation: true`). Verify: `bash tools/eval-sweep.sh` → 47/47 GREEN by exit code.
+- [x] A new FB entry (FB-0141) and a `dev-docs/roadmap.md` § Next entry exist for the two things this
+  dispatch said to route rather than build (the rename rationale + relay-mechanism note; the portfolio
+  doc-currency gate gap). Verify: `ls dev-docs/feedback/FB-0141*.md` shows the file; `grep -n
+  "byamron/portfolio" dev-docs/roadmap.md` finds the filed entry.
+**▶ EXECUTED, merged [#187](https://github.com/by-dev-tools/flow/pull/187) (resumed 2026-10-31 after a merge-ping gap from 2026-10-06 — #179 merged, nothing on
 the worker's end was wrong), this branch `conductor/efficiency-follow-up-checking-subagents-routing`:
 the token-efficiency follow-up — cursor-based worker reads, a workspace-vs-subagent table, and
 routing-by-job-fit (not account capacity).** Plan APPROVED at the gate; all three open calls
@@ -9534,7 +9758,7 @@ Per user direction, ran the canonical 4-parallel pattern (engineer + push-furthe
 
 3. **Cross-repo provenance one-liner inside /flow:ship Step 1.0 emitted block** (push-further roadmap-concrete). Current block cites "FB-0033-style discipline" only in the prose AROUND the verbatim emit. Surfacing "(dogfood-driven: md-manager FB-0033 + flow FB-0008)" inside the printed block would let consumers know this is real burned-cost lesson, not arbitrary nagging. Reduces "why is this here" friction. Horizon: same as #2.
 
-4. **Stacked-PR plan-noting convention** (plan-critic INTERNAL-INCOHERENCE FOLLOW-UP). When PRs chain off each other for review (B branched off A; C off B; D off C; E off D), the per-PR plan's "Files touched" list will appear to mismatch the actual PR diff (which contains stacked content from earlier PRs in the chain). Future stacked-PR plans should note "this is the C slice of a stacked A+B+C PR" so reviewers can map the file list correctly. Horizon: convention update in workflow.md or plan-template; trigger on next stacked-PR sequence.
+4. **Stacked-PR plan-noting convention** — ✅ DONE in v1.69.0 (FB-0144): implemented in `plugins/flow/docs/workflow.md` § "Stacked PRs" (a layer's plan says "layer K of N, based on X" and lists *its own* diff against its parent). Original note: (plan-critic INTERNAL-INCOHERENCE FOLLOW-UP). When PRs chain off each other for review (B branched off A; C off B; D off C; E off D), the per-PR plan's "Files touched" list will appear to mismatch the actual PR diff (which contains stacked content from earlier PRs in the chain). Future stacked-PR plans should note "this is the C slice of a stacked A+B+C PR" so reviewers can map the file list correctly. Horizon: convention update in workflow.md or plan-template; trigger on next stacked-PR sequence.
 
 5. **`/plugin marketplace list` output-shape eval test** (audit-completion MEDIUM #2). The `^flow` anchor in PR C's verify recipe depends on marketplace-list outputting names at column 0 with no leading bullet/indent/glyph. Today's behavior matches; a Claude Code version change could break it silently. Add a regression fixture under `plugins/flow/evals/security/test_marketplace_list_format.py` paralleling the existing fixture shape — assert that `claude --print "/plugin marketplace list" 2>&1 | head -5` returns names at column 0 (or the test fails with a clear "output format changed; update bootstrap.md grep recipe" message). Cheap; one-shot. Bootstrap.md now documents this assumption inline so consumers can adjust without grepping the eval. Horizon: PR D or E.
 
