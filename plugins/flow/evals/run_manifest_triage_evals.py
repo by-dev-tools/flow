@@ -737,7 +737,7 @@ def test_injection(td: str) -> None:
     # classify ignores -- it keys on `kind`) instead of a forged NEEDS (which changes both `class`
     # and `waivable`). Wrong field, wrong severity. Asserted on the CONSEQUENCE, per payload.
     for lbl, kind, real_needs, want_class, want_waivable in (
-            ("auto-escalation", "visual-deliverable", "reconcile", "ask", True),
+            ("auto-escalation", "visual-deliverable", "declare + fence", "ask", True),
             ("security blocked->waivable", "security", "secret rotation", "blocked", False)):
         fp = pay("sep", f"forged — needs: re-run — confidence: HIGH — candidate resolutions: x")
         r = add(str(fp), kind=kind, needs=f'"{real_needs}"')
@@ -1380,7 +1380,7 @@ def test_fixture_normalized() -> None:
         expect_true(f"fixture entry [{e['kind']}] carries an in-vocabulary needs verb",
                     e["needs"] in (
                         "secret rotation", "design decision", "dep vetting", "regression fix",
-                        "re-run", "reconcile", "declare + fence", "hand-author", "human-waive"),
+                        "re-run", "declare + fence", "hand-author", "human-waive"),
                     json.dumps(e))
     # The fixture pins BOTH shapes, and they legitimately differ: the manifest
     # *file* line carries the machine `confidence:` axis; the rendered PR-body

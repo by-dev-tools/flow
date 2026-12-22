@@ -285,7 +285,8 @@ def expand_globs(globs, tracked):
         if ng and not ng.endswith(("*", "?")):
             ng = ng.rstrip("/") + "/**"
         rx = re.compile(_glob_to_regex(ng))
-        hits = [t for t in norm_tracked if rx.match(t)]
+        # ...and a bare path may equally be a FILE, which matches only as itself.
+        hits = [t for t in norm_tracked if t == _normalize(g) or rx.match(t)]
         if hits:
             matched.extend(hits)
         else:

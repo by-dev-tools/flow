@@ -42,6 +42,7 @@ import os
 import re
 import subprocess
 import sys
+from functools import lru_cache
 from pathlib import Path
 
 PROBE_LIB = "skills/ship/lib/manifest-triage.py"
@@ -73,18 +74,27 @@ def _commit(value: object) -> str | None:
     return value if isinstance(value, str) and re.fullmatch(r"[0-9a-f]{7,40}", value) else None
 
 
-def content_id(tree: Path) -> str | None:
-    """A hash of every file in a plugin tree, or None when it cannot be read in full."""
-    h, seen = hashlib.sha256(), 0
+@lru_cache(maxsize=None)
+def content_id(tree: Path, root: Path | None = None) -> str | None:
+    """A hash of every file in a plugin tree, or None when it cannot be read in full.
+
+    With `root`, the tree is part of that checkout and git says which files count, so an ignored
+    cache in someone's working tree is not drift. Cached: the installed tree is compared twice."""
     try:
-        for p in sorted(tree.rglob("*")):
-            rel = p.relative_to(tree)
-            if NOT_CONTENT.intersection(rel.parts) or not p.is_file():
-                continue
-            h.update(f"{rel.as_posix()}\0{p.stat().st_size}\0".encode())
-            h.update(p.read_bytes())
-            seen += 1
-    except OSError:
+        if root is None:
+            files = [p for p in tree.rglob("*") if not NOT_CONTENT.intersection(
+                p.relative_to(tree).parts)]
+        else:
+            listed = _git(root, "ls-files", "-co", "--exclude-standard", "-z", "--", str(tree))
+            files = [root / f for f in (listed or "").split("\0") if f]
+        h, seen = hashlib.sha256(), 0
+        for p in sorted(files):
+            if p.is_file():
+                data = p.read_bytes()
+                h.update(f"{p.relative_to(tree).as_posix()}\0{len(data)}\0".encode())
+                h.update(data)
+                seen += 1
+    except (OSError, ValueError):
         return None
     return h.hexdigest() if seen else None
 
@@ -126,9 +136,7 @@ def read_installed(home: Path) -> dict:
         return {"state": "no_versions", "path": str(reg)}
     ip = e.get("installPath")
     return {"state": "ok", "version": version, "git_sha": sha,
-            "install_path": ip if isinstance(ip, str) else None,
-            # A user + project install resolves first-wins; say so rather than hide the pick.
-            "entry_count": len(entries)}
+            "install_path": ip if isinstance(ip, str) else None}
 
 
 def cached_versions(home: Path, installed: dict) -> list[str]:
@@ -232,23 +240,14 @@ def read_branch(root: Path, ran_sha: str | None) -> dict:
 # ------------------------------------------------------------- executor arms
 
 
-def resolve_libs(plugin_root: str | None, root: Path, installed: dict) -> dict:
+def resolve_libs(plugin_root: str | None, root: Path) -> dict:
     """Run the same two-arm ladder every fenced-block helper call uses, and say which arm fires.
     One probe file: a call site with no fallback is not covered by it."""
     if plugin_root and (Path(plugin_root) / PROBE_LIB).is_file():
-        return {"state": "installed", "version": installed.get("version")}
+        return {"state": "installed"}
     if (root / CHECKOUT_PLUGIN / PROBE_LIB).is_file():
         return {"state": "checkout"}
-    return {"state": "unresolved", "probe": PROBE_LIB}
-
-
-def resolve_preprocessor(installed: dict) -> dict:
-    """`!`-blocks are expanded by Claude Code, which sets CLAUDE_PLUGIN_ROOT, so they always come
-    from the installed tree. `basis` marks this as a cited measurement, not a fresh one."""
-    out = {"basis": "measured-rule:FB-0107"}
-    if installed.get("state") == "ok":
-        return {**out, "state": "installed", "version": installed.get("version")}
-    return {**out, "state": "unresolved", "reason": installed.get("state")}
+    return {"state": "unresolved"}
 
 
 def _names(d: Path, suffix: str) -> set[str] | None:
@@ -279,7 +278,6 @@ def surface_drift(tree: Path | None, reason: str | None, root: Path) -> dict:
             out["state"] = "partially_unreadable"
             out.setdefault("unreadable", []).append(kind)
         out[f"{kind}_missing_from_installed"] = sorted(chk - inst) if readable else []
-        out[f"{kind}_missing_from_checkout"] = sorted(inst - chk) if readable else []
     return out
 
 
@@ -301,9 +299,8 @@ def _is_rule_skill(name: str) -> bool:
 # ------------------------------------------------------------------- assembly
 
 
-def _differ(a: Path | None, b: Path | None) -> bool | None:
-    ia, ib = (content_id(p) if p else None for p in (a, b))
-    return None if ia is None or ib is None else ia != ib
+def _differ(a: str | None, b: str | None) -> bool | None:
+    return None if a is None or b is None else a != b
 
 
 def collect(home: Path, root: Path, plugin_root: str | None) -> dict:
@@ -332,23 +329,22 @@ def collect(home: Path, root: Path, plugin_root: str | None) -> dict:
 
     branch = read_branch(root, ran["git_sha"])
     mkt_tree = Path(marketplace["path"]) / CHECKOUT_PLUGIN if marketplace["state"] == "ok" else None
-    libs = resolve_libs(plugin_root, root, ran)
-    pre = resolve_preprocessor({**installed, **ran})
+    inst_id = content_id(inst_tree) if inst_tree else None
+    ran_id = content_id(ran_tree) if ran_tree else None
+    same_commit = installed.get("git_sha") and installed.get("git_sha") == marketplace.get("git_sha")
     return {
         "installed": installed,
         "ran_version": ran["version"],
         "ran_version_source": source,
         "restart_pending": restart_pending,
-        "cached_versions": cached,
         "marketplace_head": marketplace,
         "branch": branch,
-        "libs": libs,
-        "preprocessor": pre,
+        "libs": resolve_libs(plugin_root, root),
         "surface_drift": surface_drift(ran_tree, installed.get("state"), root),
-        "report_drift": (_differ(ran_tree, root / CHECKOUT_PLUGIN)
+        "report_drift": (_differ(ran_id, content_id(root / CHECKOUT_PLUGIN, root))
                          if branch["state"] != "not_flow_checkout" else None),
-        "update_available": _differ(inst_tree, mkt_tree),
-        "mixed_provenance": libs["state"] == "checkout" and pre["state"] == "installed",
+        "update_available": (False if same_commit else
+                             _differ(inst_id, content_id(mkt_tree) if mkt_tree else None)),
     }
 
 
@@ -443,7 +439,7 @@ def _ran_note(d: dict) -> str:
 
 
 def render_rows(d: dict) -> list[str]:
-    inst, mkt, libs, pre = d["installed"], d["marketplace_head"], d["libs"], d["preprocessor"]
+    inst, mkt, libs = d["installed"], d["marketplace_head"], d["libs"]
     stale = _stale(d)
     rows = []
 
@@ -468,27 +464,29 @@ def render_rows(d: dict) -> list[str]:
             note = "✓ current — nothing newer to fetch"
         rows.append(_row(L_MARKET, mkt["version"], note))
 
+    installed = inst["state"] == "ok"
     if libs["state"] == "installed":
         rows.append(_row(L_LIBS, "the installed copy", "✓ same copy as the skill instructions"))
     elif libs["state"] == "checkout":
         rows.append(_row(L_LIBS, "your working tree",
                          "⚠️ TWO VERSIONS IN ONE RUN: these ran from your working tree while the "
                          "skill instructions above came from the older installed copy."
-                         if d["mixed_provenance"] and stale else "✓ ran from your working tree"))
+                         if installed and stale else "✓ ran from your working tree"))
     else:
         rows.append(_row(L_LIBS, "NOT FOUND",
                          "⚠️ the helper script this check looks for was in neither the installed "
                          "copy nor this checkout, so helper calls in this run may not have "
                          "resolved."))
 
-    if pre["state"] == "installed":
+    # `!`-blocks are expanded by Claude Code, so they always come from the installed copy.
+    if installed:
         rows.append(_row(L_PRE, "the installed copy",
                          "⚠️ these came from the older installed copy, so any such script this "
                          "branch changed would not have run here."
                          if stale else "✓ same copy as the skill instructions"))
     else:
         rows.append(_row(L_PRE, "UNKNOWN",
-                         f"⚠️ could not be determined: {_why(pre.get('reason'))}."))
+                         f"⚠️ could not be determined: {_why(inst['state'])}."))
 
     sd = d["surface_drift"]
     if sd["state"] not in ("ok", "not_flow_checkout"):

@@ -47,39 +47,39 @@ adds to that, but the plan step does.
 
 ### Spec-walk
 
-- [ ] **No version is declared, and installs still update.** *Pinned by:* `run_plugin_desc_evals.py`
+- [x] **No version is declared, and installs still update.** *Pinned by:* `run_plugin_desc_evals.py`
       check `no-version-declared` (paired: both manifests still parse and name flow). *Verify:* in a
       throwaway config, install flow from this branch, commit, update; the recorded commit moves.
-- [ ] **Provenance compares commits.** An install missing N released plugin commits reads as stale and
+- [x] **Provenance compares commits.** An install missing N released plugin commits reads as stale and
       says N; a docs-only commit does not; a branch that changes flow reads as expected, not stale; an
       unknown commit reads as "cannot compare", never as a match. With a one-commit marketplace clone that
       lacks the installed commit, a docs-only difference still reads as current. *Pinned by:*
       `run_plugin_provenance_evals.py` over real temporary git repos.
-- [ ] **Ship's doc gate fails with no history entry, fails with no changelog entry and no stated reason,
+- [x] **Ship's doc gate fails with no history entry, fails with no changelog entry and no stated reason,
       and passes otherwise**, for both a directory and a single file, with no version anywhere. *Pinned by:* `run_two_pr_evals.py`, running the shipped
       fence.
-- [ ] **No live instruction tells an agent to claim, increment or reserve a feedback number.** *Pinned
+- [x] **No live instruction tells an agent to claim, increment or reserve a feedback number.** *Pinned
       by:* `run_two_pr_evals.py` check `no-number-claims`, paired with the positive: each site names the dated filename.
-- [ ] **No live instruction sends a follow-up or exploration item to a shared spot in the roadmap or
+- [x] **No live instruction sends a follow-up or exploration item to a shared spot in the roadmap or
       plan.** *Pinned by:* `run_two_pr_evals.py` check `follow-ups-own-file`, paired: each routing skill
-      names the history entry.
-- [ ] **Two PRs from the same `main` merge in either order with zero conflicts.** *Pinned by:*
+      names the history entry, and none but ship's own table reads `roadmapPath`.
+- [x] **Two PRs from the same `main` merge in either order with zero conflicts.** *Pinned by:*
       `run_two_pr_evals.py`: two fixture branches apply the write rules parsed from ship's own table, then
       merge both ways. The old headline rule, run through the same harness, must conflict.
-- [ ] **A PR that deletes a changelog, history or feedback file goes red unless its body names the file.**
+- [x] **A PR that deletes a changelog, history or feedback file goes red unless its body names the file.**
       *Pinned by:* `dev-docs/check-doc-deletions.py --selftest`, whose fixtures replay the v1.65.0 and
       v1.66.0 commits' shape, plus a rename, a named deletion and an unrelated deletion.
-- [ ] **`/flow:spawn` refuses a 4th worker and a file overlap, and admits a clean item. The cap and the
+- [x] **`/flow:spawn` refuses a 4th worker and a file overlap, and admits a clean item. The cap and the
       overlap check each print "not verified" on their own when they can't look.** *Pinned by:*
       `run_spawn_admission_evals.py`, with a stub `gh` and with no worker count passed.
-- [ ] **Both new checks state when to delete them, as the program plan says.** *Pinned by:*
+- [x] **Both new checks state when to delete them, as the program plan says.** *Pinned by:*
       `run_spawn_admission_evals.py` and `check-doc-deletions.py --selftest`.
-- [ ] **Doctor warns once when a project still sets `statusDocs` or `statusSurfaceCandidates`**, and is
+- [x] **Doctor warns once when a project still sets `statusDocs` or `statusSurfaceCandidates`**, and is
       silent otherwise. *Pinned by:* `run_two_pr_evals.py`, running the shipped fence both ways.
-- [ ] **No live reference to a deleted script, setting or step remains.** *Verify:* `git grep` over the
+- [x] **No live reference to a deleted script, setting or step remains.** *Verify:* `git grep` over the
       deleted names, first run against `main` where it must hit. Exempt: doctor's retired-settings warning,
       and records of past work (changelog, history, feedback, research, handoffs, plan, roadmap).
-- [ ] **Shipped lines go down.** *Verify:* `git ls-files plugins/flow | grep -v /evals/ | xargs cat | wc -l`: non-eval lines under `plugins/flow/`, before and after, in the
+- [x] **Shipped lines go down.** *Verify:* `git ls-files plugins/flow | grep -v /evals/ | xargs cat | wc -l`: non-eval lines under `plugins/flow/`, before and after, in the
       PR body; evals reported separately.
 
 ### Visual-walk — N/A

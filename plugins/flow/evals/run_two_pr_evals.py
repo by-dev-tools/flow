@@ -20,7 +20,7 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from eval_utils import commit, fenced_block, git_repo
+from eval_utils import commit, fenced_block, git, git_repo
 
 HERE = Path(__file__).resolve().parent
 FLOW = HERE.parent
@@ -33,11 +33,6 @@ def check(name, ok, detail=""):
     checks.append(name)
     if not ok:
         failures.append(f"{name}: {detail}")
-
-
-def git(cwd, *args):
-    return subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t", *args],
-                          cwd=cwd, capture_output=True, text=True)
 
 
 # ------------------------------------------------------------- the write table
@@ -92,7 +87,7 @@ def merge_both_orders(rules):
                 git(root, "checkout", "-qb", who, "main~0")
                 commit(root, play(root, who, rules), who)
                 git(root, "checkout", "-q", "main")
-            conflicted = any(git(root, "merge", "-q", "--no-edit", who).returncode for who in order)
+            conflicted = any(git(root, "merge", "-q", "--no-edit", who, check=False).returncode for who in order)
             files = {str(p.relative_to(root)): p.read_text() for p in root.rglob("*.md")}
             results.append((order, conflicted, files))
     return results
@@ -101,6 +96,10 @@ def merge_both_orders(rules):
 def test_two_prs_merge_in_either_order():
     rules = write_table()
     check("table-covers-every-doc-slot", set(rules) == set(PATHS), f"got {sorted(rules)}")
+    src = (FLOW / "skills/spawn/lib/admission.py").read_text(encoding="utf-8")
+    exempt = set(re.findall(r'"(\w+)"', re.search(r"^ENTRY_DOC_SLOTS = (.*)$", src, re.M).group(1)))
+    check("spawn-exempts-exactly-the-new-file-docs",
+          exempt == {s for s, r in rules.items() if r == "new-file"}, exempt)
     for order, conflicted, files in merge_both_orders(rules):
         check(f"no-conflict-{order[0]}-first", not conflicted, f"rules {rules}")
         new = {f"{PATHS[s]}/2026-01-02-{w}.md" for s, r in rules.items() if r == "new-file" for w in order}
@@ -132,13 +131,15 @@ GATE_CASES = [
      "no history entry"),
     ("only-a-readme-added", {"docs/history/sub/README.md": "new\n", NOTE: "n\n"}, {}, 1,
      "no history entry"),
+    ("only-an-underscore-helper-added", {"docs/history/_template.md": "t\n", NOTE: "n\n"}, {}, 1,
+     "no history entry"),
     ("history-without-note", {HIST: "## h\n"}, {}, 1, "no release note"),
     ("note-waived-with-reason", {HIST: "## h\n\n**Changelog:** none — tests only\n"}, {}, 0,
      "reason given"),
     ("note-waived-without-reason", {HIST: "## h\n\n**Changelog:** none — \n"}, {}, 1,
      "no release note"),
     ("no-changelog-slot", {HIST: "## h\n"}, {"changelogPath": None}, 0, "N/A"),
-    ("changelog-slot-points-nowhere", {HIST: "## h\n"}, {"changelogPath": "nope"}, 0, "N/A"),
+    ("changelog-slot-points-nowhere", {HIST: "## h\n"}, {"changelogPath": "nope"}, 0, "nope does not exist"),
     ("single-file-docs", {"H.md": "old\nnew\n", "C.md": "old\nnew\n"},
      {"historyPath": "H.md", "changelogPath": "C.md"}, 0, "history: H.md"),
     ("single-file-history-untouched", {"C.md": "old\nnew\n"},
@@ -169,11 +170,12 @@ def run_gate(case, *, committed, origin=True):
 
 
 def test_doc_gate():
-    for case in GATE_CASES:
-        for committed in (True, False):
-            rc, out = run_gate(case, committed=committed)
-            how = "committed" if committed else "uncommitted"
-            check(f"gate-{case[0]}-{how}", rc == case[3] and case[4] in out, f"rc={rc} {out!r}")
+    pairs = [(case, committed) for case in GATE_CASES for committed in (True, False)]
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        for (case, committed), (rc, out) in zip(
+                pairs, pool.map(lambda p: run_gate(p[0], committed=p[1]), pairs)):
+            check(f"gate-{case[0]}-{'committed' if committed else 'uncommitted'}",
+                  rc == case[3] and case[4] in out, f"rc={rc} {out!r}")
     rc, out = run_gate(GATE_CASES[0], committed=True, origin=False)
     check("gate-no-merge-base-blocks", rc == 1 and "merge base" in out, f"rc={rc} {out!r}")
 
@@ -231,23 +233,20 @@ def test_no_number_claims():
               "YYYY-MM-DD-<slug>.md" in (REPO / rel).read_text(encoding="utf-8"), "missing")
 
 
-# Text that sends a deferred item to a spot every PR shares.
-SHARED_SPOT = re.compile(r"(?:add|append|write|record|captur\w+|rout\w+)\b[^.\n]{0,60}\b(?:to|in|into) "
-                         r"[^.\n]{0,24}\b(?:roadmap|plan\.md)", re.I)
-ROUTERS = ("skills/ship", "skills/staff-review", "skills/security-review", "skills/accessibility-review",
-           "agents/lens-push-further.md")
+# Every skill that routes a deferred finding. Before this phase the first three read `roadmapPath` and
+# told the agent to append there.
+ROUTERS = ("security-review", "accessibility-review", "staff-review", "ship", "ship-spike")
 
 
 def test_follow_ups_own_file():
-    for rel in ROUTERS:
-        p = FLOW / rel
-        text = (p / "SKILL.md" if p.is_dir() else p).read_text(encoding="utf-8")
-        check(f"follow-ups-own-file-{rel}", "### Follow-ups" in text and "history entry" in text, "missing")
-        bad = [line.strip()[:140] for line in text.splitlines() if SHARED_SPOT.search(line)
-               and not re.search(r"don't add|never|not .{0,20}roadmap|dev-docs/roadmap\.md|pollute", line, re.I)]
-        check(f"follow-ups-not-shared-{rel}", not bad, bad)
-    for old in ("append each FOLLOW-UP to `roadmap.md` § Next", "Capture to the project's roadmap/plan"):
-        check(f"detects-shared-spot: {old[:30]}", bool(SHARED_SPOT.search(old)), "the detector misses it")
+    for name in ROUTERS:
+        text = (FLOW / f"skills/{name}/SKILL.md").read_text(encoding="utf-8")
+        check(f"follow-ups-own-file-{name}", "### Follow-ups" in text and "history entry" in text, "missing")
+        if name != "ship":      # ship's own table names the slot, to say it is untouched
+            check(f"no-shared-destination-{name}", "roadmapPath" not in text, "reads the shared roadmap")
+    for rel in ("skills/workflow-help/SKILL.md", "agents/lens-push-further.md"):
+        check(f"follow-ups-own-file-{rel}",
+              "this PR's history entry" in (FLOW / rel).read_text(encoding="utf-8"), "missing")
 
 
 def test_doctor_names_retired_slots():

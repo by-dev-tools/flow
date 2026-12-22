@@ -21,6 +21,7 @@ Stdlib only.
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 
@@ -55,6 +56,21 @@ def fenced_block(text, heading_substr):
 def bang_blocks(text):
     """Every `!`-span body in `text`, outermost-first, in document order."""
     return re.findall(r"^!`\n(.*?)^`$", text, re.MULTILINE | re.DOTALL)
+
+
+def git(cwd, *args, check=True):
+    """Run git in `cwd`, isolated from the machine's git config. Returns stdout, and RAISES on
+    failure: a scaffold that half-built its repo makes the assertions about it meaningless.
+    `check=False` returns the CompletedProcess instead, for a test whose subject is the exit code."""
+    p = subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false",
+         "-c", "init.defaultBranch=main", "-C", str(cwd), *args], capture_output=True, text=True,
+        env={**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull})
+    if not check:
+        return p
+    if p.returncode:
+        raise RuntimeError(f"git {args}: {p.stderr}")
+    return p.stdout.strip()
 
 
 def git_repo(path, files, branch="main"):

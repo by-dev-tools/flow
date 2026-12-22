@@ -255,6 +255,9 @@ _tracked = ["src/auth/login.ts", "src/ui/Button.tsx", "docs/guide.md"]
 _exp, _empty = SP.expand_globs(["src/auth"], _tracked)
 check("a bare-directory glob expands to the files under it (not to nothing)",
       _exp == ["src/auth/login.ts"] and _empty == [], f"{_exp} {_empty}")
+_exp, _empty = SP.expand_globs(["src/auth/login.ts"], _tracked)
+check("an owned FILE expands to itself (it used to read as matching nothing)",
+      _exp == ["src/auth/login.ts"] and _empty == [], f"{_exp} {_empty}")
 
 check("a broad `src/**` answers False — the documented residual, caught downstream by "
       "the gate's stakes axis over the ACTUAL changed files",

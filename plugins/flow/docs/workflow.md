@@ -526,7 +526,7 @@ Known limit, stated rather than hidden: the review stages (`/flow:staff-review`,
 The PR is **deliberately the last artifact created**, not the first:
 
 1. **Single-reviewer workflow.** The PR isn't a team-collaboration surface; it's "the work is done, please merge." Opening it mid-pipeline would create a half-done state nobody benefits from.
-2. **Doc synthesis is load-bearing and has to be last.** The history/plan/roadmap/spec/feedback docs only get written after every review has surfaced its findings. A PR opened before that would either lie about what's done or require repeated body edits. The canonical "what shipped" record lives in those committed docs — not the PR body — and that record has to exist before the PR opens.
+2. **Doc synthesis is load-bearing and has to be last.** The history/plan/spec/feedback docs only get written after every review has surfaced its findings. A PR opened before that would either lie about what's done or require repeated body edits. The canonical "what shipped" record lives in those committed docs — not the PR body — and that record has to exist before the PR opens.
 3. **CI doesn't help earlier.** Local gates (Preflight) already cover what CI would tell us.
 
 **When this calculus changes:** a second human reviewer joins, deploy previews land, or CI starts running checks the laptop can't. Until then, end-of-pipeline PR creation is correct.

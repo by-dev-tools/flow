@@ -26,6 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import eval_utils
+from eval_utils import git
 
 HERE = Path(__file__).resolve().parent
 FLOW = HERE.parent                      # plugins/flow
@@ -58,19 +59,6 @@ def check(cond: bool, msg: str) -> bool:
 
 
 # ----------------------------------------------------------------- scaffolding
-
-
-def git(cwd: Path, *args: str) -> str:
-    """Isolated from the machine's git config, and it RAISES: a scaffold that half-built its repo
-    would make the assertions about it meaningless."""
-    p = subprocess.run(
-        ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false",
-         "-c", "init.defaultBranch=main", "-C", str(cwd), *args],
-        capture_output=True, text=True,
-        env={**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull})
-    if p.returncode:
-        raise RuntimeError(f"git {args}: {p.stderr}")
-    return p.stdout.strip()
 
 
 def commit(repo: Path, files: dict[str, str], msg: str = "c") -> str:
@@ -151,10 +139,15 @@ def run(home: Path, root: Path, *, as_json: bool = True,
 
 
 def both(home: Path, root: Path, **kw) -> tuple[dict, str]:
+    """The JSON the CLI prints, and the text it renders from that same data. `test_healthy…` pins
+    that the CLI's own text output is this rendering."""
     rc, out = run(home, root, **kw)
-    rc2, text = run(home, root, as_json=False, **kw)
-    check(rc == rc2 == 0, f"report must always exit 0, got {rc}/{rc2}")
-    return json.loads(out), text
+    check(rc == 0, f"report must always exit 0, got {rc}")
+    try:
+        d = json.loads(out)
+    except json.JSONDecodeError:
+        raise AssertionError(f"not JSON: {out[:300]}") from None
+    return d, _engine.render(d)
 
 
 def row(text: str, label: str) -> str:
@@ -185,17 +178,19 @@ def live_branch_version() -> str:
     return git(REPO, "rev-parse", "HEAD")[:12]
 
 
+def make_current_home(td: Path) -> Path:
+    """A HOME whose install and clone ARE this checkout, so the hook has nothing to say."""
+    home = td / "home"
+    write_registry(home, registry(live_branch_version(), str(FLOW), git(REPO, "rev-parse", "HEAD")))
+    make_clone(home, "x")
+    dst = home / ".claude/plugins/marketplaces/flow/plugins/flow"
+    shutil.rmtree(dst)
+    dst.symlink_to(FLOW)
+    return home
+
+
 def make_home_with_engine(td: Path, version: str, mkt_version: str) -> Path:
-    """A HOME whose INSTALLED tree contains the engine, which is the only place the hook looks.
-    Given this checkout's own commit for both, install and clone ARE this checkout."""
-    if version == mkt_version == live_branch_version():
-        home = td / "home"
-        write_registry(home, registry(version, str(FLOW), git(REPO, "rev-parse", "HEAD")))
-        make_clone(home, version)
-        dst = home / ".claude/plugins/marketplaces/flow/plugins/flow"
-        shutil.rmtree(dst)
-        dst.symlink_to(FLOW)
-        return home
+    """A HOME whose INSTALLED tree contains the engine, which is the only place the hook looks."""
     inst = td / "cachetree"
     lib = inst / "skills" / "ship" / "lib"
     lib.mkdir(parents=True, exist_ok=True)
@@ -221,6 +216,7 @@ def test_healthy_branch_does_not_cry_wolf():
         (root / "plugins/flow/agents/auditor.md").write_text("dirty\n")
         (root / "plugins/flow/agents/new.md").write_text("untracked\n")
         d, out = both(w.home, root)
+        check(run(w.home, root, as_json=False) == (0, out + "\n"), "the CLI must print the rendering")
         check(d["branch"]["behind"] == 0 and d["report_drift"] is True,
               f"current install, drifted branch: got {d['branch']} drift={d['report_drift']}")
         check(d["branch"]["changed_files"] == 3, f"want 3 changed files, got {d['branch']}")
@@ -258,6 +254,10 @@ def test_docs_only_commit_is_not_an_update():
         check(d["update_available"] is False, "a docs-only commit must not be an update")
         check(d["branch"]["behind"] == 0 and d["report_drift"] is False, f"got {d}")
         check("✓ same code as this branch" in out, f"identical code must earn the tick:\n{out}")
+        # An ignored file in the working tree is not a change to flow.
+        (w.root / ".git/info/exclude").write_text("junk\n")
+        (w.root / "plugins/flow/junk").write_text("x")
+        check(both(w.home, w.root)[0]["report_drift"] is False, "an ignored file read as drift")
         # PAIR: any difference in content is an update, including one in a nested file.
         commit(w.up, {"plugins/flow/skills/ship/lib/manifest-triage.py": "# probe 2\n"})
         w.market()
@@ -321,6 +321,7 @@ def test_session_marker_beats_the_registry():
         old = w.install(w.first, register=False)
         new_sha = commit(w.up, {"plugins/flow/skills/ship/SKILL.md": "ship v2\n"})
         new = w.install(new_sha)
+        commit(w.up, {"README.md": "docs\n"})     # so the clone's commit is neither copy's
         w.market()
         root = w.checkout()
 
@@ -446,11 +447,13 @@ def test_executor_arms():
         tree = w.install(w.first)
         w.market()
         root = w.checkout()
-        unset, _ = both(w.home, root)
-        setv, _ = both(w.home, root, plugin_root=str(tree))
-        check((unset["libs"]["state"], unset["mixed_provenance"]) == ("checkout", True), f"{unset}")
-        check((setv["libs"]["state"], setv["mixed_provenance"]) == ("installed", False), f"{setv}")
-        check(unset["preprocessor"]["state"] == "installed", "`!`-blocks always use the install")
+        unset, out = both(w.home, root)
+        setv, out2 = both(w.home, root, plugin_root=str(tree))
+        check(unset["libs"]["state"] == "checkout" and setv["libs"]["state"] == "installed",
+              f"{unset['libs']} {setv['libs']}")
+        check("your working tree" in row(out, ROW_LABELS[2]) and
+              "the installed copy" in row(out, ROW_LABELS[3]), f"two copies, one run:\n{out}")
+        check("the installed copy" in row(out2, ROW_LABELS[2]), out2)
         empty = Path(t) / "empty"
         empty.mkdir()
         d, out = both(w.home, empty)
@@ -815,8 +818,7 @@ def test_hook_fast_path():
         other.mkdir()
         # Built from this checkout, not a fixture, so a commit here
         # cannot turn "a current install must be silent" red.
-        live = live_branch_version()
-        home = make_home_with_engine(td / "s1", live, live)
+        home = make_current_home(td / "s1")
 
         rc, so, se, calls = drive(home, cwd=other)
         check(rc == 0 and so == "" and se == "" and calls == [],
@@ -865,8 +867,7 @@ def test_hook_dry_run():
     with tempfile.TemporaryDirectory() as t:
         td = Path(t)
         drive = _hook_driver(td)
-        live = live_branch_version()
-        home = make_home_with_engine(td, live, live)
+        home = make_current_home(td)
         rc, so, se, calls = drive(home, cwd=REPO, dry=True)
     check(rc == 0, f"dry run: rc={rc}")
     check(len(so.strip().splitlines()) == 1 and "dry-run" in so,
@@ -1058,7 +1059,7 @@ def test_hook_bootstraps_an_engineless_install():
         # (c) The arm must NOT fire when the engine IS present. Otherwise criterion
         #     (a) is satisfied by a hook that bootstraps unconditionally, which would
         #     re-download on every healthy session.
-        home = make_home_with_engine(td / "b3", live_branch_version(), live_branch_version())
+        home = make_current_home(td / "b3")
         rc, so, se, calls = drive(home, cwd=REPO)
         check("predates the provenance engine" not in se,
               f"the bootstrap arm must not be reached when the engine exists, got {se!r}")
@@ -1122,7 +1123,7 @@ def test_hook_acts_when_the_engine_cannot_answer():
         #     update. Without this, (a) passes on a hook that never asks at all and
         #     re-downloads the plugin on every healthy session start.
         live = live_branch_version()
-        home = make_home_with_engine(td / "m3", live, live)
+        home = make_current_home(td / "m3")
         rc, so, se, calls = drive(home, cwd=REPO)
         check(not any("plugin update" in c for c in calls),
               f"an affirmative 'already current' is the ONE answer that may suppress the "
@@ -1558,28 +1559,27 @@ def test_hook_output_channels():
     with tempfile.TemporaryDirectory() as t:
         td = Path(t)
         drive = _hook_driver(td)
-        live = live_branch_version()
 
         # Every arm: at most ONE stdout line, and never the CLI's own chatter.
         cases = [
-            ("current", make_home_with_engine(td / "c1", live, live), {}, 0),
+            ("current", make_current_home(td / "c1"), {}, 0),
             ("update-available", make_home_with_engine(td / "c2", "1.29.0", "1.43.0"),
              {"bump_to": "1.43.0"}, 1),
             ("bootstrap", make_home(td / "c3", registry("1.29.0"), "1.55.0"),
              {"bump_to": "1.55.0"}, 1),
             ("update-failed", make_home_with_engine(td / "c4", "1.29.0", "1.43.0"),
              {"fail": True}, 1),
-            ("dry-run", make_home_with_engine(td / "c5", live, live), {"dry": True}, 1),
+            ("dry-run", make_current_home(td / "c5"), {"dry": True}, 1),
             # NON-ACTING but SPEAKING. Measured by /flow:audit-coverage against a
             # criterion that claimed every non-acting path is silent — these three
             # falsified it. "I could not tell whether you are current" is a verdict the
             # seat must act on, so the discriminator is ACTIONABILITY, not activity.
-            ("claude-absent", make_home_with_engine(td / "c6", live, live),
+            ("claude-absent", make_current_home(td / "c6"),
              {"strip_path": True}, 1),
             ("engine-mute", make_home_with_mute_engine(td / "c7", "1.29.0", "1.40.0"),
              {"bump_to": "1.40.0"}, 1),
             # And the paired ZERO case, so "every arm speaks" cannot pass either.
-            ("current-undrifted", make_home_with_engine(td / "c8", live, live), {}, 0),
+            ("current-undrifted", make_current_home(td / "c8"), {}, 0),
         ]
         for name, home, kw, want in cases:
             rc, so, se, calls = drive(home, cwd=REPO, **kw)

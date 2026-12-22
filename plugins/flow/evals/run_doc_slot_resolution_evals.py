@@ -97,9 +97,9 @@ def executable_lines(f: Path):
         yield n, line
 
 
-def run_resolver(cwd: Path, slot: str, default: str, glob: str = "*.md"):
+def run_resolver(cwd: Path, slot: str, default: str):
     r = subprocess.run(
-        ["sh", str(RESOLVER), slot, default, glob],
+        ["sh", str(RESOLVER), slot, default],
         capture_output=True, text=True, cwd=cwd,
     )
     return r.stdout.strip()
@@ -155,9 +155,8 @@ EXPECTED = [
     ("ship-spike", "historyPath"),
 ]
 
-# Captures (slot, default). The optional trailing group is the resolver's third argument, an entry
-# glob; without the group it would be captured AS the default and join 1 would fail.
-PRELUDE_RX = re.compile(r"""!`[^`\n]*sh "\$R" (\w+) (\S+?)(?: '[^']*')? \|\|""")
+# Captures (slot, default).
+PRELUDE_RX = re.compile(r"""!`[^`\n]*sh "\$R" (\w+) (\S+) \|\|""")
 
 
 def on_disk_preludes():

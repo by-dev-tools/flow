@@ -313,7 +313,7 @@ for f in sorted((PLUGIN / "lib").glob("*.py")):
     txt = f.read_text(encoding="utf-8")
     for lit in HOST_LITERALS:
         check(f"{f.name} carries no host/roster literal {lit!r}", lit.lower() not in txt.lower())
-# 4 SKILL.md + 2 skill libs (gate, handoff) + 7 shared libs in plugins/flow/lib/
+# 4 SKILL.md + 3 skill libs (gate, handoff, spawn) + 7 shared libs in plugins/flow/lib/
 # (dispatch_backend, sensitive_paths, doc_patterns, arg_placeholders at v1.50.0/FB-0116,
 # rule_skills at v1.53.0/FB-0124, preview_backend at v1.60.0, capture_frames at v1.65.0).
 # The inventory above said "5 shared libs" while the count said 12 and the directory held

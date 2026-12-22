@@ -472,7 +472,7 @@ fi
 
 ```sh
 if [ -f flow.config.json ]; then
-  RETIRED=$(jq -r '["statusDocs","statusSurfaceCandidates"] - (["statusDocs","statusSurfaceCandidates"] - keys) | join(", ")' flow.config.json 2>/dev/null)
+  RETIRED=$(jq -r '[keys[] | select(. == "statusDocs" or . == "statusSurfaceCandidates")] | join(", ")' flow.config.json 2>/dev/null)
   if [ -n "$RETIRED" ]; then
     echo "[WARN] flow.config.json sets $RETIRED, which flow no longer reads. Nothing updates those status regions now."
     echo "       Fix: delete the setting and the <!-- flow:status --> region it fenced, or keep that text current by hand."

@@ -34,6 +34,7 @@ from sensitive_paths import _normalize, expand_globs  # noqa: E402
 CAP = 3
 PR_LIMIT = 100
 FILES_LIMIT = 3000        # GitHub returns no more than this per PR
+# The `new-file` rows of `/flow:ship`'s write table; run_two_pr_evals.py checks they agree.
 ENTRY_DOC_SLOTS = ("historyPath", "feedbackPath", "changelogPath")
 
 
@@ -62,13 +63,14 @@ def _changed(number: int) -> list[tuple[str, str]]:
     return [(r[0], _normalize(p)) for r in rows for p in r[1:]]
 
 
-def _entry_dirs() -> list[str]:
+def _entry_dirs() -> tuple[str, ...]:
     try:
         cfg = json.loads(Path("flow.config.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return []
+        return ()
     paths = [cfg.get(s) for s in ENTRY_DOC_SLOTS] if isinstance(cfg, dict) else []
-    return [_normalize(p).rstrip("/") + "/" for p in paths if isinstance(p, str) and Path(p).is_dir()]
+    return tuple(_normalize(p).rstrip("/") + "/" for p in paths
+                 if isinstance(p, str) and Path(p).is_dir())
 
 
 def overlaps(globs: list[str]) -> list[tuple[int, list[str]]]:
@@ -76,15 +78,13 @@ def overlaps(globs: list[str]) -> list[tuple[int, list[str]]]:
         "pr", "list", "--state", "open", "--limit", str(PR_LIMIT), "--json", "number"))]
     if len(prs) >= PR_LIMIT:
         raise CannotLook(f"{PR_LIMIT} or more PRs are open, so the list may be cut short")
-    dirs = tuple(_entry_dirs())
-    # expand_globs reads a bare path as a directory; an owned FILE has to match as itself too.
-    exact = {_normalize(g) for g in globs}
+    dirs = _entry_dirs()
     with ThreadPoolExecutor(max_workers=4) as pool:
         changed = list(pool.map(_changed, prs))
     out = []
     for number, files in zip(prs, changed):
-        paths = [p for status, p in files if not (status == "added" and p.startswith(dirs or ("\0",)))]
-        hits = sorted(set(expand_globs(globs, paths)[0]) | exact.intersection(paths))
+        paths = [p for status, p in files if not (status == "added" and p.startswith(dirs))]
+        hits = expand_globs(globs, paths)[0]
         if hits:
             out.append((number, hits))
     return out

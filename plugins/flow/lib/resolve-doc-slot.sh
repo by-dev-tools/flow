@@ -21,7 +21,7 @@
 # CONTRACT -- one resolution line on stdout, one of SEVEN forms:
 #
 #   FILE <path> (N lines)
-#   DIR <path> (N entries) - read with: cat <path>/<glob>
+#   DIR <path> (N entries) - read with: cat <path>/*.md
 #   DIR <path> (scaffolded, 0 entries yet) - ...
 #   ⚠️ EMPTY ...     (a directory with no entries AND no README -- nobody scaffolded it,
 #                     OR a SET slot pointing at a zero-byte file -- probably truncated)
@@ -59,13 +59,12 @@
 # degrading to repo-supplied code is strictly worse than the loud branch.
 # `run_doc_slot_resolution_evals.py` pins the gate at every call site.
 #
-# Usage: resolve-doc-slot.sh <slotName> <defaultPath> [entryGlob]
+# Usage: resolve-doc-slot.sh <slotName> <defaultPath>
 
 set -u
 
-SLOT="${1:?usage: resolve-doc-slot.sh <slotName> <defaultPath> [entryGlob]}"
-DEFAULT="${2:?usage: resolve-doc-slot.sh <slotName> <defaultPath> [entryGlob]}"
-GLOB="${3:-*.md}"
+SLOT="${1:?usage: resolve-doc-slot.sh <slotName> <defaultPath>}"
+DEFAULT="${2:?usage: resolve-doc-slot.sh <slotName> <defaultPath>}"
 
 # Match the repo's helper-output convention: every shared lib prefixes its warnings
 # with its own name (`[verify-pr-body]`, `[manifest-triage]`, ...) so a
@@ -104,18 +103,12 @@ fi
 if [ -d "$P" ]; then
   # Fragmented (one-file-per-entry) form. Count real entries -- a README or a
   # leading-underscore helper is not an entry.
-  N=$(find "$P" -maxdepth 1 -type f -name "$GLOB" \
+  N=$(find "$P" -maxdepth 1 -type f -name '*.md' \
         ! -name 'README.md' ! -name '_*' 2>/dev/null | wc -l | tr -d ' ')
   if [ "${N:-0}" -gt 0 ]; then
-    # `ls -v` (version sort) when the entries are version-named, else `ls -r` for
-    # newest-first: a date-prefixed directory sorts oldest-first, and a version-named
-    # one sorts v1.10.0 before v1.9.0. Both would mislead a reader following the hint.
-    case "$GLOB" in
-      v*) BROWSE="ls -v $P" ;;
-      *)  BROWSE="ls -r $P" ;;
-    esac
+    BROWSE="ls -r $P"
     printf 'DIR %s (%s entries, one file per entry) - browse: %s | select: grep -rl <topic> %s | all %s: cat %s/%s\n' \
-      "$P" "$N" "$BROWSE" "$P" "$N" "$P" "$GLOB"
+      "$P" "$N" "$BROWSE" "$P" "$N" "$P" "*.md"
   elif [ -f "$P/README.md" ]; then
     # SCAFFOLDED: a doc directory holding only its README is exactly what bootstrap.sh
     # creates, so this is the CORRECT state on day one of every new project -- not a

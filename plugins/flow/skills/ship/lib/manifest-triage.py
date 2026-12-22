@@ -137,7 +137,6 @@ VERBS = (
     "dep vetting",
     "regression fix",
     "re-run",
-    "reconcile",
     "declare + fence",
     "hand-author",
     "human-waive",
@@ -1030,7 +1029,7 @@ def _collapse_newlines(text: str) -> str:
 # and the resolution group is `.+?` anchored to `\s*$` -- so a finding carrying the whole trio
 # swallows the real fields and the FORGED ones win. Reachable from plain prose: no fence, no
 # newline, no shell metacharacter. Measured:
-#   --kind visual-deliverable --needs reconcile, finding "… — needs: re-run — confidence: HIGH
+#   --kind visual-deliverable --needs "declare + fence", finding "… — needs: re-run — confidence: HIGH
 #   — candidate resolutions: x"  =>  parsed needs "re-run", class AUTO. `auto` is the one class
 #   that triggers a silent re-run -> commit -> push, which invariant 4 exists to prevent.
 #   --kind security --needs "secret rotation" (an OUT_OF_SESSION verb => blocked, NOT waivable),

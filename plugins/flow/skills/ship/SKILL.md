@@ -5,7 +5,7 @@ description: >
   accessibility-review as a final safety net (assuming staff-review already
   ran during the feature work), applies any blocker/cheap-nit fixes, then
   synthesizes session feedback, updates project docs (history, plan,
-  roadmap, spec, feedback) with the rationale, commits, pushes, and opens
+  spec, feedback, release note) with the rationale, commits, pushes, and opens
   a PR. Never merges. Trigger phrases: "ship it", "ship this", "/flow:ship",
   "push and open the PR", "wrap this up".
   AUTO-INVOCATION (autonomous-loop trigger): you MAY invoke this yourself at
@@ -958,23 +958,24 @@ MB=$(git merge-base "origin/$BASE" HEAD 2>/dev/null)
 [ -n "$MB" ] || { echo "⚠️ BLOCKER: doc gate — no merge base with origin/$BASE, so what this branch adds can't be read." >&2; exit 1; }
 HIST=$(jq -r '.historyPath // "dev-docs/history.md"' flow.config.json 2>/dev/null); [ -z "$HIST" ] && HIST=dev-docs/history.md
 CLOG=$(jq -r '.changelogPath // empty' flow.config.json 2>/dev/null)
+# Changed or untracked files under one slot; extra arguments go to git diff.
+touched() { P="${1}"; shift; { git diff --name-only "$@" "$MB" -- "$P"; git ls-files --others --exclude-standard -- "$P"; } | sort -u; }
 # What this branch adds under one slot. A directory counts new entry files; a single file counts any edit.
 written() {
-  if [ -d "${1}" ]; then
-    { git diff --name-only --diff-filter=A --no-renames "$MB" -- "${1}"; git ls-files --others --exclude-standard -- "${1}"; } | grep '\.md$' | grep -v '/README\.md$' | sort -u
-  else
-    { git diff --name-only "$MB" -- "${1}"; git ls-files --others --exclude-standard -- "${1}"; } | sort -u
-  fi
+  if [ -d "${1}" ]; then touched "${1}" --diff-filter=A --no-renames | grep '\.md$' | grep -vE '/(README\.md|_[^/]*)$'
+  else touched "${1}"; fi
 }
-ENTRY=$(written "$HIST")
+ENTRY=$(written "$HIST"); NOTE=""; [ -n "$CLOG" ] && NOTE=$(written "$CLOG")
 if [ -z "$ENTRY" ]; then
   echo "⚠️ BLOCKER: doc gate — this branch adds no history entry under $HIST. Write one (Step 5), then re-run." >&2
   exit 1
 fi
-if [ -z "$CLOG" ] || [ ! -e "$CLOG" ]; then
+if [ -z "$CLOG" ]; then
   echo "[doc-gate] PASS — history: $ENTRY. Release note: N/A (no changelogPath)."
-elif [ -n "$(written "$CLOG")" ]; then
-  echo "[doc-gate] PASS — history: $ENTRY. Release note: $(written "$CLOG")."
+elif [ -n "$NOTE" ]; then
+  echo "[doc-gate] PASS — history: $ENTRY. Release note: $NOTE."
+elif [ ! -e "$CLOG" ]; then
+  echo "[doc-gate] PASS — history: $ENTRY. ⚠️ Release note: not checked, changelogPath is set but $CLOG does not exist."
 elif { git diff "$MB" -- "$HIST" | sed -n 's/^+//p'; git ls-files --others --exclude-standard -- "$HIST" | while IFS= read -r F; do cat "$F"; done; } \
      | grep -qE '^\*\*Changelog:\*\* none — *[^ ]'; then
   echo "[doc-gate] PASS — history: $ENTRY. Release note: none, reason given in the entry."
@@ -1407,7 +1408,7 @@ Draft status is the mechanical signal the human merge gate trusts; the manifest 
   ```markdown
   ## 🚫 NOT READY TO MERGE — unresolved blockers
   <!-- flow:not-ready-manifest -->
-  - [<rigor|security|a11y|verify-build|coverage|skip-audit|visual-deliverable|toolchain>] <finding> — needs: <secret rotation | design decision | dep vetting | regression fix | re-run | reconcile | declare + fence | hand-author | human-waive> — candidate resolutions: <...>
+  - [<rigor|security|a11y|verify-build|coverage|skip-audit|visual-deliverable|toolchain>] <finding> — needs: <secret rotation | design decision | dep vetting | regression fix | re-run | declare + fence | hand-author | human-waive> — candidate resolutions: <...>
     - **What this means:** <plain language, no jargon — what actually did not pass>
     - **What I need from you:** <the one decision, answerable in a word>
     - **What happens then:** <ONLY when it differs from the default stated in the trailer>
@@ -2031,10 +2032,7 @@ If your project has a dev-server skill (e.g., a `/link`-style skill), invoke it 
 | `flow.config.json.preflightCmd` | unset → loud warning, never silent | Step 1c (bounded-retry mechanical preflight, N≤3) |
 | `flow.config.json.sourceFilePatterns` | covers common source/config extensions | Step 1c (docs-only early-exit) |
 | `flow.config.json.typecheckCmd` | unset → loud warning, never silent | Step 3 (post-reviewer-fix one-shot re-check) |
-| `flow.config.json.historyPath` | `dev-docs/history.md` | Step 5 — file or one-file-per-entry directory |
-| `flow.config.json.planPath` | `dev-docs/plan.md` | Steps 3, 5 |
-| `flow.config.json.specPath` | `dev-docs/spec.md` | Step 5 |
-| `flow.config.json.feedbackPath` | `dev-docs/feedback.md` | Step 4a — file or one-file-per-entry directory |
+| doc slots (`historyPath`, `feedbackPath`, `changelogPath`, `planPath`, `specPath`, `roadmapPath`) | `dev-docs/<name>` | the Step 5 table; Step 4a (`feedbackPath`); Step 5b (`historyPath`, `changelogPath`) |
 | `flow.config.json.verifyFindingsPath` | `.flow/verify-findings.json` | Step 4a (FB candidates) + Step 5c (distill source) + Step 7 (`lib/render-test-plan.py` renders the `## Test plan`) |
 | `flow.config.json.visualHistoryPath` | `core-docs/visual-history.html` | Step 5c (durable visual record; created-on-first-write; gated on `uiSurface` + a load-bearing visual decision) |
 | `flow.config.json.lastHarvestedPath` | `~/.claude/plugins/data/flow/contributions/last_harvested.json` | Step 4c (lesson-harvest watermark; only new transcript since last harvest is analyzed) |
