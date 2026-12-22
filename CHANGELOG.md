@@ -1,12 +1,12 @@
 # Changelog
 
-Entries live in [`changelog/`](changelog/) — **one file per release**, `vX.Y.Z.md`.
+Entries live in [`changelog/`](changelog/) — **one file per release note**, `YYYY-MM-DD-<slug>.md` (up to v1.70.0: `vX.Y.Z.md`).
 
-This file is a pointer, not a rollup. A rollup here would recreate the merge conflict that one-file-per-release exists to remove: every release would append to it, so every concurrent PR would collide on the same lines. `ls -v changelog/` is the index; `cat changelog/v*.md` is the full text. Start at [`changelog/README.md`](changelog/README.md).
+This file is a pointer, not a rollup. A rollup here would recreate the merge conflict that one-file-per-release exists to remove: every release would append to it, so every concurrent PR would collide on the same lines. `ls changelog/` is the index. Start at [`changelog/README.md`](changelog/README.md).
 
 This is the **consumer-facing changelog** — read this before upgrading. For per-PR design decisions + tradeoffs, see [`dev-docs/history.md`](dev-docs/history.md) (verbose, internal-tracking).
 
-Format: each entry has a date, version, headline, 2-4 bullets, and an explicit "Breaking changes:" callout.
+Format: each entry has a date, headline, 2-4 bullets, and an explicit "Breaking changes:" callout.
 
 To upgrade: see [`docs/upgrade.md`](docs/upgrade.md).
 
@@ -670,11 +670,3 @@ Breaking changes: none.
 - Pre-v1.0.0 content recoverable via `git checkout pre-flow-plugin`.
 
 **Breaking changes:** install identity changed. Old `assumption-auditor@llm-auditor` users must re-add via `/plugin marketplace add by-dev-tools/flow && /plugin install flow@flow`. GitHub maintains a `byamron/llm-auditor` → `by-dev-tools/flow` redirect, so old clones still pull from the same place. The old user-scope `extraKnownMarketplaces.llm-auditor` key continues to resolve at the URL level but is invisible to the resolver (`enabledPlugins.<plugin>@<marketplace>` matches the marketplace's `name` field, NOT the user-scope settings key) — see FB-0005 and `docs/migration.md` for the install verification step that catches this.
-
----
-
-## Notes on versioning
-
-- Flow follows **semver as a discipline, not a contract**. Patch bumps (`1.2.x`) aim to be additive; minor bumps (`1.y.0`) add user-visible surface; major bumps (`x.0.0`) are reserved for breaking changes (none have happened). The discipline is enforced by `lens-staff-engineer` review + `/flow:doctor` Check 2.5 + author care — there is no mechanical gate today that BLOCKS a breaking change from landing in a patch bump. Always verify upgrades with `/flow:doctor`; treat any patch-level regression as a bug worth filing.
-- The plugin manifest version (`plugins/flow/.claude-plugin/plugin.json`) and marketplace metadata version (`.claude-plugin/marketplace.json`) are kept in sync.
-- **Docs-only changes at the repo root** (e.g., this CHANGELOG itself, `docs/upgrade.md`) ship without a version bump — they don't change plugin behavior and consumers fetch them from GitHub directly, not via `/plugin install`.

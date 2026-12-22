@@ -56,7 +56,7 @@ session that cost three measurement failures, a capability-claims-expire correct
 FB-collision pattern — all lost at teardown.
 
 **What to do — an instruction, not a mechanism.** Write your own lessons **straight into the
-project's feedback doc** as `FB-XXXX` entries (claim the number in the reservations doc first — `dev-docs/reserved-feedback-numbers.md` in *this* repo; the slot-resolved equivalent elsewhere), then
+project's feedback doc** as dated entries, then
 land them as a small docs PR like any other change.
 
 **Do it when the lesson lands, not at archive time.** "Before archiving" is the obvious trigger and
@@ -72,7 +72,7 @@ ordinary route for any doc change, and it does not make the seat a feature-shipp
 Resolve the destination from **`flow.config.json.feedbackPath`**, never a hardcoded filename — the
 slot is the contract, and it stays correct if the doc's on-disk shape changes (e.g. a
 one-file-per-entry split). If that path resolves to a directory rather than a single file, add one
-file per entry there using the same `FB-XXXX` fields; the *fields* are the format, the file layout is
+file per entry there (`YYYY-MM-DD-<slug>.md`) using the same fields; the *fields* are the format, the file layout is
 not.
 
 **Why no mechanism.** The queue exists to carry a lesson **across a repo boundary**. The orchestrator

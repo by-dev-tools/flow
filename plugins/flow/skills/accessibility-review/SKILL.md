@@ -232,7 +232,7 @@ When invoked standalone (not via `/flow:ship`):
 - **BLOCKER `[auto-fixable]`** — fix in workspace. Re-run typecheck via `flow.config.json.typecheckCmd` (loud-warning fallback if unset). Manually verify keyboard nav for the fix where applicable.
 - **BLOCKER `[decision-required]`** — do **not** best-effort it; surface candidate fixes + the design/human input needed. (Via `/flow:ship`, this routes to the draft-PR manifest — accumulated at Step 2, triaged at Step 7a.5, and, if still unresolved, carried into the Step 8 decision list.)
 - **NIT** — fix if cheap.
-- **FOLLOW-UP** — capture to `flow.config.json.{roadmapPath,planPath}` (defaults `dev-docs/*`; consumer projects typically `core-docs/*`). **Never only in the PR body.**
+- **FOLLOW-UP** — capture in this PR's own history entry (`flow.config.json.historyPath`) under `### Follow-ups`. **Never only in the PR body.**
 
 ## 5. Report
 
@@ -256,5 +256,4 @@ Same convention as `/flow:security-review`: standalone → user; via `/flow:ship
 | `flow.config.json.typecheckCmd` | unset → loud warning | Step 4 (post-fix re-check) |
 | `flow.config.json.designLanguagePath` | `dev-docs/design-language.md` | Project context (optional doc) |
 | `flow.config.json.feedbackPath` | `dev-docs/feedback.md` | Project context — file or one-file-per-entry directory |
-| `flow.config.json.roadmapPath` | `dev-docs/roadmap.md` | Step 4 (FOLLOW-UP routing) |
-| `flow.config.json.planPath` | `dev-docs/plan.md` | Step 4 (FOLLOW-UP routing) |
+| `flow.config.json.historyPath` | `dev-docs/history.md` | Step 4 (FOLLOW-UP routing) |

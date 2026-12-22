@@ -29,7 +29,8 @@ What is pinned, over EVERY description field in both manifests:
              view (also `claude plugin details`). A hand-maintained copy in the
              description is redundant AND can go stale in a way the generated one
              cannot. Capability words, not a command catalog.
-  version  — the version fields across the two manifests agree.
+  version  — neither manifest declares one. A plugin without a version updates on every
+             commit; a declared one is a line every open PR has to claim.
   frontmatter — the same no-version-token rule over every shipped skill's
              frontmatter `description:`. FB-0078's rule names the whole class
              ("any consumer-visible string flow writes but never reads back
@@ -175,6 +176,14 @@ def frontmatter_description(skill_md: Path) -> str | None:
     return " ".join(val.split())
 
 
+def declared_versions(plugin: dict, mkt: dict) -> list[str]:
+    """Every place either manifest declares a version for flow."""
+    fields = [("plugin.json", plugin), ("marketplace", mkt),
+              ("marketplace metadata", mkt.get("metadata") or {})]
+    fields += [("marketplace entry", p) for p in mkt.get("plugins") or [] if p.get("name") == "flow"]
+    return [f"{label} declares version {d['version']}" for label, d in fields if "version" in d]
+
+
 def main() -> int:
     fails = 0
     total = 0
@@ -259,12 +268,18 @@ def main() -> int:
     check("desc-parity", plugin_desc == parity_entry.get("description", ""),
           "plugin.json and the matching marketplace entry's description must be identical")
 
-    # ---- version parity across the two manifests ----
-    versions = {plugin.get("version"),
-                (mkt.get("metadata") or {}).get("version"),
-                parity_entry.get("version")}
-    check("version-parity", len(versions) == 1 and None not in versions,
-          f"version fields disagree: {versions}")
+    # ---- no declared version, over every field that could carry one ----
+    # Paired with flow's entry being found at all (parity above): an empty manifest declares
+    # no version either.
+    declared = declared_versions(plugin, mkt)
+    check("no-version-declared", not declared,
+          f"{declared} — Claude Code uses the commit when there is none; a declared version is "
+          "what every concurrent PR collides on")
+    for where, p, m in (("plugin.json", {"version": "1.0.0"}, {}),
+                        ("metadata", {}, {"metadata": {"version": "1.0.0"}}),
+                        ("entry", {}, {"plugins": [{"name": "deep-dives"},
+                                                   {"name": "flow", "version": "1.0.0"}]})):
+        check(f"no-version-declared-detects:{where}", bool(declared_versions(p, m)), "missed it")
 
     # ---- the same rule over frontmatter descriptions (the rest of the class) ----
     # Agents as well as skills: an `agents/*.md` description is dispatch text loaded on
@@ -379,10 +394,10 @@ def main() -> int:
     NEG_WIN = 70        # chars either side of the CLAIM phrase
 
     # Surfaces that genuinely DO auto-load and are not rule-skills — the consumer's own
-    # CLAUDE.md block, the statusDocs orientation files, project-scope .claude/rules. Matched
+    # CLAUDE.md block, orientation files, project-scope .claude/rules. Matched
     # against the claim window, not the line.
     OTHER_MECHANISM = re.compile(
-        r"statusSurfaceCandidates|orientation|status surface|auto-loads? into (?:every|a) session|"
+        r"orientation|auto-loads? into (?:every|a) session|"
         r"\.claude/rules|safety\.md|auto-load rules present|CLAUDE\.md", re.IGNORECASE)
 
     lint_roots = [ROOT / "README.md", ROOT / "docs", ROOT / "template",

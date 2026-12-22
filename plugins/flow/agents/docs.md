@@ -28,7 +28,7 @@ The spawning skill should pass these doc paths (resolved from `flow.config.json`
 
 - **History doc** (`flow.config.json.historyPath`; default `dev-docs/history.md`) — to learn the existing entry format and tone, and to avoid duplicating a recent entry.
 - **Plan doc** (`flow.config.json.planPath`; default `dev-docs/plan.md`) — to know which work item this maps to.
-- **Feedback doc** (`flow.config.json.feedbackPath`; default `dev-docs/feedback.md`) — to know whether a new FB entry is warranted.
+- **Feedback doc** (`flow.config.json.feedbackPath`; default `dev-docs/feedback.md`) — to know whether a new feedback entry is warranted.
 - **Branch git log** — `git log --oneline origin/<default-branch>..HEAD` and the relevant diffs (use `git symbolic-ref refs/remotes/origin/HEAD | sed 's@^refs/remotes/origin/@@'` to resolve the default branch).
 
 If the spawning skill doesn't pass paths, default to the consumer convention (`core-docs/*.md`) and note the assumption.
@@ -37,7 +37,7 @@ If the spawning skill doesn't pass paths, default to the consumer convention (`c
 
 ### History-doc entry
 
-Add a new entry at the top of the **Entries** section, newest first, using the format already in the file:
+If the slot is a directory, write a new file `YYYY-MM-DD-<slug>.md`. If it is a single file, add the entry where that file keeps new ones. Use the format already there:
 
 ```
 ### [Short title of what was shipped]
@@ -57,13 +57,11 @@ Use the `SAFETY` marker for any entry touching error handling, persistence, fall
 
 ### Plan-doc update
 
-- Move shipped items from **Current Focus** / **Active Work Items** → **Recently Completed** (keep the last 3–5).
-- Refresh **Current Focus** to reflect what's next.
-- Clear stale **Handoff Notes** if the work they describe is done.
+- Tick boxes and set the status in this PR's own block. Leave other blocks alone, so two open PRs can merge in either order.
 
 ### Feedback-doc (if applicable)
 
-If the user gave a correction, preference, or direction during this work that isn't already captured: add a synthesized entry. Use the next sequential FB-XXXX. The bar: would a future session benefit from this rule?
+If the user gave a correction, preference, or direction during this work that isn't already captured: add a synthesized entry as `YYYY-MM-DD-<slug>.md` (or append, if the slot is a single file). Entries have no number. The bar: would a future session benefit from this rule?
 
 ## Bar
 

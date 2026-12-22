@@ -244,8 +244,8 @@ makes an OPEN PR give up immediately (fail-fast) instead of polling.
 
 ## 3. Doc-currency — call `/flow:land` ONCE for the group (composition; FB-0077)
 
-Now that the merges are confirmed, the forward docs need reconciling: flipping each item to
-"merged (#N)" across roadmap / plan / history, checking CHANGELOG currency, and opening a small
+Now that the merges are confirmed, the forward docs need reconciling: removing each finished item from
+the roadmap, marking each PR's plan block "merged (#N)", and opening a small
 `docs: land …` PR. That is exactly `/flow:land`'s job, and it takes the **whole list in one call**,
 producing **one** PR for the group. **Call it — do not reimplement it here**, do not call it once
 per PR, and do not degrade it into a note asking the human to run it themselves. This step is
@@ -323,7 +323,7 @@ whole group**, not per PR: the window is the session's transcript, which does no
 and synthesizing it N times would only re-find the same lessons N times. **v1 writes only
 user-scope stores** (agent memory + the `/flow:contribute` queue), reusing the exact machinery
 `/flow:ship` Step 4b/4c already uses. It does **NOT** write the repo `feedbackPath` doc
-(`dev-docs/feedback/`) — that would mean committing an `FB-XXXX` to a just-merged branch;
+(`dev-docs/feedback/`) — that would mean committing a feedback entry to a just-merged branch;
 deferred to v1b (the transcript-timestamp watermark + an FB-inbox). **Content-match dedup** makes
 an overlapping window safe: a lesson ship already captured re-matches its existing entry and
 appends a fire-log date instead of duplicating (no watermark needed for v1).

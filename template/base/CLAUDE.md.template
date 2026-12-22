@@ -8,17 +8,15 @@
 
 ## Current status
 
-<!-- flow:status -->
-Pre-v1: scaffolding the first feature. ▶ Next: {{FIRST_WORK_ITEM}}.
-<!-- /flow:status -->
+Pre-v1: scaffolding the first feature.
 
-> This block auto-loads into every session — it's the forward-looking map a fresh agent reads first. `/flow:ship` Step 5a keeps it current (it's declared in [`flow.config.json`](./flow.config.json) `statusDocs`), so edit only the text between the `flow:status` fences and never remove the fence comments. If you delete the `statusDocs` entry, `/flow:ship` Step 5a.5 will still nag when this line drifts after a merge.
+> Keep this short, and point to `core-docs/plan.md` and `core-docs/roadmap.md` for what's next. Flow doesn't update this section: status copied here goes stale, and every open PR would edit the same line.
 
 ## Workflow — this project follows the `flow` plugin's 11-step loop
 
 Canonical loop reference: the [flow plugin's `docs/workflow.md`](https://github.com/by-dev-tools/flow/blob/main/plugins/flow/docs/workflow.md). In-session reminder: `/flow:workflow-help`. Setup verification: `/flow:doctor`.
 
-Project-specific configuration: [`flow.config.json`](./flow.config.json) at repo root. 41 slots; defaults documented in the [flow plugin's `schema/flow.config.schema.json`](https://github.com/by-dev-tools/flow/blob/main/plugins/flow/schema/flow.config.schema.json).
+Project-specific configuration: [`flow.config.json`](./flow.config.json) at repo root. 39 slots; defaults documented in the [flow plugin's `schema/flow.config.schema.json`](https://github.com/by-dev-tools/flow/blob/main/plugins/flow/schema/flow.config.schema.json).
 
 > **About `${CLAUDE_PLUGIN_ROOT}` references below:** that env var resolves at skill-invocation time inside the plugin (to the plugin's installed root). When you see it in this doc, it's the symbolic path the plugin uses internally. The corresponding browsable URLs are linked above and throughout. You don't need to set the env var yourself — it's plugin-side machinery.
 
@@ -34,8 +32,8 @@ Three layers, in order of decreasing strength:
 |---|---|---|
 | `general` | Opening a non-trivial request, writing/editing a plan, committing, opening a PR, absorbing new scope, deciding to auto-advance into `/flow:ship` | Workflow discipline, scope, autonomy guardrails, "never merge" |
 | `plan-discipline` | Writing, editing, or reviewing a plan; declaring acceptance criteria; choosing a mode | Required plan fields (mode, goal, scope in/out, spec-walk, confidence verdicts) + LOW = automatic human gate |
-| `documentation` | Adding a history entry, synthesizing a correction into a feedback entry, updating roadmap/spec | Format rules (history entry shape, FB-XXXX entry shape, memory entry shape) |
-| `exploration` | Finishing code or UI work, before `/flow:ship` | Grep this project's `roadmap.md § Exploration` for `Surfaces when:` triggers matching the file you're editing |
+| `documentation` | Adding a history entry, synthesizing a correction into a feedback entry, updating roadmap/spec | Format rules (history entry shape, feedback entry shape, memory entry shape) |
+| `exploration` | Finishing code or UI work, before `/flow:ship` | Grep the history entries and `roadmap.md § Exploration` for `Surfaces when:` triggers matching the file you're editing |
 
 **Project-side rules ARE path-activated** — `.claude/rules/*.md` with `paths:` frontmatter is the mechanism that genuinely fires on a file read, and this project owns these files:
 
@@ -78,7 +76,7 @@ After the assumption surface, `/flow:ship` runs hard pre-flight gates (Step 1a s
 | `core-docs/plan.md` | Current focus, active work items, handoff notes |
 | `core-docs/roadmap.md` | Horizons (Now / Next / Later) + § Exploration |
 | `core-docs/history.md` | Per-PR decision log: what + why + tradeoffs |
-| `core-docs/feedback.md` | User feedback synthesized to rules (FB-XXXX) |
+| `core-docs/feedback.md` | User feedback synthesized to rules |
 | `core-docs/design-language.md` | (UI projects) Tokens, axioms, components, motion — read before any UI change |
 | `core-docs/visual-history.html` | (UI projects) Durable visual record — the picture companion to `history.md`; curated, reverse-chronological. Created-on-first-write + grown by `/flow:ship` Step 5c; never hand-edit the markers. |
 

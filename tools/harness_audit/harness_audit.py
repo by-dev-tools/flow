@@ -425,7 +425,7 @@ SHIP_SECTION_CLASSIFICATION: dict[str, tuple[str, str]] = {
         "AMBIGUOUS", "mostly judgment + local doc/memory writes, but Step 4c.iv runs `git add` to stage the lesson flush",
     ),
     "5. Update project docs": (
-        "PURE", "doc edits + the 5b doc-currency gate; no git commit/push/gh calls",
+        "PURE", "doc edits + the 5b doc gate; no git commit/push/gh calls",
     ),
     "6. Commit": ("IMPURE", "runs `git commit`"),
     "7. Push and PR": ("IMPURE", "runs `git push` and `gh pr create`/`gh pr edit`, writes the PR body/draft state"),

@@ -480,11 +480,11 @@ $FIELDS
 EOF
 
     if [ "$DRY" = "1" ]; then
-        echo "[flow-currency] installed flow $INST · marketplace HEAD $MKT · this branch declares $BR" >&2
+        echo "[flow-currency] installed flow $INST · marketplace HEAD $MKT · this branch is at $BR" >&2
         echo "[flow-currency] update_available=$AVAIL (computed WITHOUT refreshing the clone," >&2
         echo "   so a 'False' here may only mean the local clone is pinned too)" >&2
         apply_update
-        say "[flow-currency] [dry-run] installed flow $INST · marketplace HEAD $MKT · this branch declares $BR · update_available=$AVAIL. Nothing was changed."
+        say "[flow-currency] [dry-run] installed flow $INST · marketplace HEAD $MKT · this branch is at $BR · update_available=$AVAIL. Nothing was changed."
         echo "[flow-currency] NOTE: 'restart required to apply' — a real run would leave THIS" >&2
         echo "   session on $INST. The PR body's version rows report what actually ran." >&2
         exit 0
@@ -493,7 +493,7 @@ EOF
     if [ "$AVAIL" = "False" ]; then
         # Genuinely current against the refreshed clone, so no update is attempted.
         # But the two predicates are not one: `report_drift` can still be TRUE here
-        # (a feature branch declares an unreleased version by construction — the
+        # (a feature branch that edits the plugin differs from every release — the
         # steady state of every flow branch), and this hook is the ONLY in-session
         # surface resolved from the CHECKOUT rather than the stale install. So it is
         # the only thing that can say so on a session whose installed ship prose is
@@ -503,8 +503,8 @@ EOF
             #
             # Decided by the orchestrator, 2026-10-03, reversing the first cut. On this
             # non-acting path, drift is overwhelmingly the NORMAL dev-branch case: a
-            # feature branch declares the next unreleased version by construction, so
-            # the install is "behind the branch" on every session of every flow branch.
+            # feature branch that edits the plugin differs from every release, so this
+            # is true on every session of every such branch.
             # That made it the most-read line in the hook and the least actionable —
             # there is nothing to do about it, and the restart it used to suggest cannot
             # make an installed release match an unreleased branch.
@@ -519,8 +519,8 @@ EOF
             # PAIRED, at the orchestrator's condition: a genuinely stale install must
             # STILL produce a stdout verdict, so moving this line cannot hide the real
             # one — `test_hook_drift_is_stderr_only_but_staleness_is_not`.
-            echo "[flow-currency] installed flow $INST is current with the marketplace, but this" >&2
-            echo "   branch declares $BR — the /flow:* skills and reviewers in THIS session come" >&2
+            echo "[flow-currency] installed flow $INST is current with the marketplace, but" >&2
+            echo "   this branch is at $BR and changes the plugin — the /flow:* skills and reviewers in THIS session come" >&2
             echo "   from the INSTALLED copy, not your working tree. Expected on a feature" >&2
             echo "   branch. Check the PR's version rows, which name what ran." >&2
         fi
@@ -535,7 +535,7 @@ EOF
         echo "   which is NOT the same as 'no'. Updating anyway; the update is idempotent and" >&2
         echo "   a no-op costs one CLI boot, while skipping costs a whole session's staleness." >&2
     else
-        echo "[flow-currency] installed flow $INST · marketplace HEAD $MKT · this branch declares $BR" >&2
+        echo "[flow-currency] installed flow $INST · marketplace HEAD $MKT · this branch is at $BR" >&2
         echo "[flow-currency] updating the installed plugin…" >&2
     fi
 

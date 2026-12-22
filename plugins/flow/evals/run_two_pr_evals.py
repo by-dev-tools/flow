@@ -1,0 +1,280 @@
+#!/usr/bin/env python3
+"""Two PRs opened from the same `main` must merge in either order with no hand edit to docs.
+
+This reads the write table out of `/flow:ship` Step 5 (`<!-- flow:doc-writes -->`), plays two PRs by
+it in a real git repo, and merges both orders. Changing a rule in the table changes what is played,
+so the table is what is tested. It cannot test that an agent obeys the table.
+
+Known gap, on purpose: two branches that each ADD a plan block at the same spot still conflict. The
+fixture gives both PRs a block that is already on main, which is the only case Step 5 writes.
+
+Deletion criterion (FB-0088): delete with the write table, when a project's docs move to a sink that
+is not files in the repo.
+"""
+
+import json
+import re
+import subprocess
+import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from eval_utils import commit, fenced_block, git_repo
+
+HERE = Path(__file__).resolve().parent
+FLOW = HERE.parent
+REPO = FLOW.parent.parent
+SHIP = (FLOW / "skills/ship/SKILL.md").read_text(encoding="utf-8")
+failures, checks = [], []
+
+
+def check(name, ok, detail=""):
+    checks.append(name)
+    if not ok:
+        failures.append(f"{name}: {detail}")
+
+
+def git(cwd, *args):
+    return subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t", *args],
+                          cwd=cwd, capture_output=True, text=True)
+
+
+# ------------------------------------------------------------- the write table
+
+PATHS = {"historyPath": "docs/history", "feedbackPath": "docs/feedback", "changelogPath": "changelog",
+         "planPath": "docs/plan.md", "specPath": "docs/spec.md", "roadmapPath": "docs/roadmap.md"}
+FAR = "\n".join(f"unrelated line {i}" for i in range(12))
+
+
+def base_files():
+    owned = "\n\n".join(f"### {w}\n- [ ] {w} works\nStatus: open\n\n{FAR}" for w in ("alpha", "beta"))
+    return {"docs/history/README.md": "h\n", "docs/feedback/README.md": "f\n",
+            "changelog/README.md": "c\n", "docs/plan.md": f"# Plan\n\n{owned}\n",
+            "docs/spec.md": f"# Spec\n\n{owned}\n", "docs/roadmap.md": f"# Roadmap\n\n## Now\n\n{FAR}\n"}
+
+
+def write_table():
+    m = re.search(r"<!-- flow:doc-writes -->\n(.*?)<!-- /flow:doc-writes -->", SHIP, re.S)
+    rows = re.findall(r"^\| ([^|]+) \| `(\w+)` \| ([\w-]+) \|", m.group(1), re.M) if m else []
+    return {slot: rule for _, slot, rule in rows}
+
+
+def play(root, who, rules):
+    """The files one PR leaves behind, following `rules`."""
+    out = {}
+    for slot, rule in rules.items():
+        path = PATHS[slot]
+        if rule == "new-file":
+            out[f"{path}/2026-01-02-{who}.md"] = f"## 2026-01-02 — {who}\n"
+            continue
+        text = (root / path).read_text() if (root / path).is_file() else ""
+        if rule == "own-lines":
+            out[path] = text.replace(f"- [ ] {who} works\nStatus: open",
+                                     f"- [x] {who} works\nStatus: shipped by {who}")
+            assert out[path] != text, (slot, who)
+        elif rule == "prepend-headline":        # what Step 5a used to do to the roadmap
+            out[path] = text.replace("## Now\n\n", f"## Now\n\n**Just shipped:** {who}\n\n")
+        elif rule == "next-number":             # what Step 4a used to do for feedback
+            out[f"{path}/FB-0147.md"] = f"### FB-0147: {who}\n"
+        elif rule != "untouched":
+            raise ValueError(f"the table names a rule this eval does not know: {rule!r}")
+    return out
+
+
+def merge_both_orders(rules):
+    """[(order, conflicted, files on main at the end)]"""
+    results = []
+    for order in (("alpha", "beta"), ("beta", "alpha")):
+        with tempfile.TemporaryDirectory() as t:
+            root = git_repo(Path(t) / "r", base_files())
+            for who in order:
+                git(root, "checkout", "-qb", who, "main~0")
+                commit(root, play(root, who, rules), who)
+                git(root, "checkout", "-q", "main")
+            conflicted = any(git(root, "merge", "-q", "--no-edit", who).returncode for who in order)
+            files = {str(p.relative_to(root)): p.read_text() for p in root.rglob("*.md")}
+            results.append((order, conflicted, files))
+    return results
+
+
+def test_two_prs_merge_in_either_order():
+    rules = write_table()
+    check("table-covers-every-doc-slot", set(rules) == set(PATHS), f"got {sorted(rules)}")
+    for order, conflicted, files in merge_both_orders(rules):
+        check(f"no-conflict-{order[0]}-first", not conflicted, f"rules {rules}")
+        new = {f"{PATHS[s]}/2026-01-02-{w}.md" for s, r in rules.items() if r == "new-file" for w in order}
+        check(f"both-entries-survive-{order[0]}-first", len(new) == 6 and new <= set(files), sorted(files))
+        for slot in ("planPath", "specPath"):
+            check(f"both-edits-survive-{slot}-{order[0]}-first",
+                  all(f"shipped by {w}" in files[PATHS[slot]] for w in order), files[PATHS[slot]])
+
+
+def test_the_retired_rules_do_conflict():
+    """The known positive. Without it, a merge harness that can never conflict looks the same."""
+    for slot, rule in (("roadmapPath", "prepend-headline"), ("feedbackPath", "next-number")):
+        for order, conflicted, _ in merge_both_orders({**write_table(), slot: rule}):
+            check(f"{rule}-conflicts-{order[0]}-first", conflicted, "expected a conflict")
+
+
+# --------------------------------------------------------- the doc gate (Step 5b)
+
+HIST = "docs/history/2026-01-02-x.md"
+NOTE = "changelog/2026-01-02-x.md"
+GATE_CASES = [
+    # (name, files the branch adds, config override, want exit, want text)
+    ("history-and-note", {HIST: "## h\n", NOTE: "## n\n"}, {}, 0, "Release note: changelog/"),
+    ("nothing-written", {"src.txt": "x"}, {}, 1, "no history entry"),
+    ("note-but-no-history", {NOTE: "## n\n"}, {}, 1, "no history entry"),
+    ("old-entry-edited-is-not-a-new-one", {"docs/history/old.md": "changed\n", NOTE: "n\n"}, {}, 1,
+     "no history entry"),
+    ("only-the-readme-edited", {"docs/history/README.md": "changed\n", NOTE: "n\n"}, {}, 1,
+     "no history entry"),
+    ("only-a-readme-added", {"docs/history/sub/README.md": "new\n", NOTE: "n\n"}, {}, 1,
+     "no history entry"),
+    ("history-without-note", {HIST: "## h\n"}, {}, 1, "no release note"),
+    ("note-waived-with-reason", {HIST: "## h\n\n**Changelog:** none — tests only\n"}, {}, 0,
+     "reason given"),
+    ("note-waived-without-reason", {HIST: "## h\n\n**Changelog:** none — \n"}, {}, 1,
+     "no release note"),
+    ("no-changelog-slot", {HIST: "## h\n"}, {"changelogPath": None}, 0, "N/A"),
+    ("changelog-slot-points-nowhere", {HIST: "## h\n"}, {"changelogPath": "nope"}, 0, "N/A"),
+    ("single-file-docs", {"H.md": "old\nnew\n", "C.md": "old\nnew\n"},
+     {"historyPath": "H.md", "changelogPath": "C.md"}, 0, "history: H.md"),
+    ("single-file-history-untouched", {"C.md": "old\nnew\n"},
+     {"historyPath": "H.md", "changelogPath": "C.md"}, 1, "no history entry"),
+]
+
+
+def run_gate(case, *, committed, origin=True):
+    _, files, cfg, _, _ = case
+    with tempfile.TemporaryDirectory() as t:
+        config = {k: v for k, v in {"defaultBranch": "main", **PATHS, **cfg}.items() if v}
+        up = git_repo(Path(t) / "up", {**base_files(), "docs/history/old.md": "old\n", "H.md": "old\n",
+                                       "C.md": "old\n", "flow.config.json": json.dumps(config)})
+        root = up
+        if origin:
+            root = Path(t) / "clone"
+            git(t, "clone", "-q", str(up), str(root))
+            git(root, "checkout", "-qb", "work")
+        if committed:
+            commit(root, files, "work")
+        else:
+            for rel, body in files.items():
+                (root / rel).parent.mkdir(parents=True, exist_ok=True)
+                (root / rel).write_text(body)
+        p = subprocess.run(["bash", "-c", fenced_block(SHIP, "### 5b.")], cwd=root,
+                           capture_output=True, text=True)
+        return p.returncode, p.stdout + p.stderr
+
+
+def test_doc_gate():
+    for case in GATE_CASES:
+        for committed in (True, False):
+            rc, out = run_gate(case, committed=committed)
+            how = "committed" if committed else "uncommitted"
+            check(f"gate-{case[0]}-{how}", rc == case[3] and case[4] in out, f"rc={rc} {out!r}")
+    rc, out = run_gate(GATE_CASES[0], committed=True, origin=False)
+    check("gate-no-merge-base-blocks", rc == 1 and "merge base" in out, f"rc={rc} {out!r}")
+
+
+# ------------------------------------------------------------- what agents are told
+
+# Text that tells an agent to take the next number, or name a file by one.
+CLAIMS = re.compile(r"FB-XXXX|reserved-feedback-numbers|next (?:free |available )?(?:FB |feedback )?"
+                    r"(?:number|id|value)\b|claim(?:ing|s)? (?:a|an|the|any) (?:\w+ )?(?:number|id)\b"
+                    r"|v?X\.Y\.Z\.md|bump the version", re.I)
+# Each entry: a file, and text on the line that makes the mention not an instruction.
+ALLOWED = [
+    ("changelog/README.md", "Notes up to v1.70.0 are named"),
+    ("docs/upgrade.md", "keep their `vX.Y.Z.md` names"),
+    ("skills/ship/SKILL.md", "Existing `vX.Y.Z.md` files stay"),
+    ("skills/ship/SKILL.md", "FB-XXXX"),          # "no internal vocabulary"
+    ("skills/ship/SKILL.md", "There is no number to pick"),
+    ("feedback/README.md", "would have to be claimed"),
+]
+
+
+def instruction_files():
+    globs = ("plugins/flow/skills/**/*.md", "plugins/flow/agents/*.md", "plugins/flow/docs/*.md",
+             "plugins/flow/schema/*.json", "plugins/flow/skills/**/*.py", "plugins/flow/skills/**/*.sh",
+             "template/**/*", "docs/*.md", ".claude/rules/*.md", ".claude/agents/*.md",
+             ".claude/skills/**/*.md", "CLAUDE.md", "README.md", "CONTRIBUTING.md",
+             "changelog/README.md", "dev-docs/README.md", "dev-docs/workflow.md",
+             "dev-docs/feedback/README.md", "dev-docs/history/README.md")
+    return sorted({p for g in globs for p in REPO.glob(g)
+                   if p.is_file() and p.suffix not in (".png", ".pyc")})
+
+
+def test_no_number_claims():
+    files = instruction_files()
+    check("instruction-files-found", len(files) > 60, len(files))
+    hits = []
+    for p in files:
+        rel = str(p.relative_to(REPO))
+        for n, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
+            if CLAIMS.search(line) and not any(rel.endswith(f) and t in line for f, t in ALLOWED):
+                hits.append(f"{rel}:{n}: {line.strip()[:120]}")
+    check("no-number-claims", not hits, "\n    " + "\n    ".join(hits))
+    # Known positives, quoted from the instructions this phase removed.
+    for old in ("add a synthesized entry (FB-XXXX format)",
+                "Claim any contested number (version, feedback id) MECHANICALLY by pushing the file",
+                "either is at or above your claim, take the next free value and re-sweep",
+                "one file per release (`vX.Y.Z.md`)"):
+        check(f"detects: {old[:40]}", bool(CLAIMS.search(old)), "the detector misses it")
+    # And the replacement has to be there: deleting the instruction outright would also be "clean".
+    for rel in ("plugins/flow/skills/ship/SKILL.md", "plugins/flow/skills/documentation/SKILL.md", "plugins/flow/skills/spawn/SKILL.md",
+                "plugins/flow/agents/docs.md", "dev-docs/feedback/README.md", "changelog/README.md",
+                "template/base/core-docs/feedback/README.md", "template/base/changelog/README.md",
+                ".claude/agents/docs.md", "CLAUDE.md"):
+        check(f"dated-name-instructed-{rel}",
+              "YYYY-MM-DD-<slug>.md" in (REPO / rel).read_text(encoding="utf-8"), "missing")
+
+
+# Text that sends a deferred item to a spot every PR shares.
+SHARED_SPOT = re.compile(r"(?:add|append|write|record|captur\w+|rout\w+)\b[^.\n]{0,60}\b(?:to|in|into) "
+                         r"[^.\n]{0,24}\b(?:roadmap|plan\.md)", re.I)
+ROUTERS = ("skills/ship", "skills/staff-review", "skills/security-review", "skills/accessibility-review",
+           "agents/lens-push-further.md")
+
+
+def test_follow_ups_own_file():
+    for rel in ROUTERS:
+        p = FLOW / rel
+        text = (p / "SKILL.md" if p.is_dir() else p).read_text(encoding="utf-8")
+        check(f"follow-ups-own-file-{rel}", "### Follow-ups" in text and "history entry" in text, "missing")
+        bad = [line.strip()[:140] for line in text.splitlines() if SHARED_SPOT.search(line)
+               and not re.search(r"don't add|never|not .{0,20}roadmap|dev-docs/roadmap\.md|pollute", line, re.I)]
+        check(f"follow-ups-not-shared-{rel}", not bad, bad)
+    for old in ("append each FOLLOW-UP to `roadmap.md` § Next", "Capture to the project's roadmap/plan"):
+        check(f"detects-shared-spot: {old[:30]}", bool(SHARED_SPOT.search(old)), "the detector misses it")
+
+
+def test_doctor_names_retired_slots():
+    fence = fenced_block((FLOW / "skills/doctor/SKILL.md").read_text(encoding="utf-8"), "**Check 2.7")
+    for cfg, want in (({"statusDocs": []}, "statusDocs"), ({"planPath": "p.md"}, ""),
+                      ({"statusDocs": [], "statusSurfaceCandidates": []},
+                       "statusDocs, statusSurfaceCandidates")):
+        with tempfile.TemporaryDirectory() as t:
+            (Path(t) / "flow.config.json").write_text(json.dumps(cfg))
+            out = subprocess.run(["bash", "-c", fence], cwd=t, capture_output=True, text=True).stdout
+        ok = f"[WARN] flow.config.json sets {want}," in out if want else out == ""
+        check(f"doctor-2.7-{sorted(cfg)}", ok, repr(out))
+
+
+def main():
+    tests = [f for n, f in list(globals().items()) if n.startswith("test_")]
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        for fn, fut in [(f, pool.submit(f)) for f in tests]:
+            try:
+                fut.result()
+            except Exception as exc:  # noqa: BLE001
+                failures.append(f"{fn.__name__} raised {type(exc).__name__}: {exc}")
+    for f in failures:
+        print(f"[two-pr] FAIL {f}")
+    print(f"[two-pr] {'FAIL' if failures else 'PASS'} — {len(checks)} checks, {len(failures)} failed")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

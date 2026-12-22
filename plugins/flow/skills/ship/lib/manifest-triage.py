@@ -19,8 +19,7 @@ routing everything to draft.
                        entry (rigor re-runs at 1.0a per #81, skip-audit re-runs
                        at 2a, verify-build spends FB-0012's bounded retry), or is
                        doctrinally barred from one (coverage must not self-declare
-                       a criterion; status-surface must not silently rewrite an
-                       un-fenced human doc).
+                       a criterion).
     class `ask`     -- a decision the human can answer now. The agent drafts the
                        resolution; the human supplies only the approval.
     class `blocked` -- needs an out-of-session human action (rotate a leaked
@@ -245,13 +244,6 @@ KIND_COPY: dict[str, dict[str, str]] = {
         "needs_you": "Approve running the stage, or tell me the skip is fine.",
         "waive_cost": "that check stays un-run for this change",
         "why": "the skip may well be fine — I just can't confirm it from the change itself",
-    },
-    "status-surface": {
-        "clears_when": "reconcile or declare+fence the surface, then re-run the ship 5a.5 scan clean",
-        "means": "A document that orients future sessions still describes shipped work as upcoming.",
-        "needs_you": "Approve the corrected wording I drafted, or tell me to leave the document alone.",
-        "waive_cost": "the document keeps telling future sessions this work is still upcoming",
-        "why": "it's your document, so I won't silently rewrite it",
     },
     "visual-deliverable": {
         "clears_when": ("re-assert ship 7a: a fresh verify-build buffer for this HEAD with >=1 frame, "
@@ -974,8 +966,7 @@ def _read(path: str) -> str:
 # the manifest via `str.splitlines()`, which breaks on ELEVEN characters -- \n \r \r\n
 # \v \f \x1c \x1d \x1e \x85 \u2028 \u2029 -- so a regex listing only the first three
 # left eight holes. Measured, not theorised: a finding containing U+2028 (which arrives in
-# text pasted from web/JS sources, and the [status-surface] producer quotes doc text
-# verbatim) appended ONE physical line, then parsed to ZERO entries, and `classify`
+# text pasted from web/JS sources) appended ONE physical line, then parsed to ZERO entries, and `classify`
 # returned verdict READY over a live [verify-build] blocker -- the exact failure-open this
 # function exists to prevent, reached through the surviving hole. Using splitlines() here
 # means this collapses a SUPERSET of what the parser will treat as a line break, which is the

@@ -30,7 +30,7 @@ Before proceeding, read:
 - Include `SAFETY` marker for any changes to error handling, persistence, or fallback behavior
 
 **`dev-docs/feedback/`:**
-- If the user corrected the approach or expressed a preference during this session, add a NEW file `FB-XXXX-<slug>.md`
+- If the user corrected the approach or expressed a preference during this session, add a NEW file `YYYY-MM-DD-<slug>.md`
 
 ### 2. Commit
 

@@ -4,7 +4,7 @@ User feedback synthesized into actionable guidance. When the user gives feedback
 
 This is not a transcript. Each entry distills feedback into a rule or preference that applies going forward.
 
-`/flow:ship` writes entries at step 4a (user-feedback layer) — **as a new file**, `FB-XXXX-<slug>.md`.
+`/flow:ship` writes entries at step 4a (user-feedback layer) — **as a new file**, `YYYY-MM-DD-<slug>.md`.
 
 ## One file per entry
 
@@ -19,17 +19,16 @@ in the diff.
 Do not add an index file. `ls` **is** the index — and a committed index would recreate the exact conflict this structure
 removes, since every new entry would append a line to it.
 
-## Claiming an FB number
+## No numbers
 
-There is no reservations file. **Claiming a number is pushing the file:** create `FB-XXXX-<slug>.md` and push it before you invest in cross-file `FB-XXXX` references elsewhere. If another branch claims the same number, git reports a **both-added filename conflict** — which cannot be auto-merged and cannot be forgotten. A registry file cannot make that guarantee: it is itself an append-only doc that git merges happily.
+Entries are named by date and cited by filename. A number would have to be claimed, and two open PRs that each take "the next one" collide.
 
 ---
 
 ## How to write an entry
 
 ```
-### FB-XXXX: [Short summary of the feedback]
-**Date:** YYYY-MM-DD
+### YYYY-MM-DD — [Short summary of the feedback]
 **Source:** user correction | user preference | user direction | review feedback
 
 **What was said:** Brief, factual summary of the feedback.
@@ -38,10 +37,6 @@ There is no reservations file. **Claiming a number is pushing the file:** create
 
 **Applies to:** [areas this affects: ux, code, architecture, workflow, etc.]
 ```
-
-### Numbering
-
-Increment from the last entry. Use `FB-0001`, `FB-0002`, etc.
 
 ### Source types
 

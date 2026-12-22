@@ -49,7 +49,7 @@ Flow is a managed-autonomy loop: the agent does the work it can do well; you sta
                      clarity, efficiency; fix in-tree; re-run preflight
  7. /flow:staff-review four lenses in parallel (engineer / UX / design-eng /
                      push-further); BLOCKER + cheap NIT in-tree;
-                     FOLLOW-UP → roadmap/plan
+                     FOLLOW-UP → this PR's history entry
  8. Present          reviewer notes + dev URL + branch state; flag MEDIUM-
                      confidence assumptions for user redirect
  9. Iterate          apply user feedback (sub-loop of 1–7)

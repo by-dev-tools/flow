@@ -96,19 +96,8 @@ def extract_manifest_region(text: str) -> str:
     a NOT-READY PR read as READY and shipped with no behavioural gate. That is
     the precise outcome this whole mechanism exists to prevent.
 
-    **Reachability, stated precisely** (an earlier framing of this overstated it
-    and was corrected by measurement). `[status-surface]` findings quote a
-    verbatim line from a *scanned candidate* — `CLAUDE.md`, `AGENTS.md`,
-    `README.md`, `GEMINI.md`, `.cursorrules`,
-    `.github/copilot-instructions.md`. None of those carries the marker today, so
-    the self-trigger does **not** fire on the current tree. `dev-docs/roadmap.md`
-    does carry the literal marker in prose, but it is the *reference* the scan
-    compares against, not a scanned candidate.
-
-    So: **a latent self-trigger, one docs commit from live** — `README.md`
-    already discusses the not-ready manifest, so a README that gains the literal
-    marker while documenting the sentinel arms it with no adversary involved.
-    Stronger than "crafted payload", weaker than "reachable now".
+    **Reachability.** A finding can quote text flow does not control, such as a
+    declared criterion or a line of the diff, so the marker can arrive in one.
 
     **Honest boundary.** Line-anchoring closes the mid-line case, which is the
     reachable one: a marker quoted inside prose is never alone on its line. It

@@ -2,7 +2,7 @@
 
 How to pick up new flow versions in a project where flow is already installed.
 
-**Per-version what-changed:** [`changelog/`](../changelog/) — one file per release (`vX.Y.Z.md`); `ls -v changelog/` lists them in order.
+**What changed:** [`changelog/`](../changelog/) — one dated file per release note (`YYYY-MM-DD-<slug>.md`), newest with `ls -r changelog/2*`. Flow has no version number: every commit to `main` is an update, and `claude plugin list` shows the commit you have. Notes up to v1.70.0 keep their `vX.Y.Z.md` names.
 
 ## TL;DR — keep flow current automatically
 
@@ -35,13 +35,13 @@ Prefer to update manually? **One command:**
 
 ## When to run it
 
-**TL;DR cadence:** run when you want a specific new feature, OR weekly-ish as hygiene. Patch bumps (`1.2.x → 1.2.y`) are additive — your existing install keeps working between checks. Don't run mid-session, and don't run "just to be safe" before every task. (Or skip the manual ritual entirely by setting `autoUpdate: true` — see the Auto-update section below.)
+**TL;DR cadence:** run when you want a specific new feature, OR weekly-ish as hygiene. Don't run mid-session, and don't run "just to be safe" before every task. (Or skip the manual ritual entirely by setting `autoUpdate: true` — see the Auto-update section below.)
 
 | Trigger | Action |
 |---|---|
-| **Major bump (`x.0.0`)** — e.g., `1.x → 2.0` | **Run before next session.** Read the new release's `changelog/vX.Y.Z.md` "Breaking changes:" block first. |
-| **Minor bump (`1.x.0`)** — new user-visible skills/surface | **Run before next session** in projects where you'll use the new surface. |
-| **Patch bump (`1.2.x → 1.2.y`)** | **Optional.** Batch them — flow's discipline is additive at patch level. Run when CHANGELOG mentions something you want, OR weekly as hygiene. |
+| **A new release note says "Breaking changes:" with anything but "none"** | **Read it, then update before the next session.** |
+| **A new release note adds something you'll use** | Update before the next session. |
+| **Anything else** | Optional. Weekly is plenty. |
 | **`/flow:doctor` reports `[FAIL]`/`[WARN]` you don't recognize** | Run — your installed plugin may be older than your `flow.config.json` expects. |
 | **A skill named in flow's docs isn't in `/help`** | Run — the skill exists in a newer version. |
 | **Mid-session** | Skip — plugins don't pick up changes mid-session anyway. |
@@ -115,14 +115,14 @@ Two possibilities:
 
 **Want the one-file-per-entry doc shape?** It is optional and there is no deadline — single-file docs stay supported and the schema defaults are still files. See [`migration.md` § "Optional — fragmenting an append-only doc"](migration.md#optional--fragmenting-an-append-only-doc-into-one-file-per-entry) for the method and the two gotchas.
 
-Flow follows semver. Major bumps (`x.0.0`) are reserved for breaking changes and are called out in the release's `changelog/vX.Y.Z.md` with an explicit "Breaking changes:" block. Minor bumps (`1.y.0`) add user-visible surface. Patch bumps (`1.2.x`) follow flow's discipline of additive-only changes — but verify each upgrade with `/flow:doctor` regardless; the discipline is enforced by lens-staff-engineer + Check 2.5 + author care, not by tooling.
+A breaking change is called out in its release note, under "Breaking changes:". Run `/flow:doctor` after each update; the note is written by hand, not enforced by tooling.
 
-If a patch upgrade DOES break something, **that's a bug, not a feature**. File an issue at https://github.com/by-dev-tools/flow/issues with:
-- The version you upgraded from + to (read from the `changelog/vX.Y.Z.md` filenames).
+If an update breaks something and no note said so, **that's a bug**. File an issue at https://github.com/by-dev-tools/flow/issues with:
+- The commit you have now (`claude plugin list`), and the one before if you know it.
 - The `/flow:doctor` output (full).
 - The first command that misbehaved.
 
-**Version pinning is not yet supported.** Flow does not currently tag releases at the git-tag level, so `git checkout v1.2.3` won't work. If you need to roll back, the practical path today is: revert the consumer's `/plugin install flow@flow` action by removing flow from `enabledPlugins` in `~/.claude/settings.json` and re-installing after the fix ships. Tracked as a FOLLOW-UP in flow's `dev-docs/plan.md` (release tagging + version-pinning recipe).
+**Pinning is not supported.** If you need to roll back, the practical path today is: revert the consumer's `/plugin install flow@flow` action by removing flow from `enabledPlugins` in `~/.claude/settings.json` and re-installing after the fix ships. Tracked as a FOLLOW-UP in flow's `dev-docs/plan.md` (release tagging + version-pinning recipe).
 
 ## Auto-update (opt-in)
 
@@ -140,7 +140,7 @@ By default, third-party Claude Code marketplaces require manual `/plugin marketp
 }
 ```
 
-**Tradeoff:** auto-update means you'll silently pick up new versions without reading the CHANGELOG. For patch bumps (`1.2.x → 1.2.y`), flow aims to be additive-only — typically safe. For minor + major bumps, you may want to read CHANGELOG first. **Principle:** when a major bump ships (any `x.0.0`), default to auto-update off until you've read the major-bump CHANGELOG; flip back on after you've understood the breaking changes. The discipline (patch = additive, minor = additive user-visible surface, major = breaking changes) is enforced by author care + `lens-staff-engineer` + `/flow:doctor` Check 2.5 — it's not a hard guarantee, so verify each upgrade with `/flow:doctor` regardless of cadence.
+**Tradeoff:** auto-update picks up every change without you reading the release note first. If you'd rather read "Breaking changes:" before updating, leave it off and update by hand. Run `/flow:doctor` after updating either way.
 
 ## Multi-project: once per machine (for user-scope installs)
 

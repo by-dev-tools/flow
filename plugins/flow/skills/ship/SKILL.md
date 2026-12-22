@@ -707,12 +707,9 @@ A docs-only or backend-only PR must rule clean here: those stage skips ARE legit
 
 ## 3. Route follow-ups
 
-Any FOLLOW-UP findings from the (currently manual) reviews — or from `/simplify` / `/flow:staff-review` (PR 2) earlier in the loop — need to land in the right doc:
+Write every FOLLOW-UP from the reviews, and from `/simplify` / `/flow:staff-review` earlier in the loop, into **this PR's own history entry** under a `### Follow-ups` heading: one bullet each, saying what and why it was deferred. Create the entry now if it doesn't exist; Step 5 completes the same file. If a follow-up should come back when someone touches certain files, end its bullet with `Surfaces when: <paths>` so the `exploration` rule-skill can find it.
 
-- Belongs to active work → `flow.config.json.planPath` (default `dev-docs/plan.md` for the plugin's own repo; consumers typically set this to `core-docs/plan.md`). Under the current work item.
-- Larger / future work → `flow.config.json.roadmapPath` (default `dev-docs/roadmap.md`; consumers typically `core-docs/roadmap.md`). Under the relevant horizon.
-
-Mention follow-ups in the PR body for reviewer awareness, but **never only in the PR body** — the doc entry is canonical.
+Don't add follow-ups to the roadmap or plan. Two open PRs would write at the same spot and collide. Mention them in the PR body too, but **never only in the PR body**: the history entry is canonical.
 
 If any new BLOCKER fix changed code, re-run the project's typecheck once before moving on:
 
@@ -741,25 +738,23 @@ Review this conversation (and any prior session since the last PR on this branch
 - User direction — strategic priorities or scope changes.
 - Challenges solved — a non-obvious problem and how it was resolved.
 
-Add new entries to the configured feedback doc following the FB-XXXX format. Increment from the last ID. Skip anything already captured. The bar: would a future session benefit from this rule? If yes, write it down.
+Add new entries to the configured feedback doc. Skip anything already captured. The bar: would a future session benefit from this rule? If yes, write it down.
 
-**One file per entry (FB-0102).** If the slot resolves to a **directory**, write a NEW FILE — never append to a rollup, and never create one. Filename: `FB-XXXX-<kebab-slug-of-the-headline>.md`, with the `### FB-XXXX: ...` heading kept INSIDE the file. There is deliberately no index file to update: `ls` is the index, and a committed index would recreate the very merge conflict one-file-per-entry removes (every entry would append a line to it). If the slot resolves to a single `.md` file, append as before — both shapes are supported, and `${CLAUDE_PLUGIN_ROOT}/lib/resolve-doc-slot.sh` tells you which one you have.
-
-**Claiming the number.** There is no reservations file (deleted in v1.40.0). Creating and pushing the entry file IS the claim: a racing branch gets a both-added filename conflict, which git cannot auto-merge and no protocol can forget. Push it early, before you invest in cross-file `FB-XXXX` references.
+**One file per entry, named by date.** If the slot resolves to a **directory**, write a NEW FILE named `YYYY-MM-DD-<slug>.md`, starting with a `### YYYY-MM-DD — <summary>` heading. Cite an entry by its filename. There is no number to pick: two open PRs that each took "the next number" would collide. Older entries named `FB-<number>-…` keep their names and their citations. Never append to a rollup or add an index; `ls` is the index. If the slot resolves to a single `.md` file, append with the same heading; `${CLAUDE_PLUGIN_ROOT}/lib/resolve-doc-slot.sh` tells you which shape you have.
 
 **Read verify-build findings buffer (if verify-build ran at Step 2).** When Step 2's `Skill("flow:verify-build")` invocation completed (ran, not skipped), read the structured findings at the path resolved from `flow.config.json.verifyFindingsPath` (default `.flow/verify-findings.json`). The buffer's JSON shape is documented at `${CLAUDE_PLUGIN_ROOT}/skills/verify-build/lib/findings-schema.json` with a canonical example at `findings-example.json`.
 
 For each criterion in `findings.criteria[]` with `aggregated_verdict ∈ {FAIL, Unknown}`:
 
-- Treat it as a **candidate** FB-XXXX entry, not a guaranteed write. The per-dimension `evidence` quotes form the candidate's "What was said" field; the criterion text + per-dimension `notes` form the synthesized rule.
-- Apply the source-diversity bar from `${CLAUDE_PLUGIN_ROOT}/docs/workflow.md` § "Continuous improvement": verify-build findings count as ONE review source. A candidate becomes a real FB entry only when paired with a second source (recurrence in time, a second reviewer's finding, or a user correction in this session).
+- Treat it as a **candidate** feedback entry, not a guaranteed write. The per-dimension `evidence` quotes form the candidate's "What was said" field; the criterion text + per-dimension `notes` form the synthesized rule.
+- Apply the source-diversity bar from `${CLAUDE_PLUGIN_ROOT}/docs/workflow.md` § "Continuous improvement": verify-build findings count as ONE review source. A candidate becomes a real feedback entry only when paired with a second source (recurrence in time, a second reviewer's finding, or a user correction in this session).
 - For Unknown-verdict criteria specifically: the candidate's synthesized rule should name what the verify pass could not observe (per the `notes` field) and suggest a verification mechanism for next time (e.g., "add explicit test for empty-required-field path" or "ensure spike rubric covers headline action").
 
-Single-source verify-build findings without pairing source do NOT earn an FB entry — that's the bar protecting against memory-amplification slop (FB-0010 sub-class).
+Single-source verify-build findings without pairing source do NOT earn a feedback entry — that's the bar protecting against memory-amplification slop (FB-0010 sub-class).
 
-**Also derive candidates from resolved open questions.** For each `open_questions[]` entry with `routing = this-iteration` that the human **answered with a correction** during Present (Step 8/9) — i.e. they overruled the `recommended_default` — treat it as a candidate FB: that *is* a user correction, the canonical FB source (blueprint § 4). The question + the human's answer form the candidate's "What was said"; the synthesized rule is the corrected direction. This pairs the visual-decision loop with the feedback pipeline (the same answered questions feed the durable record's "questions carried forward" at Step 5c). The source-diversity bar still applies — a human correction is itself one strong source; pair it as usual before writing.
+**Also derive candidates from resolved open questions.** For each `open_questions[]` entry with `routing = this-iteration` that the human **answered with a correction** during Present (Step 8/9) — i.e. they overruled the `recommended_default` — treat it as a candidate feedback entry: that *is* a user correction, the canonical feedback source (blueprint § 4). The question + the human's answer form the candidate's "What was said"; the synthesized rule is the corrected direction. This pairs the visual-decision loop with the feedback pipeline (the same answered questions feed the durable record's "questions carried forward" at Step 5c). The source-diversity bar still applies — a human correction is itself one strong source; pair it as usual before writing.
 
-If verify-build was skipped at Step 2 (`verifyEnabled=false`, `platform=library|none`, a toolchain absent from this host, or doc-only diff per the skill's self-detection), no buffer read; skip this paragraph. If verify-build ran but the buffer is absent or unreadable, emit a `⚠️ verify-build ran but findings buffer at <path> is missing/unreadable; skipping FB-XXXX synthesis from verify-build` warning and continue — don't block ship on a missing diagnostic artifact (verify-build's verdict was already resolved at Step 2 — a non-converging regression would already be in the draft manifest).
+If verify-build was skipped at Step 2 (`verifyEnabled=false`, `platform=library|none`, a toolchain absent from this host, or doc-only diff per the skill's self-detection), no buffer read; skip this paragraph. If verify-build ran but the buffer is absent or unreadable, emit a `⚠️ verify-build ran but findings buffer at <path> is missing/unreadable; skipping feedback synthesis from verify-build` warning and continue — don't block ship on a missing diagnostic artifact (verify-build's verdict was already resolved at Step 2 — a non-converging regression would already be in the draft manifest).
 
 ### 4b. Agent self-feedback → failure-pattern memory
 
@@ -781,7 +776,7 @@ For each finding from /simplify, /flow:staff-review (4 lenses), /flow:security-r
 
 **4b.iii — Resolve contradictions with the feedback doc.**
 
-If a candidate memory entry contradicts an FB-XXXX in `flow.config.json.feedbackPath`, user feedback wins automatically. Revise the candidate or skip.
+If a candidate memory entry contradicts an entry in `flow.config.json.feedbackPath`, user feedback wins automatically. Revise the candidate or skip.
 
 **4b.iv — Write the entry.**
 
@@ -789,7 +784,7 @@ Path: `~/.claude/projects/<canonical-project>/memory/feedback_<short_snake_name>
 
 **4b.v — Update fire logs on existing entries.**
 
-If a finding this PR matches an EXISTING memory entry's pattern, append `YYYY-MM-DD` to that entry's `Fire log`. When fire-log reaches 2+ entries, the pattern is a promotion candidate — file a roadmap entry naming the preflight rule that would catch it deterministically. Promotion is user-gated (preflight rules are permanent; a bad rule generates false positives forever).
+If a finding this PR matches an EXISTING memory entry's pattern, append `YYYY-MM-DD` to that entry's `Fire log`. When fire-log reaches 2+ entries, the pattern is a promotion candidate — add a Step 3 follow-up naming the preflight rule that would catch it deterministically. Promotion is user-gated (preflight rules are permanent; a bad rule generates false positives forever).
 
 **4b.vi — Trigger fresh-context audit if due.**
 
@@ -931,247 +926,65 @@ window can be answered from PR history alone.
 
 ## 5. Update project docs
 
-For each meaningful change in the diff, update via the config slots (all default to `dev-docs/<name>.md`; consumer projects typically set them to `core-docs/<name>.md`):
+Paths come from the config slots (defaults `dev-docs/<name>`; consumer projects typically `core-docs/<name>`). **Every write below is either a new file or lines only this PR owns, so two open PRs can merge in either order.** `evals/run_two_pr_evals.py` reads this table, plays both PRs, and merges them; change a rule here and it re-tests the rule.
 
-- **`flow.config.json.historyPath`** (default `dev-docs/history.md`) — add an entry with: title, date, branch, what was done, why, design decisions, technical decisions, tradeoffs, lessons learned. Flag with `SAFETY` if it touches persistence, error handling, or fallback behavior.
+<!-- flow:doc-writes -->
+| Doc | Slot | Rule | What to write |
+|---|---|---|---|
+| History | `historyPath` | new-file | one entry per PR (below) |
+| Feedback | `feedbackPath` | new-file | Step 4a's entries |
+| Release note | `changelogPath` | new-file | one note, when users would notice the change |
+| Plan | `planPath` | own-lines | tick boxes and set the status in this PR's own block; leave every other block alone |
+| Spec | `specPath` | own-lines | the lines describing behaviour this PR changed |
+| Roadmap | `roadmapPath` | untouched | nothing; the history entry names the item it closes |
+<!-- /flow:doc-writes -->
 
-**One file per entry (FB-0102).** If the slot resolves to a **directory**, write a NEW FILE — never append to a rollup, and never create one. Filename: `YYYY-MM-DD-<kebab-slug-of-the-title>.md`, with the `## YYYY-MM-DD — Title` heading kept INSIDE the file. There is deliberately no index file to update: `ls` is the index, and a committed index would recreate the very merge conflict one-file-per-entry removes (every entry would append a line to it). If the slot resolves to a single `.md` file, append as before — both shapes are supported, and `${CLAUDE_PLUGIN_ROOT}/lib/resolve-doc-slot.sh` tells you which one you have.
-- **`flow.config.json.specPath`** (default `dev-docs/spec.md`) — if features changed status (planned → shipped) or new features were added, update the features table. If the product surface area changed materially, update the relevant section.
+**No status summary goes in a shared doc**: no "current version" headline, "recently shipped" list or "next up" pointer. What shipped is `ls` over the history and release notes. Copies of it went stale and were the lines PRs collided on.
 
-Do **not** add entries that already exist. Skip silently.
+**History entry.** Title, date, branch, what was done, why, design decisions, technical decisions, tradeoffs, lessons learned, and Step 3's `### Follow-ups`. Mark it `SAFETY` if it touches persistence, error handling, or fallback behavior. If this PR finishes a roadmap item, add `**Closes:** <item title>`; `/flow:land` removes the item after the merge. If `historyPath` is a directory, write a new file `YYYY-MM-DD-<slug>.md` with the `## YYYY-MM-DD — Title` heading inside it. Never append to a rollup or add an index. If it's a single `.md` file, append (that shape still collides; the directory is what prevents it).
 
-### 5a. Doc-currency reconciliation (forward-looking docs — run on EVERY ship)
+**Release note.** If `changelogPath` exists, write `YYYY-MM-DD-<slug>.md` there, with a `## YYYY-MM-DD — <headline>` heading, 2–4 bullets and an explicit "Breaking changes:" line. Existing `vX.Y.Z.md` files stay. If users wouldn't notice the change, put `**Changelog:** none — <reason>` in the history entry instead.
 
-The history entry above is backward-looking. The roadmap "Now" and plan "Current Focus" are **forward-looking** — they're what a cold reader (a new contributor, or the autonomous loop, which is a cold agent on each run) reads to decide what to do next. They rot silently if not reconciled at ship; stale direction is the FB-0010 fan-out class applied to *what to work on*. Reconcile **every ship**, not just when it feels needed:
+Skip anything already written for this PR.
 
-- **`flow.config.json.roadmapPath`** (default `dev-docs/roadmap.md`) "Now" section:
-  - Set the current-version **headline line** — a line of the form `**Plugin at vX.Y.Z ...**` — from the source of truth (the plugin manifest `version`, or the project's `package.json` version); never leave a prior version labeled "current". (Step 5b asserts the version on THIS line specifically, so the "Recently shipped" list below can't mask a stale headline.)
-  - Move the item this PR shipped into a **"Recently shipped"** line; trim the oldest if it exceeds ~5.
-  - Refresh the **▶ Next up** pointer so the single highest-priority next step is unambiguous to a cold reader.
-  - Strip "in flight" from any workstream that merged; log deferred follow-ups under the relevant horizon.
-- **`flow.config.json.planPath`** (default `dev-docs/plan.md`):
-  - Update "Current Focus" to the real current version + state.
-  - Move shipped items from "Active Work Items" → "Recently Completed" (keep last 3–5); clear stale "Handoff Notes".
-- **Reservations:** nothing to clear. `reserved-feedback-numbers.md` was deleted in v1.40.0. With one file per feedback entry, the entry file *is* the reservation: it lands with the PR and needs no separate sweep, which removes the "reservation lingers past merge" gap this step existed to patch (and repeatedly failed to — six renumbering incidents are recorded in that file's own audit trail).
-- **Project-declared status surfaces (`flow.config.json.statusDocs`):** the two docs above are the surfaces flow knows about by name. A project may declare *additional* forward-looking status surfaces — e.g. a `CLAUDE.md` or `README.md` phase/status line that auto-loads into every session and silently rots after a sub-PR merges. Reconcile each one's fenced region to the just-shipped reality (you have that context — same as for "Current Focus"):
+### 5b. Doc gate (mechanical)
 
-  ```sh
-  HELPER="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/status-docs.py"
-  # `entries` prints "<marker>\t<path>" per declared surface; empty/absent statusDocs → no output.
-  # Capture (don't pipe) so a malformed statusDocs (non-array, missing path, bad JSON) surfaces
-  # HERE — a `... | while` would discard the non-zero exit and silently no-op the reconcile step.
-  SD_ENTRIES=$(python3 "$HELPER" entries flow.config.json 2>/tmp/flow-sd-5a-err)
-  if [ $? -ne 0 ]; then
-    echo "⚠️ [status-docs] statusDocs is malformed — cannot reconcile: $(cat /tmp/flow-sd-5a-err 2>/dev/null). Fix the array (each entry needs a string 'path'); Step 5b will BLOCK until it parses." >&2
+Fails when this branch adds no history entry, or adds no release note and doesn't say why.
+
+```sh
+BASE=$(git symbolic-ref refs/remotes/origin/HEAD 2>/dev/null | sed 's@^refs/remotes/origin/@@')
+[ -z "$BASE" ] && BASE=$(jq -r '.defaultBranch // "main"' flow.config.json 2>/dev/null); [ -z "$BASE" ] && BASE=main
+MB=$(git merge-base "origin/$BASE" HEAD 2>/dev/null)
+[ -n "$MB" ] || { echo "⚠️ BLOCKER: doc gate — no merge base with origin/$BASE, so what this branch adds can't be read." >&2; exit 1; }
+HIST=$(jq -r '.historyPath // "dev-docs/history.md"' flow.config.json 2>/dev/null); [ -z "$HIST" ] && HIST=dev-docs/history.md
+CLOG=$(jq -r '.changelogPath // empty' flow.config.json 2>/dev/null)
+# What this branch adds under one slot. A directory counts new entry files; a single file counts any edit.
+written() {
+  if [ -d "${1}" ]; then
+    { git diff --name-only --diff-filter=A --no-renames "$MB" -- "${1}"; git ls-files --others --exclude-standard -- "${1}"; } | grep '\.md$' | grep -v '/README\.md$' | sort -u
+  else
+    { git diff --name-only "$MB" -- "${1}"; git ls-files --others --exclude-standard -- "${1}"; } | sort -u
   fi
-  printf '%s\n' "$SD_ENTRIES" | while IFS="$(printf '\t')" read -r MARKER PATH_; do
-    [ -z "$PATH_" ] && continue
-    if ! python3 "$HELPER" region "$MARKER" "$PATH_" >/dev/null 2>&1; then
-      echo "⚠️ [status-docs] declared surface $PATH_ has no <!-- $MARKER --> … <!-- /$MARKER --> region; cannot reconcile. Add the fence, or remove it from statusDocs." >&2
-    fi
-  done
-  rm -f /tmp/flow-sd-5a-err
-  ```
-
-  For each surface whose region exists, **edit ONLY the text between the `<!-- {marker} -->` and `<!-- /{marker} -->` fences** so the narrative status matches what just shipped (the phase/sub-PR state, the real "next" action). This is a narrow, mechanical region update — **never** restructure the file around it (a consumer's CLAUDE.md may gate broad edits behind a human; the fenced region is the only part flow touches). A declared-but-unfenced surface is a loud `⚠️` here and a hard BLOCKER at Step 5b — fence it, don't skip it.
-
-### 5a.5. Undeclared status-surface drift detection (discovery — routes to draft, never a hard halt)
-
-Steps 5a/5b handle the **declared** (Tier 2) surfaces — the ones a project opted into via `statusDocs`. But the orientation doc a fresh agent reads *first* (`CLAUDE.md`, `AGENTS.md`, `README.md`, …) commonly carries a forward-looking status line that **nobody declared** — so it is invisible to the whole pipeline: 5a touches nothing, 5b prints "none declared", doctor 2.7 has nothing to check. It then silently rots after a merge (the dogfood: a merged sub-PR left `CLAUDE.md` reading "3c is next (not started)" — describing just-shipped work as upcoming; a separate hand PR was needed to fix it). This step closes that adoption gap with **best-effort discovery + drift detection** in the same shape as `/flow:audit-coverage`: LLM judgment, backstopped by the human at the merge gate, routed to the draft manifest — **never** a hard mid-loop halt, **never** a silent auto-edit of an un-fenced human doc.
-
-**Gate: run ONLY when this ship moved forward-looking status.** If neither the plan `## Current Focus` nor the roadmap `## Now` section changed vs the base, there is nothing that could have gone stale — skip explicitly. This is the **same STATUS_MOVED signal** Step 5b computes for its declared-region gate; it is recomputed here (shell blocks don't share scope) via the same tested `status-docs.py section` text path, not a re-implementation of section extraction.
-
-```sh
-SSCAN="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/status-surface-scan.py"
-SDHELP="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/status-docs.py"
-# Re-resolve (separate shell block — not in scope from 5a/5b).
-DEFAULT_BRANCH=$(git symbolic-ref refs/remotes/origin/HEAD 2>/dev/null | sed 's@^refs/remotes/origin/@@')
-[ -z "$DEFAULT_BRANCH" ] && DEFAULT_BRANCH=$(jq -r '.defaultBranch // "main"' flow.config.json 2>/dev/null)
-[ -z "$DEFAULT_BRANCH" ] && DEFAULT_BRANCH=main
-PLAN=$(jq -r '.planPath // "dev-docs/plan.md"' flow.config.json 2>/dev/null); [ -z "$PLAN" ] && PLAN=dev-docs/plan.md
-ROADMAP=$(jq -r '.roadmapPath // "dev-docs/roadmap.md"' flow.config.json 2>/dev/null); [ -z "$ROADMAP" ] && ROADMAP=dev-docs/roadmap.md
-
-# STATUS_MOVED — identical signal to Step 5b (plan Current Focus / roadmap Now
-# section changed vs base), via the shared helper. New file (no base) reads
-# empty → counts as moved (conservative).
-STATUS_MOVED=0
-for pair in "## Current Focus|$PLAN" "## Now|$ROADMAP"; do
-  H=${pair%%|*}; F=${pair#*|}
-  WORK=$(python3 "$SDHELP" section "$H" "$F" 2>/dev/null)
-  BASE=$(git show "origin/${DEFAULT_BRANCH}:${F}" 2>/dev/null | python3 "$SDHELP" section "$H" - 2>/dev/null)
-  [ "$WORK" != "$BASE" ] && STATUS_MOVED=1
-done
-
-if [ "$STATUS_MOVED" -eq 0 ]; then
-  echo "[status-surface] status unchanged this ship — undeclared-candidate scan skipped."
-else
-  # Emits a header naming the N undeclared candidates present + a bounded,
-  # line-numbered status-bearing slice per candidate for the judge below.
-  python3 "$SSCAN" scan flow.config.json 2>/tmp/flow-sss-err
-  [ -s /tmp/flow-sss-err ] && echo "⚠️ [status-surface] scan reported: $(cat /tmp/flow-sss-err)" >&2
-  rm -f /tmp/flow-sss-err
-fi
-```
-
-**Judge each emitted candidate (best-effort, fresh reasoning — same tier as `/flow:audit-coverage`).** For each `----- status-surface candidate: <path> -----` block the scan printed, decide: does this doc name — as "next / upcoming / in progress / not started / TODO" — something the just-reconciled plan/roadmap now marks **shipped/done**, OR point at a PR/phase *older than the current frontier* as the active edge?
-
-**False-positive discipline — flag ONLY with a verbatim drift quote as evidence.** Mere keyword presence is NOT drift: a doc that says "Phase 3c" or "the 3c work" with no stale forward-looking claim is fine. You must be able to quote the exact stale sentence (e.g. `"3c is next (not started)"`). **If you can't quote the stale claim, don't flag it.** When in doubt, don't flag — the declared-surface gate (5b) and the human at the merge gate are the backstops; a false positive that wedged a ship would be worse than a missed nudge (doctor Check 2.9 catches the durable case at setup).
-
-- **A flagged surface → a `[decision-required]` draft-manifest entry** (the same in-memory manifest Step 2 accumulates; it makes the PR a draft at Step 7). Format:
-  Resolve the two scratch paths and **Write** the finding + resolution into them first (Step 2's canonical three-call form — the text never enters a shell word). Then:
-
-  ```sh
-  TRIAGE="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/manifest-triage.py"; [ -f "$TRIAGE" ] || TRIAGE="plugins/flow/skills/ship/lib/manifest-triage.py"
-  python3 "$TRIAGE" scratch-path --name status-surface-finding.txt --name status-surface-resolution.txt || exit 1
-```
-
-Now **use the Write tool** to write the raw finding to the first path printed above and the resolution to the second — verbatim, no added quoting, never a heredoc. Then, as a SEPARATE Bash call (shell state does not survive between calls, so `$TRIAGE` is re-resolved):
-
-```sh
-  TRIAGE="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/manifest-triage.py"; [ -f "$TRIAGE" ] || TRIAGE="plugins/flow/skills/ship/lib/manifest-triage.py"
-  # status-surface-finding.txt ← the path plus the stale forward-looking claim quoted VERBATIM — the Write tool puts it in the file, never in a shell word; this is the producer FB-0108 exists for, since the quote is doc text flow does not control
-  # status-surface-resolution.txt ← the corrected line you DRAFTED verbatim for the human to approve — or declare it in statusDocs and fence the region so it auto-reconciles every ship, or human-waive
-  MANIFEST=$(python3 "$TRIAGE" manifest-path --branch "$(git branch --show-current)") || exit 1
-  python3 "$TRIAGE" add-entry --kind status-surface --needs reconcile \
-    --finding-file "<absolute path CALL 1 printed for status-surface-finding.txt>" --resolution-file "<absolute path CALL 1 printed for status-surface-resolution.txt>" \
-    >> "$MANIFEST" || { echo "⚠️ BLOCKER: add-entry failed — the status-surface entry was NOT recorded." >&2; exit 1; }
-```
-
-  Do **not** silently rewrite the un-fenced doc — the draft item **is** the "propose before editing" proposal (many CLAUDE.mds forbid silent edits; the fix is the human's call, or an opt-in to Tier 2). If the human resolves it in-session by fencing + declaring the surface, it becomes Tier 2 and 5a reconciles it on the next ship.
-- **No candidate drifted (or the scan found 0 undeclared candidates)** → emit the explicit skip line (never a silent pass): `[status-surface] N candidates scanned, none drifted` (take N from the scan header).
-
-This is Tier 1 (discovery → draft). A **declared + fenced** doc is Tier 2 — auto-reconciled by 5a, never a draft item here (the scan excludes declared paths, so it never double-counts).
-
-### 5b. Doc-currency gate (mechanical — fail-and-reconcile; runs HERE, not only in manual `/flow:doctor`)
-
-After 5a, **verify** the reconciliation landed. This is the automatic backstop: it fires in the pipeline on every ship, so "stale docs never happen" doesn't depend on anyone remembering to run `/flow:doctor`. Two assertions run here:
-
-1. **Version-token assertion (versioned projects only).** Asserts the current version (from the plugin/package manifest) appears on the plan/roadmap headline. Cheap + unambiguous, but **silently N/A on projects with no manifest** — so it is NOT the whole gate.
-2. **Marker-coverage assertion (`statusDocs` — runs with or WITHOUT a version manifest).** For each declared status surface: the marker region must exist, and — when this ship *moved forward-looking status* (the plan "## Current Focus" or roadmap "## Now" section changed vs the base) — that region must have changed too. This is the version-manifest-independent backstop that catches the dogfood failure (a `CLAUDE.md` status line left stale while plan/roadmap moved). Narrative correctness stays the judgment of 5a; this only asserts the region was *touched* when status moved.
-
-```sh
-# Resolve the version source of truth: plugin manifest, else root package.json, else N/A.
-VSRC=""
-for cand in plugins/flow/.claude-plugin/plugin.json .claude-plugin/plugin.json package.json; do
-  [ -f "$cand" ] && { VSRC="$cand"; break; }
-done
-if [ -z "$VSRC" ]; then
-  echo "[doc-currency] no versioned manifest found — mechanical version check N/A; 5a reconciliation still applies."
-else
-  VER=$(jq -r '.version // empty' "$VSRC" 2>/dev/null)
-  [ -z "$VER" ] && { echo "⚠️ BLOCKER: doc-currency — $VSRC has no .version; cannot verify currency." >&2; exit 1; }
-  ROADMAP=$(jq -r '.roadmapPath // "dev-docs/roadmap.md"' flow.config.json 2>/dev/null); [ -z "$ROADMAP" ] && ROADMAP=dev-docs/roadmap.md
-  PLAN=$(jq -r '.planPath // "dev-docs/plan.md"' flow.config.json 2>/dev/null); [ -z "$PLAN" ] && PLAN=dev-docs/plan.md
-  # Scope to the current-status section if its heading exists, else the doc's top 40 lines.
-  # TWO different spellings below, for two different languages, and they are NOT interchangeable.
-  # The host substitutes bare \$0-\$9 anywhere in a skill body (FB-0117); \$0 maps to the FIRST
-  # argument token, so `/flow:ship <anything>` used to rewrite this awk program and corrupt the
-  # provenance block it feeds -- the one artifact CLAUDE.md tells every session to read before
-  # trusting a green pipeline.
-  #   shell positional -> ${1}   brace form: not matched by the host's positional regex, and
-  #                              identical to \$1 in POSIX sh.
-  #   awk field        -> $(0)   awk has NO brace form -- ${0} is a SYNTAX ERROR (measured), so
-  #                              the brace fix silently breaks awk while looking correct. awk's
-  #                              field operator takes an expression, and $(0) is the whole record.
-  # Escaping as \$0 was the other candidate and was rejected: the host only processes that escape
-  # when it substitutes at all, and it returns the body untouched for a null argument -- so a
-  # literal \$0 would reach awk in exactly the no-argument case. ${1} and $(0) are inert either way.
-  # (The \$ escapes in THIS comment are load-bearing too: an unescaped mention of a placeholder in
-  # a comment is itself a substitution site. Written the wrong way first; the lint caught it.)
-  sect() { awk -v H="${1}" 'index($(0),H){f=1;next} f&&/^## /{exit} f' "${2}"; }
-  # Assert the version on the current-version HEADLINE line ("**Plugin at vX.Y.Z ...**", written by
-  # 5a) — NOT merely anywhere in the section. Otherwise the 5a "Recently shipped" enumeration (which
-  # also names the version) satisfies the gate while the headline stays stale — the exact drift this
-  # gate exists to catch. Fall back to the whole section when no such headline line exists (consumer
-  # projects that don't use the "Plugin at vX" convention keep the lenient section check).
-  has_ver() {  # ${1} = section text
-    line=$(printf '%s\n' "${1}" | grep -E '^\*\*Plugin at ')
-    if [ -n "$line" ]; then printf '%s' "$line" | grep -qF "$VER"
-    else printf '%s' "${1}" | grep -qF "$VER"; fi
-  }
-  MISS=""
-  scope=$(sect "## Now" "$ROADMAP");          [ -z "$scope" ] && scope=$(head -40 "$ROADMAP" 2>/dev/null)
-  has_ver "$scope" || MISS="$MISS ${ROADMAP}(Now)"
-  scope=$(sect "## Current Focus" "$PLAN");    [ -z "$scope" ] && scope=$(head -40 "$PLAN" 2>/dev/null)
-  has_ver "$scope" || MISS="$MISS ${PLAN}(Current Focus)"
-  if [ -n "$MISS" ]; then
-    echo "⚠️ BLOCKER: doc-currency — current version $VER ($VSRC) is not referenced in:$MISS" >&2
-    echo "   Those forward-looking docs are stale. Reconcile per Step 5a (set 'Now'/'Current Focus' to $VER), then re-run. Do NOT edit this gate to pass." >&2
-    exit 1
-  fi
-  echo "[doc-currency] PASS — $VER referenced in roadmap Now + plan Current Focus."
-fi
-```
-
-**Marker-coverage assertion (`statusDocs`)** — runs **independent of the version block above**, so a project with no `plugin.json`/`package.json` still gets real doc-currency enforcement. Empty/absent `statusDocs` ⇒ clean skip (byte-identical to today). When the ship moved forward-looking status but a declared region was left untouched, this BLOCKS:
-
-```sh
-HELPER="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/status-docs.py"
-ENTRIES=$(python3 "$HELPER" entries flow.config.json 2>/tmp/flow-statusdocs-err)
-if [ $? -ne 0 ]; then
-  echo "⚠️ BLOCKER: doc-currency — statusDocs is malformed: $(cat /tmp/flow-statusdocs-err 2>/dev/null)" >&2
-  echo "   Fix the statusDocs array in flow.config.json (each entry needs a string 'path'), then re-run." >&2
+}
+ENTRY=$(written "$HIST")
+if [ -z "$ENTRY" ]; then
+  echo "⚠️ BLOCKER: doc gate — this branch adds no history entry under $HIST. Write one (Step 5), then re-run." >&2
   exit 1
 fi
-if [ -z "$ENTRIES" ]; then
-  echo "[doc-currency] statusDocs: none declared — marker-coverage check skipped (no extra status surfaces)."
+if [ -z "$CLOG" ] || [ ! -e "$CLOG" ]; then
+  echo "[doc-gate] PASS — history: $ENTRY. Release note: N/A (no changelogPath)."
+elif [ -n "$(written "$CLOG")" ]; then
+  echo "[doc-gate] PASS — history: $ENTRY. Release note: $(written "$CLOG")."
+elif { git diff "$MB" -- "$HIST" | sed -n 's/^+//p'; git ls-files --others --exclude-standard -- "$HIST" | while IFS= read -r F; do cat "$F"; done; } \
+     | grep -qE '^\*\*Changelog:\*\* none — *[^ ]'; then
+  echo "[doc-gate] PASS — history: $ENTRY. Release note: none, reason given in the entry."
 else
-  # Re-resolve DEFAULT_BRANCH (not in scope from earlier Bash calls) via the 3-tier chain.
-  DEFAULT_BRANCH=$(git symbolic-ref refs/remotes/origin/HEAD 2>/dev/null | sed 's@^refs/remotes/origin/@@')
-  [ -z "$DEFAULT_BRANCH" ] && DEFAULT_BRANCH=$(jq -r '.defaultBranch // "main"' flow.config.json 2>/dev/null)
-  [ -z "$DEFAULT_BRANCH" ] && DEFAULT_BRANCH=main
-  PLAN=$(jq -r '.planPath // "dev-docs/plan.md"' flow.config.json 2>/dev/null); [ -z "$PLAN" ] && PLAN=dev-docs/plan.md
-  ROADMAP=$(jq -r '.roadmapPath // "dev-docs/roadmap.md"' flow.config.json 2>/dev/null); [ -z "$ROADMAP" ] && ROADMAP=dev-docs/roadmap.md
-
-  # "Did this ship move forward-looking status?" — compare the plan "## Current Focus"
-  # + roadmap "## Now" sections between the base revision and the working tree, via the
-  # helper's `section` subcommand (same tested text path as the marker regions — no inline
-  # awk). Scoped to those two sections (not whole-file) to hold false positives down. A new
-  # file (no base) reads empty → counts as moved (conservative).
-  STATUS_MOVED=0
-  for pair in "## Current Focus|$PLAN" "## Now|$ROADMAP"; do
-    H=${pair%%|*}; F=${pair#*|}
-    # A missing working file means planPath/roadmapPath is misconfigured — warn rather than
-    # swallow it (doctor Check 2.4 also flags bad path slots; don't let the section-diff
-    # silently read empty and under-count STATUS_MOVED).
-    [ -f "$F" ] || echo "⚠️ [status-docs] $F (from planPath/roadmapPath) not found — status-moved detection for '$H' may be incomplete; check the config slot." >&2
-    WORK=$(python3 "$HELPER" section "$H" "$F" 2>/dev/null)
-    BASE=$(git show "origin/${DEFAULT_BRANCH}:${F}" 2>/dev/null | python3 "$HELPER" section "$H" - 2>/dev/null)
-    [ "$WORK" != "$BASE" ] && STATUS_MOVED=1
-  done
-
-  # Accumulate blockers in a temp file (the `entries | while read` pipe runs in a subshell;
-  # a shell var wouldn't propagate, a file does).
-  BLK=$(mktemp)
-  printf '%s\n' "$ENTRIES" | while IFS="$(printf '\t')" read -r MARKER P; do
-    [ -z "$P" ] && continue
-    if ! python3 "$HELPER" region "$MARKER" "$P" >/tmp/flow-sd-region 2>/dev/null; then
-      echo "  - $P: declared <!-- $MARKER --> … <!-- /$MARKER --> region is missing (fence the status region, or remove it from statusDocs)" >> "$BLK"
-      continue
-    fi
-    if [ "$STATUS_MOVED" -eq 1 ]; then
-      WORK_REGION=$(cat /tmp/flow-sd-region)
-      BASE_REGION=$(git show "origin/${DEFAULT_BRANCH}:${P}" 2>/dev/null | python3 "$HELPER" region "$MARKER" - 2>/dev/null)
-      if [ "$WORK_REGION" = "$BASE_REGION" ]; then
-        echo "  - $P: plan/roadmap status moved this ship but the <!-- $MARKER --> region is unchanged (reconcile it per Step 5a)" >> "$BLK"
-      fi
-    fi
-  done
-  rm -f /tmp/flow-sd-region
-  if [ -s "$BLK" ]; then
-    echo "⚠️ BLOCKER: doc-currency (statusDocs) — declared status surface(s) not reconciled:" >&2
-    cat "$BLK" >&2
-    echo "   Reconcile the region(s) per Step 5a, then re-run. Do NOT delete the statusDocs entry to pass the gate." >&2
-    echo "   (Known over-fire: if the plan/roadmap change was genuinely NON-status — a reorder, a typo, a follow-up note — and the region is already current, this is the documented false positive. Record that reason and proceed past the gate; do NOT make a cosmetic edit to the region just to silence it — a hollow touch defeats the signal the gate exists to carry.)" >&2
-    rm -f "$BLK"
-    exit 1
-  fi
-  rm -f "$BLK"
-  echo "[doc-currency] statusDocs PASS — declared status surface(s) fenced$([ "$STATUS_MOVED" -eq 1 ] && echo ' + reconciled (status moved this ship)' || echo ' (status unchanged this ship)')."
+  echo "⚠️ BLOCKER: doc gate — no release note under $CLOG. Write one, or put '**Changelog:** none — <reason>' in the history entry." >&2
+  exit 1
 fi
 ```
 
-On BLOCKER, fix the docs (5a) — never route around the gate. A stale-docs ship is the exact failure this prevents (it shipped real drift: `roadmap.md` once read "v1.2.6" while the plugin was v1.5.1). Per the autonomy bar, this gate loops only on its own mechanical signal (version-string presence), never on judgment.
+On a BLOCKER, write the missing doc. Don't route around the gate.
 
 ### 5c. Distill the durable visual record (`visual-history.html`) — the picture companion to the history doc
 
@@ -1225,7 +1038,7 @@ If the gate printed a `skipped` line, **stop here — do not author an entry.** 
 1. **Read the buffer** at `$FINDINGS` (the same structured findings buffer Step 4a reads — shape at `${CLAUDE_PLUGIN_ROOT}/skills/verify-build/lib/findings-schema.json`). The distill source is the buffer's structured fields, **not** the rendered HTML.
 2. **Decide whether a visual decision is load-bearing this run.** A decision earns a durable entry only when it **changed the user's read of a surface** — judge against:
    - a `criteria[].grounding` entry whose rationale explains a visible/experiential choice this PR made or changed. The grounding `type` enum is the full schema set — `need | design-language | craft-commitment | open-question` — but the **load-bearing trigger is a *decided* rationale: the first three.** An `open-question`-typed grounding is by definition unresolved, so on its own it does **not** earn a durable entry (it belongs in `questions_carried`, not as the entry's grounding); **and**
-   - optionally a **resolved** open question the human settled during Present, carried as `questions_carried` or folded into the grounding. Two routings, distinct meanings: a `this-iteration` question the human **answered with a decision** (e.g. "ship D-1f-A as planned") is a distill source once answered; a `future-planning` question is a forward call to revisit later (e.g. a declared design-language deviation routed to the roadmap) — also worth carrying, and the correct routing when the question is genuinely "later," not "fix before shipping." **Schema gap (see `roadmap.md` § Next "Resolved-this-iteration open questions"):** the buffer has no explicit *resolved* flag, and the Step 8 gate blocks while any unanswered `this-iteration` question is present — so distill a `this-iteration` question only after it has genuinely been answered, and do **not** relabel a still-open `this-iteration` blocker as `future-planning` just to clear the gate (that erases the "decided this iteration" signal). Routing a genuinely-forward question to `future-planning` is correct; relabeling to dodge the gate is not.
+   - optionally a **resolved** open question the human settled during Present, carried as `questions_carried` or folded into the grounding. Two routings, distinct meanings: a `this-iteration` question the human **answered with a decision** (e.g. "ship D-1f-A as planned") is a distill source once answered; a `future-planning` question is a forward call to revisit later (e.g. a declared design-language deviation recorded as a follow-up) — also worth carrying, and the correct routing when the question is genuinely "later," not "fix before shipping." **Schema gap (see `roadmap.md` § Next "Resolved-this-iteration open questions"):** the buffer has no explicit *resolved* flag, and the Step 8 gate blocks while any unanswered `this-iteration` question is present — so distill a `this-iteration` question only after it has genuinely been answered, and do **not** relabel a still-open `this-iteration` blocker as `future-planning` just to clear the gate (that erases the "decided this iteration" signal). Routing a genuinely-forward question to `future-planning` is correct; relabeling to dodge the gate is not.
 
    **Hard skip (mechanical floor against the per-PR-dump failure mode) — applies ONLY when `visual_significant` is false:** if the buffer carries **no** `grounding` of type `need`/`design-language`/`craft-commitment` tied to a visible change this run — a behavioral-only change, a no-visual-delta refactor, or only `Unknown`/`not_tested` visual criteria — **skip with a reason**: `echo "[visual-history] skipped (no load-bearing visual decision in this run's buffer)"`. This is the common case even on UI projects; the record is **curated, not a per-PR dump** (FB-0042). Do **not** manufacture an entry to fill the doc. **If multiple legitimate decided groundings are present, author ONE entry for the single most load-bearing one** (the decision that most changed the user's read) — do not log several, and do not spread them across runs.
 
@@ -1548,7 +1361,7 @@ jq -r '.verdict, .counts' "$FLOW_SCRATCH/triage.json"
 Three classes come back:
 
 - **`auto`** — a resolution is prescribed and has not been attempted. Only `visual-deliverable` qualifies, and §7a above already attempts it, so an `auto` here means the attempt has not run: run it (§7a's ordered sequence), record it, re-classify. **One attempt.** A failed attempt **demotes to `ask`** — never to a silent draft, and never to a second try.
-- **`ask`** — a decision the human can answer now. **Draft the resolution** — the criterion, the corrected status line, the specific candidate fix — into the entry's `candidate resolutions:` field. This is the half that answers "high-confidence recs, just do it", discharged safely: you do the work of *proposing*; the human supplies only the approval that doctrine reserves for them (Step 2's audit-coverage rule — never self-declare a criterion; §5a.5's rule — never silently rewrite an un-fenced human doc).
+- **`ask`** — a decision the human can answer now. **Draft the resolution** — the criterion, the specific candidate fix — into the entry's `candidate resolutions:` field. This is the half that answers "high-confidence recs, just do it", discharged safely: you do the work of *proposing*; the human supplies only the approval that doctrine reserves for them (Step 2's audit-coverage rule — never self-declare a criterion).
 - **`blocked`** — needs an action outside this session (rotate a leaked secret, vet a dependency, or re-run the behavioral gate on a machine that has the toolchain this one lacks). Not waivable, never phrased as a question. This is what a draft PR genuinely exists for.
 
 **Invariants the classifier enforces — do not work around any of them:**
@@ -1594,7 +1407,7 @@ Draft status is the mechanical signal the human merge gate trusts; the manifest 
   ```markdown
   ## 🚫 NOT READY TO MERGE — unresolved blockers
   <!-- flow:not-ready-manifest -->
-  - [<rigor|security|a11y|verify-build|coverage|skip-audit|status-surface|visual-deliverable|toolchain>] <finding> — needs: <secret rotation | design decision | dep vetting | regression fix | re-run | reconcile | declare + fence | hand-author | human-waive> — candidate resolutions: <...>
+  - [<rigor|security|a11y|verify-build|coverage|skip-audit|visual-deliverable|toolchain>] <finding> — needs: <secret rotation | design decision | dep vetting | regression fix | re-run | reconcile | declare + fence | hand-author | human-waive> — candidate resolutions: <...>
     - **What this means:** <plain language, no jargon — what actually did not pass>
     - **What I need from you:** <the one decision, answerable in a word>
     - **What happens then:** <ONLY when it differs from the default stated in the trailer>
@@ -1649,7 +1462,6 @@ Draft status is the mechanical signal the human merge gate trusts; the manifest 
   | Manifest triage (§7a.5) | <✓ / n/a (nothing on the manifest)> | <N entries: A auto-resolved, B decisions surfaced at hand-off, C need you outside the session / —> |
   | Visual deliverable (§7a) | <✓ / n/a (not visually significant)> | <both present / draft: missing <walkthrough · visual-history entry> (the hand-off block below names the file) / —> |
   | Doc synthesis | ✓ | <docs updated> |
-  | Status surface (§5a.5) | <✓ / skipped (status unchanged)> | <N candidates scanned, none drifted / draft: <path> stale ("<quote>") / —> |
   | Visual history (§5c) | <✓ / skipped (reason)> | <curated entry: "<decision>" / hand-authored (visual_significant) / skipped (uiSurface:false · no load-bearing visual decision) / —> |
 
   ### Which flow version ran this pipeline
@@ -1927,7 +1739,7 @@ Draft status is the mechanical signal the human merge gate trusts; the manifest 
      reviewer gated behind a later release). Use it only when true; otherwise
      drop the row entirely rather than marking it `✓`.
 
-  Follow-ups stay canonical in the roadmap/plan docs (Steps 3 + 5 above); the
+  Follow-ups stay canonical in the history entry (Step 3 above); the
   table's closing line only points at them. The PR is still never merged by
   Claude (Step 8).
 
@@ -2208,7 +2020,7 @@ If your project has a dev-server skill (e.g., a `/link`-style skill), invoke it 
 - **Untracked files are invisible to `git diff`.** Use `git ls-files --others --exclude-standard` and hand the list to reviewers.
 - **Don't double-document.** If a prior review step already updated the history or plan doc for this work, don't duplicate — extend.
 - **Reviewers can be confidently wrong.** Spot-check findings before fixing.
-- **Scope creep is the failure mode.** A reviewer suggestion that expands scope is a FOLLOW-UP for roadmap/plan, not a blocker.
+- **Scope creep is the failure mode.** A reviewer suggestion that expands scope is a FOLLOW-UP for the history entry, not a blocker.
 - **Typecheck is cheap.** Run the configured `typecheckCmd` after any code fix from review; it catches the silly mistakes. The loud-warning pattern (above) exists so an unset slot can't silently no-op — set the slot or accept the no-typecheck risk explicitly.
 
 ## Config slots (narrative — JSON Schema lands PR 2)
@@ -2221,13 +2033,10 @@ If your project has a dev-server skill (e.g., a `/link`-style skill), invoke it 
 | `flow.config.json.typecheckCmd` | unset → loud warning, never silent | Step 3 (post-reviewer-fix one-shot re-check) |
 | `flow.config.json.historyPath` | `dev-docs/history.md` | Step 5 — file or one-file-per-entry directory |
 | `flow.config.json.planPath` | `dev-docs/plan.md` | Steps 3, 5 |
-| `flow.config.json.roadmapPath` | `dev-docs/roadmap.md` | Steps 3, 5 |
 | `flow.config.json.specPath` | `dev-docs/spec.md` | Step 5 |
 | `flow.config.json.feedbackPath` | `dev-docs/feedback.md` | Step 4a — file or one-file-per-entry directory |
 | `flow.config.json.verifyFindingsPath` | `.flow/verify-findings.json` | Step 4a (FB candidates) + Step 5c (distill source) + Step 7 (`lib/render-test-plan.py` renders the `## Test plan`) |
 | `flow.config.json.visualHistoryPath` | `core-docs/visual-history.html` | Step 5c (durable visual record; created-on-first-write; gated on `uiSurface` + a load-bearing visual decision) |
-| `flow.config.json.statusDocs` | `[]` | Step 5a (reconcile each declared marker region) + Step 5b (marker-coverage gate, manifest-independent) |
-| `flow.config.json.statusSurfaceCandidates` | `[CLAUDE.md, AGENTS.md, README.md, GEMINI.md, .cursorrules, .github/copilot-instructions.md]` | Step 5a.5 (discover UNDECLARED orientation docs that drifted → draft manifest) |
 | `flow.config.json.lastHarvestedPath` | `~/.claude/plugins/data/flow/contributions/last_harvested.json` | Step 4c (lesson-harvest watermark; only new transcript since last harvest is analyzed) |
 | `flow.config.json.contributionsQueuePath` | `~/.claude/plugins/data/flow/contributions` | Step 4c (enqueue target) + `/flow:contribute` (drain source) |
 | `flow.config.json.flowRepoPath` | unset → `/flow:contribute` disabled | Step 4c (flow-repo nudge) + `/flow:contribute` (run-from guard + PR target) |

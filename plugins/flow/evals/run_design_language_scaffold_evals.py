@@ -80,7 +80,7 @@ DOC_PATH_SLOTS = [
 # Every check number Check 2.4's own "deliberately not exhaustive" prose
 # assigns a slot to, as of FB-0098 — see the module docstring's "honesty" note
 # on why this can't be derived mechanically.
-EXPECTED_CITED_CHECKS = ["2.3", "2.4", "2.7", "2.8", "2.9", "2.11"]
+EXPECTED_CITED_CHECKS = ["2.3", "2.4", "2.8", "2.11"]
 
 # Project-token-shaped strings the project-agnostic quality bar (CLAUDE.md)
 # forbids in shipped plugin/template artifacts.

@@ -67,11 +67,33 @@ gh pr list --state open --json number,title,headRefName --limit 60 2>/dev/null |
   echo "[spawn] ⚠️ gh unavailable — open-PR check NOT performed; say so."
 ```
 
-Three checks, all of which have caught real collisions:
+Then the two checks a script can make. Count the running workers from `listWorkers` (step 0 says whether that verb resolves), leaving yourself out; if you cannot count them, omit `--workers` rather than guess.
+
+```sh
+# Same scratch preamble as every other .flow writer — the mkdir (the shell's own
+# redirect fails without it) and the CWE-59 symlink refusal. Both sites in this
+# skill get it; fixing one of two identical redirects is the fan-out class.
+[ -L .flow ] && { echo "⚠️ BLOCKER: .flow is a symlink — refusing to write scratch through it." >&2; exit 1; }
+mkdir -p .flow
+# Guard the FILES too, not only the directory. An untrusted repo can commit
+# `.flow/<name>` as a tracked symlink to ~/.bashrc or ~/.claude/settings.json; `.flow`
+# itself is then a perfectly real directory git just created, so a directory-only check
+# passes and the redirect below follows the link — writing agent-composed text into an
+# attacker-chosen file. One check over the whole directory covers every write site here
+# and any added later.
+find .flow -maxdepth 1 -type l | grep -q . && { echo "⚠️ BLOCKER: .flow contains a symlink — refusing to write scratch (a committed .flow/<name> link would redirect this write outside the repo)." >&2; exit 1; }
+printf '%s\n' <each glob this worker will own> > .flow/spawn-globs.txt
+python3 "${CLAUDE_PLUGIN_ROOT:-plugins/flow}/skills/spawn/lib/admission.py" \
+  --globs-file .flow/spawn-globs.txt --workers <N running now>
+```
+
+**`REFUSED` (exit 1) means do not dispatch**: hold the item, and report which worker or PR it waits for. `not verified` lets the dispatch go ahead, and the step 6 report must carry that line in those words. The cap is 3 workers. The overlap check compares this worker's globs with the files every open PR changes. *Deletion criterion:* both go if the host enforces concurrency and file overlap itself.
+
+Three checks remain yours:
 
 - **Already in flight?** A branch or open PR for the item means you are about to dispatch a duplicate.
-- **Rate window near exhausted?** Under one subscription every worker draws on **one** budget: N workers exhaust it ~N× faster and the *whole fleet then stalls at once*. Hold the queue rather than dispatch into a near-empty window; 3–4 concurrent workers is the useful maximum.
-- **Serialization, not partition.** Docs every ship touches — plan, history, roadmap — are **shared by construction**, so ships through them are *serialized*, never ownership-partitioned. Name the ship-slot holder in the brief. (Learned twice, from two workers' rebase collisions.)
+- **Rate window near exhausted?** Under one subscription every worker draws on **one** budget: N workers exhaust it ~N× faster and the *whole fleet then stalls at once*. Hold the queue rather than dispatch into a near-empty window.
+- **The plan doc is still shared.** `/flow:ship` writes only files and lines its own PR owns, so ships no longer wait on each other for docs. Two branches that each add a plan block at the same spot still conflict, so give workers separate plan files where the project allows it.
 
 ## 2. Route `model · effort`, and log the why
 
@@ -115,19 +137,7 @@ Fast mode is nearly always wrong for a worker: more speed at more cost, and nobo
 ### The one hard floor — enforced, not remembered
 
 ```sh
-# Same scratch preamble as every other .flow writer — the mkdir (the shell's own
-# redirect fails without it) and the CWE-59 symlink refusal. Both sites in this
-# skill get it; fixing one of two identical redirects is the fan-out class.
-[ -L .flow ] && { echo "⚠️ BLOCKER: .flow is a symlink — refusing to write scratch through it." >&2; exit 1; }
-mkdir -p .flow
-# Guard the FILES too, not only the directory. An untrusted repo can commit
-# `.flow/<name>` as a tracked symlink to ~/.bashrc or ~/.claude/settings.json; `.flow`
-# itself is then a perfectly real directory git just created, so a directory-only check
-# passes and the redirect below follows the link — writing agent-composed text into an
-# attacker-chosen file. One check over the whole directory covers every write site here
-# and any added later.
-find .flow -maxdepth 1 -type l | grep -q . && { echo "⚠️ BLOCKER: .flow contains a symlink — refusing to write scratch (a committed .flow/<name> link would redirect this write outside the repo)." >&2; exit 1; }
-printf '%s\n' <each glob this worker will own> > .flow/spawn-globs.txt
+# Written in step 1.
 python3 "${CLAUDE_PLUGIN_ROOT:-plugins/flow}/lib/sensitive_paths.py" --globs-file .flow/spawn-globs.txt
 ```
 
@@ -163,7 +173,7 @@ This is not a ledger of live *state* — that is deleted by design, because stat
 
 ## 3. Render the brief — and keep it under ~50 lines
 
-The fixed contract block below is **~29 lines** before you write anything; keep **your**
+The fixed contract block below is **~27 lines** before you write anything; keep **your**
 per-dispatch content (Outcome, Done means, You own, Context) under ~20 more. Past that,
 something in it belongs in the repo instead.
 
@@ -191,7 +201,6 @@ model · effort · why: <tier/id> · <effort> · <one clause>
 ## You own
 write: <globs>
 do not touch: <globs>          # omit this line entirely when no sibling holds anything
-ship slot: <held by you | held by <worker>; rebase when it lands>
 
 ## Context you can't get from the repo
 - <fact>                        # omit the section entirely when there are none
@@ -201,9 +210,7 @@ ship slot: <held by you | held by <worker>; rebase when it lands>
 - <feature only> STOP at the plan gate: write the plan, push the branch, report, end your turn.
 - Surface every decision with a recommendation, a confidence (high/medium/low), and the
   justification. Never make me ask for the confidence or the why.
-- Claim any contested number (version, feedback id) MECHANICALLY by pushing the file, not in prose.
-  Re-sweep the default branch AND open branches at every rebase; if either is at or above your
-  claim, take the next free value and re-sweep immediately, without asking.
+- Claim no numbers: history, feedback and release notes are new files named `YYYY-MM-DD-<slug>.md`.
 - Ping me at <session-id> on completion, on a blocking question, and on a stall. Compose the
   message into a file and send it with the backend's message-file form — never as a quoted
   shell argument.

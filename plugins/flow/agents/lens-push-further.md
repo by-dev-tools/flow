@@ -60,8 +60,8 @@ These are prompts, not a checklist: ask the ones that fit, whether the surface i
 Name the bucket explicitly per finding:
 
 - **inline-cheap** — a concrete improvement small enough to apply in this PR (single file, single concern, ≤30 min). Treated like a NIT — fix in-tree.
-- **roadmap-concrete** — a deferred-but-scoped extension worth a roadmap entry. Specific shape, named cost. Routes to the project's roadmap doc under the appropriate horizon (Now / Next / Later) or — if it's open-ended — Exploration.
-- **future-exploration** — an area inviting exploration without a clear shape yet. Routes to the roadmap's Exploration section with a `Surfaces when:` trigger naming the file paths / area that should re-surface it later. When the open question is how an *interaction* should feel, say so in the Direction: it is a candidate for a hands-on design session (`/deep-dives:puckett-uncommon-care`, from the separate deep-dives plugin; name its install, `/plugin install deep-dives@flow`, since the reader may not have it), where a human touches sketches and makes the call. The lens can't settle that kind of question.
+- **roadmap-concrete** — a deferred-but-scoped extension worth recording. Specific shape, named cost. Routes to this PR's history entry, under `### Follow-ups`.
+- **future-exploration** — an area inviting exploration without a clear shape yet. Routes to this PR's history entry, under `### Follow-ups`, with a `Surfaces when:` trigger naming the file paths / area that should re-surface it later. When the open question is how an *interaction* should feel, say so in the Direction: it is a candidate for a hands-on design session (`/deep-dives:puckett-uncommon-care`, from the separate deep-dives plugin; name its install, `/plugin install deep-dives@flow`, since the reader may not have it), where a human touches sketches and makes the call. The lens can't settle that kind of question.
 
 ### Tiebreakers when a finding straddles buckets
 

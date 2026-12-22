@@ -1,9 +1,9 @@
 ---
 name: documentation
 description: >-
-  Flow's entry formats for a project's narrative docs — history, feedback (one FB-XXXX file per entry), plan, roadmap, spec — including one-file-per-entry naming. Use when adding a history entry, turning a user correction into a feedback entry, or updating the roadmap or spec.
+  Flow's entry formats for a project's narrative docs — history, feedback, plan, roadmap, spec — including one-file-per-entry naming. Use when adding a history entry, turning a user correction into a feedback entry, or updating the roadmap or spec.
 when_to_use: >-
-  Trigger terms: "history entry", "feedback entry", "FB-", "record the decision", "the user corrected me", "land the PR docs". Load before creating or editing any narrative doc, not after — including one-file-per-entry layouts, where a fragmented doc is `history/<date>-<slug>.md`.
+  Trigger terms: "history entry", "feedback entry", "record the decision", "the user corrected me", "land the PR docs". Load before creating or editing any narrative doc, not after — including one-file-per-entry layouts, where a fragmented doc is `history/<date>-<slug>.md`.
 user-invocable: false
 ---
 
@@ -35,7 +35,7 @@ When any narrative entry (history, roadmap, plan) records that an alternative wa
 ## feedback.md format
 
 Every entry must include:
-- **Sequential ID** (FB-XXXX)
+- **Filename** `YYYY-MM-DD-<slug>.md`, cited by that name. There is no number to pick; older `FB-<number>-…` files keep theirs.
 - **Date** (YYYY-MM-DD)
 - **Source type** (user correction, user preference, user direction, review feedback)
 - **What was said** — factual summary, not raw quote
@@ -44,9 +44,8 @@ Every entry must include:
 
 ## plan.md maintenance
 
-- "Current focus" must reflect reality at all times
-- "Handoff Notes" should be populated at the end of each session and cleared when the next session picks them up
-- Completed items move to "Recently Completed" (keep last 3–5), then to history.md
+- Each PR edits only its own block, so two open PRs can merge in either order. Never add a shared status line ("current version", "recently shipped", "next up") — what shipped is `ls` over the history.
+- "Handoff Notes" belong in the PR's own block; clear them when the next session picks them up
 - Never delete planned items without documenting why in history.md
 
 ## plan.md work-item format

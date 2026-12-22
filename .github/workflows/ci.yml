@@ -49,8 +49,6 @@ jobs:
       - run: python3 plugins/flow/evals/run_walk_extract_evals.py
       - run: python3 plugins/flow/evals/run_plan_file_evals.py
       - run: python3 plugins/flow/evals/run_pin_lint_evals.py
-      - run: python3 plugins/flow/evals/run_status_docs_evals.py
-      - run: python3 plugins/flow/evals/run_status_surface_evals.py
       - run: python3 plugins/flow/evals/run_visual_history_evals.py
       - run: python3 plugins/flow/evals/run_render_evals.py
       - run: python3 plugins/flow/evals/run_report_render_evals.py
@@ -92,6 +90,8 @@ jobs:
       - run: python3 plugins/flow/evals/run_ping_label_evals.py
       - run: python3 plugins/flow/evals/run_capture_frames_evals.py
       - run: python3 plugins/flow/evals/run_push_further_evals.py
+      - run: python3 plugins/flow/evals/run_two_pr_evals.py
+      - run: python3 plugins/flow/evals/run_spawn_admission_evals.py
 
   dev-docs:
     name: dev-docs index
@@ -103,29 +103,6 @@ jobs:
           python-version: '3.11'
       - name: every point-in-time doc is indexed + status-lined (FB-0085)
         run: python3 dev-docs/check-index.py
-
-  version-provenance:
-    name: version provenance
-    runs-on: ubuntu-latest
-    # Defense-in-depth alongside the script's own MAX_MATCHES_PER_FILE cap (found by
-    # /flow:security-review on this PR): bounds worst-case runner time even if a future edit to
-    # the scanned-file list or the pairing engine reopens an unbounded-scan path.
-    timeout-minutes: 5
-    steps:
-      # fetch-depth: 0 -- check-version-provenance.py walks the FULL history of
-      # plugins/flow/.claude-plugin/plugin.json to build its PR->version ground truth; a
-      # shallow clone would silently truncate that history (the script fails loud on a shallow
-      # clone rather than reporting a false-clean smaller result, but avoid tripping it here).
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-      - name: pairing engine self-test (FB-0122 -- never trust a check that can only pass)
-        run: python3 dev-docs/check-version-provenance.py --selftest
-      - name: every PR-tagged version claim in dev-docs agrees with what that PR shipped (FB-0122)
-        run: python3 dev-docs/check-version-provenance.py
 
   model-measure:
     name: model-measure (dev tooling, not shipped — FB-0089)
@@ -152,10 +129,27 @@ jobs:
   security:
     name: security
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read   # the deleted-docs check reads this PR's body
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2      # the PR merge commit and its first parent, the base
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
       - run: python3 plugins/flow/evals/run_security_evals.py
       - run: python3 plugins/flow/evals/run_scratch_isolation_evals.py
+      # In this job because `evals` and `security` are the two checks a merge requires. The body is
+      # fetched live, so editing it and re-running the job is enough to clear a red. Not run in the
+      # merge queue, which has no PR body: the PR already passed here to get in.
+      - name: a PR that deletes a changelog, history or feedback file says so
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          python3 dev-docs/check-doc-deletions.py --selftest
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '.body // ""' > "$RUNNER_TEMP/pr-body.md"
+          python3 dev-docs/check-doc-deletions.py HEAD^1 HEAD --body-file "$RUNNER_TEMP/pr-body.md"

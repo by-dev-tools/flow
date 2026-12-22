@@ -18,7 +18,7 @@ These files are published when the plugin is installed.
 
 | Path | Purpose |
 |------|---------|
-| `.claude-plugin/marketplace.json` | Marketplace declaration: `flow` (this repo) plus `deep-dives`, a sibling plugin whose source is [`by-dev-tools/deep-dives`](https://github.com/by-dev-tools/deep-dives). Interactive design sessions, deliberately NOT bundled into flow: they are used in incubation repos that do not run flow (FB-0145). `plugin-provenance.py` reads flow's entry **by name**, never by position |
+| `.claude-plugin/marketplace.json` | Marketplace declaration: `flow` (this repo) plus `deep-dives`, a sibling plugin whose source is [`by-dev-tools/deep-dives`](https://github.com/by-dev-tools/deep-dives). Interactive design sessions, deliberately NOT bundled into flow: they are used in incubation repos that do not run flow (FB-0145). Neither manifest declares a `version`: the commit is the version, and `run_plugin_desc_evals.py` fails if one comes back |
 | `plugins/flow/.claude-plugin/plugin.json` | Plugin manifest |
 | `plugins/flow/agents/auditor.md` | Auditor subagent system prompt |
 | `plugins/flow/agents/plan-critic.md` | Plan-critic subagent system prompt |
@@ -32,7 +32,7 @@ These files are published when the plugin is installed.
 | `plugins/flow/skills/audit-coverage/lib/change-inventory.py` | Deterministic hunk inventory + plan-relation tiers (`POST-PLAN` / `SAME-COMMIT` / `pre-plan` / `PLAN-PREDATES-BRANCH`) that `/flow:audit-coverage`'s Stage 1 must account for (FB-0115) |
 | `plugins/flow/skills/audit-coverage/lib/evidence-budget.py` | Max-min fair-share allocation of the evidence cap — `head -c` over a concatenation made files late in `sort -u` order entirely invisible; this one names every file it cut (CV1) |
 | `plugins/flow/skills/verify-build/lib/visual-significance.py` | Shared visual-significance predicate, reused by verify-build + ship (FB-0062) |
-| `plugins/flow/skills/ship/lib/plugin-provenance.py` | Which flow version actually ran this pipeline — four labelled `## Flow run` rows, reused by ship/ship-spike (FB-0107) |
+| `plugins/flow/skills/ship/lib/plugin-provenance.py` | Which copy of flow actually ran this pipeline: four labelled `## Flow run` rows, reused by ship/ship-spike (FB-0107). Identifies a copy by commit and compares by content, because the marketplace clone holds one commit |
 | `plugins/flow/skills/ship/lib/artifact-handoff.py` | The PR-body hand-offs for flow's two visual artifacts, reused by ship/ship-spike/prototype: the honest line for an **uncommitted local** file (names where it can and cannot be opened; names **no client**, because which clients open a session-produced HTML file is unmeasured), and the `## Before / after` embed, which is a projection of the **commit** — inline images only for a confirmed-public repo (measured: unauthenticated raw fetch of a private blob = 404), `/blob/` links otherwise, and a stated reason when there is nothing committed to show (D7) |
 | `plugins/flow/skills/ship/lib/pr-coherence.py` | Deterministic PR body↔draft coherence + read-back engine, reused by ship/doctor/land (FB-0067) |
 | `plugins/flow/skills/ship/lib/ship-readiness.py` | The Step 8 predicate as a script rather than a memory — six conditions, three-valued (`PASS`/`FAIL`/**`UNDECLARED`**), reused by ship/ship-spike. Two of the six have no artifact to read and say so; `UNDECLARED` is never a pass. Its CI arm is the one live external call in the readiness path, and it is tri-state on purpose: **`pending` is not `passing`**. `gh pr checks`' exit code is deliberately NOT the instrument — measured, exit 1 means a failing check, *or* no checks reported, *or* no such PR (FB-0131/FB-0137) |
@@ -50,6 +50,7 @@ These files are published when the plugin is installed.
 | `plugins/flow/skills/orchestrate/SKILL.md` | `/flow:orchestrate` — boot/re-boot an orchestrator seat (FB-0110, §4.10), **plus §8's digest-only `status` path**: re-runs the derivation, prints one phone-sized table, stores nothing, skips the two boot-only steps (FB-0132) |
 | `plugins/flow/skills/spawn/SKILL.md` | `/flow:spawn` — dispatch one worker; `model · effort · why` routing, floored for `sensitivePaths` |
 | `plugins/flow/skills/handoff/SKILL.md` | `/flow:handoff` — orchestrator succession + archive safety (§4.9) |
+| `plugins/flow/skills/spawn/lib/admission.py` | The cap of 3 workers, and the file-overlap check against open PRs. Refuses, or says "not verified" when it can't look |
 | `plugins/flow/skills/gate/SKILL.md` | `/flow:gate` — four-axis plan/merge gate classification (§4.8). **Classifies only; never merges** |
 | `plugins/flow/lib/sensitive_paths.py` | Shared stakes/routing-floor predicate — one definition, two readers (`gate-classify.py`, `/flow:spawn`) |
 | `plugins/flow/lib/doc_patterns.py` | Which doc-shaped paths carry deployed **behaviour** — one definition, two readers (`/flow:audit-coverage`'s shell literal and `/flow:ship`'s rigor fingerprint). `sourceFilePatterns` matches no `.md` at all by design, so "is it source?" and "does it carry behaviour?" are different questions (CV1 follow-up) |
@@ -78,7 +79,7 @@ Flow tracks its own development in `dev-docs/` (NOT `core-docs/` — that name i
 |------|---------|
 | `dev-docs/plan.md` | Current focus + active work items + handoff notes |
 | `dev-docs/history/` | Per-PR decision log: what + why + tradeoffs + SHA. **One file per entry** (`YYYY-MM-DD-<slug>.md`); no rollup, no index |
-| `dev-docs/feedback/` | Synthesized user corrections. **One file per entry** (`FB-XXXX-<slug>.md`); pushing the file is how you claim the number |
+| `dev-docs/feedback/` | Synthesized user corrections. **One file per entry** (`YYYY-MM-DD-<slug>.md`), cited by filename; entries up to `FB-0148` keep their names |
 | `dev-docs/spec.md` | Plugin scope + features + categories (legacy: audit-only scope; broadening to full flow identity is a queued hygiene PR) |
 | `dev-docs/workflow.md` | Flow-internal dev workflow (different from the consumer-facing `plugins/flow/docs/workflow.md`) |
 | `dev-docs/README.md` | **Index of every dev-doc**, including `research/` + `handoffs/`. Add a new doc there in the same PR that creates it |
@@ -98,6 +99,7 @@ These files help Claude sessions develop and maintain this repo. Not part of the
 | `.claude/rules/` | Auto-loading scoped rules (safety, general, documentation) |
 | `.claude/settings.json` | Hooks (secret blocking, contribution-queue nudge, flow-plugin currency) |
 | `.claude/hooks/flow-plugin-currency.sh` | `SessionStart`: keeps this workspace's **installed** flow plugin current, so dogfooding is not reviewing an old release (FB-0107; ported from health-tracker#116). **Runs automatically — see `CONTRIBUTING.md`: checking out an untrusted branch here runs that branch's copy of this script** |
+| `dev-docs/check-doc-deletions.py` | CI (`security` job): fails a PR that deletes a changelog, history or feedback file without a `Deletes: <path>` line in its body |
 | `CONTRIBUTING.md` | Contributor-facing warning that `gh pr checkout` in this repo executes the branch, + the measurement behind that decision |
 | `.context/` | Per-session scratch |
 | `research/` (top level) | **Cross-project** exploratory notes, deliberately NOT under `dev-docs/`: each carries a scope note saying it is not part of the plugin. Four docs today — the ⭐ canonical `2026-08-23-flow-cloud-workflow-plan.md` (orchestrator design: §4.8 the seat's job, §4.9 succession, §4.10 the skill suite), the LIVING `orchestrator-field-manual.md` (operational residue — measurement traps + standing calls), and two point-in-time notes. **Both of the first two state parts of the worker→seat ping contract, so they are grep-derived sites in `evals/run_ping_label_evals.py`** |
@@ -138,7 +140,7 @@ All living project knowledge lives in `dev-docs/`. Read before acting; update be
 | Plan | `dev-docs/plan.md` | Current focus, active work items, handoff notes |
 | Roadmap | `dev-docs/roadmap.md` | Now / Next / Later / § Exploration |
 | History | `dev-docs/history/` | Per-PR decision log — **one file per entry** (`YYYY-MM-DD-<slug>.md`). `ls -r` for newest-first |
-| Feedback | `dev-docs/feedback/` | Synthesized user corrections — **one file per entry** (`FB-XXXX-<slug>.md`). No rollup, no index: `ls` is the index. Claiming a number = pushing the file |
+| Feedback | `dev-docs/feedback/` | Synthesized user corrections — **one file per entry** (`YYYY-MM-DD-<slug>.md`). No rollup, no index: `ls` is the index. Never pick a number |
 | Spec | `dev-docs/spec.md` | Plugin scope (audit-side today; broadening queued) |
 | Workflow | `dev-docs/workflow.md` | Flow-internal dev workflow |
 | Design language | `dev-docs/design-language.md` | Visual/interaction rules (thin — scoped to the `/flow:verify-build` HTML report. Flow is `uiSurface: true`: no app, but it ships browser UI) |

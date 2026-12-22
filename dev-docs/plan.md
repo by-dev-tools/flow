@@ -59,7 +59,7 @@ adds to that, but the plan step does.
       and passes otherwise**, for both a directory and a single file, with no version anywhere. *Pinned by:* `run_two_pr_evals.py`, running the shipped
       fence.
 - [ ] **No live instruction tells an agent to claim, increment or reserve a feedback number.** *Pinned
-      by:* `run_two_pr_evals.py` check `no-number-claims`, paired with the positive: paired with the positive: each site names the dated filename.
+      by:* `run_two_pr_evals.py` check `no-number-claims`, paired with the positive: each site names the dated filename.
 - [ ] **No live instruction sends a follow-up or exploration item to a shared spot in the roadmap or
       plan.** *Pinned by:* `run_two_pr_evals.py` check `follow-ups-own-file`, paired: each routing skill
       names the history entry.
@@ -67,8 +67,8 @@ adds to that, but the plan step does.
       `run_two_pr_evals.py`: two fixture branches apply the write rules parsed from ship's own table, then
       merge both ways. The old headline rule, run through the same harness, must conflict.
 - [ ] **A PR that deletes a changelog, history or feedback file goes red unless its body names the file.**
-      *Pinned by:* `dev-docs/check-doc-deletions.py --selftest`, which replays the v1.65.0 and v1.66.0
-      commits' shape, plus a rename, a named deletion and an unrelated deletion.
+      *Pinned by:* `dev-docs/check-doc-deletions.py --selftest`, whose fixtures replay the v1.65.0 and
+      v1.66.0 commits' shape, plus a rename, a named deletion and an unrelated deletion.
 - [ ] **`/flow:spawn` refuses a 4th worker and a file overlap, and admits a clean item. The cap and the
       overlap check each print "not verified" on their own when they can't look.** *Pinned by:*
       `run_spawn_admission_evals.py`, with a stub `gh` and with no worker count passed.
@@ -79,7 +79,7 @@ adds to that, but the plan step does.
 - [ ] **No live reference to a deleted script, setting or step remains.** *Verify:* `git grep` over the
       deleted names, first run against `main` where it must hit. Exempt: doctor's retired-settings warning,
       and records of past work (changelog, history, feedback, research, handoffs, plan, roadmap).
-- [ ] **Shipped lines go down.** *Verify:* non-eval lines under `plugins/flow/`, before and after, in the
+- [ ] **Shipped lines go down.** *Verify:* `git ls-files plugins/flow | grep -v /evals/ | xargs cat | wc -l`: non-eval lines under `plugins/flow/`, before and after, in the
       PR body; evals reported separately.
 
 ### Visual-walk — N/A

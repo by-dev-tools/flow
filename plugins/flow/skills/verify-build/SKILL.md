@@ -487,7 +487,7 @@ The schema pins these properties (binding — consumers depend on them):
 When `/flow:ship` Step 2 invokes `Skill("flow:verify-build")` and verify-build exits, the buffer at `flow.config.json.verifyFindingsPath` is the structured handoff to `/flow:ship` Step 4a (synthesize session feedback). Step 4a:
 
 1. Reads the buffer (defaulting to `.flow/verify-findings.json` if `verifyFindingsPath` unset).
-2. For each criterion with `aggregated_verdict ∈ {FAIL, Unknown}`, derives a candidate FB-XXXX entry. The candidate's "What was said" field cites the criterion text + the per-dimension evidence quotes; the "Synthesized rule" field is left for the human-merge gate to author (Step 4a does not invent prose for FB entries).
+2. For each criterion with `aggregated_verdict ∈ {FAIL, Unknown}`, derives a candidate feedback entry. The candidate's "What was said" field cites the criterion text + the per-dimension evidence quotes; the "Synthesized rule" field is left for the human-merge gate to author (Step 4a does not invent prose for FB entries).
 3. Routes candidates per the source-diversity bar from `${CLAUDE_PLUGIN_ROOT}/docs/workflow.md` § "Continuous improvement" (2-of-3 evidence: recurrence in time / two reviewers / one review + user correction). Verify-build findings count as one review source; pair with another source before promoting to a written FB entry.
 
 The actual `/flow:ship` Step 4a code edit is Phase 7 work. This section documents the contract Phase 7 implements.

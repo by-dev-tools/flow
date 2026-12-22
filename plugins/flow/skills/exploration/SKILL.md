@@ -1,7 +1,7 @@
 ---
 name: exploration
 description: >-
-  How to surface matching items from the roadmap's § Exploration section, whose entries carry a "Surfaces when:" trigger naming the files they apply to. Use before finishing code or UI work, to check whether any item's trigger names a file this change touched.
+  How to surface deferred ideas and follow-ups that carry a "Surfaces when:" trigger naming the files they apply to. Use before finishing code or UI work, to check whether any item's trigger names a file this change touched.
 when_to_use: >-
   Trigger terms: "§ Exploration", "Surfaces when:", "anything queued for this file", "push further". Load when a change is implementation-complete and before `/flow:ship`; classify a match as inline-cheap, roadmap-concrete, or future-exploration.
 user-invocable: false
@@ -11,11 +11,11 @@ user-invocable: false
 
 Applies to code and UI work anywhere in the project tree — there is no source-root restriction, which matters because three of four surveyed consumer repos are Swift/iOS with no lowercase `src/`, `app/`, `lib/` or `packages/` directory at all (E3, `dev-docs/research/2026-09-agents-md-vs-skills.md` §5.3). A consumer wanting different behaviour can ship a project-local rule that shadows this one (project-scope rules take precedence over plugin-scope rules).
 
-The project's roadmap doc (`flow.config.json.roadmapPath`; default `dev-docs/roadmap.md`; consumer projects typically `core-docs/roadmap.md`) carries a § Exploration section. Items there collect open-ended directions surfaced by `/flow:staff-review`'s push-further lens or by user curiosity. Each entry carries a `Surfaces when:` trigger naming the file paths / area that should re-surface it.
+Deferred items live in two places: `### Follow-ups` in the history entries (`flow.config.json.historyPath`), where every PR now records its own, and the roadmap's § Exploration (`flow.config.json.roadmapPath`), which holds the older ones. An item meant to come back carries a `Surfaces when:` trigger naming the files or area. Find them all with `grep -rn "Surfaces when:" <historyPath> <roadmapPath>`.
 
 ## What this rule does
 
-**Before finishing UI / code work**, scan the roadmap doc's § Exploration for items whose `Surfaces when:` trigger names the file(s) you touched. If any match:
+**Before finishing UI / code work**, run that grep for items whose `Surfaces when:` trigger names the file(s) you touched. If any match:
 
 1. **inline-cheap candidates** — propose applying inline if the user agrees; the work is small (≤30 min, single concern). Don't auto-apply without surfacing.
 2. **roadmap-concrete candidates** — mention to the user for awareness. They may want to scope/queue the item as a real PR after the current one ships, or defer.
@@ -23,13 +23,13 @@ The project's roadmap doc (`flow.config.json.roadmapPath`; default `dev-docs/roa
 
 ## Why this exists
 
-Exploration items decay if no one looks at them. The Exploration section lives in the roadmap doc precisely so it's adjacent to the other planning docs an agent reads at session start — but a long Exploration section is hard to scan in full on every PR. The `Surfaces when:` trigger + this rule do the matching automatically so the right item shows up at the right moment without forcing every session to read the whole section.
+Deferred items decay if no one looks at them, and nobody reads every history entry. The trigger plus this rule bring the right item back when someone works in its area.
 
 ## Don't
 
 - **Don't auto-apply** an inline-cheap finding without proposing first. The exploration item is a suggestion, not a queued task.
 - **Don't expand scope** of the current PR to address every triggered item. One inline-cheap fix bundled into a related PR is fine; three is scope creep. The remaining items wait for their own pass.
-- **Don't add new exploration items here** — `/flow:staff-review`'s push-further lens owns that. (A hands-on design session, such as the separate deep-dives plugin's `/deep-dives:puckett-uncommon-care`, may also leave ideas there, but only when the human asks.) This rule is read-only on the Exploration section.
+- **Don't add new exploration items here** — `/flow:staff-review`'s push-further lens owns that. (A hands-on design session, such as the separate deep-dives plugin's `/deep-dives:puckett-uncommon-care`, may also leave ideas there, but only when the human asks.) This rule only reads.
 
 ## Coexists with safety.md
 
