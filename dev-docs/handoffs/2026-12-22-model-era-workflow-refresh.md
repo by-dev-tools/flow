@@ -304,6 +304,46 @@ status asks, merge clicks on docs-only PRs, re-asked links. Compare against Nov�
 3. **Work-side facts:** docs go to Notion; prototypes may be in Paper or Figma; the agent may be a Devin
    bot. Phase 0 asks anything else as one-word questions.
 
+## Decisions after Phase 0 (Ben, 2026-12-22)
+
+Phase 0 (#196) asked four questions. Ben's answers:
+1. **Drop the visual-history page; keep pictures beside each feature: yes, on one condition.** Images
+   must be good enough for a presentation, with room to spare. That means at least 3× for phone
+   (1170×2532) and 2× for desktop (2560×1800), as lossless PNG. Today's 1× captures (390 px, ~10 KB) don't
+   qualify. A gallery can be generated from the per-feature pictures when wanted. FB-0147.
+2. **Lesson harvest: replace it, don't just delete it.** Self-reflection has to stay covered. Within a
+   project, it's covered by feedback entries, `/flow:retro`'s merge-gate review, and native memory. The
+   only thing harvest uniquely did was carry lessons from *other* repos back into flow. Replace that with
+   one question at `/flow:retro` ("anything about flow itself that should change?"); a yes opens one short,
+   sanitized PR against flow for Ben to approve. No queue, no scoring engine, no flush. FB-0148.
+3. **Can work Devin install a plugin from public GitHub?** Ben is trying it.
+4. **Can the work agent add an image to a Notion page?** Yes (Ben).
+5. **The article's `/doctor prompt-audit`** wasn't run. It's an interactive command that can't run from
+   cloud workers (headless Claude isn't logged in, and CLI 2.1.354 has no such option). Ben will run it
+   at his laptop on this repo; **remind him until he does.** The output feeds Phase 6.
+
+## Seat note (for whoever runs the next orchestrator turn — survives `/compact`)
+
+- **Active:** Phase 1 runs in workspace `94619f1f`, session `089f48ce`. It ships via `/flow:ship`, and Ben
+  merges it because it touches shipped skills. Then dispatch Phase 2. Phases 3 ∥ 4 follow, then 5, 6, 7.
+- **Standing reminder for Ben:** run `/doctor prompt-audit` (above).
+- **Fresh workspaces boot the snapshot's flow (1.29.0).** The repo hook updates disk only after load, so
+  the first session runs stale. Workers check their install first and stop if it's stale; then open a
+  second session in the same workspace. The "cheap warm-up session" approach did not run its message.
+- **Token cost:** don't use `fork` subagents for mechanical jobs from a long seat. Each one inherits the
+  whole conversation (three such jobs cost ~2.3M tokens). Use fresh workers or subagents with short
+  briefs.
+- **Conductor CLI:** `--json session message` returns `{data, offset, hasMore}`, not a list. List a
+  workspace's sessions with `conductor workspace session <id>`. Only Claude credentials are configured
+  (Codex/Cursor are refused; Ben decided not to add them). Valid model ids include `opus-5-6-1m`,
+  `sonnet-5-6-1m` and `fable-5-2`.
+- **Merging:** the repo has a merge queue (`gh pr merge --squash`, never `--delete-branch`). Under Phase 7's
+  approved rule, docs-only and dev-docs-only PRs may merge without Ben; mention each one in the next
+  message.
+- **Watcher** (`.context/watch/watch.py`, not in git): it tracks `W = {"p1": "089f48ce-…"}`. Its
+  limit-resume pattern now also matches "5-hour" and "weekly" limits. Re-check it's alive with
+  `pgrep -f 'python3 -u watch.py'`.
+
 ## Assumptions
 
 **Assumption:** Phone steering is the main target; the laptop workflow is covered.
