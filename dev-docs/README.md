@@ -73,6 +73,7 @@ A **second** research location exists outside `dev-docs/`, added by #104. It is 
 | [`handoffs/2026-10-01-cv1-followup-dispatch.md`](handoffs/2026-10-01-cv1-followup-dispatch.md) | ⚪ **SHIPPED** — merged as #174 (v1.56.0). Historical record; its internal "Status: ACTIVE" line is stale |
 | [`handoffs/2026-10-03-mobile-options-1-3-dispatch.md`](handoffs/2026-10-03-mobile-options-1-3-dispatch.md) | ⚪ **SHIPPED** — PR A merged as #186, PR B merged as #180. Historical record; its internal "Status: ACTIVE" line and unchecked Done-means boxes are stale |
 | [`handoffs/2026-10-03-mobile-option-4-touch-annotation-layer.md`](handoffs/2026-10-03-mobile-option-4-touch-annotation-layer.md) | 🅿️ **PAUSED 2026-11-06 by Ben — not abandoned.** Touch support for the gate-1 annotation layer, round 3 in review. Informal feedback given, gate 1 not approved; worker's round-4 candidate list proposed but not built. Worker workspace archived; resume by reading this doc first |
+| [`handoffs/2026-12-22-model-era-workflow-refresh.md`](handoffs/2026-12-22-model-era-workflow-refresh.md) | 🟢 **ACTIVE — APPROVED 2026-12-22; Phase 0 (inventory + profiles/portability research) next.** One program: update flow for current models (Anthropic's "Rethinking Claude Code best practices"), make phone steering the main path, add a no-commit work profile, and cut flow's code (baseline ~38.0k shipped lines). Phases 0–7, reviewed twice by `/flow:review-brief` |
 
 ---
 
