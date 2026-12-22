@@ -1,0 +1,334 @@
+# Model-era workflow refresh — program plan
+
+**Status: AT THE PLAN GATE — awaiting Ben's approval.** Revision 4, after two review passes (`/flow:review-brief`: auditor, plan-critic,
+experience lens; then auditor + plan-critic again). Every finding is addressed below. Program of small shippable PRs.
+Sources: Ben, 2026-12-22; Anthropic's "Rethinking Claude Code best practices"
+(claude.dev/blog/rethinking-claude-code-best-practices).
+
+![Flow, simplified: your job today vs after, and the phase order](assets/2026-12-22-model-era-workflow-refresh-phone.png)
+
+## Goal
+
+Ben sets the direction and approves the plan; a cloud agent takes over and comes back only with
+specific questions or gates — each answerable from a phone in one word, with a picture when there's
+something to look at. The same loop works in two settings: personal projects, where flow keeps its
+docs in the repo, and work, where **nothing is committed to the company codebase**, docs go to the
+team's own doc system, and the gates and review lenses are tuned to the company's workflow and design
+system — configured by telling flow what's needed, with no code added on the work side.
+
+**Mode:** feature (program — each phase one shippable PR, FB-0139)
+
+## The principle: do only what the model and harness can't (Ben, 2026-12-22)
+
+"The goal is probably to reduce code and complexity in the long term, and just make sure we are doing
+specifically the right things on top of the model." So every phase must **delete more than it adds**, with
+three named exceptions. Phase 1 adds small checks that replace hours of hand conflict-fixing. Phase 4
+adds the enforcement that lets Phase 6 delete prose. Phase 7 removes human work, not code. Each PR
+reports its net change. **The gate is at program level:** when Phase 6 merges, shipped lines must be
+below the baseline by at least the target Phase 0 sets. If they aren't, the program isn't done.
+
+**Baseline (`main`, 2026-12-22):** 28 skills · 10 agents · 41 config slots · 105 shipped files,
+~38.0k lines, every type counted (21.6k py · 13.4k md · 1.3k html · 0.8k json · 0.6k sh · 0.3k mjs) ·
+~32.5k lines of evals and fixtures. Every PR's net-change report uses this same measure: all non-eval
+files under `plugins/flow/`. Phase 0's inventory sets the target.
+
+**One effort, several workspaces.** The model-era refresh, the work profile, and the reduction are one
+program, because they all touch the same seams. Phase 0 produces the target architecture: what to keep, compose, or
+delete, plus the profile seam. Every later workstream builds to it. Workstreams run in parallel only
+when they share no code or skill files. Shared docs (`docs/workflow.md`, `README.md`, `CLAUDE.md`,
+and `dev-docs/plan.md` until Phase 2) are reconciled by whichever PR merges second, using Phase 1's
+`renumber`. Each phase merges before anything that depends on it starts. The orchestrator owns
+integration and confirms each worker's install report.
+
+## How Ben works (Ben, 2026-12-22)
+
+1. **Deep design sessions at the laptop** — already covered by Ben's local setup. **Out of scope.**
+2. **Kick it off, then steer from the phone** — direction is set; Ben approves, answers, redirects.
+   **The main target.** Happy path: decide *what* in a design session → flow plans, builds and
+   verifies it in the cloud → Ben answers questions and approves gates from mobile.
+
+## What makes that heavy today (evidence, Nov–Dec 2026)
+
+| Friction | Evidence |
+|---|---|
+| PRs collide with each other | #187→#188→#189 collided in turn on the roadmap headline, the plan's top block, the version number, and (invisibly to git) an FB number. Fixing it by hand took hours and still let a bug through. |
+| Ben asking for status | Repeated "did it merge / what's left / where's the link" round trips in chat. The repo's merge queue keeps a PR open 1–3 min after "merge" is clicked, so "I merged it" and GitHub disagree for a while. |
+| Merge clicks on zero-risk PRs | #191 and #192 were pure docs; each needed a manual merge. |
+| Visual hand-offs | Live preview links 502 once a workspace sleeps. The prototype frames I "showed" Ben were tool output he never saw. The measured fix (2026-10 mobile research) is a markdown image in the message text, which renders inline on iOS. On top of that, the link scrolled away and he had to ask twice. |
+| Text walls | PR bodies put a 16-row run table, version rows, a note and a lessons block in front of a phone reader. |
+| Pipeline weight | `/flow:ship` is 2,235 lines. Its §2 runs 4 reviewers plus a skip audit, on top of `/simplify` and a 4-lens staff review earlier in the loop. #193 shipped with two of those degraded. |
+| Version drift | The pipeline that reviewed #193 was flow 1.2.0, 67 releases behind. Flow reports drift in the PR body but doesn't stop on it, and the repo's existing currency hook didn't prevent this case. |
+| Only works one way | Docs and config must live in the repo (`flow.config.json`, `dev-docs/`). With no config, flow falls back to defaults that write `dev-docs/` files and fails `/flow:doctor`. Unusable in a codebase where nothing may be committed. |
+
+**Kept as-is:** fresh-context reviewers; CI-gated merges; deterministic gates where possible; one
+coordinator dispatching cloud workers that report back (the article's model). **Not a problem here:**
+shouty prompts (48 IMPORTANT/NEVER/MUST-type hits across 28 skills).
+
+## The shape: one loop, one profile per setting
+
+- **Loop (same everywhere):** plan → plan review lenses → Ben's approval (one gate) → build → verify →
+  review → merge gate. Questions come back only when a decision is genuinely Ben's.
+- **Profile (per setting):** where plans, history and feedback go (repo files, an external doc system,
+  or nowhere); which gates and review lenses run; which design-system references the lenses read;
+  what may be committed. A profile lives at user scope, matched to a repo, and is set up by talking to
+  flow. Nothing is added to the work repo. Flow's existing host adapters (`dispatchBackend`,
+  `previewBackend`) are the pattern to follow.
+
+## Phases
+
+Order: **0 → 1 → 2 → 3 ∥ 4 → 5 → 6 → 7.** Build the seam before rewriting what sits on it, and
+put enforcement in place before removing prose. Run at most 3 at once (the article's rule); in
+practice only 3 ∥ 4 overlap. Every worker's first step, before any
+`/flow:*` call, checks that its own host's installed flow equals `main` (`claude plugin list`). The
+check runs on the worker's host, because installs are per host. The worker reports the result in its
+first message, and stops if the install is stale, so each phase is reviewed by the version it builds
+on (FB-0107). This holds from Phase 0 on, before Phase 4's guards exist.
+
+### Phase 0 — Inventory and profiles *(research only; one docs PR, two decision docs)*
+
+**0a. Inventory: keep, compose, or delete.**
+
+Go through every skill, agent, script and config slot, and classify each one:
+- **keep** — flow-specific value on top of the model
+- **compose** — a bundled Claude Code skill or harness feature covers it; wrap or replace it (CLAUDE.md
+  item 6)
+- **delete** — the model or harness now does it natively, or it only defended against older-model
+  behavior
+
+Candidates already visible, to test rather than assume:
+- **Reviewers:** bundled `/code-review` (correctness, effort levels, `--fix`) and `/security-review`
+  vs. flow's own `/flow:security-review` and staff review's engineer lens.
+- **Memory:** Claude Code's native auto memory writes to the same `~/.claude/projects/<p>/memory/`
+  directory as ship's Step 4b memory pipeline and `tools/memory/`.
+- **Watcher:** native thread reporting vs. the orchestrator's hand-rolled watcher.
+- **Config:** the 41 config slots vs. sensible profile defaults.
+- **Provenance:** the 4-row version table vs. automatic convergence.
+
+Output: the inventory with a reason for each line, plus the program's reduction target.
+
+- [ ] Every shipped skill, agent, script and config slot is classified, with a one-line reason.
+      *Verify: inventory reviewed at the spike's merge gate.*
+
+**0b. Profiles.** Answer: what's the smallest seam that lets one flow install serve personal (docs in repo, full gates)
+and work (zero committed files, external docs, tuned lenses, design-system references), set up
+entirely by conversation? It covers where a profile lives and how it matches a repo, how an external
+doc system is reached (an adapter, like `dispatchBackend`), how lenses and design references are
+declared, what the PR body may carry at work, and where a gate's durable visual lives when nothing
+may be committed (the external doc system, through the same sink). Output: a decision doc and a recommendation. **Needs
+Ben for the work-side facts** (which doc system, which gates and lenses, which design system), asked as
+one-word questions.
+
+- [ ] A written recommendation that names the seam, each profile's settings, and what Phase 2 builds.
+      *Verify: decision doc reviewed at the spike's merge gate.*
+
+### Phase 1 — Stop PRs colliding
+
+Version stays claimed at ship time, right before push (FB-0125 is kept). The parts that collide become
+one command (`renumber`): it re-sweeps version, FB number, changelog filename, cross-references and PR
+title against `main` *and* every open PR, then verifies the result. These are exactly the sites
+forgotten by hand in #187–#189. The roadmap stops carrying a per-PR headline paragraph, since the
+changelog already says what shipped; the ship doc gate checks the changelog entry instead of that
+line. `/flow:spawn` gets the article's rule: at most 3 workers, none whose files overlap an open PR's.
+The check uses each open PR's changed files from GitHub and says "not verified" when it can't look.
+
+- [ ] Two PRs from the same `main`, merged in either order: neither needs a hand edit; `renumber` fixes
+      the version/FB/changelog/title collision in one run. *Verify: eval with two fixture branches.*
+- [ ] A duplicate FB number anywhere on `main` or an open PR fails a check, including the
+      different-filename case git can't see. *Verify: planted #188/#189-shaped duplicate goes red.*
+- [ ] `/flow:spawn` refuses a 4th worker and a file-overlapping one, and prints "not verified" when it
+      has no data. *Verify: eval over all three.*
+- [ ] A PR that deletes an existing changelog, history or feedback file fails a check unless its body
+      names the deletion. *Verify: replay the v1.65.0/v1.66.0 deletion; it goes red.* (Measured need:
+      I deleted two release notes this way while hand-resolving conflicts; restored separately.)
+- Prefer removing the need over adding a tool: if Phase 0 finds the per-PR version bump or FB
+  numbering itself can go, do that instead of `renumber`.
+- *Deletion criteria:* `renumber` and the duplicate-FB check go if FB files stop carrying numbers, or
+  if a quarter passes with no collision. The spawn cap and overlap check go if the host enforces
+  concurrency and file overlap itself. The deleted-file check goes once this repo's docs move to a
+  profile sink, or after a quarter with no hit.
+
+### Phase 2 — The doc seam, and one plan file per branch
+
+Every doc read and write goes through one resolver. Today the plan path alone is re-read inline at 18
+sites; history, feedback and changelog already share one. Under the personal profile the plan becomes
+one file per branch, the same pattern that ended history/feedback conflicts (FB-0102), so no two PRs
+touch the same plan file. Under a work profile the same writes go to the configured sink and nothing
+is committed. Built to Phase 0's profile recommendation.
+
+- [ ] Plan, history, feedback and changelog are read and written only through the resolver.
+      *Verify: a lint finds no inline path reads.*
+- [ ] Two concurrent PRs never edit the same plan file. *Verify: eval.*
+- [ ] With a no-commit profile, a full ship run leaves the repo diff with code only and no flow files,
+      **and** every plan, history and feedback write arrives at the profile's sink, with reads served
+      from it. *Verify: fixture repo + fixture sink adapter. Both halves are asserted, so dropping the
+      docs can't pass as "nothing committed".*
+- [ ] A profile created by talking to flow lives at user scope, matches a fixture repo, and adds no
+      files to it. *Verify: setup run against a fixture repo, then `git status` plus a read of the
+      profile store.*
+
+### Phase 3 — Every decision fits on a phone *(can run alongside Phase 4)*
+
+One shape for every ask (plan, prototype, blocker, merge):
+- one line saying what's being asked
+- the recommendation and confidence, phrased so "yes" accepts it
+- the visual as a markdown image in the message text, plus a committed link that still opens when the
+  workspace is asleep
+- details folded away
+- the standing "Waiting on you" list at the end (FB-0135)
+
+Open visual decisions stay on that list with their link until answered. The status digest shows every
+item's state (running · waiting on you · in merge queue N min · merged), so Ben doesn't need to ask.
+The PR body leads with "What you need to decide" (or "Nothing — safe to merge"). The machinery goes into
+one folded block whose summary line is the verdict, e.g. "Review clean · CI green · docs-only".
+
+- [ ] Every PR body's first screen holds the decision and the visual; everything else sits in one
+      `<details>` with the verdict as its summary. *Verify: renderer eval.*
+- [ ] A gate's visual opens with the workspace asleep, from wherever the profile keeps it (a commit
+      for personal, the sink for work), and stays on the standing list until answered. *Verify:
+      hand-off eval under both profiles + orchestrate eval.*
+- [ ] The status digest fits one phone screen and names every item's state, including merge-queue
+      lag. *Verify: orchestrate eval.*
+- [ ] Every ask carries a recommendation and a confidence, and every message to Ben ends with the
+      standing "Waiting on you" list. *Verify: message-shape eval over orchestrate, spawn and ship's
+      hand-off.*
+- [ ] **Visual-walk:** a real PR body and a real status message at 390px wide show the ask and the
+      picture with no scrolling. *Ben checks on his phone; frames committed in the PR.*
+
+### Phase 4 — Must-run checks live outside the prompt *(can run alongside Phase 3)*
+
+First, diagnose why the existing currency hook didn't converge #193's host. Then put each check where
+a stale install can't skip it. **Drift:** flow's own CI reads the PR's provenance block and fails when
+the pipeline ran more than 3 releases behind; for cloud workspaces, the setup-script lines that update
+before a session starts. **Finishing:** a plugin-shipped Stop hook sends a ship session back when it
+has unpushed work or red CI, with capped retries, using exit 2 (exit 1 is treated as a broken hook).
+**Safety:** a deny + auto-mode baseline (no force push, no `reset --hard`, no `.env` reads, acceptance
+tests not agent-editable). It's applied to this repo, and `/flow:doctor` offers to add it to existing
+installs. Only hooks and CI count as "enforced" for Phase 6; template-only rules don't.
+
+- [ ] A PR whose pipeline ran 4+ releases behind fails CI here. A PR with **no** provenance block
+      fails too ("not verified" is not a pass, FB-0062), except the classes that never run the
+      pipeline: `docs: land` and `/flow:contribute` PRs, which pass with a one-line note. The
+      merge-queue run skips the check, since its PR run already did it. *Verify: CI fixtures for all
+      four cases. A `docs: land` PR stays green, which Phase 7 depends on.*
+- [ ] The Stop hook's three outcomes behave as stated. *Verify: hook fixtures.*
+- [ ] A planted force push is blocked in this repo. *Verify: fixture.*
+- *Deletion criteria:* drop the CI drift check once installs auto-converge with nothing to remember;
+  drop the Stop hook if Claude Code adds native "don't stop with red CI"; drop each deny or auto-mode
+  rule once Claude Code's own `$defaults` cover it.
+
+### Phase 5 — One review stage, with lenses set by the profile
+
+Where Phase 0 finds a bundled reviewer covers the same ground (`/code-review`, `/security-review`),
+compose it instead of keeping flow's own copy. Flow keeps only the lenses the model and harness don't
+provide: design language and experience, coverage against the plan, and behavior against the plan.
+Ship §2's four reviewers and the skip audit become one stage. A deterministic step reads the diff and
+picks the lenses (security if source, accessibility if UI, behavior checks if runnable). The lenses
+run in parallel, and one triage gives one verdict with at most 5 nits. The triage keeps the two checks
+the skip audit exists for: a "pass" with no matching artifact for HEAD counts as a skip (FB-0062), and
+a "toolchain absent" skip is checked against the host. The lens set and design references come from
+the profile, so work can add a design-system lens. Staff review stays a loop step. `/simplify` is
+untouched (bundled).
+
+- [ ] Replaying today's reviewer and skip-audit eval fixtures through the new stage loses no finding.
+- [ ] `/flow:ship-spike` runs the new stage end to end; `manifest-triage`, `verify-build` and `doctor`
+      references are updated. *Verify: their evals.*
+- [ ] A lens the profile declares (e.g. a design-system lens pointed at a reference doc or URL) runs
+      in the stage and shows up in its verdict. *Verify: fixture profile with one extra lens.*
+- [ ] A removal ledger lists every check that moved and where it went.
+
+### Phase 6 — Put `/flow:ship` and `/flow:ship-spike` on a diet
+
+Rewrite both around goals, and move their repeated shell into one script with subcommands.
+"Measured on #N" stories move to history docs. Other heavy skills are separate follow-up PRs, not this
+one.
+
+- [ ] `/flow:ship` under 600 lines (from 2,235); every eval green by exit code.
+- [ ] Every rule removed is enforced by Phase 4's hooks or CI, or listed with a reason in the PR.
+
+### Phase 7 — Low-risk PRs merge themselves *(only if Ben says yes)*
+
+Docs-only, dev-docs-only and `docs: land` PRs enter the merge queue on green CI and a clean review.
+Anything touching shipped skills, `sensitivePaths` or code still waits for Ben. Each self-merge shows
+up once in the next message ("merged without you: #N, docs-only").
+
+- [ ] A docs-only PR merges with no click; a skill-touching PR doesn't; a deny rule blocks
+      `gh pr merge` outside the class. *Verify: `/flow:gate` eval.*
+- *Deletion criterion:* the merge deny rule stays as long as Phase 7 does; it's Phase 7's fence.
+
+### Closing check
+
+After Phase 7, over the next program, re-count the friction table: doc/version rebase conflicts,
+status asks, merge clicks on docs-only PRs, re-asked links. Compare against Nov–Dec.
+
+## Decisions for Ben
+
+1. **May low-risk PRs merge without you (Phase 7)?** **Recommend: yes, docs-only and land PRs only.**
+   Confidence that you want it: LOW until you say. It reverses "Claude never merges".
+2. **Per-phase plans approved by machine?** **Recommend: yes.** You approve this program once; each
+   phase's plan goes through `/flow:critique-plan` + `/flow:audit-plan` + `/flow:gate` and comes back
+   to you only if a LOW-confidence call appears. You still see every PR at merge.
+3. **Work-side facts** (which doc system, gates, lenses, design system): not needed to approve this.
+   Phase 0 asks them as short questions.
+
+## Assumptions
+
+**Assumption:** Phone steering is the main target; the laptop workflow is covered.
+**Confidence:** HIGH · **Why:** Ben said so · **If it flips:** Phases 3 and 7 drop in priority.
+
+**Assumption:** Removing shared prose blocks plus a one-command renumber ends the collision rework.
+**Confidence:** HIGH for the prose blocks; MEDIUM for versions · **Why:** One-file-per-entry already
+ended history/feedback conflicts (FB-0102). Versions still collide, but the fix becomes one verified
+command instead of hand edits · **If it flips:** serialize version-bumping PRs through the queue.
+
+**Assumption:** A user-scope profile can run flow with zero committed files.
+**Confidence:** MEDIUM · **Why:** The adapter pattern exists, but today a missing config fails doctor
+and falls back to in-repo defaults. Phase 0 exists to settle this · **If it flips:** work gets a
+minimal ignored local config instead of zero files.
+
+**Assumption:** A meaningful share of flow duplicates what the model or harness now does: bundled
+reviewers, native auto memory, native thread reporting.
+**Confidence:** MEDIUM · **Why:** Each overlap is visible by name, but none has been measured for
+coverage. That measurement is Phase 0's job · **If it flips:** the program still delivers Phases 1–4.
+Phases 5–6 shrink less, and the reduction target drops.
+
+**Assumption:** One routed review stage catches what ship §2 catches today.
+**Confidence:** MEDIUM · **Why:** The lenses don't change. The two skip-audit checks move into triage.
+Phase 5's replay is the proof · **If it flips:** keep the stages; ship only the shared routing and the
+one summary row.
+
+**Assumption:** A goal-stated ship is followed reliably once must-run checks live in hooks and CI.
+**Confidence:** MEDIUM · **Why:** The article reports this shift; Phase 4 lands before Phase 6 ·
+**If it flips:** keep procedural text where steps keep failing.
+
+**Assumption:** Ben wants some PRs merged without him.
+**Confidence:** LOW · **Why:** One request, and it reverses a founding rule · **If it flips:**
+drop Phase 7.
+
+## Risks
+
+- **Evals pin today's shape.** Phases 2, 5 and 6 rewrite many evals. That cost is counted in those
+  phases.
+- **Self-review lag (FB-0107).** Handled by the installed-equals-main check between phases.
+- **Losing hard-won rules.** Handled by the removal ledgers in Phases 5 and 6.
+- **Unknown work constraints** (company PR templates, doc system access, review norms). Phase 0
+  surfaces them before anything is built for them.
+- **One-way door:** only Phase 7.
+
+## Files touched (anticipated)
+
+- **0:** two decision docs under `dev-docs/research/` (inventory; profiles) + their `dev-docs/README.md` index lines.
+- **1:** `skills/ship/SKILL.md` (5a/5b), new `lib/renumber.py`, `skills/land/**`, `skills/spawn/SKILL.md`, evals.
+- **2:** new doc resolver in `lib/`; a sink adapter in `lib/` (like `dispatch_backend.py`); a user-scope
+  profile store and a conversational setup path (extending `/flow:doctor` before adding any new skill);
+  the 18 plan-path sites (ship, ship-spike, land, prototype, audit-coverage, verify-build, …);
+  `schema/flow.config.schema.json`; evals.
+- **3:** `skills/ship/SKILL.md` (PR body), `skills/ship/lib/artifact-handoff.py`,
+  `skills/prototype/SKILL.md`, `skills/orchestrate/SKILL.md`, `skills/spawn/SKILL.md`, evals.
+- **4:** `.github/workflows/ci.yml`, new plugin `hooks/`, `.claude/settings.json`, `skills/doctor/**`,
+  `skills/ship/lib/plugin-provenance.py`, evals.
+- **5:** `skills/ship/SKILL.md` §2, `skills/ship-spike/SKILL.md`, the four reviewer skills,
+  `skills/audit-skips/**`, `skills/ship/lib/manifest-triage.py`, `skills/verify-build/**`,
+  `skills/doctor/**`, `lib/diff_scope.py`, evals.
+- **6:** `skills/ship/SKILL.md`, `skills/ship-spike/SKILL.md`, new `skills/ship/lib/ship.py`, history docs.
+- **7:** `skills/gate/**`, `skills/orchestrate/SKILL.md`, deny rules, evals.
+- **Every phase:** `docs/workflow.md`, `README.md`, `CLAUDE.md` where they describe the changed behavior.
