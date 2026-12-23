@@ -316,17 +316,23 @@ Phase 0 (#196) asked four questions. Ben's answers:
    only thing harvest uniquely did was carry lessons from *other* repos back into flow. Replace that with
    one question at `/flow:retro` ("anything about flow itself that should change?"); a yes opens one short,
    sanitized PR against flow for Ben to approve. No queue, no scoring engine, no flush. FB-0148.
-3. **Can work Devin install a plugin from public GitHub?** Ben is trying it.
+3. **Can work Devin install a plugin from public GitHub?** Ben will try it later; non-blocking.
 4. **Can the work agent add an image to a Notion page?** Yes (Ben).
 5. **The article's `/doctor prompt-audit`** wasn't run. It's an interactive command that can't run from
    cloud workers (headless Claude isn't logged in, and CLI 2.1.354 has no such option). Ben will run it
    at his laptop on this repo; **remind him until he does.** The output feeds Phase 6.
+   **Update 2026-12-23: done** — Ben invoked it in the orchestrator seat, where it ran as a bundled skill.
+   Findings and fixes are in the seat note below.
 
 ## Seat note (for whoever runs the next orchestrator turn — survives `/compact`)
 
 - **Active:** Phase 1 runs in workspace `94619f1f`, session `089f48ce`. It ships via `/flow:ship`, and Ben
   merges it because it touches shipped skills. Then dispatch Phase 2. Phases 3 ∥ 4 follow, then 5, 6, 7.
-- **Standing reminder for Ben:** run `/doctor prompt-audit` (above).
+- **`/doctor prompt-audit`: done 2026-12-23** (it ran in the seat after all). Project-file fixes shipped in
+  the prompt-audit PR; the plugin findings (stale `Co-Authored-By` model pins, numeric word caps in reviewer
+  prompts, 1.6–2k-char skill descriptions carrying auto-invocation rules, `ship/SKILL.md` size) are Phase 6
+  inputs — see `dev-docs/history/2026-12-23-prompt-audit-fixes-and-dev-ship-retired.md`.
+- **Devin install test:** Ben will check later; it does not block any phase. Don't keep it on his list.
 - **Fresh workspaces boot the snapshot's flow (1.29.0).** The repo hook updates disk only after load, so
   the first session runs stale. Workers check their install first and stop if it's stale; then open a
   second session in the same workspace. The "cheap warm-up session" approach did not run its message.

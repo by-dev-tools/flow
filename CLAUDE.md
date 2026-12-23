@@ -4,7 +4,7 @@
 
 A Claude Code plugin distributing the **managed-autonomy workflow**: an 11-step loop with two load-bearing human gates (one pre-execution gate — plan approval, or **prototype** approval on D1's prototype-first path for UI work — and merge), a third automatic gate on LOW-confidence assumptions, and a feedback pipeline that compounds quality across sessions. Bundled into the same plugin are the skeptical reviewers (`auditor`, `plan-critic`) that audit sessions for unverified claims and critique plans for scope/spec/coherence misalignment — they're used together with the workflow skills 100% of the time, so separation only adds install friction.
 
-**Core thesis:** the most expensive errors in a session compound when (a) plans aren't critiqued before approval, (b) claims aren't audited before trust, and (c) the loop has no mechanical gates between intent and ship. Flow's contribution is a packaged loop + a passive skeptical layer, both project-agnostic, that any repo can adopt in ~10 minutes once PR 3 ships the template directory.
+**Core thesis:** the most expensive errors in a session compound when (a) plans aren't critiqued before approval, (b) claims aren't audited before trust, and (c) the loop has no mechanical gates between intent and ship. Flow's contribution is a packaged loop + a passive skeptical layer, both project-agnostic, that any repo can adopt in ~10 minutes from the template directory (`template/`).
 
 **Lineage:** this repo was previously published as `byamron/llm-auditor` (marketplace) hosting the `assumption-auditor` plugin. Renamed in place to `by-dev-tools/flow` on 2026-05-23; restructured into the Anthropic marketplace + plugin shape in v1.0.0 (PR 1 of the flow extraction umbrella). Pre-v1.0.0 content is recoverable via `git checkout pre-flow-plugin`.
 
@@ -72,7 +72,7 @@ These files are published when the plugin is installed.
 
 ### 2. Plugin's own dev-tracking (not shipped)
 
-Flow tracks its own development in `dev-docs/` (NOT `core-docs/` — that name is reserved for consumer-project scaffolding the template directory ships in PR 3).
+Flow tracks its own development in `dev-docs/` (NOT `core-docs/` — that name is reserved for the consumer-project scaffolding in `template/base/core-docs/`).
 
 | Path | Purpose |
 |------|---------|
@@ -94,7 +94,7 @@ These files help Claude sessions develop and maintain this repo. Not part of the
 |------|---------|
 | `CLAUDE.md` | This file -- always loaded |
 | `.claude/agents/` | Project-dev agents (planner, domain, testing, docs) for building flow |
-| `.claude/skills/` | Project-dev workflows (`/ship`, `/preship`) for shipping flow PRs |
+| `.claude/skills/` | Project-dev workflow (`/preship`, a standards review before shipping). PRs ship through the plugin's `/flow:ship` |
 | `.claude/rules/` | Auto-loading scoped rules (safety, general, documentation) |
 | `.claude/settings.json` | Hooks (secret blocking, contribution-queue nudge, flow-plugin currency) |
 | `.claude/hooks/flow-plugin-currency.sh` | `SessionStart`: keeps this workspace's **installed** flow plugin current, so dogfooding is not reviewing an old release (FB-0107; ported from health-tracker#116). **Runs automatically — see `CONTRIBUTING.md`: checking out an untrusted branch here runs that branch's copy of this script** |
@@ -107,7 +107,7 @@ These files help Claude sessions develop and maintain this repo. Not part of the
 | `tools/eval-sweep.sh` | Run every eval harness and report RED/GREEN **by exit code**, with a `--selftest` that proves it can report RED. Replaces the ad-hoc `… | tail -1` grep loop, which called the suite clean on four pushes while CI was red on the same SHAs — `run_autoplan_evals.py` exits 1 while its last line reads `241/244 checks passed`. **Not a substitute for CI:** the ship pipeline never reads check status, so run `gh pr checks <N>` before calling anything ready |
 | `tools/harness_audit/` | Periodic harness-weight audit mechanism: cadence gate + always-loaded/invoked-per-use surface inventory (roadmap item AB, Step 1, FB-0095) -- dev tooling, no shipped `/flow:*` skill invokes it |
 
-When you see `agents/` and `skills/` under `plugins/flow/`, those are **plugin artifacts** (what consumers get when they install flow). When you see `.claude/agents/` and `.claude/skills/`, those are **project-dev** roles for building flow itself. The two never mix. Same for `dev-docs/` (plugin's own self-tracking) vs the future `template/core-docs/` (PR 3 — the scaffolding consumer projects copy when adopting flow).
+When you see `agents/` and `skills/` under `plugins/flow/`, those are **plugin artifacts** (what consumers get when they install flow). When you see `.claude/agents/` and `.claude/skills/`, those are **project-dev** roles for building flow itself. The two never mix. Same for `dev-docs/` (plugin's own self-tracking) vs `template/base/core-docs/` (the scaffolding consumer projects copy when adopting flow).
 
 ## Tech Stack
 
@@ -122,7 +122,7 @@ When you see `agents/` and `skills/` under `plugins/flow/`, those are **plugin a
 - **Evidence or silence.** If a claim can't be challenged with specific evidence from the session, don't flag it. "No issues flagged" / "APPROVED" is a valid output.
 - **Fixed output format.** Every reviewer pass returns the same structured shape so users and regression tests can parse it reliably.
 - **Narrow scope beats wide scope.** Four auditor categories + three plan-critic categories — not more.
-- **The loop is the product.** Bundling workflow skills (`/flow:ship` and the rest landing in PR 2) with the reviewers means the loop ships once and the human gate stays where it should — one pre-execution gate (plan approval, or prototype approval for UI work under D1) and merge.
+- **The loop is the product.** Bundling the workflow skills (`/flow:ship` and the rest) with the reviewers means the loop ships once and the human gate stays where it should — one pre-execution gate (plan approval, or prototype approval for UI work under D1) and merge.
 - **Project-agnostic by default.** Every doc path, command, and default branch comes from `flow.config.json` slots with documented defaults. Never silently no-op on a missing slot: print a loud `⚠️` warning so consumers know.
 - **Feedback loop is load-bearing.** `DISAGREE.md` + auto-captured disagreements under `~/.claude/plugins/data/flow/disagreements/` are the source of prompt-tuning work and new eval cases.
 
@@ -158,7 +158,7 @@ Project-dev agents live in `.claude/agents/`. Invoke via `claude --agent <name>`
 | `testing` | Evals, fixtures, regression cases | After domain changes |
 | `docs` | history.md, plan.md, commit | Shipping completed work |
 
-Dev-side slash commands: `/ship` (project-dev push + PR), `/preship` (standards review before shipping flow itself). Don't confuse these with the plugin's own `/flow:ship`, `/flow:audit-plan`, etc. — those are user-facing commands published by this plugin.
+Dev-side slash command: `/preship` (standards review before shipping flow itself). Flow's own PRs ship through `/flow:ship`. Don't confuse these with the plugin's own `/flow:ship`, `/flow:audit-plan`, etc. — those are user-facing commands published by this plugin.
 
 ## How to Work
 
@@ -175,7 +175,7 @@ Dev-side slash commands: `/ship` (project-dev push + PR), `/preship` (standards 
    provenance rows before treating a green pipeline as evidence about your change**, and expect the
    `SessionStart` currency hook to converge the *next* session, never the current one (`plugin update`
    requires a restart).
-4. **Prompt changes are code changes.** The reviewer prompts at `plugins/flow/agents/{auditor,plan-critic}.md` and the new `plugins/flow/skills/ship/SKILL.md` are deployed surface. Treat edits like edits to a deployed service: write an eval fixture first (where applicable), update `dev-docs/history/`, tune deliberately.
+4. **Prompt changes are code changes.** The reviewer prompts at `plugins/flow/agents/{auditor,plan-critic}.md` and every `plugins/flow/skills/*/SKILL.md` are deployed surface. Treat edits like edits to a deployed service: write an eval fixture first (where applicable), update `dev-docs/history/`, tune deliberately.
 5. **Follow the rules.** `.claude/rules/` auto-loads safety and documentation discipline when you touch matching files.
 6. **Never re-implement a bundled Claude Code skill; compose with it instead.** `/simplify`, `/batch`, `/debug`, `/loop`, `/claude-api` are native — reference them directly. What's forbidden is *duplicating* a bundled skill's behavior (parroting Anthropic's maintenance, which drifts from it). What's permitted and preferred is a thin wrapper that **invokes** the bundled skill and adds flow-specific value — config-slot resolution, a gate contract, feedback routing, in-flow orchestration (the FB-0015 delegating-wrapper shape; e.g. `/flow:verify-build` over bundled `/verify`, `/flow:ship` chaining its reviewers). If a proposed skill would only duplicate a bundled one with no added value, drop it and reference the native skill instead.
 

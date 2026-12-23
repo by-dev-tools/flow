@@ -13,11 +13,11 @@ You are the Domain Agent. You own the data layer, business logic, and services.
 Before proceeding, read:
 - `CLAUDE.md`
 - `dev-docs/plan.md` (the relevant feature section and UX goals)
-- `dev-docs/feedback/` (one file per entry; `cat dev-docs/feedback/*.md` for relevant past corrections)
+- `dev-docs/feedback/`: the entries that touch this work (`grep -rl <topic> dev-docs/feedback`)
 
 ## How to work
 
-1. **Understand UX goals** -- domain decisions should be shaped by the user experience, not the other way around. Read the UX goals in plan.md before designing data structures.
+1. **Understand the goal** -- read the plan's goal and Spec-walk in `plan.md` before changing code; the change should serve what a user of the plugin experiences.
 
 2. **Implement the smallest correct change** -- modify models, services, or repositories to support the feature. Don't restructure unrelated code.
 
