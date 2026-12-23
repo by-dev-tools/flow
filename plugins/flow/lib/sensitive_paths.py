@@ -67,6 +67,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import posixpath
 import re
 import sys
 from pathlib import Path
@@ -197,6 +198,29 @@ def _normalize(path: str) -> str:
     return p.lstrip("/")
 
 
+def _normalize_glob(glob: str) -> str:
+    """As `_normalize`, for a glob a person wrote: `src//auth/` is `src/auth`, `.` is the whole repo."""
+    g = posixpath.normpath(_normalize(glob))
+    return "**" if g == "." else g
+
+
+def _with_contents(g: str) -> list[str]:
+    """A glob as written, plus what is under it when its last part could name a directory.
+
+    `src/auth` and `src/auth*` also own what is inside. `src/*` means the files directly in `src`.
+    """
+    return [g, g + "/**"] if g.rsplit("/", 1)[-1].strip("*?") else [g]
+
+
+def is_unreadable_glob(glob: str) -> bool:
+    """True when this isn't one plain glob: braces, quotes, `..`, or several run together.
+
+    It would be matched literally, so its finding nothing proves nothing. Square brackets are left
+    out: matched literally is right for `app/[id]/page.tsx`.
+    """
+    return bool(re.search(r"[{},\s`'\"!]|(?:^|/)\.\.(?:/|$)", glob.strip()))
+
+
 def load_patterns(config_path: str = "flow.config.json") -> tuple[list[str], str, list[str]]:
     """Return (patterns, source, warnings).
 
@@ -278,13 +302,8 @@ def expand_globs(globs, tracked):
         g = g.strip()
         if not g:
             continue
-        ng = _normalize(g)
-        rules = [_glob_to_regex(ng)]
-        # Same directory rule as the intensional probe: a bare `src/auth` also owns
-        # `src/auth/**`. Matched as written too, or `src/**/*.ts` and a bare file match nothing.
-        if ng and not ng.endswith(("*", "?")):
-            rules.append(_glob_to_regex(ng.rstrip("/") + "/**"))
-        rx = re.compile("|".join(rules))
+        rules = _with_contents(_normalize_glob(g))
+        rx = re.compile("|".join(map(_glob_to_regex, rules)), re.DOTALL)
         hits = [t for t in norm_tracked if rx.match(t)]
         if hits:
             matched.extend(hits)
@@ -319,8 +338,8 @@ def glob_names_sensitive_area(glob: str, patterns) -> bool:
     declaration that turns out to touch gate machinery is caught there. Routing is
     the cheaper, earlier signal; the gate is the one that must not be wrong.
     """
-    g = _normalize(glob)
-    if not g or not g.strip("*?/"):
+    g = _normalize_glob(glob)
+    if not g.strip("*?/"):
         # An empty glob, or one made only of wildcards, names the WHOLE TREE — which
         # necessarily includes every sensitive area. Owning the entire repository is the
         # least low-stakes ownership there is.
@@ -337,16 +356,13 @@ def glob_names_sensitive_area(glob: str, patterns) -> bool:
     # candidates are generated and **each is matched against its OWN regex**. Deriving one
     # regex and probing the other is what broke `config/*.sql` — it was compiled as
     # `config/*.sql/**`, which its own probe could never satisfy.
-    candidates = {g}
-    if not g.endswith(("*", "?")):
-        candidates.add(g.rstrip("/") + "/**")
-
     compiled_pats = [re.compile(_glob_to_regex(_normalize(pat))) for pat in patterns]
-    for c in candidates:
+    for c in _with_contents(g):
         crx = re.compile(_glob_to_regex(c))
-        for depth in (1, 2):
+        # A `*` can also be nothing: `src/auth*` admits `src/auth/x`.
+        for depth, fill in ((1, "x"), (2, "x"), (1, "")):
             probe = c.replace("**", "/".join(["x"] * depth))
-            probe = probe.replace("*", "x").replace("?", "x")
+            probe = probe.replace("*", fill).replace("?", "x")
             probe = re.sub(r"/+", "/", probe).strip("/")
             if not probe or not crx.match(probe):
                 continue
@@ -461,7 +477,9 @@ def main(argv=None) -> int:
         import subprocess  # local: this is the only path that needs the repo index
         try:
             proc = subprocess.run(
-                ["git", "ls-files"], capture_output=True, text=True, timeout=60
+                # -z, or git quotes a name like `café.ts` and no glob matches it.
+                ["git", "ls-files", "-z"], capture_output=True, timeout=60,
+                encoding="utf-8", errors="surrogateescape",
             )
             # A non-zero exit does NOT raise, and the failure modes are quiet ones:
             # not a repo, a dubious-ownership refusal, an unreadable index. Left
@@ -474,7 +492,7 @@ def main(argv=None) -> int:
                     f"git ls-files exited {proc.returncode}: "
                     f"{(proc.stderr or '').strip()[:200] or 'no stderr'}"
                 )
-            tracked = proc.stdout.splitlines()
+            tracked = [t for t in proc.stdout.split("\0") if t]
         except (OSError, subprocess.SubprocessError) as exc:
             print(
                 f"{PREFIX} ⚠️ could not enumerate tracked files ({exc}); owned globs cannot be "
@@ -504,6 +522,11 @@ def main(argv=None) -> int:
         # `db/migrations/**` that does not exist yet is the one-way door.
         reaching = [g for g in empty if glob_names_sensitive_area(g, patterns)]
         result["globs_matching_nothing_but_sensitive_shaped"] = reaching
+        # A bare `src/auth` can also match itself: git tracks a symlink or submodule as one path,
+        # and `**/auth/**` doesn't match that, so what is behind it would go unseen.
+        reaching = reaching + [g for g in globs if g not in empty and not set(g) & set("*?")
+                               and glob_names_sensitive_area(g, patterns)]
+        reaching += [g for g in empty if g not in reaching and is_unreadable_glob(g)]
         if reaching and not result["sensitive"]:
             # A glob matching nothing TODAY is the greenfield case, and it is the
             # single likeliest way this predicate is asked about one-way-door work:
@@ -519,7 +542,7 @@ def main(argv=None) -> int:
             # the weaker answer under the stronger question's name.
             result["sensitive"] = True
             result["reason"] = (
-                f"{len(reaching)} owned glob(s) match no tracked file yet but COULD admit a "
+                f"{len(reaching)} owned glob(s) match no tracked file yet, name a whole area, or can't be read as one glob, and COULD admit a "
                 f"sensitive path ({', '.join(reaching[:5])}) — the work may CREATE files under "
                 f"them, which cannot be evaluated from the current tree. Classified sensitive "
                 f"rather than guessed."

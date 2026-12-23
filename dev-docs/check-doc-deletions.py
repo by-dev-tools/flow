@@ -52,7 +52,7 @@ def deleted(base, head, cwd="."):
 
 def undeclared(paths, body):
     # HTML comments are invisible to the reader the declaration is for.
-    text = re.sub(r"<!--.*?-->", "", body.replace("\r", ""), flags=re.S)
+    text = re.sub(r"<!--.*?(?:-->|\Z)", "", body.replace("\r", ""), flags=re.S)
     named = {t for line in DECLARATION.findall(text) for t in re.split(r"[\s,`]+", line) if t}
     return [p for p in paths if p not in named]
 
@@ -109,6 +109,7 @@ def selftest():
             ("both declared", {v65: None, v66: None}, f"Deletes: {v65}, {v66}\n", 0),
             ("denied in prose", {v65: None}, f"This PR does not touch {v65} at all.\n", 1),
             ("declared in a hidden comment", {v65: None}, f"<!--\nDeletes: {v65}\n-->\n", 1),
+            ("declared in a comment that never closes", {v65: None}, f"ok\n<!--\nDeletes: {v65}\n", 1),
             ("renamed", {v65: None, "changelog/2026-01-01-x.md": notes}, "", 1),
             ("history deleted", {hist: None, "dev-docs/history/b.md": "b\n"}, "", 1),
             ("feedback deleted", {fb: None, "dev-docs/feedback/b.md": "b\n"}, "", 1),

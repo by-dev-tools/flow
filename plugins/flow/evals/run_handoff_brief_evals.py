@@ -232,6 +232,50 @@ check("  ... and they are still reported as matching nothing, so the caller can 
       sorted(_o["globs_matching_nothing"]) == ["docs/guides/**", "src/ui/**"]
       and _o["globs_matching_nothing_but_sensitive_shaped"] == [])
 
+# A glob ending in an extension used to match nothing, so the floor read "not sensitive" for a
+# worker owning a tracked auth file. Through the CLI, because that is what /flow:spawn runs.
+(_repo / "src/auth").mkdir(parents=True)
+(_repo / "src/ui").mkdir()
+for _f in ("src/auth/login.ts", "src/ui/Button.tsx"):
+    (_repo / _f).write_text("x\n", encoding="utf-8")
+_sp.run(["git", "-C", str(_repo), "add", "src"], check=False)
+for _g, _want in (("src/**/*.ts", True), ("src/auth/login.ts", True), ("src/**/*.tsx", False)):
+    (_repo / "globs.txt").write_text(_g + "\n", encoding="utf-8")
+    _r = _sp.run([sys.executable, str(SP_LIB), "--globs-file", "globs.txt"],
+                 cwd=str(_repo), capture_output=True, text=True)
+    _o = json.loads(_r.stdout)
+    check(f"--globs-file {_g}: sensitive is {_want}, and the glob matched a file",
+          _o["sensitive"] is _want and _o["globs_matching_nothing"] == [], _r.stdout[:200])
+
+# git tracks a symlink as one path, so a bare `lib/auth` matches itself and nothing under it.
+(_repo / "lib").mkdir()
+_os.symlink("../src/auth", _repo / "lib/auth")
+_os.symlink("../src/ui", _repo / "lib/ui")
+_sp.run(["git", "-C", str(_repo), "add", "lib"], check=False)
+for _g, _want in (("lib/auth", True), ("lib/ui", False), ("*", False)):
+    (_repo / "globs.txt").write_text(_g + "\n", encoding="utf-8")
+    _r = _sp.run([sys.executable, str(SP_LIB), "--globs-file", "globs.txt"],
+                 cwd=str(_repo), capture_output=True, text=True)
+    _o = json.loads(_r.stdout)
+    check(f"owning {_g} (a symlink, or root files only): sensitive is {_want}",
+          _o["sensitive"] is _want and _o["globs_matching_nothing"] == [], _r.stdout[:200])
+
+# Through the CLI: spellings that used to read "not sensitive" beside a tracked src/auth/login.ts.
+# The last field is whether the glob matches a tracked file.
+(_repo / "app/auth").mkdir(parents=True)
+(_repo / "app/auth/café.ts").write_text("x\n", encoding="utf-8")
+_sp.run(["git", "-C", str(_repo), "add", "app"], check=False)
+for _g, _want, _hit in ((".", True, True), ("src//auth", True, True), ("src/auth*", True, True),
+                        ("app/**", True, True), ("src/{auth,ui}/**", True, False),
+                        ("src/ui/**, docs/**", True, False), ("src//ui", False, True),
+                        ("src/ui*", False, True), ("app/[id]/**", False, False)):
+    (_repo / "globs.txt").write_text(_g + "\n", encoding="utf-8")
+    _r = _sp.run([sys.executable, str(SP_LIB), "--globs-file", "globs.txt"],
+                 cwd=str(_repo), capture_output=True, text=True)
+    _o = json.loads(_r.stdout)
+    check(f"--globs-file {_g}: sensitive is {_want}, matched a file is {_hit}",
+          _o["sensitive"] is _want and (_o["globs_matching_nothing"] == []) is _hit, _r.stdout[:300])
+
 # The predicate itself, both directions, so the rule is pinned independently of the CLI.
 # BARE-DIRECTORY forms are in this table deliberately. Every case here previously ended
 # in `/**` or a file wildcard, which is why a fail-open on the bare form survived a
@@ -242,7 +286,8 @@ for _g, _want in (("db/migrations/**", True), ("src/auth/**", True), (".github/w
                   ("api/schema/**", True), ("config/*.sql", True),
                   ("src/auth", True), ("db/migrations", True), ("secrets", True),
                   (".github/workflows", True), ("src/auth/", True),
-                  ("**", True), ("*", True), ("", True),
+                  ("**", True), ("*", True), ("", True), (".", True), ("src//auth", True),
+                  ("src/auth*", True), ("src/ui*", False),
                   ("docs/**", False), ("src/ui/**", False), ("notes/*.md", False),
                   ("docs", False), ("src/ui", False)):
     check(f"glob_names_sensitive_area({_g!r}) == {_want}",

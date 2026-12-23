@@ -349,6 +349,12 @@ def test_session_marker_beats_the_registry():
         check(d["restart_pending"] is True and "NOT applied" in out and new_sha[:12] in out, out)
         check(d["branch"]["behind"] == 1 and "✓" not in row(out, ROW_LABELS[0]), out)
         check(d["update_available"] is False, "the UPDATER acts on what is installed, not what ran")
+        # A branch cut before the update: nothing is stale, but the two copies do differ.
+        git(root, "checkout", "-q", "--detach", w.first)
+        out = both(w.home, root)[1]
+        market = row(out, "Latest released version available to this machine")
+        check("✓ current" in market and "files are the same" not in market, out)
+        git(root, "checkout", "-q", "feature")
 
         mark(new, me)
         d, out = both(w.home, root)

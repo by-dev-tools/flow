@@ -958,12 +958,17 @@ MB=$(git merge-base "origin/$BASE" HEAD 2>/dev/null)
 [ -n "$MB" ] || { echo "⚠️ BLOCKER: doc gate — no merge base with origin/$BASE, so what this branch adds can't be read. Run: git fetch origin $BASE (add --unshallow in a shallow clone), then re-run." >&2; exit 1; }
 HIST=$(jq -r '.historyPath // "dev-docs/history.md"' flow.config.json 2>/dev/null); [ -z "$HIST" ] && HIST=dev-docs/history.md
 CLOG=$(jq -r '.changelogPath // empty' flow.config.json 2>/dev/null)
-# Changed or untracked files under one slot; extra arguments go to git diff.
-touched() { P="${1}"; shift; { git -c core.quotePath=false diff --name-only "$@" "$MB" -- "$P"; git -c core.quotePath=false ls-files --others --exclude-standard -- "$P"; } | sort -u; }
+# Stage uncommitted docs in a scratch copy of the index, so a plain `mv` reads as a rename. Your own staging is untouched.
+IDX=$(mktemp) && cp "$(git rev-parse --git-path index)" "$IDX" || { echo "⚠️ BLOCKER: doc gate — could not copy the git index, so uncommitted docs can't be read." >&2; exit 1; }
+trap 'rm -f "$IDX"' EXIT
+g() { GIT_INDEX_FILE="$IDX" git -c core.quotePath=false "$@"; }
+for P in "$HIST" "$CLOG"; do
+  [ ! -e "$P" ] || g add -A -- "$P" || echo "⚠️ [doc-gate] could not read uncommitted files under $P; only staged and committed ones count." >&2
+done
 # What this branch adds under one slot. A directory counts new entry files, not renamed ones; a single file counts any edit.
 written() {
-  if [ -d "${1}" ]; then touched "${1}" --diff-filter=A -M | grep '\.md$' | grep -vE '/(README\.md|_[^/]*)$'
-  else touched "${1}"; fi
+  if [ -d "${1}" ]; then g diff --cached --name-only --diff-filter=A -M "$MB" -- "${1}" | grep '\.md$' | grep -vE '/(README\.md|_[^/]*)$'
+  else g diff --cached --name-only "$MB" -- "${1}"; fi
 }
 ENTRY=$(written "$HIST"); NOTE=""; [ -n "$CLOG" ] && NOTE=$(written "$CLOG")
 if [ -z "$ENTRY" ]; then
@@ -976,8 +981,8 @@ elif [ -n "$NOTE" ]; then
   echo "[doc-gate] PASS — history: $ENTRY. Release note: $NOTE."
 elif [ ! -e "$CLOG" ]; then
   echo "[doc-gate] PASS — history: $ENTRY. ⚠️ Release note: not checked, changelogPath is set but $CLOG does not exist."
-elif printf '%s\n' "$ENTRY" | while IFS= read -r F; do git diff "$MB" -- "$F" | sed -n 's/^+//p'; [ -n "$(git ls-files -- "$F")" ] || cat "$F"; done \
-     | grep -qE '^\*\*Changelog:\*\* none — *[^ <]'; then
+elif printf '%s\n' "$ENTRY" | while IFS= read -r F; do g diff --cached "$MB" -- "$F" | sed -n 's/^+//p'; done \
+     | grep -qE '^\*\*Changelog:\*\* none — *[^[:space:]<]'; then
   echo "[doc-gate] PASS — history: $ENTRY. Release note: none, reason given in the entry."
 else
   echo "⚠️ BLOCKER: doc gate — no release note under $CLOG. Write one, or put '**Changelog:** none — <reason>' in the history entry." >&2

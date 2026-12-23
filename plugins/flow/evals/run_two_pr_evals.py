@@ -142,6 +142,7 @@ GATE_CASES = [
      "no release note"),
     ("reason-outside-the-entry", {HIST: "## h\n", "docs/history/README.md":
                                   "**Changelog:** none — tests only\n"}, {}, 1, "no release note"),
+    ("empty-reason-in-a-crlf-file", {HIST: "## h\r\n\r\n**Changelog:** none — \r\n"}, {}, 1, "no release note"),
     ("accented-names", {"docs/history/2026-01-02-café.md": "h\n", "changelog/2026-01-02-é.md": "n\n"},
      {}, 0, "café"),
     ("no-changelog-slot", {HIST: "## h\n"}, {"changelogPath": None}, 0, "N/A"),
@@ -153,7 +154,7 @@ GATE_CASES = [
 ]
 
 
-def run_gate(case, *, committed, origin=True):
+def run_gate(case, *, committed, origin=True, renames="true"):
     _, files, cfg, _, _ = case
     with tempfile.TemporaryDirectory() as t:
         config = {k: v for k, v in {"defaultBranch": "main", **PATHS, **cfg}.items() if v}
@@ -164,14 +165,17 @@ def run_gate(case, *, committed, origin=True):
             root = Path(t) / "clone"
             git(t, "clone", "-q", str(up), str(root))
             git(root, "checkout", "-qb", "work")
+        git(root, "config", "diff.renames", renames)
         if committed:
             commit(root, files, "work")
         else:
             for rel, body in files.items():
                 (root / rel).parent.mkdir(parents=True, exist_ok=True)
-                (root / rel).write_text(body)
+                (root / rel).unlink() if body is None else (root / rel).write_bytes(body.encode())
+        before = git(root, "status", "--porcelain")
         p = subprocess.run(["bash", "-c", fenced_block(SHIP, "### 5b.")], cwd=root,
                            capture_output=True, text=True)
+        check(f"gate-leaves-staging-alone-{case[0]}", git(root, "status", "--porcelain") == before, before)
         return p.returncode, p.stdout + p.stderr
 
 
@@ -185,8 +189,9 @@ def test_doc_gate():
     # Renaming old entries writes nothing new.
     moved = {f"docs/history/{n}.md": b for n, b in (("old", None), ("new", "old\n"))}
     case = ("rename", {**moved, NOTE: "n\n"}, {}, 1, "no history entry")
-    rc, out = run_gate(case, committed=True)
-    check("gate-rename-is-not-an-entry", rc == 1 and case[4] in out, f"rc={rc} {out!r}")
+    for committed in (True, False):         # False is a plain `mv`, which is how the gate meets it
+        rc, out = run_gate(case, committed=committed, renames="false")
+        check(f"gate-rename-is-not-an-entry-{committed}", rc == 1 and case[4] in out, f"rc={rc} {out!r}")
     rc, out = run_gate(GATE_CASES[0], committed=True, origin=False)
     check("gate-no-merge-base-blocks", rc == 1 and "merge base" in out, f"rc={rc} {out!r}")
 
@@ -278,7 +283,8 @@ def test_no_shared_status_sweep():
 def test_nothing_routes_to_the_roadmap():
     route = re.compile(r"(follow-ups?|future[- ]planning|exploration)[^.|]{0,80}(rout\w+ to|see) (the|your) "
                        r"(configured )?roadmap", re.I)
-    files = [p for p in instruction_files() if "exploration/SKILL.md" not in str(p)]
+    # render-report.py is browser UI with its own review gate; its line is a recorded follow-up.
+    files = [p for p in instruction_files() if not str(p).endswith(("exploration/SKILL.md", "render-report.py"))]
     hits = [f"{p.relative_to(REPO)}:{n}" for p in files
             for n, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1) if route.search(line)]
     check("nothing-routes-to-the-roadmap", not hits, hits)
@@ -286,6 +292,34 @@ def test_nothing_routes_to_the_roadmap():
                 "Deferred follow-ups: see the configured roadmap and plan docs"):
         check(f"route-detects: {old[:40]}", bool(route.search(old)), "the detector misses it")
     check("future-planning-has-a-writer", "every `future-planning` open question" in SHIP, "nothing writes them")
+
+
+def test_deferred_items_can_be_found_again():
+    """Follow-ups are written to history entries, so the rule that resurfaces them must look there."""
+    skill = (FLOW / "skills/exploration/SKILL.md").read_text(encoding="utf-8")
+    m = re.search(r"`(grep [^`]*Surfaces when:[^`]*)`", skill)
+    check("exploration-has-a-command", m, "no grep in the skill")
+    for name, hist in (("directory", "h/2026-01-01-a.md"), ("single-file", "h.md")):
+        with tempfile.TemporaryDirectory() as t:
+            root = Path(t)
+            (root / "h").mkdir()
+            (root / hist).write_text("- new item. Surfaces when: a.py\n")
+            (root / "r.md").write_text("- old item. Surfaces when: b.py\n- no trigger\n")
+            cmd = m.group(1).replace("<historyPath>", hist.split("/")[0]).replace("<roadmapPath>", "r.md")
+            out = subprocess.run(["bash", "-c", cmd], cwd=root, capture_output=True, text=True).stdout
+            check(f"exploration-finds-both-{name}", "new item" in out and "old item" in out
+                  and "no trigger" not in out, repr(out))
+
+
+def test_land_reads_what_ship_writes():
+    land = (FLOW / "skills/land/SKILL.md").read_text(encoding="utf-8")
+    token = "**Closes:** <item title>"
+    check("ship-writes-closes", token in SHIP, "missing")
+    row = re.search(r"- \*\*`\$ROADMAP`:\*\*(.*?)\n- \*\*`", land, re.S)
+    text = " ".join(row.group(1).split()) if row else ""
+    check("land-removes-the-item-it-names", token in text and "remove the item this PR finished" in text, text)
+    check("land-trims-a-partly-finished-item", "only finished part of an item, edit the item" in text, text)
+    check("land-keeps-other-items", "only the status of the item this PR shipped" in " ".join(land.split()), "missing")
 
 
 def test_doctor_names_retired_slots():

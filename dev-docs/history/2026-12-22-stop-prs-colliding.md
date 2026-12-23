@@ -69,8 +69,17 @@ deleted a release note that had already shipped, twice (#187, #189). Those share
 - **`.in_use` is undocumented.** Ship could print `CLAUDE_PLUGIN_ROOT` from a `!`-block and pass it to the
   provenance script. Deferred: an agent would have to copy the path across, and Phase 4 reworks this row.
   *Surfaces when:* `plugin-provenance.py`'s `read_running`.
-- **`/flow:spawn`'s overlap check can't be told which PR is the item's own.** The skill says a re-dispatch
-  may go ahead when that's the only PR named; an `--own-pr` option would make it mechanical.
+- **`/flow:spawn`'s overlap check can't be told which PR is the item's own.** Re-dispatching
+  an item with an open PR is refused until that PR closes; an `--own-pr` option would fix it. Deferred: it
+  loosens a refusal, so it needs its own plan line.
+- **The verify-build report still says a "future planning" question "routes to the roadmap".** It now goes in
+  the history entry. That file is browser UI and outside this phase's scope, so it wasn't changed here.
+  *Surfaces when:* `skills/verify-build/lib/render-report.py`.
+- **Anyone can hold up a dispatch with a fork PR** that touches a worker's files, and a 3,000-file one makes
+  every overlap check read "not verified". Reporting fork PRs as warnings would fix it. Deferred: this repo
+  has no outside contributors today, and the seat sees the reason.
+- **Provenance hashes whatever folder the plugin registry names,** without checking it is inside the plugin
+  cache. Writing that registry already needs access to the user's `~/.claude`, and only a hash comes out.
 - **Two PRs that each add an eval still conflict in `ci.yml`,** whose list grows at the end. Sorting the
   list, and having its join check require the order, would fix most cases.
 - **Two PRs that each add a research or handoff doc can conflict in `dev-docs/README.md`,** which
@@ -89,6 +98,6 @@ file overlap itself. The deletion check, once this repo's docs move to a profile
 with no hit.
 
 **Verified:** installed from this branch into a throwaway config, committed, and updated: the recorded
-commit moved. 60 mutations of the new code are each caught by the eval that owns them. Four got through at
+commit moved. 75 mutations of the new code are each caught by the eval that owns them. Four got through at
 first, and each got a new case. Staff review then found the glob bug above, a restore command that only
 worked inside CI, and a doc gate that accepted its own `<reason>` placeholder; each has a case or was replayed. The deletion check goes red on the two real commits.

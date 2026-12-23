@@ -443,7 +443,7 @@ def render_open_questions(questions):
             f'{"".join(rows)}</div>'
         )
     note = ('<p class="lede">A <b>this iteration</b> question blocks auto-advance until you answer — '
-            'a "this is wrong" sends the work back through Execute. <b>Future planning</b> is saved as a follow-up and blocks nothing.</p>')
+            'a "this is wrong" sends the work back through Execute. <b>Future planning</b> routes to the roadmap.</p>')
     return f'<section class="oq"><h2>Open questions for you</h2>{note}{"".join(blocks)}</section>'
 
 

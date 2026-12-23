@@ -29,7 +29,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "lib"))
-from sensitive_paths import _normalize, expand_globs  # noqa: E402
+from sensitive_paths import _normalize, expand_globs, is_unreadable_glob  # noqa: E402
 
 CAP = 3
 PR_LIMIT = 100
@@ -57,7 +57,7 @@ def _changed(number: int) -> list[tuple[str, str]]:
     """(status, path) for every file a PR touches. A rename counts at both ends."""
     rows = [json.loads(line) for line in _gh(
         "api", f"repos/{{owner}}/{{repo}}/pulls/{number}/files?per_page=100", "--paginate",
-        "--jq", ".[] | [.status, .filename, .previous_filename // empty]").splitlines() if line]
+        "--jq", ".[] | [.status, .filename, .previous_filename // empty]").split("\n") if line]
     if len(rows) >= FILES_LIMIT:
         raise CannotLook(f"#{number} changes {FILES_LIMIT} files or more, and GitHub lists no more")
     return [(r[0], _normalize(p)) for r in rows for p in r[1:]]
@@ -117,11 +117,10 @@ def main(argv: list[str] | None = None) -> int:
         if not globs:
             raise CannotLook("this worker declares no files")
         found = overlaps(globs)
-        # Braces are matched literally, so such a glob finding nothing proves nothing.
-        braces = [g for g in globs if "{" in g]
-        if braces and not found:
-            raise CannotLook(f"{braces[0]} uses braces, which this check can't expand; write one "
-                             "glob per line")
+        odd = [g for g in globs if is_unreadable_glob(g)]
+        if odd and not found:
+            raise CannotLook(f"{json.dumps(odd[0])[:160]} can't be read as one glob; write one per "
+                             "line, with no braces, commas, spaces, quotes, '!' or '..'")
     except (CannotLook, ValueError, KeyError, IndexError, TypeError) as exc:
         unverified.append("overlap")
         why = exc if isinstance(exc, CannotLook) else "gh returned something unexpected"
@@ -133,8 +132,10 @@ def main(argv: list[str] | None = None) -> int:
             print("[spawn-admission] overlap: OK — no open PR changes this worker's files")
         for number, hits in found:
             more = f" and {len(hits) - 5} more" if len(hits) > 5 else ""
+            # Quoted: a PR author picks these names, and a newline in one could forge a verdict line.
+            names = ", ".join(json.dumps(h)[:160] for h in hits[:5])
             print(f"[spawn-admission] overlap: REFUSED — #{number} already changes "
-                  f"{', '.join(hits[:5])}{more}; wait for it to merge, or narrow the globs")
+                  f"{names}{more}; wait for it to merge, or narrow the globs")
 
     if refused:
         print(f"[spawn-admission] REFUSED: {', '.join(refused)}")
