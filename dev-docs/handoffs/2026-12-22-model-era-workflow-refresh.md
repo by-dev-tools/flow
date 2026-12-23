@@ -260,8 +260,9 @@ picks the lenses (security if source, accessibility if UI, behavior checks if ru
 run in parallel, and one triage gives one verdict with at most 5 nits. The triage keeps the two checks
 the skip audit exists for: a "pass" with no matching artifact for HEAD counts as a skip (FB-0062), and
 a "toolchain absent" skip is checked against the host. The lens set and design references come from
-the profile, so work can add a design-system lens. Staff review stays a loop step. `/simplify` is
-untouched (bundled).
+the profile, so work can add a design-system lens. Staff review stops being a separate loop step: its lenses are
+split between the plan/prototype review and this stage — see "Decisions on review placement and setup"
+below, which governs where each lens runs. `/simplify` is untouched (bundled).
 
 - [ ] Replaying today's reviewer and skip-audit eval fixtures through the new stage loses no finding.
 - [ ] `/flow:ship-spike` runs the new stage end to end; `manifest-triage`, `verify-build` and `doctor`
@@ -324,10 +325,42 @@ Phase 0 (#196) asked four questions. Ben's answers:
    **Update 2026-12-23: done** — Ben invoked it in the orchestrator seat, where it ran as a bundled skill.
    Findings and fixes are in the seat note below.
 
+## Decisions on review placement and setup (Ben, 2026-12-23)
+
+1. **Each concern is reviewed once, at the earliest point it can be seen (Phase 5).** Before Ben's
+   approval, the plan/prototype review adds the staff-engineer (approach, edge cases, data shape), UX,
+   design-engineer and push-further lenses to the existing critic, auditor and experience lens, in the
+   same parallel pass. The implementation review keeps what only code shows: bugs and regressions,
+   security, accessibility in markup, behavior and coverage against the plan, craft details on UI diffs,
+   and whether the build matches what Ben approved. Staff review is no longer its own loop step.
+   **Ben's condition:** design decisions are made and reviewed at the plan stage, and the model never
+   makes a layout or UX decision that then goes unreviewed. So, on every UI diff, the implementation
+   review always runs a design lens that does two things:
+   - **Conformance:** frames of the built UI side by side with the approved prototype's; any drift is a
+     finding.
+   - **Uncovered UI is an unreviewed design decision.** A small one (a state or edge the prototype skipped,
+     built from existing patterns) gets full design review at this stage. Anything that changes layout or
+     flow is asked of Ben as a phone-shaped question with a picture, never decided silently.
+   UI work too small for a prototype (`Mode: tiny`: copy, spacing, a token) still gets the design lens
+   at implementation. *Fidelity, as told to Ben:* for UI work the pre-approval artifact is a real HTML
+   prototype at a realistic viewport showing its empty, loading, error and focus states, already reviewed
+   by the UX and design lenses; real components and tokens arrive at implementation, which is what the
+   conformance check is for.
+2. **Setup on a new account is `/flow:doctor setup` (Phase 2), not a new skill.** Setup means editing
+   the one company doc; the skill finds the gaps. It reads the doc (a Notion page or a local file) and
+   walks a fixed checklist: where plans, history and feedback go; review, ship and test guidelines and the
+   step each plugs into; design-system references; extra lenses; which gates run; what may be committed;
+   the hand-off agent. It reports covered / missing / broken, asks only about gaps (one at a time, each
+   with a suggested default), checks that every pointer resolves (the page opens, the named skill or
+   plugin is installed; an unresolved pointer is *broken*, not configured), writes answers into the doc and
+   never into the work repo, and on re-run flags settings a newer flow added. Under a work profile
+   `bootstrap.sh` is skipped, since it copies files into the repo.
+
 ## Seat note (for whoever runs the next orchestrator turn — survives `/compact`)
 
-- **Active:** Phase 1 runs in workspace `94619f1f`, session `089f48ce`. It ships via `/flow:ship`, and Ben
-  merges it because it touches shipped skills. Then dispatch Phase 2. Phases 3 ∥ 4 follow, then 5, 6, 7.
+- **Active:** Phase 1 runs in workspace `94619f1f`, session `089f48ce`; its PR is #199 (removes declared
+  versions entirely: installs track commits). Ben merges it because it touches shipped skills. Phase 2's and
+  Phase 5's briefs must carry "Decisions on review placement and setup" above. Then dispatch Phase 2. Phases 3 ∥ 4 follow, then 5, 6, 7.
 - **`/doctor prompt-audit`: done 2026-12-23** (it ran in the seat after all). Project-file fixes shipped in
   the prompt-audit PR; the plugin findings (stale `Co-Authored-By` model pins, numeric word caps in reviewer
   prompts, 1.6–2k-char skill descriptions carrying auto-invocation rules, `ship/SKILL.md` size) are Phase 6
@@ -348,7 +381,9 @@ Phase 0 (#196) asked four questions. Ben's answers:
   message.
 - **Watcher** (`.context/watch/watch.py`, not in git): it tracks `W = {"p1": "089f48ce-…"}`. Its
   limit-resume pattern now also matches "5-hour" and "weekly" limits. Re-check it's alive with
-  `pgrep -f 'python3 -u watch.py'`.
+  `pgrep -f 'python3 -u watch.py'`. A `nohup … &` watcher dies when the seat's turn ends (three times on
+  2026-12-23); start it with the Bash tool's `run_in_background` so the harness keeps it. On restart it
+  logs a limit-killed worker as "idle" and will not resume it, so send `resume.txt` by hand after the reset.
 
 ## Assumptions
 
