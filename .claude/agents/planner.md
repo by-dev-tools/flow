@@ -14,7 +14,7 @@ Before proceeding, read:
 - `CLAUDE.md`
 - `dev-docs/plan.md`
 - `dev-docs/spec.md` (for the canonical feature list and audit categories)
-- `dev-docs/feedback/`: the entries that touch this work (`grep -rl <topic> dev-docs/feedback`)
+- `dev-docs/feedback/`: the entries that touch this work (`grep -rli '<keyword>' dev-docs/feedback`)
 
 ## How to work
 

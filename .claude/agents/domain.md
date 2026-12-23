@@ -13,7 +13,7 @@ You are the Domain Agent. You own the data layer, business logic, and services.
 Before proceeding, read:
 - `CLAUDE.md`
 - `dev-docs/plan.md` (the relevant feature section and UX goals)
-- `dev-docs/feedback/`: the entries that touch this work (`grep -rl <topic> dev-docs/feedback`)
+- `dev-docs/feedback/`: the entries that touch this work (`grep -rli '<keyword>' dev-docs/feedback`)
 
 ## How to work
 
