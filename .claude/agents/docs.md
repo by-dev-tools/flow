@@ -25,12 +25,12 @@ Before proceeding, read:
 - Move finished items to "Recently Completed"
 - Add "Handoff Notes" if relevant for the next session
 
-**history.md:**
-- Add a detailed entry (newest first) with: date, branch, commit SHA, what was done, why, design decisions, technical decisions, tradeoffs, lessons learned
+**`dev-docs/history/`:**
+- Add a NEW file `YYYY-MM-DD-<slug>.md` with the fields in `.claude/rules/documentation.md` (date, branch, commit/PR reference — a forward reference is fine before the commit exists — what, why, decisions, tradeoffs, lessons)
 - Include `SAFETY` marker for any changes to error handling, persistence, or fallback behavior
 
-**feedback.md:**
-- If the user corrected the approach or expressed a preference during this session, add a synthesized entry (FB-XXXX format)
+**`dev-docs/feedback/`:**
+- If the user corrected the approach or expressed a preference during this session, add a NEW file `FB-XXXX-<slug>.md`
 
 ### 2. Commit
 
@@ -41,5 +41,4 @@ Before proceeding, read:
 ## Constraints
 
 - Documentation is part of "done" -- commits without doc updates are incomplete.
-- history.md entries must include branch AND commit SHA.
-- history.md tracks work across ALL branches, not just the current one.
+- History entries must include the branch; the commit/PR reference may be a forward reference.

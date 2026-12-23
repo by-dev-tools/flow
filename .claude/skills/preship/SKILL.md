@@ -48,9 +48,9 @@ Produce a concise report:
 ## Pre-Ship Review
 
 ### Documentation
-- [pass/fail] history.md updated
+- [pass/fail] dev-docs/history/ has an entry
 - [pass/fail] plan.md reflects current state
-- [pass/fail] feedback.md captures corrections
+- [pass/fail] dev-docs/feedback/ captures corrections
 
 ### Feedback Rules
 - [list any violations of synthesized rules]

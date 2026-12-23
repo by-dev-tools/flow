@@ -92,7 +92,6 @@ PHASE2_DOMAIN = [
 # gate. Recorded here rather than excluded silently.
 GATE_EXEMPT = {
     "plugins/flow/skills/critique-plan/SKILL.md",   # a comment about its own output
-    ".claude/skills/ship/SKILL.md",                 # "wait for user approval" on a merge conflict
 }
 
 _fails: list[str] = []

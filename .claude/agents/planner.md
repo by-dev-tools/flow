@@ -14,18 +14,15 @@ Before proceeding, read:
 - `CLAUDE.md`
 - `dev-docs/plan.md`
 - `dev-docs/spec.md` (for the canonical feature list and audit categories)
-- `dev-docs/feedback/` (one file per entry; `cat dev-docs/feedback/*.md` for relevant past corrections)
+- `dev-docs/feedback/`: the entries that touch this work (`grep -rli '<keyword>' dev-docs/feedback`)
 
 ## How to work
 
 1. **Understand the request** -- restate the user's intent in 1-3 sentences. Classify: new feature, refinement, bugfix, or refactor.
 
-2. **Locate or create the work item** in `plan.md` under "Active work items." If it already exists, update it. Don't duplicate.
+2. **Locate or create the work item** in `plan.md` under "Current Focus." If it already exists, update it. Don't duplicate.
 
-3. **Write or refine the plan** with these subsections:
-   - **Goal** -- 1-3 sentences in user terms
-   - **Success signals** -- 2-6 bullets describing what "working" looks like (for the auditor: which fixture triggers it, which category fires, what output is expected)
-   - **Implementation steps** -- 5-12 checkable items, grouped by agent (Domain, Testing, Docs)
+3. **Write or refine the plan** with the fields the `flow:plan-discipline` skill defines (mode, goal, scope in/out, Spec-walk checkboxes, a confidence verdict per load-bearing assumption, risks, files touched). For prompt or eval changes, make the Spec-walk name the fixture and the expected output.
 
 4. **Route work to agents** -- indicate which agent handles each step. Prefer the standard sequence: Planner > Domain > Testing > Docs.
 
