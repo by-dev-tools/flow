@@ -100,6 +100,6 @@ file overlap itself. The deletion check, once this repo's docs move to a profile
 with no hit.
 
 **Verified:** installed from this branch into a throwaway config, committed, and updated: the recorded
-commit moved. 101 mutations of the new code are each caught by the eval that owns them. Six got through at
+commit moved. 99 mutations of the new code are each caught by the eval that owns them. Six got through at
 first, and each got a new case. Staff review then found the glob bug above, a restore command that only
 worked inside CI, and a doc gate that accepted its own `<reason>` placeholder; each has a case or was replayed. The deletion check goes red on the two real commits.
