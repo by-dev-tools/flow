@@ -117,6 +117,11 @@ def main(argv: list[str] | None = None) -> int:
         if not globs:
             raise CannotLook("this worker declares no files")
         found = overlaps(globs)
+        # Braces are matched literally, so such a glob finding nothing proves nothing.
+        braces = [g for g in globs if "{" in g]
+        if braces and not found:
+            raise CannotLook(f"{braces[0]} uses braces, which this check can't expand; write one "
+                             "glob per line")
     except (CannotLook, ValueError, KeyError, IndexError, TypeError) as exc:
         unverified.append("overlap")
         why = exc if isinstance(exc, CannotLook) else "gh returned something unexpected"

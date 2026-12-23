@@ -707,7 +707,7 @@ A docs-only or backend-only PR must rule clean here: those stage skips ARE legit
 
 ## 3. Route follow-ups
 
-Write every FOLLOW-UP from the reviews, and from `/simplify` / `/flow:staff-review` earlier in the loop, into **this PR's own history entry** under a `### Follow-ups` heading: one bullet each, saying what and why it was deferred. Create the entry now if it doesn't exist; Step 5 completes the same file. If a follow-up should come back when someone touches certain files, end its bullet with `Surfaces when: <paths>` so the `exploration` rule-skill can find it.
+Write every FOLLOW-UP from the reviews, every `future-planning` open question from verify-build, and anything `/simplify` or `/flow:staff-review` deferred earlier in the loop, into **this PR's own history entry** under a `### Follow-ups` heading: one bullet each, saying what and why it was deferred. Create the entry now if it doesn't exist; Step 5 completes the same file. If a follow-up should come back when someone touches certain files, end its bullet with `Surfaces when: <paths>` so the `exploration` rule-skill can find it.
 
 Don't add follow-ups to the roadmap or plan. Two open PRs would write at the same spot and collide. Mention them in the PR body too, but **never only in the PR body**: the history entry is canonical.
 
@@ -943,7 +943,7 @@ Paths come from the config slots (defaults `dev-docs/<name>`; consumer projects 
 
 **History entry.** Title, date, branch, what was done, why, design decisions, technical decisions, tradeoffs, lessons learned, and Step 3's `### Follow-ups`. Mark it `SAFETY` if it touches persistence, error handling, or fallback behavior. If this PR finishes a roadmap item, add `**Closes:** <item title>`; `/flow:land` removes the item after the merge. If `historyPath` is a directory, write a new file `YYYY-MM-DD-<slug>.md` with the `## YYYY-MM-DD — Title` heading inside it. Never append to a rollup or add an index. If it's a single `.md` file, append (that shape still collides; the directory is what prevents it).
 
-**Release note.** If `changelogPath` exists, write `YYYY-MM-DD-<slug>.md` there, with a `## YYYY-MM-DD — <headline>` heading, 2–4 bullets and an explicit "Breaking changes:" line. Existing `vX.Y.Z.md` files stay. If users wouldn't notice the change, put `**Changelog:** none — <reason>` in the history entry instead.
+**Release note.** If `changelogPath` exists, write `YYYY-MM-DD-<slug>.md` there, with a `## YYYY-MM-DD — <headline>` heading, 2–4 bullets and an explicit "Breaking changes:" line. If it's a single `.md` file, add the entry to it instead. Existing `vX.Y.Z.md` files stay. If users wouldn't notice the change, put `**Changelog:** none — <reason>` in the history entry instead.
 
 Skip anything already written for this PR.
 
@@ -955,19 +955,19 @@ Fails when this branch adds no history entry, or adds no release note and doesn'
 BASE=$(git symbolic-ref refs/remotes/origin/HEAD 2>/dev/null | sed 's@^refs/remotes/origin/@@')
 [ -z "$BASE" ] && BASE=$(jq -r '.defaultBranch // "main"' flow.config.json 2>/dev/null); [ -z "$BASE" ] && BASE=main
 MB=$(git merge-base "origin/$BASE" HEAD 2>/dev/null)
-[ -n "$MB" ] || { echo "⚠️ BLOCKER: doc gate — no merge base with origin/$BASE, so what this branch adds can't be read." >&2; exit 1; }
+[ -n "$MB" ] || { echo "⚠️ BLOCKER: doc gate — no merge base with origin/$BASE, so what this branch adds can't be read. Run: git fetch origin $BASE (add --unshallow in a shallow clone), then re-run." >&2; exit 1; }
 HIST=$(jq -r '.historyPath // "dev-docs/history.md"' flow.config.json 2>/dev/null); [ -z "$HIST" ] && HIST=dev-docs/history.md
 CLOG=$(jq -r '.changelogPath // empty' flow.config.json 2>/dev/null)
 # Changed or untracked files under one slot; extra arguments go to git diff.
-touched() { P="${1}"; shift; { git diff --name-only "$@" "$MB" -- "$P"; git ls-files --others --exclude-standard -- "$P"; } | sort -u; }
-# What this branch adds under one slot. A directory counts new entry files; a single file counts any edit.
+touched() { P="${1}"; shift; { git -c core.quotePath=false diff --name-only "$@" "$MB" -- "$P"; git -c core.quotePath=false ls-files --others --exclude-standard -- "$P"; } | sort -u; }
+# What this branch adds under one slot. A directory counts new entry files, not renamed ones; a single file counts any edit.
 written() {
-  if [ -d "${1}" ]; then touched "${1}" --diff-filter=A --no-renames | grep '\.md$' | grep -vE '/(README\.md|_[^/]*)$'
+  if [ -d "${1}" ]; then touched "${1}" --diff-filter=A -M | grep '\.md$' | grep -vE '/(README\.md|_[^/]*)$'
   else touched "${1}"; fi
 }
 ENTRY=$(written "$HIST"); NOTE=""; [ -n "$CLOG" ] && NOTE=$(written "$CLOG")
 if [ -z "$ENTRY" ]; then
-  echo "⚠️ BLOCKER: doc gate — this branch adds no history entry under $HIST. Write one (Step 5), then re-run." >&2
+  echo "⚠️ BLOCKER: doc gate — this branch adds no history entry under $HIST. Write one (Step 5), then re-run. Editing an older entry in a history directory does not count." >&2
   exit 1
 fi
 if [ -z "$CLOG" ]; then
@@ -976,8 +976,8 @@ elif [ -n "$NOTE" ]; then
   echo "[doc-gate] PASS — history: $ENTRY. Release note: $NOTE."
 elif [ ! -e "$CLOG" ]; then
   echo "[doc-gate] PASS — history: $ENTRY. ⚠️ Release note: not checked, changelogPath is set but $CLOG does not exist."
-elif { git diff "$MB" -- "$HIST" | sed -n 's/^+//p'; git ls-files --others --exclude-standard -- "$HIST" | while IFS= read -r F; do cat "$F"; done; } \
-     | grep -qE '^\*\*Changelog:\*\* none — *[^ ]'; then
+elif printf '%s\n' "$ENTRY" | while IFS= read -r F; do git diff "$MB" -- "$F" | sed -n 's/^+//p'; [ -n "$(git ls-files -- "$F")" ] || cat "$F"; done \
+     | grep -qE '^\*\*Changelog:\*\* none — *[^ <]'; then
   echo "[doc-gate] PASS — history: $ENTRY. Release note: none, reason given in the entry."
 else
   echo "⚠️ BLOCKER: doc gate — no release note under $CLOG. Write one, or put '**Changelog:** none — <reason>' in the history entry." >&2
@@ -1488,7 +1488,7 @@ Draft status is the mechanical signal the human merge gate trusts; the manifest 
   <!-- Never write the literal 🚫 sentinel in this sentence. `pr-coherence.py::has_manifest`
        substring-matches it (inline backticks do not exempt it), so on a READY PR the
        explanatory line alone trips the §7b coherence gate and halts a clean ship —
-       and makes /flow:land report a false "merged in a not-ready state". --> For a `[visual-deliverable]` draft, see the walkthrough hand-off block above — it names the file and why you may not be able to open it. Deferred follow-ups: see the configured roadmap and plan docs.
+       and makes /flow:land report a false "merged in a not-ready state". --> For a `[visual-deliverable]` draft, see the walkthrough hand-off block above — it names the file and why you may not be able to open it. Deferred follow-ups: see `### Follow-ups` in this PR's history entry.
 
   🤖 Generated with [Claude Code](https://claude.com/claude-code)
   ```

@@ -87,7 +87,7 @@ python3 "${CLAUDE_PLUGIN_ROOT:-plugins/flow}/skills/spawn/lib/admission.py" \
   --globs-file .flow/spawn-globs.txt --workers <N running now>
 ```
 
-**`REFUSED` (exit 1) means do not dispatch**: hold the item, and report which worker or PR it waits for. `not verified` lets the dispatch go ahead, and the step 6 report must carry that line in those words. The cap is 3 workers. The overlap check compares this worker's globs with the files every open PR changes. *Deletion criterion:* both go if the host enforces concurrency and file overlap itself.
+**`REFUSED` (exit 1) means do not dispatch**: hold the item, and report which worker or PR it waits for. The one exception is a re-dispatch: when the only PR named is this item's own, go ahead and say so in the report. `not verified` lets the dispatch go ahead, and the step 6 report must carry that line in those words. The cap is 3 workers. The overlap check compares this worker's globs with the files every open PR changes. *Deletion criterion:* both go if the host enforces concurrency and file overlap itself.
 
 Three checks remain yours:
 

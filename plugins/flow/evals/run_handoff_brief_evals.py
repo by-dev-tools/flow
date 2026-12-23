@@ -259,6 +259,10 @@ _exp, _empty = SP.expand_globs(["src/auth/login.ts"], _tracked)
 check("an owned FILE expands to itself (it used to read as matching nothing)",
       _exp == ["src/auth/login.ts"] and _empty == [], f"{_exp} {_empty}")
 
+_exp, _empty = SP.expand_globs(["src/**/*.ts", "**/*.md", "src/**/*.sql"], _tracked)
+check("a glob ending in an extension matches as written, and only what it names",
+      _exp == ["docs/guide.md", "src/auth/login.ts"] and _empty == ["src/**/*.sql"], f"{_exp} {_empty}")
+
 check("a broad `src/**` answers False — the documented residual, caught downstream by "
       "the gate's stakes axis over the ACTUAL changed files",
       SP.glob_names_sensitive_area("src/**", DEF) is False)

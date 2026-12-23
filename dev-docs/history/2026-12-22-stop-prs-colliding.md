@@ -30,7 +30,10 @@ deleted a release note that had already shipped, twice (#187, #189). Those share
    the reading is unpinned and shows no tick.
 3. **The deletion check runs in the `security` job.** The merge ruleset requires only `evals` and
    `security`; a separate job could go red without blocking anything. A rename counts as a deletion.
-4. **The two-PR eval reads ship's own table.** It plays two PRs by those rules in a real repo and merges
+4. **`expand_globs` now matches a glob as written, as well as the directory under it.** It appended `/**`
+   to anything not ending in a wildcard, so `src/**/*.ts` matched no file and the overlap check answered
+   "no open PR changes these files". The sensitive-path floor uses the same function and gains the same fix.
+5. **The two-PR eval reads ship's own table.** It plays two PRs by those rules in a real repo and merges
    both ways. Putting back the headline rule or the number rule makes it conflict.
 
 **SAFETY: what was kept, changed and removed**
@@ -42,6 +45,9 @@ deleted a release note that had already shipped, twice (#187, #189). Those share
   `**Changelog:** none — <reason>` line. It used to block on a missing version string.
 - *Removed:* the version checks in ship 5b, doctor 2.6 and `/flow:land`, and the `version provenance` CI
   job. All four compared docs with a version that no longer exists.
+
+**Size.** Everything shipped under `plugins/flow/` except evals: 38,022 → 36,573 lines (−1,449). Evals:
+32,455 → 31,501 (−954).
 
 **Tradeoffs**
 
@@ -63,6 +69,17 @@ deleted a release note that had already shipped, twice (#187, #189). Those share
 - **`.in_use` is undocumented.** Ship could print `CLAUDE_PLUGIN_ROOT` from a `!`-block and pass it to the
   provenance script. Deferred: an agent would have to copy the path across, and Phase 4 reworks this row.
   *Surfaces when:* `plugin-provenance.py`'s `read_running`.
+- **`/flow:spawn`'s overlap check can't be told which PR is the item's own.** The skill says a re-dispatch
+  may go ahead when that's the only PR named; an `--own-pr` option would make it mechanical.
+- **Two PRs that each add an eval still conflict in `ci.yml`,** whose list grows at the end. Sorting the
+  list, and having its join check require the order, would fix most cases.
+- **Two PRs that each add a research or handoff doc can conflict in `dev-docs/README.md`,** which
+  `check-index.py` requires a row in. Phase 2 changes that layout.
+- **`CHANGELOG.md` still carries 57 old release notes below its pointer.** All are also in `changelog/`,
+  so they can go. Not done here: v1.39.0 cites FB-0102 in one copy and FB-0101 in the other, and someone
+  should say which is right first.
+- **`docs/upgrade.md` says one command updates flow.** With a local-folder marketplace it took two
+  (`marketplace update`, then `plugin update`). Check against the GitHub source before rewriting it.
 
 **Known gap until Phase 2:** two branches that both add a plan block at the top of `dev-docs/plan.md`
 still conflict there.
@@ -72,5 +89,6 @@ file overlap itself. The deletion check, once this repo's docs move to a profile
 with no hit.
 
 **Verified:** installed from this branch into a throwaway config, committed, and updated: the recorded
-commit moved. 44 mutations of the new code are each caught by the eval that owns them. Four got through at
-first, and each got a new case. The deletion check goes red on the two real commits.
+commit moved. 60 mutations of the new code are each caught by the eval that owns them. Four got through at
+first, and each got a new case. Staff review then found the glob bug above, a restore command that only
+worked inside CI, and a doc gate that accepted its own `<reason>` placeholder; each has a case or was replayed. The deletion check goes red on the two real commits.

@@ -138,6 +138,12 @@ GATE_CASES = [
      "reason given"),
     ("note-waived-without-reason", {HIST: "## h\n\n**Changelog:** none — \n"}, {}, 1,
      "no release note"),
+    ("placeholder-reason-is-not-a-reason", {HIST: "## h\n\n**Changelog:** none — <reason>\n"}, {}, 1,
+     "no release note"),
+    ("reason-outside-the-entry", {HIST: "## h\n", "docs/history/README.md":
+                                  "**Changelog:** none — tests only\n"}, {}, 1, "no release note"),
+    ("accented-names", {"docs/history/2026-01-02-café.md": "h\n", "changelog/2026-01-02-é.md": "n\n"},
+     {}, 0, "café"),
     ("no-changelog-slot", {HIST: "## h\n"}, {"changelogPath": None}, 0, "N/A"),
     ("changelog-slot-points-nowhere", {HIST: "## h\n"}, {"changelogPath": "nope"}, 0, "nope does not exist"),
     ("single-file-docs", {"H.md": "old\nnew\n", "C.md": "old\nnew\n"},
@@ -176,6 +182,11 @@ def test_doc_gate():
                 pairs, pool.map(lambda p: run_gate(p[0], committed=p[1]), pairs)):
             check(f"gate-{case[0]}-{'committed' if committed else 'uncommitted'}",
                   rc == case[3] and case[4] in out, f"rc={rc} {out!r}")
+    # Renaming old entries writes nothing new.
+    moved = {f"docs/history/{n}.md": b for n, b in (("old", None), ("new", "old\n"))}
+    case = ("rename", {**moved, NOTE: "n\n"}, {}, 1, "no history entry")
+    rc, out = run_gate(case, committed=True)
+    check("gate-rename-is-not-an-entry", rc == 1 and case[4] in out, f"rc={rc} {out!r}")
     rc, out = run_gate(GATE_CASES[0], committed=True, origin=False)
     check("gate-no-merge-base-blocks", rc == 1 and "merge base" in out, f"rc={rc} {out!r}")
 
@@ -247,6 +258,34 @@ def test_follow_ups_own_file():
     for rel in ("skills/workflow-help/SKILL.md", "agents/lens-push-further.md"):
         check(f"follow-ups-own-file-{rel}",
               "this PR's history entry" in (FLOW / rel).read_text(encoding="utf-8"), "missing")
+
+
+def test_no_shared_status_sweep():
+    """No instruction sends every PR to the plan's shared headings."""
+    sweep = re.compile(r"(move|moves|migrate)\b[^.|]*recently completed|recently completed[^.|]*(sweep|owned)"
+                       r"|(update|refresh)\w* [\"“]?current focus", re.I)
+    hits = [f"{p.relative_to(REPO)}:{n}" for p in instruction_files()
+            for n, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1) if sweep.search(line)]
+    check("no-shared-status-sweep", not hits, hits)
+    for old in ('Move finished items to "Recently Completed"', '- Update "Current focus" if priorities changed',
+                "(move shipped → Recently Completed; refresh Current Focus)",
+                'The "Recently Completed" section is `/flow:ship`-owned.'):
+        check(f"sweep-detects: {old[:40]}", bool(sweep.search(old)), "the detector misses it")
+    ship = (FLOW / "skills/ship/SKILL.md").read_text(encoding="utf-8")
+    check("plan-row-is-own-lines", "| Plan | `planPath` | own-lines |" in ship, "ship no longer updates the plan")
+
+
+def test_nothing_routes_to_the_roadmap():
+    route = re.compile(r"(follow-ups?|future[- ]planning|exploration)[^.|]{0,80}(rout\w+ to|see) (the|your) "
+                       r"(configured )?roadmap", re.I)
+    files = [p for p in instruction_files() if "exploration/SKILL.md" not in str(p)]
+    hits = [f"{p.relative_to(REPO)}:{n}" for p in files
+            for n, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1) if route.search(line)]
+    check("nothing-routes-to-the-roadmap", not hits, hits)
+    for old in ("`future-planning` questions route to the roadmap", "`future-planning` routes to the roadmap",
+                "Deferred follow-ups: see the configured roadmap and plan docs"):
+        check(f"route-detects: {old[:40]}", bool(route.search(old)), "the detector misses it")
+    check("future-planning-has-a-writer", "every `future-planning` open question" in SHIP, "nothing writes them")
 
 
 def test_doctor_names_retired_slots():

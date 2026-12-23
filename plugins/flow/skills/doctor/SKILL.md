@@ -475,7 +475,7 @@ if [ -f flow.config.json ]; then
   RETIRED=$(jq -r '[keys[] | select(. == "statusDocs" or . == "statusSurfaceCandidates")] | join(", ")' flow.config.json 2>/dev/null)
   if [ -n "$RETIRED" ]; then
     echo "[WARN] flow.config.json sets $RETIRED, which flow no longer reads. Nothing updates those status regions now."
-    echo "       Fix: delete the setting and the <!-- flow:status --> region it fenced, or keep that text current by hand."
+    echo "       Fix: delete the setting. If statusDocs lists files, also delete the text between its marker comments in each, or keep it current by hand."
   fi
 fi
 ```

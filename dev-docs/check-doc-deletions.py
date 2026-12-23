@@ -61,8 +61,11 @@ def run(base, head, body, cwd="."):
     paths = deleted(base, head, cwd)
     missing = undeclared(paths, body)
     for p in missing:
-        print(f"::error::this PR deletes {p} and its body does not say so. Restore it "
-              f"(git checkout {base} -- {p}), or add this line to the PR body: Deletes: {p}")
+        # Not `{base}`: in CI that is HEAD^1 of a merge commit the author's clone doesn't have.
+        print(f"::error::this PR deletes {p} and its body does not say so. To restore it: "
+              f"git fetch origin main && git checkout origin/main -- {p}, then commit and push. "
+              f"To delete it on purpose: add the line 'Deletes: {p}' to the PR body, then re-run "
+              "this job (editing the body does not re-run it).")
     if not missing:
         print(f"[doc-deletions] OK — {len(paths)} deleted"
               + (f", all declared: {', '.join(paths)}" if paths else ""))

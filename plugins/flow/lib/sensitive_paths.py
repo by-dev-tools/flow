@@ -279,14 +279,13 @@ def expand_globs(globs, tracked):
         if not g:
             continue
         ng = _normalize(g)
-        # Same directory rule as the intensional probe: a bare `src/auth` owns
-        # `src/auth/**`, and matching it literally would find nothing (a directory is
-        # not a tracked path) and report the glob as empty.
+        rules = [_glob_to_regex(ng)]
+        # Same directory rule as the intensional probe: a bare `src/auth` also owns
+        # `src/auth/**`. Matched as written too, or `src/**/*.ts` and a bare file match nothing.
         if ng and not ng.endswith(("*", "?")):
-            ng = ng.rstrip("/") + "/**"
-        rx = re.compile(_glob_to_regex(ng))
-        # ...and a bare path may equally be a FILE, which matches only as itself.
-        hits = [t for t in norm_tracked if t == _normalize(g) or rx.match(t)]
+            rules.append(_glob_to_regex(ng.rstrip("/") + "/**"))
+        rx = re.compile("|".join(rules))
+        hits = [t for t in norm_tracked if rx.match(t)]
         if hits:
             matched.extend(hits)
         else:

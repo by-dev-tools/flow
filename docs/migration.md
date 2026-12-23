@@ -243,7 +243,7 @@ ls .claude/agents
 
 ### Retire migration tracking
 
-In `core-docs/plan.md`: move any "Flow migration" Active Work Item to Recently Completed → eventually to `history.md`. From this point forward, plugin-related work happens in `by-dev-tools/flow/dev-docs/`, not in your project.
+In `core-docs/plan.md`: move any "Flow migration" Active Work Item to a history entry. From this point forward, plugin-related work happens in `by-dev-tools/flow/dev-docs/`, not in your project.
 
 ### Keeping flow up to date
 

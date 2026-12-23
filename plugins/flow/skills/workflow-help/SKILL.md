@@ -78,7 +78,7 @@ Below are the project's flow.config.json values (with built-in defaults shown fo
 | `roadmapPath` | _(see Project context)_ | `dev-docs/roadmap.md` | `/flow:ship`, `/flow:staff-review` |
 | `specPath` | _(see Project context)_ | `dev-docs/spec.md` | `/flow:ship`, `/flow:security-review`, planner agent |
 | `feedbackPath` | _(see Project context)_ | `dev-docs/feedback.md` — file or one-file-per-entry directory | `/flow:ship`, every reviewer (context) |
-| `changelogPath` | _(see Project context)_ | `CHANGELOG.md` — file or one-file-per-release directory | `/flow:land` step 4 |
+| `changelogPath` | _(see Project context)_ | `CHANGELOG.md` — file or one-file-per-release directory | `/flow:ship` |
 | `designLanguagePath` | _(see Project context)_ | `dev-docs/design-language.md` | `/flow:staff-review`, `/flow:accessibility-review` |
 | `referenceGlob` | _(see Project context)_ | `core-docs/*.md` (or override per project) | `/flow:critique-plan` |
 | `uiSurface` | _(see Project context)_ | `true` | `/flow:accessibility-review` (skip-early if false) |

@@ -37,12 +37,12 @@
     },
     "planPath": {
       "type": "string",
-      "description": "Path to the project's plan doc. Read by every skill at session start (Current Focus + Handoff Notes); written by /flow:ship (move shipped → Recently Completed; refresh Current Focus) and the planner agent (Active Work Items). Default: dev-docs/plan.md.",
+      "description": "Path to the project's plan doc. Read by every skill at session start (Current Focus + Handoff Notes); written by the planner agent (Active Work Items) and by /flow:ship, which edits only the PR's own item. Default: dev-docs/plan.md.",
       "default": "dev-docs/plan.md"
     },
     "roadmapPath": {
       "type": "string",
-      "description": "Path to the project's roadmap doc. /flow:ship and /flow:staff-review route FOLLOW-UP findings here. Push-further lens routes future-exploration findings to the doc's § Exploration section. Default: dev-docs/roadmap.md.",
+      "description": "Path to the project's roadmap doc. Read when choosing work. No PR pipeline writes to it: follow-ups and exploration ideas go in the PR's own history entry, and a person moves the ones worth doing here. Default: dev-docs/roadmap.md.",
       "default": "dev-docs/roadmap.md"
     },
     "specPath": {

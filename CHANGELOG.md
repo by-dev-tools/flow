@@ -4,7 +4,7 @@ Entries live in [`changelog/`](changelog/) — **one file per release note**, `Y
 
 This file is a pointer, not a rollup. A rollup here would recreate the merge conflict that one-file-per-release exists to remove: every release would append to it, so every concurrent PR would collide on the same lines. `ls changelog/` is the index. Start at [`changelog/README.md`](changelog/README.md).
 
-This is the **consumer-facing changelog** — read this before upgrading. For per-PR design decisions + tradeoffs, see [`dev-docs/history.md`](dev-docs/history.md) (verbose, internal-tracking).
+This is the **consumer-facing changelog** — read this before upgrading. For per-PR design decisions + tradeoffs, see [`dev-docs/history/`](dev-docs/history/) (verbose, internal-tracking).
 
 Format: each entry has a date, headline, 2-4 bullets, and an explicit "Breaking changes:" callout.
 

@@ -335,6 +335,7 @@ def collect(home: Path, root: Path, plugin_root: str | None) -> dict:
     return {
         "installed": installed,
         "ran_version": ran["version"],
+        "ran_sha": ran["git_sha"],
         "ran_version_source": source,
         "restart_pending": restart_pending,
         "marketplace_head": marketplace,
@@ -395,6 +396,11 @@ def _row(label: str, value: str, note: str) -> str:
     return f"| {label} | {value} | {note} |"
 
 
+def _label(version: str, sha: str | None) -> str:
+    """An install from before flow dropped its version records a number; name its commit too."""
+    return version if not sha or sha.startswith(version) else f"{version} ({sha[:12]})"
+
+
 def _files(n: int) -> str:
     return f"{n} flow file{'' if n == 1 else 's'}"
 
@@ -444,7 +450,7 @@ def render_rows(d: dict) -> list[str]:
     rows = []
 
     if d["ran_version"]:
-        rows.append(_row(L_INSTALLED, d["ran_version"], _ran_note(d)))
+        rows.append(_row(L_INSTALLED, _label(d["ran_version"], d["ran_sha"]), _ran_note(d)))
     else:
         rows.append(_row(L_INSTALLED, "UNKNOWN",
                          f"⚠️ could not be read: {_why(inst.get('state'))}. Do not assume this run "
@@ -462,6 +468,9 @@ def render_rows(d: dict) -> list[str]:
                     "refresh the marketplace before concluding it is current.")
         else:
             note = "✓ current — nothing newer to fetch"
+            if _commit(d["ran_sha"]) and not d["restart_pending"] \
+                    and d["ran_sha"][:12] != mkt["version"]:
+                note += ". The commits differ, but flow's files are the same"
         rows.append(_row(L_MARKET, mkt["version"], note))
 
     installed = inst["state"] == "ok"

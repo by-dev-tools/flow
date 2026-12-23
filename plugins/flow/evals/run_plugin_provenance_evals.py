@@ -254,6 +254,17 @@ def test_docs_only_commit_is_not_an_update():
         check(d["update_available"] is False, "a docs-only commit must not be an update")
         check(d["branch"]["behind"] == 0 and d["report_drift"] is False, f"got {d}")
         check("✓ same code as this branch" in out, f"identical code must earn the tick:\n{out}")
+        same = "The commits differ, but flow's files are the same"
+        check(same in row(out, "Latest released version available to this machine"), f"two ids called current, unexplained:\n{out}")
+        check(f"ran this pipeline | {w.first[:12]} |" in out,
+              f"a versionless install must show its commit once:\n{out}")
+        # An install from before the version went away shows its number AND its commit.
+        write_registry(w.home, registry("1.70.0", d["installed"]["install_path"], w.first))
+        check(f"1.70.0 ({w.first[:12]})" in both(w.home, w.root)[1],
+              "a numbered install must name its commit")
+        write_registry(w.home, registry(docs[:12], d["installed"]["install_path"], docs))
+        check(same not in both(w.home, w.root)[1], "equal commits must not be explained")
+        write_registry(w.home, registry(w.first[:12], d["installed"]["install_path"], w.first))
         # An ignored file in the working tree is not a change to flow.
         (w.root / ".git/info/exclude").write_text("junk\n")
         (w.root / "plugins/flow/junk").write_text("x")

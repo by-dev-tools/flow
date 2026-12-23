@@ -337,7 +337,7 @@ Auto-advance into `/flow:ship` **only when ALL hold**:
 2. **No open BLOCKER** from `/simplify` (Step 6) or `/flow:staff-review` (Step 7).
 3. **No load-bearing assumption is unresolved at MEDIUM or LOW confidence** (see § "Confidence gates").
 4. **A behavioral gate exists and returns PASS.** `/flow:verify-build` would return `overall_verdict: PASS` — a *positive* behavioral pass. **"verify-build didn't FAIL" is NOT sufficient, and skipped ≠ ready.** If verify-build is skipped (`verifyEnabled=false`, `platform=library|none`, a toolchain absent from this host, or a doc-only diff) there is **no** behavioral gate, so the predicate is **not** satisfied — those changes stop and present, requiring an explicit "ship it". (This is FB-0018: the readiness signal must be a positive PASS, never absence-of-failure.)
-5. **No unanswered `this-iteration` open question.** If verify-build's findings buffer carries an `open_questions[]` entry with `routing: this-iteration` that the human hasn't answered, the loop **stops and presents** it — it is a subjective/taste call only the human can make (distinct from an epistemic `Unknown`), and it mirrors an unresolved MEDIUM assumption. `future-planning` questions route to the roadmap and do NOT block. (V2: surfaced in the rendered walkthrough's "Open questions for you" block.)
+5. **No unanswered `this-iteration` open question.** If verify-build's findings buffer carries an `open_questions[]` entry with `routing: this-iteration` that the human hasn't answered, the loop **stops and presents** it — it is a subjective/taste call only the human can make (distinct from an epistemic `Unknown`), and it mirrors an unresolved MEDIUM assumption. `future-planning` questions go in the PR's history entry as follow-ups and do NOT block. (V2: surfaced in the rendered walkthrough's "Open questions for you" block.)
 
 6. **CI checks are green, and `pending` is its own state.** If a PR already exists for this branch, its checks must be *observed* passing. A failing check means not ready; **checks still running means not ready either** — "nothing has failed yet" is not "everything passed"; and if `gh` cannot be reached, or GitHub reports no checks while also reporting the PR as blocked, that is "CI status unknown", which is likewise not ready. Before any PR exists there are no checks to read (most projects' CI triggers on `pull_request`), so this condition is **UNDECLARED** — which does not satisfy the predicate either. (FB-0131/FB-0137. Enforcement at the ready/draft boundary is `/flow:ship` § 7a.7, a separate decision — see below.)
 
@@ -547,7 +547,7 @@ The feedback machinery above improves **this project**. Flow also learns about *
 The temptation is to update the history doc as soon as a decision is made. **Resist it.** Mid-feature doc updates produce fragmentary slices that have to be reconciled later anyway. `/flow:ship` synthesizes the full change once, coherently. Two carve-outs:
 
 - **Mechanical contract artifacts update inline** — e.g., a `component-manifest.json`, a `generation-log.md`, a `pattern-log.md`. They're not narrative; they're tracked state.
-- **`plan.md` "Active Work Items"** is allowed to update mid-feature for handoff/checkpoint purposes. The "Recently Completed" section is `/flow:ship`-owned.
+- **`plan.md` "Active Work Items"** is allowed to update mid-feature for handoff/checkpoint purposes.
 
 ## 11. STOP
 

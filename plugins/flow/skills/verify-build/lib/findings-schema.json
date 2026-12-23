@@ -196,7 +196,7 @@
           "routing": {
             "type": "string",
             "enum": ["this-iteration", "future-planning"],
-            "description": "'this-iteration' blocks Step 8 auto-advance until the human answers (a 'this is wrong' re-enters Execute); 'future-planning' routes to the roadmap, non-blocking."
+            "description": "'this-iteration' blocks Step 8 auto-advance until the human answers (a 'this is wrong' re-enters Execute); 'future-planning' becomes a follow-up in the PR's history entry, non-blocking."
           }
         },
         "additionalProperties": false

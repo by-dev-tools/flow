@@ -26,7 +26,7 @@ Before proceeding, read:
 
 4. **Route work to agents** -- indicate which agent handles each step. Prefer the standard sequence: Planner > Domain > Testing > Docs.
 
-5. **Keep plan.md in sync** -- update "Current focus" if priorities changed. Mark completed items.
+5. **Keep plan.md in sync** -- edit only the item you are planning, and tick its completed boxes.
 
 ## Constraints
 

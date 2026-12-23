@@ -20,7 +20,7 @@ Read this **every session start.** Update at session end if anything in Current 
 
 ## Active Work Items
 
-<!-- One entry per in-flight workstream. Use the template below. Move shipped items to Recently Completed; keep last 3-5 there, then they migrate to history.md.
+<!-- One entry per in-flight workstream. Use the template below. An item leaves this file once it ships; its history entry is the record.
 
 ### Template
 
@@ -50,10 +50,6 @@ Read this **every session start.** Update at session end if anything in Current 
 **Files touched (anticipated):**
 - <path>
 -->
-
-## Recently Completed
-
-<!-- Last 3-5 items. Older items live in history.md. Format: title + date + one-line summary. -->
 
 ## Backlog
 

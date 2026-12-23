@@ -764,7 +764,7 @@ Output the PR URL and the recommendation (proceed / pivot / abandon). The user m
 | `flow.config.json.typecheckCmd` | unset → loud warning | Step 2 (post-1c one-shot typecheck) |
 | `flow.config.json.uiSurface` | `true` | Step 2.1 (`/flow:accessibility-review` self-skip) + Step 2a (audit of that skip) |
 | `flow.config.json.historyPath` | `dev-docs/history.md` | Step 3 (spike entry — THE deliverable) — file or one-file-per-entry directory |
-| `flow.config.json.planPath` | `dev-docs/plan.md` | Step 2a (the audit checks the `audit-coverage` `no Spec-walk` claim against the plan, and reads its declared **Mode** as evidence for the spike rows) + Step 5 (move to Recently Completed) |
+| `flow.config.json.planPath` | `dev-docs/plan.md` | Step 2a (the audit checks the `audit-coverage` `no Spec-walk` claim against the plan, and reads its declared **Mode** as evidence for the spike rows) + Step 5 (tick the PR's own item) |
 | `flow.config.json.feedbackPath` | `dev-docs/feedback.md` | Step 4 (contradiction check; not written to) — file or one-file-per-entry directory |
 | `flow.config.json.lastHarvestedPath` | `~/.claude/plugins/data/flow/contributions/last_harvested.json` | Step 4c (lesson-harvest watermark; only new transcript since last harvest is analyzed) |
 | `flow.config.json.contributionsQueuePath` | `~/.claude/plugins/data/flow/contributions` | Step 4c (enqueue target) + `/flow:contribute` (drain source) |

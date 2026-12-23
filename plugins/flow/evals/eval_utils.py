@@ -81,7 +81,7 @@ def git_repo(path, files, branch="main"):
 
 
 def commit(path, files, message):
-    """Write `files` into `path` and commit them. Returns `path`.
+    """Write `files` into `path` and commit them; a body of None deletes the file. Returns `path`.
 
     Separate from `git_repo` because a single-commit repo cannot exercise anything that
     depends on commit ORDER -- and the ordering of plan edits against source edits is
@@ -92,7 +92,10 @@ def commit(path, files, message):
     for rel, body in files.items():
         f = path / rel
         f.parent.mkdir(parents=True, exist_ok=True)
-        f.write_text(body, encoding="utf-8")
+        if body is None:
+            f.unlink()
+        else:
+            f.write_text(body, encoding="utf-8")
     subprocess.run(["git", "add", "-A"], cwd=path, capture_output=True)
     subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t",
                     "commit", "-qm", message], cwd=path, capture_output=True)

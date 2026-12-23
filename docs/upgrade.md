@@ -4,6 +4,8 @@ How to pick up new flow versions in a project where flow is already installed.
 
 **What changed:** [`changelog/`](../changelog/) — one dated file per release note (`YYYY-MM-DD-<slug>.md`), newest with `ls -r changelog/2*`. Flow has no version number: every commit to `main` is an update, and `claude plugin list` shows the commit you have. Notes up to v1.70.0 keep their `vX.Y.Z.md` names.
 
+**Which notes are new to you?** If `claude plugin list` shows `1.70.0` or lower, all the dated ones. Otherwise open `https://github.com/by-dev-tools/flow/compare/<commit>...main` with the commit it shows, and look for files added under `changelog/`.
+
 ## TL;DR — keep flow current automatically
 
 The simplest path is **auto-update**: set it once and flow updates itself at each session start — no commands, no reinstall, ever.
