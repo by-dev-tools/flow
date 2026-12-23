@@ -272,7 +272,7 @@ def test_brace_positionals() -> None:
     # `written()` is ship's doc gate: rewritten, it would diff the wrong path and pass or block
     # on nothing.
     md = (SKILLS / "ship" / "SKILL.md").read_text(encoding="utf-8")
-    m = re.search(r"^touched\(\) \{.*?^written\(\) \{\n.*?^\}\n", md, re.M | re.S)
+    m = re.search(r"^IDX=.*?^written\(\) \{\n.*?^\}\n", md, re.M | re.S)
     if not check("ship: written() still present", m is not None,
                  "the function this test protects is gone -- deletion is not a fix"):
         return
@@ -282,7 +282,7 @@ def test_brace_positionals() -> None:
             subprocess.run(["git", *args], cwd=td, check=True, capture_output=True)
         (Path(td) / "docs").mkdir()
         (Path(td) / "docs" / "entry.md").write_text("e\n")
-        script = "MB=HEAD\n" + m.group(0) + 'written docs\n'
+        script = "MB=HEAD HIST=docs CLOG=\n" + m.group(0) + 'written docs\n'
         run = lambda s: subprocess.run(["bash", "-c", s], cwd=td, capture_output=True,  # noqa: E731
                                        text=True).stdout
         bare, witharg = run(script), run(AP.render(script, "alpha beta gamma"))

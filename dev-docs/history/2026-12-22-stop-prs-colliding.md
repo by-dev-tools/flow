@@ -32,7 +32,9 @@ deleted a release note that had already shipped, twice (#187, #189). Those share
    `security`; a separate job could go red without blocking anything. A rename counts as a deletion.
 4. **`expand_globs` now matches a glob as written, as well as the directory under it.** It appended `/**`
    to anything not ending in a wildcard, so `src/**/*.ts` matched no file and the overlap check answered
-   "no open PR changes these files". The sensitive-path floor uses the same function and gains the same fix.
+   "no open PR changes these files". The sensitive-path floor uses the same function and gains the same fix. Both now read
+   `.`, `src//auth` and `src/auth*` as a person means them, and treat a glob they can't read (braces, several on
+   one line) as unknown: "not verified" for the overlap check, sensitive for the floor.
 5. **The two-PR eval reads ship's own table.** It plays two PRs by those rules in a real repo and merges
    both ways. Putting back the headline rule or the number rule makes it conflict.
 
@@ -46,8 +48,8 @@ deleted a release note that had already shipped, twice (#187, #189). Those share
 - *Removed:* the version checks in ship 5b, doctor 2.6 and `/flow:land`, and the `version provenance` CI
   job. All four compared docs with a version that no longer exists.
 
-**Size.** Everything shipped under `plugins/flow/` except evals: 38,022 → 36,573 lines (−1,449). Evals:
-32,455 → 31,501 (−954).
+**Size.** Everything shipped under `plugins/flow/` except evals: 38,022 → 36,602 lines (−1,420). Evals:
+32,454 → 31,596 (−858).
 
 **Tradeoffs**
 
@@ -98,6 +100,6 @@ file overlap itself. The deletion check, once this repo's docs move to a profile
 with no hit.
 
 **Verified:** installed from this branch into a throwaway config, committed, and updated: the recorded
-commit moved. 75 mutations of the new code are each caught by the eval that owns them. Four got through at
+commit moved. 101 mutations of the new code are each caught by the eval that owns them. Six got through at
 first, and each got a new case. Staff review then found the glob bug above, a restore command that only
 worked inside CI, and a doc gate that accepted its own `<reason>` placeholder; each has a case or was replayed. The deletion check goes red on the two real commits.
