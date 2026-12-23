@@ -79,6 +79,16 @@ adds to that, but the plan step does.
 - [x] **No live reference to a deleted script, setting or step remains.** *Verify:* `git grep` over the
       deleted names, first run against `main` where it must hit. Exempt: doctor's retired-settings warning,
       and records of past work (changelog, history, feedback, research, handoffs, plan, roadmap).
+- [x] **`/flow:land` removes the roadmap item named by the history entry's Closes line, trims an item that
+      is only partly finished, and leaves other items alone.** *Pinned by:* `run_two_pr_evals.py`
+      `test_land_reads_what_ship_writes`. It checks the instructions, not how an agent follows them.
+- [x] **A worker whose file pattern covers a sensitive file is treated as sensitive, including patterns that
+      end in a file extension; a pattern covering only ordinary files is not. A pattern the check can't read
+      counts as sensitive.** *Pinned by:* `run_handoff_brief_evals.py` §6a, through the command
+      `/flow:spawn` runs.
+- [x] **A deferred item saved in a history entry is found by the exploration rule's own search command,
+      whether history is a folder or a single file.** *Pinned by:* `run_two_pr_evals.py`
+      `test_deferred_items_can_be_found_again`.
 - [x] **Shipped lines go down.** *Verify:* `git ls-files plugins/flow | grep -v /evals/ | xargs cat | wc -l`: non-eval lines under `plugins/flow/`, before and after, in the
       PR body; evals reported separately.
 
