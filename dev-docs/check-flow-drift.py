@@ -47,6 +47,14 @@ class Broken(Exception):
     pass
 
 
+def load(path):
+    """Import a script whose name has a hyphen."""
+    spec = importlib.util.spec_from_file_location(Path(path).stem, ROOT / PLUGIN / path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def git(*args, cwd="."):
     p = subprocess.run(["git", "-C", str(cwd), *args], capture_output=True, text=True)
     if p.returncode:
@@ -60,8 +68,8 @@ def exempt(pr, files):
     repo = (head.get("repo") or {}).get("full_name")
     if repo is None or repo != (base.get("repo") or {}).get("full_name"):
         return ""                                   # a fork can copy a title and a branch name
-    if (re.match(r"docs: land #\d", title) and re.search(r"(^|/)land-\d", head.get("ref") or "")
-            and files and all(f.startswith("dev-docs/") for f in files)):
+    if (files and all(f.startswith("dev-docs/") for f in files) and load("skills/retro/lib/merge-status.py")
+            .is_landing_pr({"title": title, "headRefName": head.get("ref") or ""})):
         return "a docs: land PR"
     labels = {x.get("name") for x in pr.get("labels") or []}
     if title.startswith("flow-contribution:") and "flow-contribution" in labels:
@@ -85,9 +93,9 @@ def verdict(pr, base, head, cwd="."):
         if not m:
             return False, "the version row names no commit, so which flow reviewed this PR is not verified."
         ran = m.group()
-        on_main = subprocess.run(["git", "-C", str(cwd), "merge-base", "--is-ancestor", ran, base],
-                                 capture_output=True).returncode
-        if on_main != 0:
+        try:
+            git("merge-base", "--is-ancestor", ran, base, cwd=cwd)
+        except Broken:
             return False, f"flow {ran} ran, and that commit is not on main, so its age is not verified."
         behind = int(git("rev-list", "--count", f"{ran}..{left_main}", "--", PLUGIN, cwd=cwd))
         if behind > MAX_BEHIND:
@@ -96,18 +104,9 @@ def verdict(pr, base, head, cwd="."):
     return True, f"flow {ran} ran, {behind} plugin commits behind (limit {MAX_BEHIND})."
 
 
-def run(pr, base, head, cwd="."):
-    ok, msg = verdict(pr, base, head, cwd)
-    print(f"[flow-drift] OK: {msg}" if ok else f"::error::{msg} {FIX}")
-    return 0 if ok else 1
-
-
 def real_row(sha):
     """The row as flow's own reporter writes it, so a reworded label breaks this check loudly."""
-    path = ROOT / PLUGIN / "skills/ship/lib/plugin-provenance.py"
-    spec = importlib.util.spec_from_file_location("provenance", path)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
+    mod = load("skills/ship/lib/plugin-provenance.py")
     return mod._row(mod.L_INSTALLED, mod._label(sha[:12], sha), "✓ same code as this branch.")
 
 
@@ -159,35 +158,35 @@ def selftest():
         contrib = {"title": "flow-contribution: harvested lessons"}
         tag = {"labels": [{"name": "flow-contribution"}]}
         cases = [
-            # (name, branch, PR fields, want exit, text the output must hold)
-            ("current", "code", {"body": good}, 0, "0 plugin commits"),
-            ("exactly 3 behind", "code", {"body": row(plugin[2][:12])}, 0, "3 plugin commits"),
-            ("4 behind", "code", {"body": row(plugin[1][:12])}, 1, "4 plugin commits"),
-            ("newer than the branch", "code", {"body": row(later)}, 0, "0 plugin commits"),
-            ("an old numbered install", "code", {"body": row(f"1.70.0 (`{plugin[5][:7]}`)")}, 0, ""),
-            ("flow's own rendering", "code", {"body": real_row(plugin[5])}, 0, "0 plugin commits"),
-            ("no row", "code", {"body": "Summary\n"}, 1, "no 'Flow version"),
-            ("no body", "code", {"body": None}, 1, "no 'Flow version"),
-            ("UNKNOWN", "code", {"body": row("UNKNOWN")}, 1, "names no commit"),
-            ("a version with no commit", "code", {"body": row("1.29.0")}, 1, "names no commit"),
-            ("a commit this repo lacks", "code", {"body": row("0123456789ab")}, 1, "not on main"),
-            ("a commit only on the branch", "code", {"body": row(branches["code"][:12])}, 1, "not on main"),
-            ("the row hidden in a comment", "code", {"body": f"<!--\n{good}-->"}, 1, "no 'Flow version"),
-            ("a good row, then a stale one", "code", {"body": good + row(plugin[0][:12])}, 1, "5 plugin"),
-            ("docs: land", "docs", land, 0, "a docs: land PR"),
-            ("docs: land touching the plugin", "code", land, 1, "no 'Flow version"),
+            # (name, branch, PR fields, should pass, text the message must hold)
+            ("current", "code", {"body": good}, True, "0 plugin commits"),
+            ("exactly 3 behind", "code", {"body": row(plugin[2][:12])}, True, "3 plugin commits"),
+            ("4 behind", "code", {"body": row(plugin[1][:12])}, False, "4 plugin commits"),
+            ("newer than the branch", "code", {"body": row(later)}, True, "0 plugin commits"),
+            ("an old numbered install", "code", {"body": row(f"1.70.0 (`{plugin[5][:7]}`)")}, True, ""),
+            ("flow's own rendering", "code", {"body": real_row(plugin[5])}, True, "0 plugin commits"),
+            ("no row", "code", {"body": "Summary\n"}, False, "no 'Flow version"),
+            ("no body", "code", {"body": None}, False, "no 'Flow version"),
+            ("UNKNOWN", "code", {"body": row("UNKNOWN")}, False, "names no commit"),
+            ("a version with no commit", "code", {"body": row("1.29.0")}, False, "names no commit"),
+            ("a commit this repo lacks", "code", {"body": row("0123456789ab")}, False, "not on main"),
+            ("a commit only on the branch", "code", {"body": row(branches["code"][:12])}, False, "not on main"),
+            ("the row hidden in a comment", "code", {"body": f"<!--\n{good}-->"}, False, "no 'Flow version"),
+            ("a good row, then a stale one", "code", {"body": good + row(plugin[0][:12])}, False, "5 plugin"),
+            ("docs: land", "docs", land, True, "a docs: land PR"),
+            ("docs: land touching the plugin", "code", land, False, "no 'Flow version"),
             ("docs: land from a fork", "docs",
-             {**land, "head": {"repo": {"full_name": "x/r"}, "ref": "land-1"}}, 1, "no 'Flow version"),
-            ("a land title on another branch", "docs", {"title": land["title"]}, 1, "no 'Flow version"),
-            ("contribute", "code", {**contrib, **tag}, 0, "a /flow:contribute PR"),
-            ("contribute without the label", "code", contrib, 1, "no 'Flow version"),
-            ("any other docs PR", "docs", {"title": "docs: tidy"}, 1, "no 'Flow version"),
+             {**land, "head": {"repo": {"full_name": "x/r"}, "ref": "land-1"}}, False, "no 'Flow version"),
+            ("a land title on another branch", "docs", {"title": land["title"]}, False, "no 'Flow version"),
+            ("contribute", "code", {**contrib, **tag}, True, "a /flow:contribute PR"),
+            ("contribute without the label", "code", contrib, False, "no 'Flow version"),
+            ("any other docs PR", "docs", {"title": "docs: tidy"}, False, "no 'Flow version"),
         ]
         for name, branch, fields, want, text in cases:
             pr = {"title": "a change", "head": {**me, "ref": "feature"}, "base": me, **fields}
             ok, msg = verdict(pr, "main", branches[branch], cwd=d)
-            if (0 if ok else 1) != want or text not in msg:
-                failures.append(f"{name}: want exit {want} with {text!r}, got {0 if ok else 1}: {msg}")
+            if ok != want or text not in msg:
+                failures.append(f"{name}: want {want} with {text!r}, got {ok}: {msg}")
     for f in failures:
         print(f"[flow-drift] SELFTEST FAIL: {f}")
     print(f"[flow-drift] selftest {'FAILED' if failures else 'OK'}, {len(cases) + 4} cases")
@@ -210,7 +209,9 @@ def main():
         pr = json.loads(Path(a.pr_file).read_text(encoding="utf-8"))
         if not isinstance(pr, dict) or "body" not in pr:
             raise Broken("the PR file is not a pull request")
-        return run(pr, a.base, a.head)
+        ok, msg = verdict(pr, a.base, a.head)
+        print(f"[flow-drift] OK: {msg}" if ok else f"::error::{msg} {FIX}")
+        return 0 if ok else 1
     except (Broken, OSError, ValueError) as exc:
         print(f"::error::the flow-drift check could not run: {exc}")
         return 2

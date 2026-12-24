@@ -20,6 +20,8 @@ from pathlib import Path
 from eval_utils import git
 
 PLUGIN = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PLUGIN / "lib"))
+from arg_placeholders import BANG_SPAN  # noqa: E402
 REPO = PLUGIN.parents[1]
 LIB = PLUGIN / "lib" / "safety_baseline.py"
 _spec = importlib.util.spec_from_file_location("safety_baseline", LIB)
@@ -88,13 +90,12 @@ ALLOWED = [("Bash", c) for c in (
 def test_every_rule_blocks_its_case():
     repo = json.loads((REPO / ".claude/settings.json").read_text(encoding="utf-8"))["permissions"]["deny"]
     check(set(BLOCKED) == set(base.DENY), "every deny rule needs a planted case", set(BLOCKED) ^ set(base.DENY))
-    for rules, where in ((base.DENY, "the shipped list"), (repo, "this repo's settings")):
-        for rule, arg in BLOCKED.items():
-            call = (rule.split("(")[0], arg)
-            check(rule in hits(rules, call), f"{where}: {rule} must block {arg!r}")
-            check(hits([r for r in rules if r != rule], call) == [], f"{where}: only {rule} blocks {arg!r}")
-        for call in ALLOWED:
-            check(hits(rules, call) == [], f"{where}: {call} must stay allowed", hits(rules, call))
+    check(set(base.DENY) <= set(repo), "this repo's settings carry every rule", set(base.DENY) - set(repo))
+    for rule, arg in BLOCKED.items():
+        call = (rule.split("(")[0], arg)
+        check(hits(base.DENY, call) == [rule], f"{rule}, and only it, must block {arg!r}", hits(base.DENY, call))
+    for call in ALLOWED:
+        check(hits(repo, call) == [], f"{call} must stay allowed", hits(repo, call))
 
 
 def cli(home, *args, cwd=None, **env):
@@ -160,14 +161,10 @@ def test_offer_writes_only_to_user_scope():
         check(settings.is_symlink() and "permissions" in json.loads(real.read_text()), "writes through a symlink")
 
 
-def bang_inline(text):
-    return re.search(r"^!`([^`]+)`$", text, re.M).group(1)
-
-
 def test_doctor_asks_first():
     doctor = (PLUGIN / "skills/doctor/SKILL.md").read_text(encoding="utf-8")
     part = doctor[doctor.index("**Check 1.6"):doctor.index("### Section 2")]
-    shell = bang_inline(part)
+    shell = BANG_SPAN.search(part).group(1)
     check("safety_baseline.py" in shell and " check" in shell, "doctor runs the check")
     check("apply" not in shell, "what doctor runs never applies by itself")
     check("`apply` command" in part and "Only on a yes" in part, "doctor offers, and waits for a yes")

@@ -400,7 +400,8 @@ def test_cached_versions_is_confined_to_the_cache():
 
 
 def _entry(sha: str, scope: str, project: Path | None = None, tree: Path | None = None) -> dict:
-    e = {"scope": scope, "version": sha[:12], "gitCommitSha": sha, "installPath": str(tree or "/x")}
+    e = eval_utils.installed_registry(sha[:12], tree or "/x", scope=scope)["plugins"]["flow@flow"][0]
+    e["gitCommitSha"] = sha
     return {**e, "projectPath": str(project)} if project else e
 
 
@@ -544,6 +545,10 @@ def test_consumer_project():
         w.market()
         _, out = both(w.home, root)
         check("update is available" in row(out, ROW_LABELS[1]), f"a consumer must hear of it: {out}")
+        check("Nothing here blocks this merge" in out and "check-flow-drift" not in out, f"no gate here: {out}")
+        flow, out = both(w.home, w.checkout())
+        check(flow["branch"]["state"] != "not_flow_checkout" and "CI fails this PR" in out
+              and "Nothing here blocks" not in out, f"flow's own repo gates on these rows: {out}")
 
 
 def test_missing_surfaces_are_named_by_how_they_fail():

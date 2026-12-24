@@ -63,17 +63,16 @@ def load(path):
 
 
 def missing(data):
-    deny = (data.get("permissions") or {}).get("deny") or []
-    return ([r for r in DENY if r not in deny],
-            AUTO not in ((data.get("autoMode") or {}).get("soft_deny") or []))
+    have = ((data.get("permissions") or {}).get("deny") or []) + ((data.get("autoMode") or {}).get("soft_deny") or [])
+    return [r for r in DENY + (AUTO,) if r not in have]
 
 
-def add(data):
-    deny, auto = missing(data)
+def add(data, gaps):
+    deny = [r for r in gaps if r != AUTO]
     if deny:
         perms = data["permissions"] = data.get("permissions") or {}
         perms["deny"] = (perms.get("deny") or []) + deny
-    if auto:
+    if AUTO in gaps:
         mode = data["autoMode"] = data.get("autoMode") or {}
         # Without "$defaults" the list would replace Claude Code's own rules.
         mode["soft_deny"] = (mode.get("soft_deny") or ["$defaults"]) + [AUTO]
@@ -102,21 +101,21 @@ def main(argv):
     path = (prof.config_dir() / "settings.json").resolve()
     try:
         data = load(path)
-        deny, auto = missing(data)
-        if argv == ["apply"] and (deny or auto):
+        gaps = missing(data)
+        if argv == ["apply"] and gaps:
             if prof.in_repo(path):
                 raise ValueError("%s is inside this repo, and flow adds nothing to a repo" % path)
-            add(data)
+            add(data, gaps)
             save(path, data)
-            print("[PASS] added %d safety rules to %s" % (len(deny) + auto, path))
+            print("[PASS] added %d safety rules to %s" % (len(gaps), path))
             return 0
     except (ValueError, OSError) as exc:
         print("[WARN] safety baseline UNCHECKED, and nothing was changed: %s" % exc)
         return 2 if argv == ["apply"] else 0
-    if not deny and not auto:
+    if not gaps:
         print("[PASS] safety baseline is in %s" % path)
         return 0
-    print("[WARN] safety baseline: %d of %d rules missing from %s" % (len(deny) + auto, len(DENY) + 1, path))
+    print("[WARN] safety baseline: %d of %d rules missing from %s" % (len(gaps), len(DENY) + 1, path))
     print("       They stop an agent from force-pushing, running git reset --hard, reading .env files, and\n"
           "       (in auto mode) weakening acceptance tests to make them pass.\n"
           "       Fix, once you agree: python3 %s apply" % shlex.quote(str(Path(__file__).resolve())))

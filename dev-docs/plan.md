@@ -37,7 +37,7 @@ skip: which flow reviewed a PR, whether a ship really finished, and the commands
 3. *Stop hook.* `plugins/flow/hooks/hooks.json` (which Claude Code loads by itself) and `finish-check.py`. It acts only in a session
    that ran `/flow:ship` or `/flow:ship-spike`, and sends it back (exit 2) for commits that aren't pushed or for failing CI on the branch's open PR.
    It lets the session stop when: background work or a wake-up is pending; the last message asks a question, waits on a person, or states a blocker; the PR is merged or
-   closed; it already sent the session back for this same state, or 5 times in all; or `gh`, the network or its own state file isn't available
+   closed, or is a draft in which ship already listed the failing CI for the user to decide; it already sent the session back for this same state, or 5 times in all; or `gh`, the network or its own state file isn't available
    (it says why). CI status comes from `ship-readiness.py`'s existing classifier, so there is one definition of "failing".
    `hooks/default-hooks.json`, the opt-in recipe nothing loaded, is deleted (the approved inventory turns it into this hook).
 4. *Safety baseline.* One list, `plugins/flow/lib/safety_baseline.py`: deny force push (not `--force-with-lease`),
@@ -74,7 +74,7 @@ the agent's from the user's).
 - [x] **A ship session with failing CI is sent back with exit 2 and told which check failed; so is one with unpushed commits.** *Pinned by:*
       `run_finish_check_evals.py`, running the shipped hook command with a stub `gh` and real git repos.
 - [x] **Each waiting case stays stopped, over the same failing CI:** a plan or prototype approval, a merge decision, a question, a stated
-      blocker, running background work, a scheduled wake-up. *Pinned by:* the same harness's fixtures, each paired with the message minus its wait, which is sent back.
+      blocker, a draft that already lists the failure, running background work, a scheduled wake-up. *Pinned by:* the same harness's fixtures, each paired with the message minus its wait, which is sent back.
 - [x] **A ship that is pushed and green, or whose checks are still running, stays stopped.** *Pinned by:* the same harness's fixtures.
 - [x] **A waiting message in words the hook doesn't know costs one extra turn at most.** *Pinned by:* the same harness's fixtures: second stop, same state, stays stopped; a new
       commit that is still red is sent back again, up to 5.

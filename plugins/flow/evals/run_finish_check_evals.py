@@ -19,6 +19,9 @@ from pathlib import Path
 from eval_utils import git
 
 PLUGIN = Path(__file__).resolve().parents[1]
+TRIAGE = PLUGIN / "skills/ship/lib/manifest-triage.py"
+sys.path.insert(0, str(TRIAGE.parent))
+from manifest_contract import MANIFEST_CLOSE, MANIFEST_OPEN  # noqa: E402
 HOOKS = json.loads((PLUGIN / "hooks" / "hooks.json").read_text(encoding="utf-8"))["hooks"]
 COMMAND = HOOKS["Stop"][0]["hooks"][0]["command"]
 DONE = "Shipped. The PR is open, staff review found no blockers, and it's ready to merge."
@@ -58,12 +61,12 @@ class Session:
     def commit(self):
         git(self.repo, "commit", "-q", "--allow-empty", "-m", "c")
 
-    def pr(self, rollup=(), state="OPEN", error=None):
+    def pr(self, rollup=(), state="OPEN", error=None, draft=False, body="Summary"):
         (self.td / "err").unlink(missing_ok=True)
         if error:
             (self.td / "err").write_text(error)
         (self.td / "pr.json").write_text(json.dumps({
-            "number": 7, "state": state, "headRefOid": git(self.repo, "rev-parse", "HEAD"),
+            "number": 7, "state": state, "isDraft": draft, "body": body, "headRefOid": git(self.repo, "rev-parse", "HEAD"),
             "statusCheckRollup": list(rollup), "mergeStateStatus": "BLOCKED"}))
 
     def stop(self, message=DONE, path=None, data=None, **event):
@@ -94,9 +97,8 @@ def test_unfinished_ship_is_sent_back():
     r = session().stop()
     check(sent_back(r, "CI is failing", "#7", "evals", "say what you need"), "failing CI", r)
     s = session()
-    s.commit()
     s.pr(PASSED)
-    (s.td / "pr.json").write_text((s.td / "pr.json").read_text().replace(git(s.repo, "rev-parse", "HEAD"), "0" * 40))
+    s.commit()
     r = s.stop()
     check(sent_back(r, "1 commit is not pushed"), "unpushed commit, PR open", r)
     s = session()
@@ -128,6 +130,31 @@ def test_waiting_stays_stopped():
             "background work": {"background_tasks": [{"id": "1", "type": "shell", "status": "running"}]},
             "scheduled wake-up": {"session_crons": [{"id": "1", "schedule": "0 9 * * *"}]}}.items():
         check(stopped(session().stop(**event)), f"{name}: stays stopped")
+
+
+def entry(repo, kind):
+    """A not-ready block holding one entry, as ship writes it."""
+    f = repo / ".flow" / "finding.txt"
+    f.parent.mkdir(exist_ok=True)
+    f.write_text("evals is red")
+    line = subprocess.run([sys.executable, str(TRIAGE), "add-entry", "--kind", kind, "--needs", "regression fix",
+                           "--finding-file", str(f)], cwd=repo, capture_output=True, text=True, check=True).stdout
+    return f"{MANIFEST_OPEN}\n{line}{MANIFEST_CLOSE}\n"
+
+
+def test_ship_already_handed_the_failure_over():
+    """ship never pushes a fix for red CI unasked: it drafts the PR and waits for a yes."""
+    for name, draft, kind, back in (
+            ("a draft that lists the red check", True, "ci-failing", False),
+            ("a spike's draft, which has no list", True, None, False),
+            ("a draft that lists something else", True, "coverage", True),
+            ("listed, but the PR was never drafted", False, "ci-failing", True)):
+        s = session()
+        s.pr(FAILED, draft=draft, body=entry(s.repo, kind) if kind else "Summary")
+        r = s.stop()
+        check(sent_back(r) if back else r == (0, "", ""), f"{name}: {'sent back' if back else 'stays stopped'}", r)
+        s.commit()
+        check(sent_back(s.stop(), "not pushed"), f"{name}: an unpushed commit is still sent back")
 
 
 def test_these_are_not_waits():

@@ -408,8 +408,10 @@ REMEDY = (
     "> To re-run these gates against current code: "
     "`claude plugin marketplace update flow && claude plugin update flow@flow`, "
     "restart Claude Code, then re-run `/flow:ship`. "
-    "**Nothing here blocks this merge** — these rows report, they do not gate."
 )
+NO_GATE = "**Nothing here blocks this merge** — these rows report, they do not gate."
+# Only flow's own repo has the check.
+GATE = "**CI fails this PR** when the copy that ran is too old or not verified (`dev-docs/check-flow-drift.py`)."
 
 UNPINNED = (
     "> **Note on the version that ran.** It is read from the plugin registry, which "
@@ -575,7 +577,7 @@ def render(d: dict) -> str:
     if d["ran_version"] and d["restart_pending"] is None:
         parts.append(UNPINNED)
     if any("⚠️" in r for r in rows):
-        parts.append(REMEDY)
+        parts.append(REMEDY + (NO_GATE if d["branch"]["state"] == "not_flow_checkout" else GATE))
     parts.append(render_block(d))
     return "\n\n".join(p for p in parts if p)
 
