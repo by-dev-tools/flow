@@ -19,5 +19,5 @@ repo. Don't run them there.
 - A repo with no `flow.config.json` used to get docs under `dev-docs/`. Flow now asks first. To keep the old
   behavior, add a `flow.config.json` (`{}` is enough).
 - `bootstrap.sh` copies nothing in a repo your page covers, or when it can't tell, and exits with code 3.
-- `/flow:doctor` no longer checks your own `.claude/skills/` for calls to skills that Claude can't run (Check 1.4), or
-  counts "N slots" in your docs (Check 2.5). Checks 3.1 and 5.1 to 5.3 are now part of Check 2.1.
+- `/flow:doctor` no longer checks your own `.claude/skills/` for calls to skills that Claude can't run (Check 1.4), counts
+  "N slots" in your docs (Check 2.5), or compares `/help` with the installed skills (Check 1.3, which was optional). Checks 3.1 and 5.1 to 5.3 are now part of Check 2.1.

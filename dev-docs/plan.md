@@ -37,7 +37,7 @@ fills its gaps with him, and adds nothing to the work repo.
 4. *Bootstrap.* `template/base/bootstrap.sh` stops, saying why, when a profile matches. Doctor prints a skip
    with the reason, and doesn't suggest scaffolding for that repo.
 5. *Doctor shrinks.* Its in-repo scaffolding checks (2.1, 3.1, 5.1–5.3) move into the lookup script, which knows
-   whether they apply. Checks 1.4 and 2.5 go, as the approved inventory says; their two scripts move to `evals/`, where flow's own CI still runs them.
+   whether they apply. Check 1.3 (optional) goes. Checks 1.4 and 2.5 go, as the approved inventory says; their two scripts move to `evals/`, where flow's own CI still runs them.
 6. *Reviewers.* `staff-review`, `security-review` and `accessibility-review` send follow-ups to the
    history doc the resolver names, not to `historyPath`.
 7. *Fixture.* One sample company page: design-system pass added to review, company test guide replacing the
@@ -89,6 +89,12 @@ under a profile, don't run `/flow:ship`, `/flow:ship-spike` or `/flow:land` unti
       repo, and says when the match misses this repo.** *Pinned by:* `run_profile_evals.py`.
 - [x] **Under a profile, doctor warns off `/flow:ship`, `/flow:ship-spike` and `/flow:land`, and marks a linked page
       it can't open as unchecked.** *Pinned by:* `run_profile_evals.py`.
+- [x] **Under a profile, a spec or design doc the repo already has is still read, and none is created.** *Pinned
+      by:* `run_profile_evals.py`; paired with `planPath`, whose in-repo file is never read. (Found by the coverage audit.)
+- [x] **Doctor passes a `planPath` with no plan yet, and warns when its docs folder doesn't exist.** *Pinned by:*
+      `run_design_language_scaffold_evals.py`, both cases. (Found by the coverage audit.)
+- [ ] **A page that tries to remove your plan approval is called out.** *Pinned by:* `run_profile_evals.py` (the rule is in
+      `setup.md`). *Verify:* a fresh agent follows `setup.md` on a page that says to skip it. (Found by the coverage audit.)
 - [x] **A `planPath` whose file is absent resolves to the folder of the same name, for every reader.** *Pinned by:*
       `run_design_language_scaffold_evals.py`, through doctor's shipped block and the shipped resolver.
 - [x] **Checks 1.4 and 2.5 still guard flow's own skills in CI.** *Pinned by:* `run_skill_composition_evals.py` and

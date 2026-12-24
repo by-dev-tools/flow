@@ -224,9 +224,8 @@ elif [ -f flow.config.json ] && jq -e . flow.config.json >/dev/null 2>&1; then
       echo "[WARN] ${slot}: cannot check — resolve-doc-slot.sh not found (reinstall the flow plugin)"
       continue
     fi
-    # The first plan creates its folder, so having none is correct. Name the path anyway, so a
-    # wrong one is visible.
-    if [ "$slot" = planPath ] && [ ! -e "$P" ] && [ ! -d "${P%.md}" ]; then
+    # The first plan creates its folder, so having none is correct where the docs folder exists.
+    if [ "$slot" = planPath ] && [ ! -e "$P" ] && [ ! -d "${P%.md}" ] && [ -d "$(dirname "$P")" ]; then
       echo "[PASS] planPath: no plan yet; the first one creates ${P%.md}/"; continue
     fi
     # The resolver may print a leading jq-absent notice; the resolution is the LAST line.

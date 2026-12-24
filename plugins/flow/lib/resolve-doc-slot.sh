@@ -89,7 +89,10 @@ if [ ! -f flow.config.json ]; then
     0)  P=$(printf '%s\n' "$OUT" | tail -1)
         printf '%s\n' "$OUT" | sed '$d'
         SET=profile ;;
-    10) printf '%s\n' "$OUT"; exit 0 ;;
+    10) printf '%s\n' "$OUT"
+        # The profile places plan, history and feedback. Any other doc the repo already has is still read.
+        case "$SLOT" in planPath|historyPath|feedbackPath) exit 0 ;; esac
+        [ -e "$DEFAULT" ] || exit 0 ;;
     4)  printf '%s no flow.config.json in %s; it is at the repo root. Run this from there. Reading "%s" for now.\n' \
           "$WARN" "$(pwd)" "$DEFAULT" ;;
     *)  [ "$RC" = 3 ] || OUT="ASK: no flow.config.json, and flow could not look for a profile (is python3 on PATH?). Do not create or write a $SLOT doc until the person says where it goes."

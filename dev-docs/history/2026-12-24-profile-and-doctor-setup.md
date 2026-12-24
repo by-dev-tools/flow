@@ -12,8 +12,8 @@ Claude folder points to it; flow finds it from the repo's remote.
 - **`/flow:doctor setup`** (`skills/doctor/setup.md`, `profile.py check`): ten questions, each covered, missing or
   broken, with a suggested answer for every gap.
 - **`bootstrap.sh`** stops when a profile covers the repo, or when it can't tell. Doctor says why.
-- **Doctor is shorter.** Its scaffolding checks moved into the lookup, which knows whether they apply. Checks 1.4 and 2.5 are gone; their
-  scripts moved to `evals/`, where flow's own CI still runs them.
+- **Doctor is shorter.** Its scaffolding checks moved into the lookup, which knows whether they apply. Checks 1.3 (optional, and skipped on most hosts), 1.4 and 2.5 are gone. The
+  last two's scripts moved to `evals/`, where flow's own CI still runs them.
 
 **Design decisions**
 
@@ -52,8 +52,8 @@ its evals and still had two holes:
 After the live-run fixes, a third agent built a small feature under a profile: two code files in the commit, no co-author line,
 and the plan, history and feedback entries all in the profile's folder.
 
-**Size.** The shipped plugin (`plugins/flow` without `evals/`) went from 36,602 lines to 36,594, down 8, with setup
-added. Evals went from 31,596 to 32,506, up 910, most of it the new harness.
+**Size.** The shipped plugin (`plugins/flow` without `evals/`) went from 36,602 lines to 36,596, down 6, with setup
+added. Evals went from 31,596 to 32,516, up 920, most of it the new harness.
 
 **Tradeoffs**
 

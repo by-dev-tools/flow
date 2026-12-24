@@ -450,6 +450,13 @@ def test_external_page():
         check("page/docs-dir-exits-10", r.returncode == 10 and r.stdout == "", r.stdout)
         out = w.resolve("roadmapPath")
         check("page/other-docs-are-not-created", "don't create one" in out and "dev-docs" not in out, out)
+        for slot in ("specPath", "planPath"):      # one the repo already has is read; the profile's three never are
+            (w.repo / "dev-docs").mkdir(exist_ok=True)
+            default = w.repo / SLOTS.get(slot, "dev-docs/x.md")
+            default.write_text("theirs\n")
+            read = w.resolve(slot).splitlines()[-1].startswith("FILE dev-docs/")
+            check("page/existing-%s-%s" % (slot, "is-read" if slot == "specPath" else "is-not"), read == (slot == "specPath"),
+                  w.resolve(slot))
     with World() as w:                             # the page itself is a link the script can't read
         w.save("--page", "https://notion.example/acme/profile")
         out = w.resolve("historyPath")
@@ -576,6 +583,7 @@ def test_setup_is_wired():
         [sys.executable, str(PROFILE), "checklist"], stdout=subprocess.PIPE, universal_newlines=True).stdout)
     check("wired/ten-questions", [a or b for a, b in ids] ==
           ["docs", "commit", "review", "ship", "test", "design", "passes", "gates", "merge", "handoff"], ids)
+    check("wired/setup-keeps-plan-approval", "The user always approves the plan" in setup and "can't remove that one" in " ".join(setup.split()))
     check("wired/setup-never-writes-the-repo", "Write nothing in the repo" in setup)
 
 
