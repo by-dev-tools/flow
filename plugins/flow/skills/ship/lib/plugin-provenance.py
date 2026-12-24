@@ -117,8 +117,30 @@ def _load(path: Path, absent: str, malformed: str) -> tuple[dict, dict | None]:
     return {}, data
 
 
-def read_installed(home: Path) -> dict:
-    """What the plugin registry records as installed now."""
+# Which install Claude Code loads when several apply. The last three were measured on 2.1.355;
+# `managed` first follows its settings precedence and was not.
+SCOPES = ("managed", "local", "project", "user")
+
+
+def entry_for(entries: list, root: Path) -> dict | None:
+    """The registry entry that applies to `root`, or None when every one belongs to another project.
+
+    The registry lists one entry per scope and project, in install order. Reading the first is how
+    #193 reported flow 1.2.0 while running skills 1.2.0 does not have."""
+    def applies(e: dict) -> bool:
+        where = e.get("projectPath")
+        if isinstance(where, str):
+            return Path(where).resolve() == root.resolve()
+        return e.get("scope") not in ("local", "project")
+
+    def rank(e: dict) -> int:
+        scope = e.get("scope", "user")
+        return SCOPES.index(scope) if scope in SCOPES else len(SCOPES)
+    return min((e for e in entries if isinstance(e, dict) and applies(e)), key=rank, default=None)
+
+
+def read_installed(home: Path, root: Path) -> dict:
+    """What the plugin registry records as installed now, for this checkout."""
     reg = home / ".claude" / "plugins" / "installed_plugins.json"
     bad, data = _load(reg, "registry_absent", "registry_malformed")
     if data is None:
@@ -127,7 +149,11 @@ def read_installed(home: Path) -> dict:
     entries = plugins.get("flow@flow") if isinstance(plugins, dict) else None
     if entries is None:
         return {"state": "plugin_absent", "path": str(reg)}
-    e = entries[0] if isinstance(entries, list) and entries and isinstance(entries[0], dict) else {}
+    entries = entries if isinstance(entries, list) else []
+    e = entry_for(entries, root)
+    if e is None and entries:
+        return {"state": "other_projects_only", "path": str(reg)}
+    e = e or {}
     # `version` is the short commit for a plugin that declares none, and a number for an install
     # that predates flow dropping its own. Either way the commit is the identity.
     sha = _commit(e.get("gitCommitSha")) or _commit(e.get("version"))
@@ -304,7 +330,7 @@ def _differ(a: str | None, b: str | None) -> bool | None:
 
 
 def collect(home: Path, root: Path, plugin_root: str | None) -> dict:
-    installed = read_installed(home)
+    installed = read_installed(home, root)
     marketplace = read_marketplace(home)
     cached = cached_versions(home, installed)
     running = read_running(home, installed, cached)
@@ -359,6 +385,7 @@ _REASON = {
     "registry_absent": "Claude Code has no plugin registry on this machine",
     "registry_malformed": "the plugin registry file is corrupt",
     "plugin_absent": "the registry exists but flow is not installed in it",
+    "other_projects_only": "not verified. Flow is installed here only for other projects",
     "no_versions": "flow is listed in the registry but records no commit or version",
     "clone_absent": "flow's marketplace has never been downloaded here",
     "clone_malformed": "the downloaded marketplace file is corrupt",

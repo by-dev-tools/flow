@@ -133,11 +133,20 @@ _registry_field() {
     # worse: it strips spaces, so a home directory containing one was rewritten into a
     # DIFFERENT path that the hook would then try to execute an engine from.
     python3 -I -c "
-import json,re,sys
+import json,os,re,sys
 try:
     d=json.load(open(sys.argv[1]))
-    e=(d.get('plugins') or {}).get('flow@flow') or []
-    v=str((e[0].get(sys.argv[2]) or '') if e and isinstance(e[0],dict) else '')
+    # The entry for THIS checkout, by the same rule as the engine's entry_for(). A second
+    # copy, because the installed engine may be too old to have it. Taking the first entry
+    # made this hook report another project's 1.2.0 as 'STILL' installed (#193).
+    here=os.path.realpath('.')
+    def applies(e):
+        w=e.get('projectPath')
+        return os.path.realpath(w)==here if isinstance(w,str) else e.get('scope') not in ('local','project')
+    order=['managed','local','project','user']
+    e=[x for x in (d.get('plugins') or {}).get('flow@flow') or [] if isinstance(x,dict) and applies(x)]
+    e.sort(key=lambda x: order.index(x.get('scope','user')) if x.get('scope','user') in order else 9)
+    v=str((e[0].get(sys.argv[2]) or '') if e else '')
     print(re.sub(r'[\x00-\x1f\x7f]', '', v)[:4096])
 except Exception:
     print('')" "$_reg" "$1" 2>/dev/null
