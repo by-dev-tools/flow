@@ -89,6 +89,10 @@ adds to that, but the plan step does.
 - [x] **A deferred item saved in a history entry is found by the exploration rule's own search command,
       whether history is a folder or a single file.** *Pinned by:* `run_two_pr_evals.py`
       `test_deferred_items_can_be_found_again`.
+- [x] **After an update without a restart, the report names the flow copy this session loaded and says the
+      update is not applied yet; when it cannot tell which copy was loaded, it says so.** *Pinned by:*
+      `run_plugin_provenance_evals.py` `test_session_marker_beats_the_registry`, with simulated sessions.
+      Naming the loaded copy was also seen in a real session; the waiting-for-restart case was not.
 - [x] **Shipped lines go down.** *Verify:* `git ls-files plugins/flow | grep -v /evals/ | xargs cat | wc -l`: non-eval lines under `plugins/flow/`, before and after, in the
       PR body; evals reported separately.
 
