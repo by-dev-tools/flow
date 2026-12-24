@@ -36,15 +36,15 @@ Goal. `resolve-doc-slot.sh` refuses any resolved doc path that begins with `-` b
 
 | step | pass | result | commit | evidence |
 |---|---|---|---|---|
-| plan | fresh read | pass | 0212145 | conductor brief reviewed; no open assumptions — tiny mode, no separate plan-critic run |
-| build | tests | pass | 0212145 | run_doc_slot_resolution_evals.py: all cases pass including sec 3 + sec 4; mutation test (revert fix → sec 3 red) confirmed |
-| verify | behavior | not needed | 0212145 | platform=library, no runnable target |
-| review | correctness | pass | 0212145 | /flow:security-review: 0 BLOCKERs, 2 pre-existing NITs (unquoted $P in BROWSE, jq --arg style); APPROVED |
-| review | security | pass | 0212145 | /flow:security-review APPROVED — injection vector closed; command-line sites table in history entry |
-| review | accessibility | not needed | 0212145 | diff contains only .sh and .py; no UI files touched |
-| review | design | not needed | 0212145 | no visual/UI surface in diff |
-| review | coverage | pending | 0212145 | /flow:audit-coverage re-running after Done means rewrite |
-| review | plan match | pass | 5879b7c | all Done means lines completed; fix matches plan in/out; no undeclared behaviors |
+| plan | fresh read | pass | e263af0 | conductor brief reviewed; no open assumptions — tiny mode, no separate plan-critic run |
+| build | tests | pass | e263af0 | run_doc_slot_resolution_evals.py: all cases pass including sec 3 + sec 4; mutation test (revert fix → sec 3 red) confirmed |
+| verify | behavior | not needed | e263af0 | platform=library, no runnable target |
+| review | correctness | pass | e263af0 | /flow:security-review: 0 BLOCKERs, 2 pre-existing NITs (unquoted $P in BROWSE, jq --arg style); APPROVED |
+| review | security | pass | e263af0 | /flow:security-review APPROVED — injection vector closed; command-line sites table in history entry |
+| review | accessibility | not needed | e263af0 | diff contains only .sh and .py; no UI files touched |
+| review | design | not needed | e263af0 | no visual/UI surface in diff |
+| review | coverage | pending | e263af0 | /flow:audit-coverage re-running after Done means rewrite |
+| review | plan match | pass | ea70486 | all Done means lines completed; fix matches plan in/out; no undeclared behaviors |
 
 ## Decisions
 
