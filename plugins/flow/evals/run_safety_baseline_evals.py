@@ -71,6 +71,9 @@ BLOCKED = {
     "Bash(git push -f *)": "git push -f origin main",
     "Bash(git push * -f)": "git push origin main -f",
     "Bash(git push * -f *)": "git push origin -f main",
+    "Bash(git push -uf *)": "git push -uf origin main",
+    "Bash(git push -fu *)": "git push -fu origin main",
+    "Bash(git push --mirror *)": "git push --mirror origin",
     "Bash(git push +*)": "git push +main",
     "Bash(git push * +*)": "git fetch && git push origin +main",
     "Bash(git reset --hard *)": "git reset --hard origin/main",
@@ -120,7 +123,7 @@ def test_offer_writes_only_to_user_scope():
         check("PROFILE acme" in found.stdout, "the fixture repo must really be under a profile", found.stdout)
         settings = home / ".claude/settings.json"
         rc, out = cli(home, "check", cwd=repo)
-        check(rc == 0 and "18 of 18 rules missing" in out and not settings.exists(), "check reports, and writes nothing", out)
+        check(rc == 0 and f"{len(base.DENY) + 1} of {len(base.DENY) + 1} rules missing" in out and not settings.exists(), "check reports, and writes nothing", out)
         mine = {"model": "x", "permissions": {"allow": ["Bash(ls *)"], "deny": ["Bash(rm *)", base.DENY[0]]},
                 "autoMode": {"environment": ["$defaults", "é"]}}
         settings.write_text(json.dumps(mine, ensure_ascii=False), encoding="utf-8")

@@ -48,7 +48,8 @@ two setup-script lines, now in `CONTRIBUTING.md`. An organization admin has to p
    send-back says to propose the fix, not push it. Only the branch ship ran on counts: the first version sent back
    later local work on another branch and told it to push (found by `/flow:staff-review`). A second failure after an approved fix isn't sent back either while the PR is still that draft.
 5. **Facts, not words, decide the merge gate.** "Ready to merge" over failing CI is the claim to send back; over green CI there's nothing to send back.
-6. **One definition of failing CI.** The hook calls ship's own classifier.
+6. **One definition of failing CI.** The hook calls ship's own classifier. It prints how many checks failed, never their names: the repo
+   picks those, and Claude reads this text as an instruction (found by `/flow:security-review`).
 7. **Commits only, not uncommitted edits.** The hook can't tell the agent's edits from the user's, and "commit your changes" could sweep up someone's work in progress.
 8. **The offer always writes to user scope, profile or not.** The spec asked for that under a work profile. One destination is simpler, and it's the only file of the user's own
    where Claude Code reads auto-mode rules.
@@ -77,3 +78,6 @@ defaults cover it. Each is written in its file.
 - **Two more readers still take every registry entry:** `audit-skips/SKILL.md` and `lib/profile.py`. And no reader honors `CLAUDE_CONFIG_DIR` for the registry.
 - **A project install made in a subfolder, or in another worktree, reads "not verified"** though Claude Code may load it. Surfaces when: `plugin-provenance.py`.
 - **The hook's word list is loose on purpose:** "Shipped the reply button" counts as waiting. Tune it from real transcripts. Surfaces when: `hooks/finish-check.py`.
+- **Not tried: a real session being sent back.** The evals run the shipped hook command over real git repos with a stub `gh`, but no live Claude session has hit it.
+  The first ship after this merges is the test.
+- **On Windows, `git` and `gh` might resolve from the repo folder first** (unverified, found by `/flow:security-review`). Surfaces when: flow supports Windows.

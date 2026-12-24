@@ -28,6 +28,7 @@ DENY = (
     # Force push. `--force-with-lease` stays allowed: it can't overwrite work you haven't seen.
     "Bash(git push --force *)", "Bash(git push * --force)", "Bash(git push * --force *)",
     "Bash(git push -f *)", "Bash(git push * -f)", "Bash(git push * -f *)",
+    "Bash(git push -uf *)", "Bash(git push -fu *)", "Bash(git push --mirror *)",
     "Bash(git push +*)", "Bash(git push * +*)",
     "Bash(git reset --hard *)", "Bash(git reset * --hard)", "Bash(git reset * --hard *)",
     # Secrets. A bare file name matches at any depth. `.env.example` and `.env.test` stay readable.

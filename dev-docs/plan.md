@@ -77,10 +77,10 @@ the agent's from the user's).
 - [x] **On a machine with several flow installs, both readers name the one this checkout uses.** *Pinned by:*
       `run_plugin_provenance_evals.py`: two projects in the registry with the wrong one first, all three scopes at once in every order, and no matching entry, which
       reads "not verified".
-- [x] **A ship session with failing CI is sent back with exit 2 and told which check failed; so is one with unpushed commits.** *Pinned by:*
+- [x] **A ship session with failing CI is sent back with exit 2 and told how to see what failed (not the check names: the repo picks those, and Claude would read them as an instruction); so is one with unpushed commits.** *Pinned by:*
       `run_finish_check_evals.py`, running the shipped hook command with a stub `gh` and real git repos.
 - [x] **Each waiting case stays stopped, over the same failing CI:** a plan or prototype approval, a merge decision, a question, a stated
-      blocker, a draft that already lists the failure, running background work, a scheduled wake-up. *Pinned by:* the same harness's fixtures, each paired with the message minus its wait, which is sent back.
+      blocker, a draft that already lists the failure or has no not-ready list at all (a spike's), running background work, a scheduled wake-up. *Pinned by:* the same harness's fixtures, each paired with the message minus its wait, which is sent back.
 - [x] **A ship that is pushed and green, whose checks are still running, or whose PR is merged or closed (even with failing CI or a later commit), stays stopped.** *Pinned by:* the same harness's fixtures.
 - [x] **Work after the ship on another branch, or on the default branch, is left alone.** *Pinned by:* the same harness's fixtures, eight sequences of branches.
 - [x] **A waiting message in words the hook doesn't know costs one extra turn at most.** *Pinned by:* the same harness's fixtures: second stop, same state, stays stopped; a new
