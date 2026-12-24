@@ -91,6 +91,9 @@ deleted a release note that had already shipped, twice (#187, #189). Those share
   should say which is right first.
 - **`docs/upgrade.md` says one command updates flow.** With a local-folder marketplace it took two
   (`marketplace update`, then `plugin update`). Check against the GitHub source before rewriting it.
+- **`/flow:land` now marks a merged PR's plan block `merged (#N)` and leaves it in place;** it used to move it to
+  "Recently Completed" and clear its handoff notes. No acceptance line covers this and no test reads it, and the
+  starter plan in `template/` says a shipped item leaves the file. Choose label or remove, then make both agree.
 
 **Known gap until Phase 2:** two branches that both add a plan block at the top of `dev-docs/plan.md`
 still conflict there.
