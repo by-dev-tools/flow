@@ -93,10 +93,16 @@ under a profile, don't run `/flow:ship`, `/flow:ship-spike` or `/flow:land` unti
       by:* `run_profile_evals.py`; paired with `planPath`, whose in-repo file is never read. (Found by the coverage audit.)
 - [x] **Doctor passes a `planPath` with no plan yet, and warns when its docs folder doesn't exist.** *Pinned by:*
       `run_design_language_scaffold_evals.py`, both cases. (Found by the coverage audit.)
-- [ ] **A page that tries to remove your plan approval is called out.** *Pinned by:* `run_profile_evals.py` (the rule is in
+- [x] **A page that tries to remove your plan approval is called broken, and setup suggests a line to replace it.** *Pinned by:* `run_profile_evals.py` (the rule is in
       `setup.md`). *Verify:* a fresh agent follows `setup.md` on a page that says to skip it. (Found by the coverage audit.)
 - [x] **A `planPath` whose file is absent resolves to the folder of the same name, for every reader.** *Pinned by:*
       `run_design_language_scaffold_evals.py`, through doctor's shipped block and the shipped resolver.
+- [x] **A repo's own `flow.config.json` beats a matching profile, from the root and from a subfolder.** *Pinned by:*
+      `run_profile_evals.py`, `lookup/repo-config-wins*`. (Found by the second coverage audit.)
+- [x] **In a repo with a config, doctor still reports the safety rule, preflight script, CI workflow and run skill as
+      present or missing.** *Pinned by:* `run_profile_evals.py`, both ways for each. (Found by the second coverage audit.)
+- [x] **A hostile `origin` address is never printed, and never reaches a command.** *Pinned by:* `run_profile_evals.py`,
+      `lookup/hostile-remote-*` and `save/refuses-the-match-*`. (Found by the security review.)
 - [x] **Checks 1.4 and 2.5 still guard flow's own skills in CI.** *Pinned by:* `run_skill_composition_evals.py` and
       `run_merge_status_evals.py`, loading the moved scripts. Assertions about the deleted fences go with them.
 - [x] **Shipped lines go down.** *Verify:* `git ls-files plugins/flow | grep -v /evals/ | xargs cat | wc -l`, before

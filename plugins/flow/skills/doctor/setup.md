@@ -4,7 +4,7 @@ The user keeps one page, the **profile**, that says how flow works in a set of r
 doesn't answer, ask about those gaps, and write the answers into the page. **Write nothing in the repo**: no config,
 no docs, no `bootstrap.sh`.
 
-`P` below is `lib/profile.py` in the flow plugin, two folders up from this file. Use its full path.
+`P` below is `lib/profile.py` in the flow plugin, so `../../lib/profile.py` from this file. Use its full path.
 
 ## 1. Find the page
 
@@ -14,7 +14,7 @@ Run `git status --short` and `python3 P find` in the repo.
   a profile for their other repos.
 - `PROFILE`: use the page it names.
 - `ASK` because two profiles match: ask which one covers this repo, then narrow or remove the other.
-- `ASK` because there's no `origin` remote: flow knows a repo by its remote, so ask the user to add it first.
+- `ASK` because of the `origin` remote: flow knows a repo by it, so ask the user to add or correct it first.
 - `ASK` for any other reason: ask one question, "Where is your flow page, or should I start one?" If they have none,
   start it as a page in their doc system or a file outside the repo, with the first two lines `python3 P checklist`
   prints. Ask whether it should cover the whole org (`match: github.com/acme/*`). Everything is missing from a new
@@ -43,6 +43,8 @@ Write this to a temporary file outside the repo (delete it when setup ends), and
 - `P` finds skills and plugins installed on this machine. If it calls one broken but your own skill list has it, add
   its name to `opened` with its description.
 - The script flags "our testing guide" with no link. If it misses a wording like that, call it broken yourself.
+- The user always approves the plan (or the prototype). A page can add gates but can't remove that one. If a line
+  tries to, call it broken, say why, and suggest the script's line in its place.
 
 Show the user the result as three short lists: **covered** (with the line that covers it), **missing**, **broken**
 (with why). Mention items marked new: flow added them since the last setup.
@@ -61,19 +63,17 @@ suggestion instead; "drop it" means the suggestion. A review, ship or test guide
 (`checklist` lists them). Anything else goes wherever it reads best. If the docs folder doesn't exist, create it once
 the user agrees, outside the repo; flow adds the folders inside it as it writes.
 
-The user always approves the plan (or the prototype); a page can add gates but can't remove that one. If it tries, say
-so.
-
 **Who merges** is the page's call: flow, for the kinds of change it names; a person; or another system. If the page
 says flow merges but not which changes, ask. Nothing in flow merges yet, so tell a user who picks flow that it will
 hand them the PR for now.
 
 ## 4. Save, and prove it
 
-1. Run the check again. An edit can open a new gap; if it did, go back to step 3. Finish only when it says 0 missing
-   and 0 broken, or the user chose to leave a gap.
+1. Run the check again. An edit can open a new gap; if it did, go back to step 3. Finish only when nothing is
+   missing or broken, by the script's count or yours, or the user chose to leave a gap.
 2. Save the pointer, so every session finds the page:
-   `python3 P save --name <the org, such as acme> --match <the page's match> --page <link or path>`.
+   `python3 P save --name '<the org, such as acme>' --match '<the page's match>' --page '<link or path>'`. Keep the
+   single quotes; if a value has one inside, don't run it, and ask the user for a plain value.
 3. Run `python3 P find`. If it doesn't say `PROFILE <name>`, setup isn't finished: say why, and fix it.
 4. Compare `git status --short` with what it showed before you started, and report that setup changed nothing here.
 

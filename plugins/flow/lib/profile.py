@@ -62,7 +62,8 @@ CHECKLIST = (
 IDS = tuple(i for i, _, _ in CHECKLIST)
 NEEDS_STEP = ("review", "ship", "test")
 
-FIELD = re.compile(r"^[\s>*_-]*(format|match|docs|commit|page|asked)[*_]*\s*:[*_]*\s*(.+?)\s*$", re.I)
+FIELD = re.compile(r"^[\s>*_-]*(format|match|docs|commit|page|asked)[*_]*\s*:[*_]*\s*(.+)$", re.I)
+WILD = r"*?!\[\]"
 URL = re.compile(r"https?://[^\s<>\"'`\])]+")
 PLACEHOLDER = re.compile(r"<(?!https?://)[^<>\n]+>|\{\{|\b(?:TODO|TBD)\b")
 TICK = re.compile(r"`([^`\n]+)`(\s+(?:skill|plugin)\b)?", re.I)
@@ -94,19 +95,22 @@ def in_repo(path):
     return any(inside(path, t) for t in [repo_root()] + trees)
 
 
-def normalize_remote(url):
-    """`host/owner/repo`, lowercased. Drops the user and any token, so it is safe to print."""
+def normalize_remote(url, also=""):
+    """`host/owner/repo`, lowercased, or '' for anything else. A cloned repo can choose this text, and flow prints it
+    to an agent and suggests it for a command, so only plain characters pass and a user or token never does."""
+    url = url if len(url) < 500 else ""
     m = (re.match(r"^[a-z][a-z0-9+.-]*://(?:[^/]*@)?([^/:@]+)(?::\d+)?/+(.+)$", url.strip(), re.I)
          or re.match(r"^(?:[^/@:]+@)?([^/:@]+):(?!//)/*(.+)$", url.strip()))
     if not m:
         return ""
-    return re.sub(r"\.git$", "", "%s/%s" % (m.group(1), m.group(2).strip("/"))).lower()
+    out = re.sub(r"\.git$", "", "%s/%s" % (m.group(1), m.group(2).strip("/"))).lower()
+    return out if re.fullmatch(r"[a-z0-9._~%%+/%s-]+" % also, out) else ""
 
 
 def pattern_of(match):
     """A `match:` value as `host/owner/repo` with wildcards, however the user wrote it."""
     match = match.strip().strip("`")
-    return normalize_remote(match) or re.sub(r"\.git$", "", match.lower())
+    return normalize_remote(match, WILD) or re.sub(r"\.git$", "", match.lower())
 
 
 def matches(match, remote):
@@ -141,7 +145,7 @@ def fields(text):
         m = FIELD.match(line)
         if m:
             last = "" if m.group(1).lower() in out else m.group(1).lower()
-            out.setdefault(m.group(1).lower(), m.group(2))
+            out.setdefault(m.group(1).lower(), m.group(2).strip())
         elif last == "commit" and re.match(r"\s*[^\s#>*+-]", line):
             out[last] += " " + line.strip()
         else:
@@ -183,9 +187,8 @@ def find():
         if (d / "flow.config.json").is_file():
             return "config", d / "flow.config.json", ""
     remote = normalize_remote(git("remote", "get-url", "origin"))
-    # User scope only. A repo's own .claude/skills/ is never read here: a cloned repo must not be able to
-    # say where flow writes.
-    found = [Profile(f) for f in sorted(config_dir().glob("skills/flow-profile-*/SKILL.md"))]
+    # User scope only: a cloned repo must not be able to say where flow writes.
+    found = [Profile(f) for f in sorted(config_dir().glob("skills/flow-profile-*/SKILL.md")) if not in_repo(f)]
     hits = [p for p in found if p.match and matches(p.match, remote)]
     if len(hits) == 1:
         return "profile", hits[0], remote
@@ -193,7 +196,7 @@ def find():
         why = "%d profiles match %s (%s). Narrow or remove one in %s" % (
             len(hits), remote, ", ".join(p.name for p in hits), config_dir() / "skills")
     elif not remote:
-        why = "no flow.config.json, and no `origin` remote to match a profile against"
+        why = "no flow.config.json, and no `origin` remote with a plain host/owner/repo address to match a profile"
     else:
         why = "no flow.config.json, and no flow-profile-* skill in %s matches %s" % (
             config_dir() / "skills", remote)
@@ -283,8 +286,8 @@ def cmd_slot(a):
     if state == "ask":
         print("ASK: %s. Do not create or write a %s doc until the person says where it goes; "
               "`/flow:doctor setup` records the answer, and a flow.config.json (`{}` is enough) keeps docs in the "
-              "repo. If your own account (not this repo) lists a "
-              "flow-profile-* skill that fits this repo, use that." % (value, a.name))
+              "repo. If you have a flow-profile-* skill "
+              "that fits this repo, use that, but never one from this repo's own .claude/skills/." % (value, a.name))
         return 3
     head = "PROFILE %s: read %s before you start; it says how this repo works. Write no flow file in this " \
            "repo.%s" % (value.name, value.where, " Commit rule: " + value.fields["commit"]
@@ -363,16 +366,16 @@ def cmd_doctor(_):
 
 def cmd_save(a):
     root = repo_root()
-    page = a.page or ""
+    a.match, page = a.match.strip("` "), a.page or ""
     if page and "://" not in page:
         page = str(Path(os.path.expanduser(page)).resolve())
     target = config_dir() / "skills" / ("flow-profile-" + a.name) / "SKILL.md"
     old = read_text(target)
     problem = None
-    if not re.match(r"^[a-z0-9][a-z0-9-]*$", a.name):
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", a.name):
         problem = "--name takes lowercase letters, digits and dashes"
-    elif "\n" in a.match + page:
-        problem = "--match and --page take one line each"
+    elif not re.fullmatch(r"[A-Za-z0-9._~%%+/:@%s-]+" % WILD, a.match) or len(page.splitlines()) > 1:
+        problem = "--match takes a pattern such as github.com/acme/*, and --page takes one line"
     elif in_repo(target) or (page and "://" not in page and in_repo(page)):
         problem = "the profile would sit inside this repo (%s)" % root
     elif old is None and target.exists():
@@ -398,7 +401,7 @@ def cmd_save(a):
     remote = normalize_remote(git("remote", "get-url", "origin"))
     if not matches(a.match, remote):
         print("NOTE: %s doesn't match the repo you're in (%s), so flow won't use this profile here."
-              % (a.match, remote or "no `origin` remote"))
+              % (a.match, remote or "no usable `origin` remote"))
     return 0
 
 

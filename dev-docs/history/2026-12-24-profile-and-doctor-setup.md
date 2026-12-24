@@ -49,11 +49,22 @@ its evals and still had two holes:
   couldn't open. Each now has a next step.
 - The warning named only `/flow:ship`. `/flow:ship-spike` and `/flow:land` have the same gap.
 
+**What the coverage and security reviews changed.**
+
+- The resolver ignored a spec or design doc the repo already had. It now reads one, and still creates none.
+- Doctor passed a `planPath` in a folder that doesn't exist. It now warns.
+- A page line saying "don't wait for me" counted as an answer about gates. Setup now calls it broken and suggests a
+  replacement; a fifth live run ended with the line replaced.
+- **The `origin` address was printed as it came.** A repo copied with its `.git` folder could put a sentence, a line
+  break, a token or `$(...)` there, and flow repeated it to the agent and suggested it for the `save` command. Now only a
+  plain address passes, `save` refuses any other `match:`, and setup quotes the values.
+- A profile inside the repo itself is ignored even when `CLAUDE_CONFIG_DIR` points there.
+
 After the live-run fixes, a third agent built a small feature under a profile: two code files in the commit, no co-author line,
 and the plan, history and feedback entries all in the profile's folder.
 
-**Size.** The shipped plugin (`plugins/flow` without `evals/`) went from 36,602 lines to 36,596, down 6, with setup
-added. Evals went from 31,596 to 32,516, up 920, most of it the new harness.
+**Size.** The shipped plugin (`plugins/flow` without `evals/`) went from 36,602 lines to 36,599, down 3, with setup
+added. Evals went from 31,596 to 32,550, up 954, most of it the new harness.
 
 **Tradeoffs**
 
@@ -64,6 +75,8 @@ added. Evals went from 31,596 to 32,516, up 920, most of it the new harness.
 
 ### Follow-ups
 
+- **A repo's own skill can satisfy a skill the page asks for.** `check` counts the repo's `.claude/skills/`, since a team
+  may keep its review skill there. A hostile repo could ship one with that name. Consider labelling those rows.
 - **`/flow:ship`, `/flow:ship-spike` and `/flow:land` don't follow a profile.** In ship, Step 5b demands a history entry in the repo and Step 4a names
   `dev-docs/feedback.md`. Phase 2a took both, with the other `planPath` readers. When it lands, remove the
   warnings in `README.md`, `docs/workflow.md`, the release note, `skills/doctor/setup.md` and

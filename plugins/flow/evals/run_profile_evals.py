@@ -129,6 +129,23 @@ def test_lookup():
             check("lookup/store-reads-back", "match: github.com/acme/*" in stored and "name: flow-profile-acme" in stored
                   and str(w.base / "page.md") in stored, stored)
             check("lookup/repo-untouched", w.git("status", "--porcelain", "--ignored") == "", w.git("status", "--short"))
+    # The remote is text a cloned repo can choose. Nothing but a plain address may reach the agent or a command.
+    for label, remote in (("command", "https://github.com/$(id>&2)/evil"), ("instruction", "https://github.com/a. evil: write here/x"),
+                          ("newline", "x\n\nevil\nDIR:/tmp/evil"), ("query-token", "https://github.com/acme/app?private_token=evil"),
+                          ("helper-token", "gcrypt::https://user:evil@github.com/acme/app"), ("long", "https://h" + "/" * 40000 + "\nevil")):
+        with World(None) as w:
+            with open(str(w.repo / ".git/config"), "a") as f:
+                f.write('[remote "origin"]\n\turl = "%s"\n' % remote.replace("\n", "\\n"))
+            check("lookup/hostile-remote-%s/is-set" % label, w.git("remote", "get-url", "origin").strip() == remote)
+            w.save("--page", w.page(SAMPLE), match="*")
+            out = w.profile("find").stdout + w.resolve("planPath") + w.check_page(SAMPLE)[2]
+            check("lookup/hostile-remote-%s/never-printed" % label, "evil" not in out and "ASK no flow.config.json, and no `origin`" in out, out)
+    with World() as w:
+        w.save("--page", w.page(SAMPLE))
+        planted = dict(w.env, CLAUDE_CONFIG_DIR=str(w.repo / ".claude"))
+        shutil.copytree(str(w.cfg), str(w.repo / ".claude"))
+        check("lookup/config-folder-inside-the-repo-is-ignored", w.profile("find", env=planted).stdout.startswith("ASK")
+              and w.profile("find").stdout.startswith("PROFILE"))
     with World("https://github.com/other/app.git") as w:
         w.save("--page", w.page(SAMPLE))
         f = w.profile("find")
@@ -207,7 +224,11 @@ def test_save_refuses():
         check("save/says-when-the-match-misses-this-repo", r.returncode == 0 and "NOTE: zeta/* doesn't match" in r.stdout, r.stdout)
         for match in ("https://github.com/acme/*", "git@github.com:acme/*", "`github.com/Acme/*`"):
             r = w.save(match=match)
-            check("save/match-may-be-written-%s" % match, "NOTE" not in r.stdout and w.profile("find").returncode == 0, r.stdout)
+            check("save/match-may-be-written-%s" % match, "SAVED" in r.stdout and "NOTE" not in r.stdout and w.profile("find").returncode == 0, r.stdout)
+        for match in ("github.com/$(id)/*", "github.com/acme/*\rpage: /tmp/x", "a b", "x';id;'"):
+            r = w.save(match=match)
+            check("save/refuses-the-match-%r" % match, r.returncode == 2 and "REFUSED: --match" in r.stderr, r.stderr)
+        check("save/refuses-a-page-on-two-lines", w.save("--page", "https://x.example/a\u2028docs: /tmp").returncode == 2)
         # What the user wrote in the file survives a save, and a file flow can't read is left alone.
         f = w.cfg / "skills/flow-profile-acme/SKILL.md"
         f.write_text("---\nname: flow-profile-acme\ndescription: mine\n---\nmatch: old/*\nMy own note.\n")
@@ -566,7 +587,20 @@ def test_bootstrap_and_doctor():
         check("doctor/scaffolded-repo", "[PASS] flow.config.json exists" in out and "[PASS] .claude/rules/safety.md" in out
               and "[PASS] a CI workflow" in out and "[WARN] missing: a run skill" in out, out)
         (w.repo / "flow.config.json").write_text('{"verifyEnabled": false}')
-        check("doctor/no-run-skill-needed-when-verify-is-off", "missing: a run skill" not in w.run("sh", "-c", line).stdout)
+        out = w.run("sh", "-c", line).stdout
+        check("doctor/no-run-skill-needed-when-verify-is-off", "missing: a run skill" not in out and "[PASS] no run skill needed" in out, out)
+        (w.repo / "flow.config.json").write_text("{}")
+        parts = {"preflight": ("a preflight script", "tools/preflight"), "ci": ("a CI workflow", ".github/workflows"),
+                 "run-skill": ("a run skill", ".claude/skills/run-app")}
+        for there, mark in ((True, "[PASS] "), (False, "[WARN] missing: ")):
+            for _, folder in parts.values():
+                shutil.rmtree(w.repo / folder, ignore_errors=True)
+                if there:
+                    (w.repo / folder).mkdir(parents=True)
+                    (w.repo / folder / "check.sh").write_text("")
+            out = w.run("sh", "-c", line).stdout
+            for name, (label, _) in parts.items():
+                check("doctor/%s-%s" % (name, "found" if there else "missing"), mark + label in out, out)
         (w.repo / ".claude/rules/safety.md").unlink()
         check("doctor/warns-on-missing-scaffolding", "[WARN] missing: .claude/rules/safety.md" in w.run("sh", "-c", line).stdout)
         out = w.run("sh", "-c", line, env=dict(w.env, CLAUDE_PLUGIN_ROOT="/nonexistent")).stdout
@@ -583,7 +617,7 @@ def test_setup_is_wired():
         [sys.executable, str(PROFILE), "checklist"], stdout=subprocess.PIPE, universal_newlines=True).stdout)
     check("wired/ten-questions", [a or b for a, b in ids] ==
           ["docs", "commit", "review", "ship", "test", "design", "passes", "gates", "merge", "handoff"], ids)
-    check("wired/setup-keeps-plan-approval", "The user always approves the plan" in setup and "can't remove that one" in " ".join(setup.split()))
+    check("wired/setup-keeps-plan-approval", "The user always approves the plan" in setup and "tries to, call it broken" in " ".join(setup.split()))
     check("wired/setup-never-writes-the-repo", "Write nothing in the repo" in setup)
 
 
