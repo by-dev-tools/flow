@@ -42,7 +42,8 @@ its evals and still had two holes:
 After the fixes, a third agent built a small feature under a profile: two code files in the commit, no co-author line,
 and the plan, history and feedback entries all in the profile's folder.
 
-**Size.** SIZE_LINE
+**Size.** The shipped plugin (`plugins/flow` without `evals/`) went from 36,602 lines to 36,557, down 45, with setup
+added. Evals went from 31,596 to 32,434, up 838, most of it the new harness.
 
 **Tradeoffs**
 
