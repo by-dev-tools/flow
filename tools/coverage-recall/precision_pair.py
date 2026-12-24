@@ -152,7 +152,7 @@ def build(arm: str, new_skill: str, out: Path, scratch: Path):
         shutil.rmtree(work)
     repo = git_repo(work, {
         "skills/throttle/SKILL.md": BASE_SKILL,
-        "plan.md": PLAN,
+        "plan/work.md": PLAN,         # the record of the branch checked out below
         "flow.config.json": CFG,
         "worker.py": "def run():\n    return 0\n",
     })

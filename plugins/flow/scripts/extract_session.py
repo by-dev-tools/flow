@@ -59,6 +59,7 @@ import argparse
 import json
 import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -569,19 +570,21 @@ def render_reference_section(
 # ---------------------------------------------------------------- plan file
 
 
-def load_plan_file(plan_file: str, allow_external_paths: bool = False) -> tuple[str, str]:
+def load_plan_file(
+    plan_file: str, allow_external_paths: bool = False, base: Path | None = None
+) -> tuple[str, str]:
     """Resolve and read an explicit plan document for --plan-file mode.
 
     Path safety mirrors gather_reference_docs exactly (same trust boundary: a
     skill argument is caller-influenced input): the resolved path MUST be under
-    CWD unless allow_external_paths is set. Unlike reference docs — optional
+    CWD (or `base`) unless allow_external_paths is set. Unlike reference docs — optional
     context, where a bad path is skip-and-continue — the plan file is the
     review SUBJECT, so every failure here is a loud stderr error + nonzero
     exit, never a silent skip or an empty render.
 
     Returns (display_path, text).
     """
-    cwd = Path.cwd().resolve()
+    cwd = (base or Path.cwd()).resolve()
     raw = Path(plan_file).expanduser()
     candidate = raw if raw.is_absolute() else (cwd / raw)
     try:
@@ -619,6 +622,27 @@ def load_plan_file(plan_file: str, allow_external_paths: bool = False) -> tuple[
     except ValueError:
         display = str(resolved)
     return display, text
+
+
+def own_record() -> tuple[str, Path] | None:
+    """This branch's feature record and the folder it must stay in, or None when there is no record.
+
+    A plan review with no document named reads this first, so every reviewer reads the same plan.
+    The caller's folder may not be the repo (forked skills start in the session's folder).
+    """
+    try:
+        top = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip()
+    except OSError:                     # no git here, so no branch and no record
+        return None
+    top = Path(top or os.environ.get("CLAUDE_PROJECT_DIR") or ".").resolve()
+    script = Path(__file__).resolve().parent.parent / "skills/flow/lib/record.py"
+    p = subprocess.run([sys.executable, str(script), "path", "--existing"], cwd=top, capture_output=True, text=True)
+    sys.stderr.write(p.stderr)
+    if not p.stdout.strip():
+        return None
+    # A profile may keep records outside the repo. That folder is the person's own, so it is the boundary there.
+    record = top / p.stdout.strip()
+    return str(record), top if top in record.parents else record.parent
 
 
 NO_SESSION_NOTE = (
@@ -800,6 +824,7 @@ def _run_with_plan_file(
     reference_paths: list[str] | None,
     reference_globs: list[str] | None,
     allow_external_paths: bool,
+    plan_base: Path | None = None,
 ) -> str:
     """--plan-file variant of run(): the plan under review comes from an
     explicit document, so session-transcript extraction is BEST-EFFORT — a
@@ -808,7 +833,7 @@ def _run_with_plan_file(
     legitimate invocation), instead of the emit_cannot_audit hard stop the
     transcript-extraction path correctly keeps. A missing/unreadable plan
     file, by contrast, is fatal (load_plan_file exits nonzero)."""
-    display, plan_text = load_plan_file(plan_file, allow_external_paths)
+    display, plan_text = load_plan_file(plan_file, allow_external_paths, plan_base)
 
     user_request = ""
     tool_calls: list[dict] = []
@@ -861,6 +886,7 @@ def run(
     reference_globs: list[str] | None = None,
     allow_external_paths: bool = False,
     plan_file: str | None = None,
+    plan_base: Path | None = None,
 ) -> str:
     if plan_file:
         # main() already rejects --plan-file outside plan mode with a clearer
@@ -872,7 +898,7 @@ def run(
             raise SystemExit(2)
         return _run_with_plan_file(
             plan_file, session_file, reference_paths, reference_globs,
-            allow_external_paths,
+            allow_external_paths, plan_base,
         )
 
     session_path = find_session_file(session_file)
@@ -1060,6 +1086,11 @@ def main() -> int:
             "document. Did you mean --mode plan?\n"
         )
         return 2
+    plan_base = None
+    if args.mode == "plan" and not args.plan_file and not args.session_file:
+        record = own_record()
+        if record:
+            args.plan_file, plan_base = record
     ref_paths = [p.strip() for p in args.reference_paths.split(",") if p.strip()]
     ref_globs = [g.strip() for spec in args.reference_glob for g in spec.split(",") if g.strip()]
     sys.stdout.write(run(
@@ -1069,6 +1100,7 @@ def main() -> int:
         ref_globs,
         allow_external_paths=args.allow_external_paths,
         plan_file=args.plan_file,
+        plan_base=plan_base,
     ))
     return 0
 

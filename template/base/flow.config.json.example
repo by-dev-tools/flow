@@ -11,9 +11,9 @@
   "preflightCmd": "node tools/preflight/check.mjs",
 
   "$comment-paths": "Doc paths used by /flow:ship for synthesis and by the reviewers for grounding. Defaults below are the consumer convention (core-docs/). Flow's own repo overrides to dev-docs/.",
-  "$comment-append-only-docs": "historyPath, feedbackPath and changelogPath point at DIRECTORIES here — one file per entry. These three are APPEND-ONLY (every PR adds a new entry at the same insertion point), which makes them the dominant source of merge conflicts once more than one branch is ever open; one file per entry removes the shared line. It also removes a silent-deletion class: a text merge can drop an entry with no conflict markers and a clean parse, but it cannot silently drop a FILE. planPath / roadmapPath / specPath are deliberately NOT fragmented — they are EDITED IN PLACE, not appended to, and their single-document shape is what makes them readable as current state. A SINGLE FILE still works for all three: every reader resolves file-or-directory, so an existing project can migrate whenever it wants, or never.",
+  "$comment-append-only-docs": "historyPath, feedbackPath and changelogPath point at DIRECTORIES here — one file per entry. These three are APPEND-ONLY (every PR adds a new entry at the same insertion point), which makes them the dominant source of merge conflicts once more than one branch is ever open; one file per entry removes the shared line. It also removes a silent-deletion class: a text merge can drop an entry with no conflict markers and a clean parse, but it cannot silently drop a FILE. planPath is a folder too: one feature record per branch, resolved by /flow:flow. roadmapPath / specPath are deliberately NOT fragmented — they are EDITED IN PLACE, not appended to, and their single-document shape is what makes them readable as current state. A SINGLE FILE still works for history, feedback and changelog: every reader resolves file-or-directory, so an existing project can migrate whenever it wants, or never.",
   "historyPath": "core-docs/history",
-  "planPath": "core-docs/plan.md",
+  "planPath": "core-docs/plan",
   "roadmapPath": "core-docs/roadmap.md",
   "specPath": "core-docs/spec.md",
   "feedbackPath": "core-docs/feedback",
@@ -37,7 +37,7 @@
   "$comment-example-visualFilePatterns": "(^|/)(App|Views|DesignSystem|Charts)/.*\\.swift$",
   "$comment-example-a11yFilePatterns": "(^|/)(App|Views|DesignSystem|Insight)/.*\\.swift$",
 
-  "$comment-reviewLenses": "Which /flow:staff-review lenses spawn in parallel. Removing a lens means it won't run — document why in your plan doc.",
+  "$comment-reviewLenses": "Which /flow:staff-review lenses spawn in parallel. Removing a lens means it won't run — document why in your spec.",
   "reviewLenses": ["staff-engineer", "ux-designer", "design-engineer", "push-further"],
 
   "$comment-memoryHardCap": "Max failure-pattern memory entries before tools/memory/check.mjs forces curation. Most projects need < 30 if the source-diversity bar is honored.",

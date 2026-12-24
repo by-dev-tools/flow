@@ -23,7 +23,7 @@ You are auditing recent changes against project standards. This runs in an isola
 ## 2. Check documentation completeness
 
 - Does `dev-docs/history/` have entries for the changes? Are they complete (what, why, tradeoffs)?
-- Does `dev-docs/plan.md` reflect the current state?
+- Does this branch's feature record (`dev-docs/plan/<branch>.md`) reflect the current state?
 - Were any user corrections made that aren't captured in `dev-docs/feedback/`?
 
 ## 3. Check against feedback rules
@@ -49,7 +49,7 @@ Produce a concise report:
 
 ### Documentation
 - [pass/fail] dev-docs/history/ has an entry
-- [pass/fail] plan.md reflects current state
+- [pass/fail] the feature record reflects current state
 - [pass/fail] dev-docs/feedback/ captures corrections
 
 ### Feedback Rules

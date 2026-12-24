@@ -61,7 +61,8 @@ After each answer, write it into the page and read the page back to check it lan
 script's wording and fill in anything in `<...>`. For a missing skill or page, offer to fix it or use the script's
 suggestion instead; "drop it" means the suggestion. A review, ship or test guideline names the step it plugs into
 (`checklist` lists them). Anything else goes wherever it reads best. If the docs folder doesn't exist, create it once
-the user agrees, outside the repo; flow adds the folders inside it as it writes.
+the user agrees, outside the repo. Each repo gets its own folder
+inside it, such as `github.com/acme/app`, which flow adds as it writes.
 
 **Who merges** is the page's call: flow, for the kinds of change it names; a person; or another system. If the page
 says flow merges but not which changes, ask. Nothing in flow merges yet, so tell a user who picks flow that it will
@@ -79,6 +80,3 @@ hand them the PR for now.
 
 The pointer is a small skill in `~/.claude/skills/` on this machine (or `$CLAUDE_CONFIG_DIR/skills/`). On a host that
 doesn't keep that folder, add the same file as a personal skill there.
-
-Tell the user one limit: `/flow:ship`, `/flow:ship-spike` and `/flow:land` don't follow a profile yet and may commit
-docs to the repo. Until they do, don't run them here; open the PR yourself.

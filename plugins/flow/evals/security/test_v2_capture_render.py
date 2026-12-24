@@ -16,7 +16,7 @@ the agent + renderer depend on):
       base64-inlines nothing it cannot read.
   (e) verify-build/SKILL.md encodes capture-and-persist (§5a), the render step (§10), and the
       open_questions[this-iteration] gate; rubric.md is re-grounded on frames+baseline (no stale
-      "may be removed" marker); workflow.md Step-8 predicate carries the open-questions condition.
+      "may be removed" marker); workflow.md Step 8 says what happens to an open question.
 
 Run standalone: python3 plugins/flow/evals/security/test_v2_capture_render.py
 Exit 0 if all asserts pass; 1 otherwise.
@@ -220,8 +220,8 @@ def test_skill_and_rubric_and_workflow_contract() -> None:
     assert "a11y tree" in rubric.lower(), "rubric must read text from the a11y tree (SV2 finding)"
 
     wf = WORKFLOW.read_text()
-    assert "this-iteration" in wf and "blocks Step 8 auto-advance" in wf.replace("\n", " "), (
-        "workflow.md Step-8 predicate missing the open_questions[this-iteration] blocking condition"
+    assert "this-iteration" in wf and "Take its recommended default" in wf, (
+        "workflow.md Step 8 doesn't say what happens to an unanswered this-iteration question"
     )
 
 

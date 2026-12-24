@@ -779,7 +779,8 @@ def test_capture_step_states_a_reason_on_every_path():
                 json.dumps({"metadata": {"visual_significant": bool(significant)}}),
                 encoding="utf-8")
         if plan:
-            (root / "dev-docs" / "plan.md").write_text("# p\n", encoding="utf-8")
+            (root / "dev-docs" / "plan").mkdir()
+            (root / "dev-docs" / "plan" / "feat-a.md").write_text("# p\n", encoding="utf-8")
         (root / "dev-docs" / "visual-history.html").write_text("<html></html>", encoding="utf-8")
         if target:
             (root / ".flow" / "prototypes" / "p" / "prototype.html").write_text(
@@ -842,9 +843,9 @@ def test_capture_step_states_a_reason_on_every_path():
         # that read the same verdict); what this pins is that the warning is LOUD, so
         # a plan-less verdict is never silently taken for a plan-informed one.
         out, root = run(td, plan=False, buffer=False)
-        check("5d/no-plan-doc-warns-loudly", "running WITHOUT plan context" in out, out[-400:])
+        check("5d/no-plan-doc-warns-loudly", "NO plan context" in out, out[-400:])
         check("5d/no-plan-doc-names-the-path",
-              "no plan doc at" in out, out[-400:])
+              "no record at dev-docs/plan/feat-a.md" in out, out[-400:])
         # The warning is ADDITIVE, not a substitute: with no buffer and no plan the
         # heuristic correctly also reports not-significant, so both lines appear. What
         # must hold is that the plan-less warning is its own sentence and never doubles
@@ -852,7 +853,7 @@ def test_capture_step_states_a_reason_on_every_path():
         # "I decided without the plan". (The first cut asserted the skip reason was
         # ABSENT, which was wrong about the code, not about the contract.)
         check("5d/no-plan-warning-is-its-own-sentence",
-              "running WITHOUT plan context" not in " ".join(seen.values()),
+              "NO plan context" not in " ".join(seen.values()),
               "the plan-less warning collides with a skip reason: %r" % seen)
         check("5d/no-plan-still-reports-the-significance-verdict",
               any(n in out for n in seen.values()),

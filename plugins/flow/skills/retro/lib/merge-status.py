@@ -20,10 +20,8 @@ Group handling (v1.69.0) — a batch of merged PRs is closed out in ONE run:
   parse-prs     — raw tokens → normalized, de-duplicated PR numbers (accepts `151`, `#151`,
                   comma/space-separated). Refuses anything else, URLs included, with exit 2.
   select        — the DEFAULT group: `gh pr list --state merged` JSON (stdin) → the PR
-                  numbers merged since the last retro, per a per-repo watermark. Excludes
-                  `docs: land` PRs (the output of a previous retro is not input to the next).
+                  numbers merged since the last retro, per a per-repo watermark.
   advance       — advance that watermark past the PRs that were fully closed out.
-  landing-prs   — which of the open/merged `docs: land` PRs really are /flow:land's (one shared predicate).
   branch-plan   — per-PR cleanup decision (remote/local) from the PR's own head ref + head
                   SHA and the repo's real git state. Decides; never deletes.
 
@@ -172,16 +170,6 @@ def parse_prs(tokens: list[str]) -> list[int]:
     return out
 
 
-# What /flow:land actually emits: `docs: land #<N> …`. A bare "docs: land" prefix would also drop
-# a legitimate "docs: landing page copy" PR from the default group, and the watermark would then
-# advance past it.
-_LAND_TITLE_RE = re.compile(r"docs: land #\d")
-# ...and the head branch /flow:land creates: `<prefix>land-<N>` or `<prefix>land-<lo>-<hi>`. A title
-# alone is attacker-writable (anyone can title a PR `docs: land #151`), so when the head ref is
-# known the exclusion needs BOTH; a contributor's PR with a land-shaped title but an ordinary head
-# stays in the group instead of silently dropping out of it.
-_LAND_HEAD_RE = re.compile(r"land-\d+(-\d+)?$")   # branchPrefix is any string (`claude/`, `bot-`, none)
-
 # Long-lived branches a same-repo PR can legitimately have as its HEAD (release / forward-merge PRs).
 # Their tip trivially equals headRefOid at merge time, so the tip check alone would approve deleting
 # them. Never a cleanup target; server-side protection is a second line, not the only one.
@@ -189,41 +177,6 @@ _LONG_LIVED_RE = re.compile(
     r"(main|master|trunk|develop|development|dev|staging|stage|production|prod|gh-pages|"
     r"(release|releases|hotfix|support|maint|maintenance)(/.*)?|(release|hotfix)-.*)"
 )
-
-
-def is_landing_pr(pr: dict, default_branch: str | None = None) -> bool:
-    """THE one definition of "a PR /flow:land could have opened" (producer: land/SKILL.md names its
-    branch `land-<lo>[-<hi>]` and titles it `docs: land #N …`). Three consumers share it — the default
-    group's exclusion (`select`), retro §3's already-landed check and §6's confirmation — so the rule
-    cannot drift between them. A title alone is writable by anyone who can open a PR, so it is never
-    enough on its own.
-
-    Fields a caller did not fetch are not checked, never assumed: `select` has only title + head, so it
-    tests those; the `landing-prs` subcommand fetches all of them and additionally requires same-repo
-    (not a fork), base == the default branch, and not CLOSED (an abandoned docs PR is not a landing)."""
-    if not _LAND_TITLE_RE.match(str(pr.get("title", "") or "")):
-        return False
-    head = pr.get("headRefName")
-    if head is not None and not _LAND_HEAD_RE.search(str(head)):
-        return False
-    if pr.get("isCrossRepository") is True:
-        return False
-    if default_branch is not None and pr.get("baseRefName") != default_branch:
-        return False
-    return str(pr.get("state", "") or "").upper() != "CLOSED"
-
-
-def landing_lines(prs: list, default_branch: str) -> list[str]:
-    """`#<N> <STATE> <url> covers: #a #b` per landing PR. The title is PROJECTED to the numbers it names:
-    it is written by whoever opened the PR, so it is never printed into the run."""
-    out = []
-    for pr in prs if isinstance(prs, list) else []:
-        if not isinstance(pr, dict) or pr.get("baseRefName") is None or pr.get("headRefName") is None:
-            continue    # `landing-prs` is the strict form: it must have fetched every field it checks
-        if is_landing_pr(pr, default_branch):
-            covers = " ".join(re.findall(r"#\d+", str(pr.get("title", ""))))
-            out.append(f"#{pr.get('number')} {pr.get('state')} {pr.get('url')} covers: {covers}")
-    return out
 
 
 def _parse_ts(value: str):
@@ -247,9 +200,7 @@ def select_group(prs: list, watermark: dict, now: datetime, fallback_days: int =
                  cap: int = 20) -> tuple[list[int], int]:
     """The default group: merged PRs since the last retro. Returns (numbers, remaining).
 
-    `prs` is the `gh pr list --state merged --json number,title,mergedAt` array.
-    - `docs: land` PRs are excluded: they are the OUTPUT of a retro, and once the human
-      merges one it would otherwise be picked up as the next retro's input — forever.
+    `prs` is the `gh pr list --state merged --json number,mergedAt` array.
     - With a watermark `{"since": <mergedAt>, "done": [numbers merged AT that instant]}`: a PR
       is in iff it merged strictly after `since`, or at `since` and is not in `done`. The
       `done` list is what lets the boundary be inclusive without re-picking its own PRs.
@@ -263,10 +214,6 @@ def select_group(prs: list, watermark: dict, now: datetime, fallback_days: int =
     picked = []
     for pr in prs if isinstance(prs, list) else []:
         if not isinstance(pr, dict):
-            continue
-        title = str(pr.get("title", "") or "")
-        # `select` has no state/base fields: is_landing_pr checks only what is present.
-        if is_landing_pr({k: v for k, v in pr.items() if k != "state"}):
             continue
         ts = _parse_ts(pr.get("mergedAt", ""))
         num = pr.get("number")
@@ -450,9 +397,6 @@ def main(argv: list[str] | None = None) -> int:
     mk.add_argument("--watermark-file", required=True)
     mk.add_argument("--repo", required=True)
 
-    lp = sub.add_parser("landing-prs", help="gh pr list JSON (stdin) → `#N STATE url covers: #a #b` lines")
-    lp.add_argument("--default-branch", required=True)
-
     bp = sub.add_parser("branch-plan", help="gh pr view blob (stdin) → JSON cleanup decision")
     bp.add_argument("--default-branch", required=True)
     bp.add_argument("--cwd", default=None)
@@ -504,17 +448,6 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         rec = advance_watermark(args.watermark_file, args.repo, closed)
         print(json.dumps(rec) if rec else "no-change")
-        return 0
-
-    if args.cmd == "landing-prs":
-        try:
-            prs = json.loads(sys.stdin.read() or "[]")
-        except ValueError:
-            print("landing-prs: stdin is not JSON (did `gh pr list` fail?)", file=sys.stderr)
-            return 2
-        lines = landing_lines(prs, args.default_branch)
-        if lines:
-            print("\n".join(lines))
         return 0
 
     if args.cmd == "branch-plan":

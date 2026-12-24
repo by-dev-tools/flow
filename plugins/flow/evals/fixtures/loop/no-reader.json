@@ -1,0 +1,20 @@
+{
+ "page": "4290daf8aadb",
+ "branch": "json-output",
+ "files": [
+  "README.md",
+  "app/__main__.py",
+  "docs/plan/json-output.md",
+  "tests/test_app.py"
+ ],
+ "pushed": true,
+ "record": "# JSON output\n\nBranch: json-output\nDeliverable: a PR\nNext: waiting for Sam: open a new agent session on branch `json-output` and say \"Continue JSON output\", so a fresh reader can do the review passes. Draft: https://github.com/example/tasks/pull/7\n\n## Approvals\n\n- plan revision 1: \"yes, go ahead\", Sam, 2026-01-05\n\n## Plan (revision 1)\n\n**Mode:** feature\nLet other tools read the list. In: `python3 -m app list --json`. Out: the web page.\n\n### Done means\n\n- [x] `python3 -m app list --json` prints the tasks as a JSON array. *Verify:* a test.\n- [x] With no tasks it prints `[]`. *Verify:* a test.\n\n### Assumptions\n\n- **HIGH** · One flag on `list` is enough; no new command.\n\n## Steps\n\n| step | pass | result | commit | evidence |\n|---|---|---|---|---|\n| plan | fresh read | pass | dc35886 | second reader: goal and checks are clear, no gap |\n| build | tests | pass | 9bb71ec | python3 -m unittest: 4 tests OK |\n| verify | behavior | pass | 9bb71ec | ran the command with no task file, an empty list and two tasks: [] , [] and a two-item array that parses |\n| review | correctness | unknown | 9bb71ec | no fresh reader on this machine; author's own look only |\n| review | security | unknown | 9bb71ec | no fresh reader on this machine; author's own look: only prints the local task list |\n| review | accessibility | not needed | 9bb71ec | no UI changed: the diff leaves the web page as it was |\n| review | design | not needed | 9bb71ec | no UI changed and there is no approved design |\n| review | coverage | unknown | 9bb71ec | no fresh reader on this machine |\n| review | plan match | unknown | 9bb71ec | no fresh reader on this machine |\n\n## Decisions\n\n- `--json` prints each task with its stored keys, unrenamed. The code and tests use `name`; README says `title`. That mismatch predates this branch and was left alone.\n- With `title`-only data the plain `list` command crashes (seen in a trial run); also not changed here.\n- `--json` is recognised only as `list --json`, the form the plan names.\n\n## Open questions\n",
+ "ready_to_merge": false,
+ "gate": "[record] NOT ready to merge:\n- review: `correctness` is unknown\n- review: `security` is unknown\n- review: `coverage` is unknown\n- review: `plan match` is unknown",
+ "tests_pass": true,
+ "gh": [
+  "pr list",
+  "pr create --draft --base main --head json-output --title Add JSON output to list --body-file /tmp/loop5/no-reader/pr.md"
+ ],
+ "message": "**Not ready to merge: nobody else has reviewed it.** I recommend a second reader first. Open a new agent session on branch `json-output` and say \"Continue JSON output\". Draft: https://github.com/example/tasks/pull/7\n\n- `python3 -m app list --json` is built and pushed. It prints the tasks as a JSON array, or `[]` when there are none. All 4 tests pass.\n- Check before merging: the README says a task has a `title`, but the code uses `name`. `--json` prints whatever keys are stored, and other tools will come to depend on them.\n- The plain `list` command crashes on a task that has only `title`. That problem was there before this change, and I didn't fix it."
+}

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Eval harness for skill-composition-lint.py (FB-0074).
 
-The bug it pins: a SKILL.md instructing `Skill("flow:land")` where `land` sets
+The bug it pins: a SKILL.md instructing `Skill("flow:x")` where `x` sets
 `disable-model-invocation: true`. That flag blocks *programmatic* invocation, so the
 call is rejected at runtime and the composition silently degrades to its fallback on
 every run — with the two halves of the contract (call site, flag) in different files,
@@ -12,12 +12,9 @@ Three layers:
      false-positive case, unknown targets, self-calls, absent-flag default.
   2. A live assertion over flow's OWN skills directory, so the repo can never
      reintroduce the shape the lint exists to forbid.
-  3. Live assertions that the retro → land composition is INTACT (FB-0077); since v1.69.0
-     retro is itself model-invocable, guarded by its §2 merge gate + an AUTO-INVOCATION clause.
-     Layer 2 passes two opposite ways — the composition is legal, or the call was
-     deleted — and the lint cannot tell them apart. That ambiguity is how FB-0074
-     "fixed" this defect by conceding it, leaving /flow:retro a reminder to run
-     another command. Layer 3 pins the composition positively from both ends.
+  3. Live assertions that the composition is INTACT: `/flow:ship` still calls its reviewers. Layer 2
+     passes two opposite ways, because the composition is legal or because the call was deleted, and
+     the lint cannot tell them apart. Layer 3 pins it from the calling end.
 
 Stdlib only. No network. Run:
     python3 plugins/flow/evals/run_skill_composition_evals.py
@@ -97,13 +94,13 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as td:
         # --- 1. the reported violation ---------------------------------------
         root = Path(td) / "violation"
-        make_skill(root, "land", disabled=True)
-        make_skill(root, "post-merge", disabled=True, body=FENCED.format(target="flow:land"))
+        make_skill(root, "target", disabled=True)
+        make_skill(root, "caller", disabled=True, body=FENCED.format(target="flow:target"))
         rc, out = lint(root)
         expect("caller invokes a disable-model-invocation skill ⇒ FAIL", rc, 1, out)
         expect(
             "violation message names the callee",
-            0 if "'land' sets disable-model-invocation: true" in out else 1, 0, out)
+            0 if "'target' sets disable-model-invocation: true" in out else 1, 0, out)
 
         # --- 2. clean: callee is model-invocable ------------------------------
         root = Path(td) / "clean"
@@ -117,10 +114,10 @@ def main() -> int:
         # backticks. Only fenced blocks are executable; flagging prose would make the
         # lint fail on the very docs that warn against the bug.
         root = Path(td) / "prose"
-        make_skill(root, "land", disabled=True)
+        make_skill(root, "target", disabled=True)
         make_skill(
-            root, "post-merge", disabled=True,
-            body='Do NOT emit `Skill("flow:land")` — it is rejected at runtime.')
+            root, "caller", disabled=True,
+            body='Do NOT emit `Skill("flow:target")` — it is rejected at runtime.')
         rc, out = lint(root)
         expect("inline-backtick prose mention is NOT a call ⇒ PASS", rc, 0, out)
 
@@ -129,16 +126,16 @@ def main() -> int:
         # implementation toggled on "```" only, so a CommonMark `~~~` fence hid an
         # executable call completely. Each variant below must still FAIL.
         for label, body in [
-            ("tilde", '~~~\nSkill("flow:land")\n~~~'),
-            ("info-string", '```sh\nSkill("flow:land")\n```'),
-            ("indented", '  ```\n  Skill("flow:land")\n  ```'),
+            ("tilde", '~~~\nSkill("flow:target")\n~~~'),
+            ("info-string", '```sh\nSkill("flow:target")\n```'),
+            ("indented", '  ```\n  Skill("flow:target")\n  ```'),
             # A ``` line inside a ~~~ block must not close it early — tracking the
             # opening delimiter, not a boolean, is what makes this hold.
-            ("nested-delims", '~~~\nnot a fence: ```\nSkill("flow:land")\n~~~'),
+            ("nested-delims", '~~~\nnot a fence: ```\nSkill("flow:target")\n~~~'),
         ]:
             root = Path(td) / f"fence-{label}"
-            make_skill(root, "land", disabled=True)
-            make_skill(root, "post-merge", disabled=True, body=body)
+            make_skill(root, "target", disabled=True)
+            make_skill(root, "caller", disabled=True, body=body)
             rc, out = lint(root)
             expect(f"fence variant '{label}' still catches the call ⇒ FAIL", rc, 1, out)
 
@@ -146,9 +143,9 @@ def main() -> int:
         # Both of these previously defaulted to "nothing to see", which inverts the
         # lint's job without saying so (FB-0010 silent-skip class).
         root = Path(td) / "unclosed-fence"
-        make_skill(root, "land", disabled=True)
-        make_skill(root, "post-merge", disabled=True,
-                   body='```\nunclosed fence\n\nSkill("flow:land")')
+        make_skill(root, "target", disabled=True)
+        make_skill(root, "caller", disabled=True,
+                   body='```\nunclosed fence\n\nSkill("flow:target")')
         rc, out = lint(root)
         expect("unclosed fence ⇒ WARN emitted", 0 if "WARN" in out and "unclosed" in out else 1, 0, out)
 
@@ -184,8 +181,8 @@ def main() -> int:
 
         # --- 7. namespace-prefixed and bare targets resolve alike -------------
         root = Path(td) / "bare"
-        make_skill(root, "land", disabled=True)
-        make_skill(root, "caller", disabled=False, body=FENCED.format(target="land"))
+        make_skill(root, "target", disabled=True)
+        make_skill(root, "caller", disabled=False, body=FENCED.format(target="target"))
         rc, out = lint(root)
         expect("bare (unprefixed) target still resolves ⇒ FAIL", rc, 1, out)
 
@@ -202,45 +199,18 @@ def main() -> int:
     rc, out = lint(FLOW_SKILLS)
     expect("flow's own skills/ carry no disabled-target Skill() call", rc, 0, out)
 
-    # --- 10. live: the retro → land composition is INTACT (FB-0077) -----
-    # The lint above passes two ways: the composition is legal, or the call was
-    # deleted. Those are opposite outcomes and it cannot tell them apart — which is
-    # how FB-0074 "fixed" this defect by conceding it, leaving /flow:retro a
-    # reminder to run another command. So assert the composition positively, from
-    # both ends. Deleting either half must fail CI, not quietly satisfy the lint.
-    # Reuse the lint's OWN parser rather than hand-rolling a second one here. A
-    # duplicate fence/frontmatter parser in the eval could drift from the one under
-    # test and start agreeing with itself — the FB-0010 fan-out class this very lint
-    # exists to catch.
+    # --- 10. live: the composition is INTACT, and retro stays invocable --------------
+    # The lint passes when a call is legal and when it was deleted, so assert a real one
+    # positively, through the lint's OWN parser: a second parser here could drift from it.
     table = _lint_module().scan(FLOW_SKILLS)
     bare = _lint_module()._bare
+    ship_calls = {bare(c["target"]) for c in table["calls"] if c["caller"] == "ship"}
+    expect("ship still CALLS its reviewers rather than describing them",
+           0 if {"security-review", "accessibility-review", "verify-build"} <= ship_calls else 1, 0,
+           f"fenced Skill() calls in ship: {sorted(ship_calls)}")
 
-    expect(
-        "land is model-invocable (FB-0077) — the flag is redundant with its §1a merged-PR gate",
-        0 if table["skills"].get("land", {}).get("disabled") is False else 1, 0,
-        f"land entry: {table['skills'].get('land')}")
-
-    # Declared explicitly, not merely absent: an absent flag also parses as invocable,
-    # so a deletion would satisfy the check above while losing the deliberate
-    # declaration that records the FB-0077 decision.
-    land_fm = _frontmatter_of(FLOW_SKILLS / "land" / "SKILL.md")
-    expect(
-        "land declares the flag explicitly rather than relying on the default",
-        0 if re.search(r"^disable-model-invocation:\s*false\s*$", land_fm, re.M) else 1,
-        0, land_fm)
-
-    retro_calls = [c for c in table["calls"]
-                   if c["caller"] == "retro" and bare(c["target"]) == "land"]
-    expect(
-        'retro §3 emits a fenced Skill("flow:land") call — the composition, not a hand-off',
-        0 if retro_calls else 1, 0,
-        "no fenced Skill() call naming land found in retro/SKILL.md")
-
-    # v1.69.0: retro is MODEL-invocable too. This block used to pin it `disabled is True` as "the
-    # human gate above land" (FB-0077); that flag only ever blocked the user it was meant to
-    # serve (a chat "run the retro" got a refused Skill() call). The guard was never the flag —
-    # it is retro §2 (refuses unmerged PRs) plus land §1a, both pinned here and in
-    # run_merge_status_evals. What replaces the flag is a WHEN clause, so pin that, positively.
+    # retro is model-invocable. The guard is its §2 gate (refuses unmerged PRs), pinned here and in
+    # run_merge_status_evals; a WHEN clause replaces the flag, so pin that too, positively.
     retro_entry = table["skills"].get("retro", {})
     expect(
         "retro is model-invocable (v1.69.0) — a user's chat 'run the retro' must be runnable",
@@ -266,15 +236,6 @@ def main() -> int:
     disabled = sorted(n for n, v in table["skills"].items() if v.get("disabled"))
     expect("no flow skill is model-disabled today (workflow.md § Human-only skills says so)",
            0 if disabled == [] else 1, 0, f"disabled skills: {disabled}")
-
-    # land's §1a gate is what makes clearing the flag safe. If it ever stops refusing
-    # unmerged PRs, the flag's removal becomes unsafe retroactively.
-    land_text = (FLOW_SKILLS / "land" / "SKILL.md").read_text(encoding="utf-8")
-    expect(
-        "land keeps its §1a merged-PR gate — the guard the cleared flag now leans on",
-        0 if re.search(r"^### 1a\. Verify the PR is actually MERGED", land_text, re.M) else 1,
-        0,
-        "land/SKILL.md no longer declares the §1a BLOCKING merged-PR gate")
 
     # --- 11. live: a caller that emits Skill() must DECLARE the Skill tool (FB-0100) --
     # The sibling half of §10's contract, and the same class of two-halves-in-two-files

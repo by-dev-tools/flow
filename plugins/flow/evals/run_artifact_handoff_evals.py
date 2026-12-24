@@ -361,17 +361,15 @@ def test_visibility_three_arms():
 
 
 def test_recon_only_live_entry():
-    """Spec-walk 4 — built from THIS repo's real newest entry, which is recon-only."""
+    """Spec-walk 4 — built from THIS repo's real record: its newest entry with diagrams and no picture."""
     live = LIVE_VH.read_text(encoding="utf-8")
-    first = live.find('<article class="vh-entry"')
-    check("recon/live-record-exists", first != -1, "no vh-entry in %s" % LIVE_VH)
-    nxt = live.find('<article class="vh-entry"', first + 1)
-    newest = live[first:(nxt if nxt != -1 else len(live))]
-    # The premise of this case, asserted rather than assumed: if flow ever commits
-    # a real frame, this stops being the recon fixture and must be re-keyed.
-    check("recon/live-entry-is-recon-only",
-          '<div class="recon"' in newest and "<img src=" not in newest,
-          "flow's newest visual-history entry now carries a committed frame — re-key this case")
+    page = re.split(r'(?=<article class="vh-entry")', live)
+    check("recon/live-record-exists", len(page) > 1, "no vh-entry in %s" % LIVE_VH)
+    # Entries above it that carry real frames are dropped, so it is the newest one in the page under test.
+    while len(page) > 2 and not ('<div class="recon"' in page[1] and "<img src=" not in page[1]):
+        del page[1]
+    newest, live = page[1], "".join(page)
+    check("recon/live-entry-is-recon-only", '<div class="recon"' in newest and "<img src=" not in newest, newest[:300])
     m = re.search(r"<code>(.*?)</code>", newest, re.S)
     live_branch = m.group(1).strip() if m else ""
 
@@ -380,7 +378,7 @@ def test_recon_only_live_entry():
         git_repo(Path(root), {VH_REL: live})   # exact drop-in for eval_utils
         _, out, _ = frames_cmd(root, branch=live_branch)
         check("recon/no-image-syntax", "![" not in out, out)
-        # Plain language, deliberately: this is the arm EVERY flow ship takes and the
+        # Plain language, deliberately: this is the arm most flow ships take and the
         # likeliest consumer arm, and it was the one carrying implementation
         # vocabulary ("CSS/SVG reconstructions", "captures") at a merge gate read by
         # someone who does not need to know how the diagram was drawn.

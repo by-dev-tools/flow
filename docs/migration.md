@@ -68,7 +68,7 @@ Once those are confirmed:
     "defaultBranch": "main",
     "typecheckCmd": "npm run typecheck",
     "historyPath": "core-docs/history.md",
-    "planPath": "core-docs/plan.md",
+    "planPath": "core-docs/plan",
     "roadmapPath": "core-docs/roadmap.md",
     "specPath": "core-docs/spec.md",
     "feedbackPath": "core-docs/feedback.md",
@@ -111,7 +111,7 @@ Open the Stage 1 PR against `main`. Don't merge — let the user merge.
 
 ### Scope (in)
 
-- Pick a change from your `core-docs/roadmap.md` (Now or Next) or `core-docs/plan.md` (Backlog). Constraints:
+- Pick a change from your `core-docs/roadmap.md` (Now or Next). Constraints:
   - Small: 1–3 files, < 100 LOC delta.
   - Real: actual product improvement, not contrived.
   - Touches code (not just docs) so all 4 lenses have something to engage with.
@@ -119,7 +119,7 @@ Open the Stage 1 PR against `main`. Don't merge — let the user merge.
 
 - Run the full 11-step loop using plugin skills only:
   1. Clarify — read `core-docs/*` per usual.
-  2. Plan — write into `core-docs/plan.md`. Run `/flow:critique-plan`. User approves.
+  2. Plan — write into the branch's feature record (`core-docs/plan/<branch>.md`; `/flow:flow` has the layout). Run `/flow:critique-plan`. User approves.
   3. Execute.
   4. Preflight — your project's own (project-specific by definition).
   5. Commit.
@@ -166,7 +166,7 @@ rm -rf .claude/skills/accessibility-review/
 rm -rf .claude/skills/ship/
 rm -rf .claude/skills/ship-spike/
 
-# Context-isolation agents now provided by flow
+# Not needed with flow: the loop writes the plan and the docs itself
 rm .claude/agents/planner.md
 rm .claude/agents/docs.md
 
@@ -243,7 +243,7 @@ ls .claude/agents
 
 ### Retire migration tracking
 
-In `core-docs/plan.md`: move any "Flow migration" Active Work Item to a history entry. From this point forward, plugin-related work happens in `by-dev-tools/flow/dev-docs/`, not in your project.
+Write a history entry for the migration. From this point forward, plugin-related work happens in `by-dev-tools/flow/dev-docs/`, not in your project.
 
 ### Keeping flow up to date
 

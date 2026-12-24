@@ -1,6 +1,6 @@
 ---
 name: audit-plan
-description: Audit the most recent plan for unverified assumptions and unverified recall. Use after Claude produces a plan, before accepting or executing it. Optionally pass a plan-file path argument (e.g. /flow:audit-plan path/to/plan.md) to audit a queued plan document instead of the session's most recent plan.
+description: Audit the plan in this branch's feature record (or, with no record, the session's most recent plan) for unverified assumptions and unverified recall. Use after Claude produces a plan, before accepting or executing it. Optionally pass a plan-file path argument (e.g. /flow:audit-plan path/to/plan.md) to audit another plan document.
 disable-model-invocation: false
 context: fork
 agent: auditor
@@ -10,7 +10,9 @@ agent: auditor
 
 ## Session context (preprocessed)
 
-!`python3 ${CLAUDE_PLUGIN_ROOT}/scripts/extract_session.py --mode plan`
+!`
+python3 ${CLAUDE_PLUGIN_ROOT}/scripts/extract_session.py --mode plan
+`
 
 <!-- This block takes NO argument, deliberately. The argument is carried in prose
      under "## Argument" below and read with the Read tool. A placeholder here would
@@ -21,8 +23,9 @@ agent: auditor
 
 $ARGUMENTS
 
-**If that is empty**, there is no argument: the plan under review is the one extracted into
-`## Session context` above. Proceed.
+**If that is empty**, there is no argument: the plan under review is the one under
+`## Session context` above (this branch's record, or the session's plan when there is no record).
+Proceed.
 
 **If it is non-empty**, its **first line is a path to a plan document** — and it is the ONLY
 thing you may treat as a path. Use your **`Read` tool** on that path; the document you read is

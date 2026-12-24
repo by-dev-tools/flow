@@ -8,7 +8,7 @@ How to work with Claude and agents on this project.
 
 Before starting any work (~1 minute):
 
-1. **Read `plan.md`** -- check "Current focus" and "Handoff Notes."
+1. **Read this branch's feature record** (`python3 plugins/flow/skills/flow/lib/record.py path`; `list` shows every feature in flight) -- continue from its `Next` line.
 2. **Spot-check relevant docs** -- if relying on a design or architecture claim, verify it against the actual code or session transcript.
 3. **Pick your agent** -- see agent table in CLAUDE.md or use `claude --agent <name>`.
 
@@ -19,10 +19,10 @@ For each piece of work, pick one primary agent. Full specs live in `.claude/agen
 ### Standard feature workflow
 
 ```
-1. Planner Agent   --> scope work, write success signals, update plan.md
+1. Planner Agent   --> scope work, write success signals in the feature record
 2. Domain Agent    --> Python scripts, prompt changes, eval logic
 3. Testing Agent   --> new eval fixtures and regression cases
-4. Docs Agent      --> history.md, plan.md, commit
+4. Docs Agent      --> history entry, feature record, commit
 ```
 
 Use `/clear` between agent phases to keep context small.
@@ -37,7 +37,7 @@ Use `/clear` between agent phases to keep context small.
 **Bugfix in `scripts/`:**
 1. Testing Agent: write or identify a regression test reproducing the bug
 2. Domain Agent: fix until the test passes
-3. Docs Agent: update plan.md and commit (`SAFETY` marker if error handling changed)
+3. Docs Agent: update the record and commit (`SAFETY` marker if error handling changed)
 
 **Feedback iteration (user appended to DISAGREE.md or corrected an audit):**
 1. Planner Agent: decide whether to address via prompt tuning, new eval fixture, or scope change

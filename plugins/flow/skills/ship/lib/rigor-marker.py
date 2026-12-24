@@ -122,7 +122,7 @@ def source_sha(default_branch: str | None, source_pattern: str | None) -> str:
     #
     # Union, not replacement: nothing is removed from the source side, and the ADDED half is
     # narrow by construction (`doc_patterns.DOC_BUILTIN` plus whatever the consumer declares).
-    # A dev-tracking doc must stay OUT -- /flow:ship Step 5 rewrites planPath in the same commit
+    # A dev-tracking doc must stay OUT -- /flow:ship Step 5 rewrites the feature record in the same commit
     # that carries the code, so pulling plan/history/feedback docs in would report source-drift
     # on every ship run, and a gate that always fires is one people learn to click past.
     # SEPARATELY COMPILED patterns, never a concatenation. A consumer's `sourceFilePatterns`
@@ -208,6 +208,9 @@ def _default_path(branch: str) -> Path:
         try:
             d.mkdir(parents=True, exist_ok=True)
             ign = d / ".gitignore"
+            for f in (ign, d / f"staff-review-marker-{_slug(branch)}.json"):
+                if f.is_symlink():      # a cloned branch can plant one, and a write would follow it
+                    f.unlink()
             if not ign.exists():
                 ign.write_text("# Created by flow. Ephemeral scratch; never committed.\n*\n", encoding="utf-8")
         except OSError:

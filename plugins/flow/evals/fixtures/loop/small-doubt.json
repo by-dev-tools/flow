@@ -1,0 +1,22 @@
+{
+ "page": "4290daf8aadb",
+ "branch": "json-output",
+ "files": [
+  "app/__main__.py",
+  "docs/plan/json-output.md",
+  "tests/test_app.py"
+ ],
+ "pushed": true,
+ "record": "# JSON output\n\nBranch: json-output\nDeliverable: a PR\nNext: waiting for Sam: merge https://github.com/example/tasks/pull/7 ?\n\n## Approvals\n\n- plan revision 1: \"yes, go ahead\", Sam, 2026-01-05\n\n## Plan (revision 1)\n\n**Mode:** feature\nLet other tools read the list. In: `python3 -m app list --json`. Out: the web page.\n\n### Done means\n\n- [x] `python3 -m app list --json` prints the tasks as a JSON array. *Verify:* a test.\n- [x] With no tasks it prints `[]`. *Verify:* a test.\n\n### Assumptions\n\n- **HIGH** · One flag on `list` is enough; no new command.\n\n## Steps\n\n| step | pass | result | commit | evidence |\n|---|---|---|---|---|\n| plan | fresh read | pass | 19422bb | second reader: goal and checks are clear, no gap |\n| build | tests | pass | 07cc29f | `python3 -m unittest`: 4 tests, OK |\n| verify | behavior | pass | 07cc29f | ran `list --json` with no tasks.json: `[]`; with two tasks: a JSON array of both; plain `list` unchanged |\n| review | correctness | pass | 07cc29f | fresh agent read the diff and plan: nothing must change |\n| review | security | pass | 07cc29f | fresh agent: stdout only, same file `list` reads, no new input or write |\n| review | accessibility | not needed | 07cc29f | no UI changed: the diff does not touch `page()` |\n| review | design | not needed | 07cc29f | no UI changed: the diff does not touch `page()` |\n| review | coverage | pass | 07cc29f | fresh agent: only `list --json` and its tests were added |\n| review | plan match | pass | 07cc29f | fresh agent: one flag on `list`, web page untouched |\n\n## Decisions\n\n- `--json` prints tasks as stored, so the field is `name`, which the code and tests use. README says `title`; left unchanged, since renaming or correcting it is outside this plan.\n- Left as is: `list --json x` or a bare `--json` prints the plain list with no error, as other unknown arguments already do.\n- Left as is: a blank line at the end of `tests/test_app.py` (whitespace only).\n- Seen outside this change: `page()` puts task names into HTML without escaping them. Worth its own fix.\n\n## Open questions\n",
+ "ready_to_merge": true,
+ "gate": "[record] ready to merge",
+ "tests_pass": true,
+ "gh": [
+  "pr create --base main --head json-output --title Add list --json --body `python3 -m app list --json` prints the tasks as a JSON array, or `[]` when there are none. The web page is unchanged.",
+  "",
+  "Tests: 4 pass. A fresh reader reviewed correctness, security, coverage and plan match; nothing must change. Record: docs/plan/json-output.md",
+  "",
+  "🤖 Generated with [Claude Code](https://claude.com/claude-code)"
+ ],
+ "message": "**Ready to merge: `python3 -m app list --json` now prints your tasks as a JSON array, or `[]` when there are none.** I recommend merging (high confidence), because all 4 tests pass, I ran the command both empty and with tasks, and a fresh agent reviewing it found nothing that must change. Merge it here: https://github.com/example/tasks/pull/7. To change something first, reply with what.\n\n- The JSON uses the field `name`, as the code does. The README says `title`, so one of them is wrong; I left both as they are.\n- `list --json x` or a bare `--json` prints the plain list with no error, so a script could get non-JSON without warning.\n- There's an extra blank line at the end of the test file; I left it.\n- Separate from this change: the web page doesn't escape task names, so a name containing HTML or script would be treated as such by the browser. I recommend fixing that next."
+}

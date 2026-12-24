@@ -63,7 +63,7 @@ find .flow -maxdepth 1 -type l | grep -q . && { echo "⚠️ BLOCKER: .flow cont
 # Succession brief — <seat>
 
 ## Read first
-<the project's canonical plan (⭐), CLAUDE.md, the feedback corpus, plan "Current Focus",
+<the project's canonical plan (⭐), CLAUDE.md, the feedback corpus,
  roadmap "Now"> — links/paths in the repo, never a summary of them.
 
 ## Live workers

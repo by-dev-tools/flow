@@ -20,7 +20,7 @@ allowed-tools: Read, Glob, Grep, Bash, Skill, Agent
 
 # Behavior verification (verify-build)
 
-Cold-runs the built artifact against the plan's Spec-walk acceptance criteria and judges observations against intent, returning a PASS / FAIL / Unknown verdict (exit 1 on FAIL/Unknown). Two callers consume that verdict differently: at the **Step 8/9 readiness boundary** it's the *discovery* gate (the readiness predicate requires a positive PASS to auto-advance — FB-0018); inside **`/flow:ship` Step 2** it's a *confirmation* re-run — a non-converging FAIL/Unknown regression routes to a draft PR + manifest rather than hard-halting (`/flow:ship-spike` still halts — spike scope). Invocable directly when the user wants flow's plan-criteria verdict vs bundled `/verify`'s freeform observation.
+Cold-runs the built artifact against the plan's Spec-walk acceptance criteria and judges observations against intent, returning a PASS / FAIL / Unknown verdict (exit 1 on FAIL/Unknown). Two callers consume that verdict differently: at the **Step 8/9 readiness boundary** it's the *discovery* gate (only a positive PASS counts as ready — FB-0018); inside **`/flow:ship` Step 2** it's a *confirmation* re-run — a non-converging FAIL/Unknown regression routes to a draft PR + manifest rather than hard-halting (`/flow:ship-spike` still halts — spike scope). Invocable directly when the user wants flow's plan-criteria verdict vs bundled `/verify`'s freeform observation.
 
 ## When to invoke
 
@@ -34,7 +34,7 @@ Skip if `flow.config.json.verifyEnabled` is `false` (project-wide opt-out) or `f
 
 - Project config: !`cat flow.config.json 2>/dev/null || echo "(no flow.config.json — using built-in defaults)"`
 - Default branch: !`git symbolic-ref refs/remotes/origin/HEAD 2>/dev/null | sed 's@^refs/remotes/origin/@@' || cat flow.config.json 2>/dev/null | jq -r '.defaultBranch // "main"' 2>/dev/null || echo "main"`
-- Plan doc: !`R="${CLAUDE_PLUGIN_ROOT}/lib/resolve-doc-slot.sh"; [ -f "$R" ] || { [ -f plugins/flow/.claude-plugin/plugin.json ] && grep -q '"name": *"flow"' plugins/flow/.claude-plugin/plugin.json 2>/dev/null && R=plugins/flow/lib/resolve-doc-slot.sh; }; [ -f "$R" ] && sh "$R" planPath dev-docs/plan.md || echo "⚠️ [resolve-doc-slot] not found — planPath was NOT resolved, so this run has NO planPath context. Reinstall the flow plugin."`
+- Feature record (this PR's plan): !`python3 "${CLAUDE_PLUGIN_ROOT}/skills/flow/lib/record.py" path 2>&1 || echo "⚠️ [verify-build] the record could not be resolved, so this run has NO plan context."`
 - Verify enabled: !`cat flow.config.json 2>/dev/null | jq -r 'if .verifyEnabled == false then "false" else "true" end'`
 - Project run skill: !`ls -d .claude/skills/run-*/ 2>/dev/null | head -1 || echo "(none — heuristic launch only)"`
 
@@ -254,17 +254,16 @@ Verify-build runs in one of three modes. **Spike's reduced rigor (3 generic smok
 # first wins (don't rely on author memory to re-override afterward — FB-0010).
 MODE=full
 # [ "$SHIP_SPIKE_CALLER" = "true" ] && MODE=spike   # set by the agent when the parent is /flow:ship-spike
-PLAN_PATH=$(jq -r '.planPath // empty' flow.config.json 2>/dev/null)
-[ -z "$PLAN_PATH" ] && PLAN_PATH="dev-docs/plan.md"
+PLAN_PATH=$(python3 "${CLAUDE_PLUGIN_ROOT}/skills/flow/lib/record.py" path)
 
 # Absent an explicit spike, a missing/Spec-walk-less plan is NO-PLAN, never spike.
 if [ "$MODE" != "spike" ]; then
   if [ ! -f "$PLAN_PATH" ]; then
     MODE=no-plan
     NO_PLAN_REASON="no plan at $PLAN_PATH"
-  elif ! grep -q '\*\*Spec-walk' "$PLAN_PATH"; then
+  elif ! grep -qE '^ *(\*\*|#+ )(Spec-walk|Done means)' "$PLAN_PATH"; then
     MODE=no-plan
-    NO_PLAN_REASON="plan at $PLAN_PATH has no **Spec-walk:** block"
+    NO_PLAN_REASON="the record at $PLAN_PATH has no 'Done means' or Spec-walk list"
   fi
 fi
 
@@ -312,8 +311,6 @@ Compute the visual-significance verdict **once, here**, via the shared helper �
 
 ```sh
 if [ -n "${CLAUDE_PLUGIN_ROOT:-}" ]; then VS="${CLAUDE_PLUGIN_ROOT}/skills/verify-build/lib/visual-significance.py"; else VS="plugins/flow/skills/verify-build/lib/visual-significance.py"; fi
-PLAN_PATH=$(jq -r '.planPath // empty' flow.config.json 2>/dev/null); [ -z "$PLAN_PATH" ] && PLAN_PATH="dev-docs/plan.md"
-PLAN_ARG=""; { [ -f "$PLAN_PATH" ] && PLAN_ARG="--plan $PLAN_PATH"; } || echo "⚠️ [verify-build] no plan doc at $PLAN_PATH — running WITHOUT plan context. This is NOT the same as \"the plan declares no criteria\": check flow.config.json.planPath." >&2
 # Add --flag-significant --flag-reason "<why>" ONLY if you (the agent) judge the change
 # visually significant beyond what the file-pattern heuristic catches (e.g. a canvas/WebGL
 # render path with no .css/.tsx edit). The helper records the flag + reason as evidence.
@@ -334,8 +331,9 @@ mkdir -p "$FLOW_SCRATCH"
 # Self-ignore so flow never dirties the consumer's git status. Written HERE, not only
 # in flow_scratch.py: the shell sites do their own mkdir and never call the Python
 # helper, so a gitignore created only there would never exist in production.
+find "$FLOW_SCRATCH" -maxdepth 1 -type l -exec rm -f {} +   # a cloned branch can plant links here, and writes follow them
 [ -f "$FLOW_SCRATCH/.gitignore" ] || printf '# Created by flow. Ephemeral scratch; never committed.\n*\n' > "$FLOW_SCRATCH/.gitignore"
-python3 "$VS" --config flow.config.json $PLAN_ARG > "$FLOW_SCRATCH/visual-significance.json"
+python3 "$VS" --config flow.config.json --plan "$(python3 "${CLAUDE_PLUGIN_ROOT}/skills/flow/lib/record.py" path)" > "$FLOW_SCRATCH/visual-significance.json"
 cat "$FLOW_SCRATCH/visual-significance.json"
 ```
 
@@ -349,11 +347,10 @@ A change is visually significant when ALL of: `uiSurface != false`; the diff (co
 
 ## 3. Extract criteria from plan
 
-Parse the current PR's `**Spec-walk:**` block:
+Read the criteria from this branch's feature record (its `### Done means` list, or a `**Spec-walk:**` block):
 
 ```sh
-PLAN=$(jq -r '.planPath // empty' flow.config.json 2>/dev/null)
-[ -z "$PLAN" ] && PLAN="dev-docs/plan.md"
+PLAN=$(python3 "${CLAUDE_PLUGIN_ROOT}/skills/flow/lib/record.py" path)
 
 if [ ! -f "$PLAN" ]; then
   # No plan → the NO-PLAN FALLBACK from Step 2 (NOT spike). Step 2 already classified
@@ -367,7 +364,7 @@ echo "$CRITERIA_JSON"
 echo "$CRITERIA_JSON" | python3 "${CLAUDE_PLUGIN_ROOT}/skills/verify-build/lib/criterion-specificity.py"
 ```
 
-`extract-criteria.py` emits one criterion per `- [ ]` checkbox under the **active** `**Spec-walk:**` heading. Heading match is robust (V2.1): it recognizes the canonical `**Spec-walk:**`, a qualified `**Spec-walk (PR 1c — shipped):**`, and a markdown `### Spec-walk` — the old strict matcher silently missed non-canonical active headings. When a plan carries several Spec-walk blocks (flow's own multi-PR plan.md; a consumer retaining shipped blocks), **only the first (active) block is extracted**, and a loud warning names the others. Convention: **author the active PR's plan at the top**; retained blocks below are ignored and need no heading qualification (this replaces the old author-memory "qualify retained headings" convention). If no Spec-walk block is found at all, it emits a warning + the run takes the **no-plan fallback** (Step 2: §2b judged path over diff-derived criteria — a docs-only diff exited at §1.2 as N/A and never reaches Step 2) — note this no longer disables visual capture (§5a is decoupled).
+`extract-criteria.py` emits one criterion per `- [ ]` checkbox under the first `Done means` or `Spec-walk` heading (bold or markdown, qualified or not). A second such block is ignored with a warning. If there is none, it warns and the run takes the **no-plan fallback** (Step 2: §2b judged path over diff-derived criteria), which does not disable visual capture (§5a is decoupled).
 
 **Criterion-specificity heuristic (closes the over-broad-declaration seam `/flow:audit-coverage` leaves open).** `criterion-specificity.py` consumes `extract-criteria.py`'s own output — no plan-parsing logic is duplicated — and flags any criterion with no observable predicate (no named output/state/value/error path, just a generic "works" / "correctly" / "as expected" claim). Deterministic regex, never an LLM judgment: a downstream bounded-retry loop needs a mechanical signal, and judge prose is reward-hackable. Distinct from `/flow:critique-plan`'s `walk-pin-lint.py` (FB-0068): that lint asks, at plan-critique time over the whole document, "is a verification *method* named?"; this asks, at extraction time over the active block only, "is the criterion's own claim falsifiable?" A criterion can satisfy one and fail the other (`"Rate limiting works correctly → verify: manual QA"` is pinned but vacuous; `"Retries back off exponentially, capped at 5 attempts"` is unpinned but not vacuous) — they compose, they don't overlap. Carry its `vacuous` list forward to Step 8's `metadata.vacuous_criteria_found` field; `/flow:ship` Step 2 routes each flagged criterion to a `[vacuous-criterion]` draft-manifest entry.
 
@@ -396,13 +393,10 @@ Bundled `/verify` calls `/run` internally for launch, drives the running app per
 **`declared_na` vs a bare 0-assertion block — the distinction is load-bearing and they are NOT the same skip.** `declared_na` is true only when the heading declares non-applicability (`**Visual-walk:** N/A — no UI here`) **and** the block lists no assertions: the author said there is no visual surface, so capturing a launch frame for it is work nobody asked for and a report nobody can read. A **bare** `**Visual-walk:**` with no assertions still activates §5a and still captures the primary/launch state, exactly as the assertion-count rule above says — that shape means "a visual surface, states unenumerated", not "no visual surface". Keying the skip on emptiness alone would retire the launch-state behaviour by reinterpreting it. **Honest caveat:** this shape is rare, so the contract is so far largely untested by real authoring in either direction — it is retained because reinterpreting a documented behaviour is the wrong way to remove one, and because the error polarity favours capturing (a false skip ships an unseen surface). The first real instance is the evidence for revisiting it. The same `declared_na` field drives `visual-significance.py`'s override suppression, so the two surfaces cannot drift (one predicate, two readers — FB-0010).
 
 ```sh
-PLAN=$(jq -r '.planPath // empty' flow.config.json 2>/dev/null); [ -z "$PLAN" ] && PLAN="dev-docs/plan.md"
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/verify-build/lib/extract-visual-states.py" "$PLAN"
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/verify-build/lib/extract-visual-states.py" "$(python3 "${CLAUDE_PLUGIN_ROOT}/skills/flow/lib/record.py" path)"
 ```
 
-**Deriving the capture state-set (now parser-driven).** `extract-visual-states.py` emits the declared `Visual-walk` assertions as a deterministic, **1:1** list (one entry per `- [ ]` line, with an optional `category` from the `[state: …]` / `[token / motion: …]` / `[interaction / a11y: …]` tag) — so two cold agents start from the *same* enumerated input instead of each re-deriving the list from prose (the non-determinism this closes). Heading match + first-block scoping are identical to `extract-criteria.py`, with one addition: the matched `Visual-walk` block must be **co-located with the active Spec-walk section** (above the second `Spec-walk` heading). In a shared multi-PR plan whose active PR declares no `Visual-walk`, a retained PR's block would otherwise be adopted silently — one block exists, so no multi-block warning fires. Non-co-located ⇒ `assertions: []`, `co_located: false`, and a loud warning; treat it as "this PR declared none" (capture the primary/launch state only, per the 0-assertion rule below) rather than capturing another PR's states.
-
-**Known gap — co-location is a proxy, not a guarantee.** It needs the active PR to have a `Spec-walk` anchor, so it does NOT catch a retained block when the active PR is `tiny` / a non-visual `spike` (no anchor), nor when a retained section was authored `Visual-walk`-before-`Spec-walk` (its block precedes its own anchor). Both read `co_located: true` with no warning. On those plan shapes, confirm `source_heading` names the active PR's block before trusting the state-set. Tracked in `dev-docs/roadmap.md` § "A universal per-PR boundary marker for the walk parsers"; pinned by `test_anchor_known_limitation_*` in `evals/run_walk_extract_evals.py`.
+**Deriving the capture state-set (now parser-driven).** `extract-visual-states.py` emits the declared `Visual-walk` assertions as a deterministic, **1:1** list (one entry per `- [ ]` line, with an optional `category` from the `[state: …]` / `[token / motion: …]` / `[interaction / a11y: …]` tag) — so two cold agents start from the *same* enumerated input instead of each re-deriving the list from prose (the non-determinism this closes). Heading match and first-block scoping are identical to `extract-criteria.py`.
 
 Map each assertion to the distinct *app state* it names or implies (empty / loading / error / interaction / a11y / happy-path) and **deduplicate by app state** — several assertions may target one state (capture it once). **List the state-set you derived** from the parser output in the run; treat any state you cannot tie to a returned assertion as out of scope. If the parser returns 0 assertions (block absent), capture the **primary/launch state only** and mark the rest `not_tested` — never invent a rich state-set from prose the plan didn't declare.
 
@@ -478,7 +472,7 @@ The schema pins these properties (binding — consumers depend on them):
 - **`not_tested[]`**: closed-form per-platform checklist from `lib/not-tested-checklist.md` with `item` text, `tested` boolean, optional `rationale`.
 - **`frame_integrity[]`** *(optional, top-level; FB-0066)*: one entry per captured `screenshot`, written by the Step-6 frame-integrity pass (`lib/frame-integrity-checklist.md`). Each entry: `frame` (relative path), the required `edges.{top,bottom,left,right}` + `corners` + `background_continuity` literal descriptions (the described evidence that makes a bare "looks fine" impossible), `verdict` (`PASS`/`FAIL` — never Unknown for a readable frame), `failing_items[]` (non-empty iff FAIL), optional `state` + `notes`. **A single `FAIL` here forces `overall_verdict: "FAIL"` (Step 7)** — the must-pass frame-integrity gate, independent of the per-criterion verdicts. Absent when no frames were captured. Additive in `schema_version` 1.0; older consumers ignore it.
 - **`criteria[].grounding`** *(optional; V2)*: why the surface looks/behaves as it does — `{type: need|design-language|craft-commitment|open-question, statement, citations[], decision_test?}`. Citations resolve from `flow.config.json.{specPath,designLanguagePath}` or the plan's Spec-walk — **never hardcoded doc names**. Captured for criteria with a visual/UX dimension; the renderer (Step 10) shows it as the rationale callout. Operationalizes FB-0040 (rationale carried).
-- **`open_questions[]`** *(optional, top-level; V2)*: subjective human-facing calls — `{question, rationale, recommended_default, user_need_lens, routing: this-iteration|future-planning}`. **DISTINCT from `Unknown`** (epistemic). An `open_questions` entry with `routing: this-iteration` is the mechanical signal that **blocks Step 8 auto-advance** in the loop (mirrors an unresolved MEDIUM assumption — see `docs/workflow.md` Step 8); `future-planning` goes in the PR's history entry as a follow-up. The renderer surfaces these as the standalone "Open questions for you" block.
+- **`open_questions[]`** *(optional, top-level; V2)*: subjective human-facing calls — `{question, rationale, recommended_default, user_need_lens, routing: this-iteration|future-planning}`. **DISTINCT from `Unknown`** (epistemic). With `routing: this-iteration` the work goes ahead on `recommended_default`; write that under Decisions in the record and name it in the PR. `future-planning` goes in the PR's history entry as a follow-up. The renderer surfaces these as the standalone "Open questions for you" block.
 
 **Renderer (V3a):** this buffer is the input to `lib/render-report.py`, which emits the ephemeral HTML walkthrough at `flow.config.json.verifyReportPath` (Step 10). The shape is a superset of what the renderer needs — `timestamp_offset_ms` orders the evidence timeline; the `type` discriminator lets each observation lay out distinctly; `grounding` + `open_questions` (V2) fill the rationale + human-question layers. The durable visual record (`visual-history.html`) is a separate, curated artifact distilled from this buffer at `/flow:ship` Step 5c (V3b — `flow.config.json.visualHistoryPath`).
 
@@ -556,7 +550,7 @@ The explicit `--assets-dir <report dir>` matches §5a's persist path (`<dirname(
 | `flow.config.json.uiFilePatterns` | unset ⇒ no visual surface declared | § 1.2 (docs-only union — unset must not match everything) |
 | `flow.config.json.a11yFilePatterns` | unset ⇒ no a11y surface declared | § 1.2 (docs-only union) |
 | `flow.config.json.defaultBranch` | `git symbolic-ref` → `main` | § 1.2 (the base the docs-only diff is taken against) |
-| `flow.config.json.planPath` | `dev-docs/plan.md` | Step 3 (criteria extraction) |
+| `flow.config.json.planPath` | `dev-docs/plan.md` | Steps 2, 2c, 3, 5a: `record.py path` finds this branch's record beside it |
 | `flow.config.json.verifyFindingsPath` | `.flow/verify-findings.json` | Step 8 (buffer write) |
 | `flow.config.json.verifyReportPath` | `.flow/verify-report.html` | Step 5a (assets dir alongside it), Step 10 (HTML render) |
 | `flow.config.json.verifyBudgetCalls` | `60` | Step 5 (budget cap) |

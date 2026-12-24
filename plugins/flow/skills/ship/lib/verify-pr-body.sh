@@ -35,7 +35,7 @@
 #
 #   flow_assert_pr_coherent <num>
 #       Re-fetch + assert ONLY the body↔draft invariant (ready PR ⇒ no manifest).
-#       The final gate at ship Step 7 and the doctor/land drift checks call this.
+#       The final gate at ship Step 7 and the doctor drift check call this.
 
 # Resolve pr-coherence.py once (plugin-installed, else in-repo).
 # Require its sibling manifest_contract.py too: pr-coherence.py imports the

@@ -1,6 +1,6 @@
 ---
 name: critique-plan
-description: Critique the most recent plan for scope drift, spec violation, and internal incoherence against the user's stated request and reference documents. Use after Claude produces a plan, before accepting or executing it. Optionally pass a plan-file path argument (e.g. /flow:critique-plan path/to/plan.md) to critique a queued plan document instead of the session's most recent plan.
+description: Critique the plan in this branch's feature record (or, with no record, the session's most recent plan) for scope drift, spec violation, and internal incoherence against the user's stated request and reference documents. Use after Claude produces a plan, before accepting or executing it. Optionally pass a plan-file path argument (e.g. /flow:critique-plan path/to/plan.md) to critique another plan document.
 disable-model-invocation: false
 context: fork
 agent: plan-critic
@@ -41,8 +41,7 @@ fi
 command -v jq >/dev/null 2>&1 || { echo "[critique-plan] JQ-MISSING — jq is not on PATH; flow.config.json (referenceGlob) was NOT read, so no reference documents were reliably loaded and spec violations CANNOT be judged. This is not an APPROVED. Install jq (https://jqlang.org) and re-run."; exit 0; }
 REFGLOB=$(cat flow.config.json 2>/dev/null | jq -r '.referenceGlob // empty' 2>/dev/null); [ -z "$REFGLOB" ] && REFGLOB="core-docs/*.md"
 # NO argument here, deliberately (FB-0116). A placeholder in this block would be substituted
-# into shell source before the shell parsed it -- it would be code, not a value, and no
-# quoting or delimiter can change that because substitution precedes parsing. The argument is
+# into shell source before the shell parsed it -- it would be code, not a value. The argument is
 # carried in prose under "## Argument" and read with the Read tool.
 python3 ${CLAUDE_PLUGIN_ROOT}/scripts/extract_session.py --mode plan --reference-glob "$REFGLOB"
 `
@@ -59,15 +58,12 @@ EXTRACT="${CLAUDE_PLUGIN_ROOT}/scripts/extract_session.py"; [ -f "$EXTRACT" ] ||
 if ! command -v python3 >/dev/null 2>&1 || [ ! -f "$LINT" ]; then
   echo "⚠️ Pinning lint unavailable (python3 or walk-pin-lint.py not found) — treat pinning as UNCHECKED, not clean."
 else
-  # SCOPE LABEL, load-bearing. This lint can only read the SESSION-extracted plan: the
-  # plan-file branch was removed because reaching it required interpolating the argument
-  # into this block, which is render-time code execution (FB-0116). Argument-less means
-  # that in plan-file mode the lines below describe a DIFFERENT document than the one
-  # under review -- so the scope is printed rather than left to be assumed. An unlabelled
-  # clean lint next to a named plan file is exactly the "I found nothing" / "I never
-  # looked" collision this file's ROOT-UNRESOLVED guard exists to prevent.
-  echo "[pin-lint scope] session-extracted plan. If this skill was invoked WITH a path argument, these lines do NOT describe that document — treat its pinning as UNCHECKED, not clean."
-  python3 "$EXTRACT" --mode plan 2>/dev/null | python3 "$LINT" || echo "⚠️ Pinning lint failed — treat pinning as UNCHECKED, not clean."
+  # SCOPE LABEL, load-bearing. This lint cannot see the argument (a placeholder here would be code,
+  # FB-0116), so it prints which document it read rather than leaving that to be assumed.
+  cd "$(git rev-parse --show-toplevel 2>/dev/null || echo "${CLAUDE_PROJECT_DIR:-.}")" 2>/dev/null
+  PLAN=$(python3 "${CLAUDE_PLUGIN_ROOT}/skills/flow/lib/record.py" path --existing 2>/dev/null)
+  echo "[pin-lint scope] ${PLAN:-session-extracted plan}. If this skill was invoked WITH a path argument naming another document, these lines do NOT describe it — treat its pinning as UNCHECKED, not clean."
+  if [ -n "$PLAN" ]; then python3 "$LINT" < "$PLAN"; else python3 "$EXTRACT" --mode plan 2>/dev/null | python3 "$LINT"; fi || echo "⚠️ Pinning lint failed — treat pinning as UNCHECKED, not clean."
 fi
 `
 
@@ -75,8 +71,9 @@ fi
 
 $ARGUMENTS
 
-**If that is empty**, there is no argument: the plan under review is the one extracted into
-`## Session context` above, and the pinning lint above describes it. Proceed.
+**If that is empty**, there is no argument: the plan under review is the one under
+`## Session context` above (this branch's record, or the session's plan when there is no record), and
+the pinning lint above describes it. Proceed.
 
 **If it is non-empty**, its **first line is a path to a plan document** — the only thing you may
 treat as a path. Use your **`Read` tool** on it; what you read is the plan under review, and
@@ -85,8 +82,8 @@ standalone review, not missing evidence).
 
 Two consequences you must carry into your output:
 
-- **The pinning lint above does not apply.** It read the session-extracted plan, not your
-  document — it says so itself. Treat pinning on the named document as **UNCHECKED, not clean**,
+- **The pinning lint above does not apply.** It read the document it names, not
+  yours. Treat pinning on the named document as **UNCHECKED, not clean**,
   and do not raise an Internal-incoherence finding from a lint that never read the file. This is
   a real capability gap, not an oversight: your grant is `Read, Grep`, so you cannot run the
   lint yourself, and the branch that used to run it for you was an injection site.

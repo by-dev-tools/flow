@@ -100,8 +100,9 @@ shouty prompts (48 IMPORTANT/NEVER/MUST-type hits across 28 skills).
 
 ## Phases
 
-Order: **0 → 1 → 2 → 3 ∥ 4 → 5 → 6 → 7.** Build the seam before rewriting what sits on it, and
-put enforcement in place before removing prose. Run at most 3 at once (the article's rule); in
+Order: **0 → 1 → 2 → 5 → 3 ∥ 4 → 6 → 7 → closing check.** Phase 5 runs right after Phase 2 (Ben,
+2026-12-24: he wants to test the agent's judgment soon); phase numbers are unchanged. Build the seam before
+rewriting what sits on it, and put enforcement in place before removing prose. Run at most 3 at once (the article's rule); in
 practice only 3 ∥ 4 overlap. Every worker's first step, before any
 `/flow:*` call, checks that its own host's installed flow equals `main` (`claude plugin list`). The
 check runs on the worker's host, because installs are per host. The worker reports the result in its
@@ -240,10 +241,9 @@ tests not agent-editable). It's applied to this repo, and `/flow:doctor` offers 
 installs. Only hooks and CI count as "enforced" for Phase 6; template-only rules don't.
 
 - [ ] A PR whose pipeline ran 4+ releases behind fails CI here. A PR with **no** provenance block
-      fails too ("not verified" is not a pass, FB-0062), except the classes that never run the
-      pipeline: `docs: land` and `/flow:contribute` PRs, which pass with a one-line note. The
-      merge-queue run skips the check, since its PR run already did it. *Verify: CI fixtures for all
-      four cases. A `docs: land` PR stays green, which Phase 7 depends on.*
+      fails too ("not verified" is not a pass, FB-0062), except `/flow:contribute` PRs, which never run
+      the pipeline and pass with a one-line note. The merge-queue run skips the check, since its PR run
+      already did it. *Verify: CI fixtures for all four cases.*
 - [ ] The Stop hook's three outcomes behave as stated. *Verify: hook fixtures.*
 - [ ] A planted force push is blocked in this repo. *Verify: fixture.*
 - *Deletion criteria:* drop the CI drift check once installs auto-converge with nothing to remember;
@@ -280,14 +280,22 @@ one.
 - [ ] `/flow:ship` under 600 lines (from 2,235); every eval green by exit code.
 - [ ] Every rule removed is enforced by Phase 4's hooks or CI, or listed with a reason in the PR.
 
-### Phase 7 — Low-risk PRs merge themselves *(only if Ben says yes)*
+### Phase 7 — Low-risk PRs merge themselves, where the profile says so
 
-Docs-only, dev-docs-only and `docs: land` PRs enter the merge queue on green CI and a clean review.
-Anything touching shipped skills, `sensitivePaths` or code still waits for Ben. Each self-merge shows
-up once in the next message ("merged without you: #N, docs-only").
+Who merges is a profile setting (Ben, 2026-12-24). This phase builds the home capability and reads the
+setting; it does not make self-merge a default.
 
-- [ ] A docs-only PR merges with no click; a skill-touching PR doesn't; a deny rule blocks
-      `gh pr merge` outside the class. *Verify: `/flow:gate` eval.*
+- **At home** (this repo, Ben's personal projects) flow has the resources and judgment to merge low-risk
+  PRs itself: docs-only and dev-docs-only PRs enter the merge queue on green CI and a clean review.
+  Anything touching shipped skills, `sensitivePaths` or code still waits for Ben. Each self-merge shows up
+  once in the next message ("merged without you: #N, docs-only").
+- **At work** merging may belong to other automated systems or reviewers, and flow may never be allowed to.
+- **With no setting,** flow does not merge. It hands off the ready PR.
+
+- [ ] With the home profile, a docs-only PR merges with no click; a skill-touching PR doesn't; a deny rule
+      blocks `gh pr merge` outside the class. *Verify: `/flow:gate` eval.*
+- [ ] With no setting, or a profile that says flow doesn't merge, a docs-only PR is handed off unmerged.
+      *Verify: the same eval.*
 - *Deletion criterion:* the merge deny rule stays as long as Phase 7 does; it's Phase 7's fence.
 
 ### Closing check
@@ -356,11 +364,28 @@ Phase 0 (#196) asked four questions. Ben's answers:
    never into the work repo, and on re-run flags settings a newer flow added. Under a work profile
    `bootstrap.sh` is skipped, since it copies files into the repo.
 
+## Decisions on what the loop delivers and what may stop it (Ben, 2026-12-24)
+
+1. **The request names the deliverable** (a prototype, a plan, a build from Ben's design, a feature to PR).
+   The loop starts at the first step whose input is missing and stops when the deliverable exists and its
+   passes are green. A design Ben supplies counts as an approved prototype.
+2. **Flow reviews and iterates on its own work** before handing it over; a failing pass is never handed back.
+3. **A closed stop list.** Nothing outside it stops the work; the agent decides and records why. The five
+   entries are the orchestrator's proposal, which Ben may adjust; they live in
+   `plugins/flow/skills/flow/SKILL.md`.
+4. **Phase 5 (review placement) moves up.** It runs right after Phase 2, before Phases 3 and 4, because Ben
+   wants to test the agent's judgment soon.
+5. **Phase 7 is per-profile, not a rule for everyone.** Who merges is a profile setting; with no setting,
+   flow hands off the ready PR and does not merge. This narrows decision 1 of 2026-12-22 to the home profile.
+
+Ben's words: [`feedback/2026-12-24-the-request-names-the-deliverable.md`](../feedback/2026-12-24-the-request-names-the-deliverable.md).
+**Phase 2 is split in two:** 2a builds the loop, the record and removes `/flow:land`; 2b builds profile
+lookup, `/flow:doctor setup` and the no-commit eval.
+
 ## Seat note (for whoever runs the next orchestrator turn — survives `/compact`)
 
-- **Active:** Phase 1 runs in workspace `94619f1f`, session `089f48ce`; its PR is #199 (removes declared
-  versions entirely: installs track commits). Ben merges it because it touches shipped skills. Phase 2's and
-  Phase 5's briefs must carry "Decisions on review placement and setup" above. Then dispatch Phase 2. Phases 3 ∥ 4 follow, then 5, 6, 7.
+- **Active:** Phase 1 merged (#199). Phase 2 is running as 2a and 2b. Phase 5 is next, then Phases 3 ∥ 4,
+  then 6, 7 and the closing check. Phase 5's brief must carry "Decisions on review placement and setup" above.
 - **`/doctor prompt-audit`: done 2026-12-23** (it ran in the seat after all). Project-file fixes shipped in
   the prompt-audit PR; the plugin findings (stale `Co-Authored-By` model pins, numeric word caps in reviewer
   prompts, 1.6–2k-char skill descriptions carrying auto-invocation rules, `ship/SKILL.md` size) are Phase 6

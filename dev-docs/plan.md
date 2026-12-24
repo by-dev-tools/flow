@@ -1,3 +1,5 @@
+> **Archive.** Plans are now one record per branch, in [`plan/`](plan/). Nothing reads this file; don't add to it.
+
 # Plan
 
 ## Current Focus

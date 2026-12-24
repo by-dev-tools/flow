@@ -70,7 +70,7 @@ if [ -z "$ROOT" ] || ! cd "$ROOT" 2>/dev/null; then
   printf '{"root_error": "no git toplevel from this cwd and no CLAUDE_PROJECT_DIR; config and diff were NOT read. Re-run from the repo root, or set CLAUDE_PROJECT_DIR to the repo", "stages": []}\n'
   exit 0
 fi
-# jq reads planPath below and parses the stamp JSON; if it is absent, config is never read
+# jq reads the config and parses the stamp JSON; if it is absent, config is never read
 # and the gate cannot run. Route it like root_error — the gate did NOT run, not a clean pass
 # (jq-absence-handling-2026-06).
 command -v jq >/dev/null 2>&1 || { printf '{"jq_error": "jq is not on PATH; flow.config.json and the plan were NOT read, so the skip-legitimacy gate did NOT run. Install jq (https://jqlang.org) and re-run", "stages": []}\n'; exit 0; }
@@ -224,7 +224,7 @@ if [ -z "$FPR" ]; then
   # The remedy was known -- it was sitting in the comment above instead of in the message.
   FPR_NOTE="flow could not find its own installation, so the handoff stamp was not checked. Looked at CLAUDE_PLUGIN_ROOT and the install record ($FPR_WHERE). This gate will not guess at a local copy -- running code out of whatever repo is open is how a checkout you did not write gets executed. Fix: install the flow plugin (claude plugin install flow@flow), or set CLAUDE_PLUGIN_ROOT to the installed flow directory, then re-run"
 fi
-PLAN=$(jq -r '.planPath // empty' flow.config.json 2>/dev/null); [ -z "$PLAN" ] && PLAN="dev-docs/plan.md"
+PLAN=""; [ -z "$FPR" ] || PLAN=$(python3 "$FPR/skills/flow/lib/record.py" path)
 # Stamp gate (FB-0082). A handoff must PROVE it belongs to this repo+branch+HEAD before
 # it is audited. Namespacing alone is not enough: two worktrees of one repo share a repo
 # path, and a handoff left by an earlier branch in THIS worktree is still readable. A
@@ -291,7 +291,6 @@ elif [ -f "$STAGES" ] && [ "$STAMP_STATUS" != "ok" ] && [ -n "$STAMP_STATUS" ]; 
     "$(printf '%s' "$STAMP_REASON" | jq -Rs . 2>/dev/null || printf '"handoff stamp did not match this workspace"')" \
     "$(printf '%s' "$STAGES" | jq -Rs . 2>/dev/null || printf '"(handoff path; jq unavailable)"')"
 elif [ -f "$STAGES" ]; then
-  PLAN_ARG=""; { [ -f "$PLAN" ] && PLAN_ARG="--plan $PLAN"; } || echo "⚠️ [audit-skips] no plan doc at $PLAN — running WITHOUT plan context. This is NOT the same as \"the plan declares no criteria\": check flow.config.json.planPath." >&2
   # Capture stderr (do NOT 2>/dev/null it away) so an engine failure on a PRESENT handoff is
   # diagnosable. Distinguish that failure from the absent-handoff no-op below via a dedicated
   # engine_error field: a present-but-unreadable handoff is NOT "nothing to audit" -- the
@@ -306,7 +305,7 @@ elif [ -f "$STAGES" ]; then
   # release's handoff). That state needs no extra branch: python3 exits non-zero, its
   # stderr names the full path, and the failure arm below already routes it as
   # engine_error, which already blocks. Pinned by the engine-absent eval case.
-  if OUT=$(python3 "$H" --report "$STAGES" --config flow.config.json $PLAN_ARG 2>"$ENGINE_ERR"); then
+  if OUT=$(python3 "$H" --report "$STAGES" --config flow.config.json --plan "$PLAN" 2>"$ENGINE_ERR"); then
     # PROVENANCE ON THE SUCCESS PATH. Every other diagnostic in this block is a JSON key
     # on stdout -- the channel the reader demonstrably sees -- and until now the success
     # path said nothing about WHICH root produced the verdicts. On the one gate whose
@@ -373,17 +372,14 @@ BASE=$(git symbolic-ref refs/remotes/origin/HEAD 2>/dev/null | sed 's@^refs/remo
     SHOULD-RE-RUN. **`context.plan_mode` in the block above is your evidence** — it
     carries the plan path, `declared_mode` (`spike` / `tiny` / `other` / `null`), and
     how many `**Mode:**` lines exist. It reports a CLASSIFICATION, never a line copied
-    out of the plan: the plan doc is repo-controlled and this field lands in your
+    out of the plan: the record is repo-controlled and this field lands in your
     prompt, so quoting it verbatim would let whoever wrote the plan address you
     directly. `occurrences: 0` means the mode was never declared: the claim is
     unbacked, so the reviews were owed. `ambiguous: true` means the plan holds more
-    than one `**Mode:**` line (normal — plan docs accumulate one per PR block), so
-    `declared_mode` is the *convention's* answer ("active PR at the top"), not a
-    proven one; when it disagrees with what the diff plainly shows you, say so and
-    resolve toward SHOULD-RE-RUN rather than adopting a retained block's mode. This
-    field is evidence, never a verdict — the engine deliberately does not decide the
-    row for you, because a first-match read of a 50-block plan can be confidently
-    wrong in the failure-open direction.
+    than one `**Mode:**` line, so `declared_mode` is only the first one; when it
+    disagrees with what the diff plainly shows you, say so and resolve toward
+    SHOULD-RE-RUN. This field is evidence, never a verdict: the engine deliberately
+    does not decide the row for you.
   - Spike/tiny is an accepted reason for **`/simplify` and `staff-review` only**.
     For every other stage — security, accessibility, audit-coverage, verify-build,
     preflight — the engine already returns SHOULD-RE-RUN without consulting you.

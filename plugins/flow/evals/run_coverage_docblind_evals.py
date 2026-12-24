@@ -96,7 +96,7 @@ check("the shipped evidence block was extracted, not restated",
 
 def scenario(tmp, label, added, cfg_extra=None, base_files=None, git_config=None,
              origin_head=True, block=None, extra_branch=None):
-    files = {"plan.md": "# Plan\n\n**Spec-walk:**\n\n- [ ] a thing\n"}
+    files = {"plan/work.md": "# Plan\n\n**Spec-walk:**\n\n- [ ] a thing\n"}
     files.update(base_files or {})
     cfg = {"defaultBranch": "main", "planPath": "plan.md"}
     cfg.update(cfg_extra or {})
@@ -321,17 +321,17 @@ def main() -> int:
         check("...and an under-cap branch does NOT warn (the pair's negative)",
               "BASE-UNRESOLVED" not in o, o[:240])
 
-        # planPath's cap is announced by the CRITERIA block, not the evidence block. Running only
-        # the evidence block here would have concluded the cap was silent when it is not.
+        # planPath is read by the CRITERIA block, not the evidence block. A name too long for the
+        # filesystem has to say there is no plan, not crash into an empty criteria set.
         LONGP = "dev-docs/" + "b" * 320 + ".md"      # 332 chars
         o = scenario(tmp, "cap-plan", SRC, cfg_extra={"planPath": LONGP}, block=CRIT_BLOCK)
         check("an over-cap planPath is announced by the criteria block, never silently empty",
-              "no plan" in o,
-              "truncating the path makes the plan unreadable; an empty criteria set that does not "
+              "NO plan context" in o and "Traceback" not in o,
+              "the record can't exist at that path; an empty criteria set that does not "
               f"say why is indistinguishable from 'nothing was declared': {o[:280]!r}")
         o = scenario(tmp, "cap-plan-ok", SRC, cfg_extra={"planPath": "plan.md"}, block=CRIT_BLOCK)
         check("...and a normal planPath resolves without that warning (the pair's negative)",
-              "no plan" not in o, o[:240])
+              "NO plan context" not in o and "a thing" in o, o[:240])
 
         print("\n2c. WEAKENINGS LAND ABOVE THE DELIMITER, where the rule makes them count")
         # The budgeter ran AFTER the delimiter was printed, so TRUNCATED -- the line saying a

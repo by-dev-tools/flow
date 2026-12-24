@@ -37,7 +37,7 @@
     },
     "planPath": {
       "type": "string",
-      "description": "Path to the project's plan doc. Read by every skill at session start (Current Focus + Handoff Notes); written by the planner agent (Active Work Items) and by /flow:ship, which edits only the PR's own item. Default: dev-docs/plan.md.",
+      "description": "Names the folder of feature records, one file per branch: this path without .md, plus /<branch>.md (default: dev-docs/plan/<branch>.md). A folder works too. skills/flow/lib/record.py resolves it for every skill that reads a plan. A plan left in a single shared file is not read; move it to its branch's record.",
       "default": "dev-docs/plan.md"
     },
     "roadmapPath": {

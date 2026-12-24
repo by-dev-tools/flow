@@ -22,36 +22,23 @@ lands AFTER the Spec-walk was written, so no declared criterion CAN cover it. Th
 not a heuristic and not a prior -- it is a `git` fact, computed here:
 
   POST-PLAN            the hunk's new-side lines are also changed by
-                       <last-plan-commit>..HEAD, i.e. it landed after the plan was
-                       last edited. No criterion can have been written for it.
+                       <last-plan-commit>..HEAD, i.e. it landed after the plan's
+                       criteria last changed. No criterion can have been written for it.
   UNCOMMITTED          present only in the working tree. Same logic, stronger.
-  SAME-COMMIT          the commit that last touched the plan also touched this
+  SAME-COMMIT          the commit that last changed the criteria also touched this
                        file's lines. Genuinely ambiguous, labelled rather than
                        guessed either way.
   pre-plan             the plan was edited after this landed, so a criterion could
                        exist. The unremarkable case; lower-cased so the eye goes to
                        the others.
-  PLAN-PREDATES-BRANCH the plan was never touched on this branch at all -- a
+  PLAN-PREDATES-BRANCH the criteria never changed on this branch at all -- a
                        STRONGER signal than POST-PLAN, not a missing one, so it gets
                        its own tier instead of collapsing into "unknown".
 
-KNOWN LIMITATION, MEASURED RATHER THAN DISCOVERED LATER. `plan_last` is the last commit
-touching the plan FILE, not the last commit touching the ACTIVE Spec-walk BLOCK. Those
-diverge systematically on flow's own ships, because /flow:ship Step 5 rewrites planPath in
-the same commit that carries the code -- so on THIS repo's normal commit shape every
-committed hunk lands SAME-COMMIT ("genuinely ambiguous") rather than POST-PLAN, and the sharp
-signal is lost exactly where the measured miss class lives. It is honest, not wrong: the tier
-reports that it cannot tell. Two independent /simplify lenses found this on the same run.
-
-The deeper fix is real and is NOT taken here: have `walk_extract` export the active block's
-line range (it already computes the indices) and tier off `git log -1 -L<start>,<end>:<plan>`,
-which answers "when were the declared criteria last edited" instead of approximating it with
-the whole file. Declined for this PR because (a) it is a shared-parser contract edit for a
-local reason, and (b) the inventory's measured recall effect in diff mode is already ZERO --
-deepening it would be shipping an unmeasured improvement to a component whose headline number
-did not move, which is exactly what this PR's own rule forbids. Roadmapped, and the eval
-below pins the SAME-COMMIT outcome as KNOWN AND INTENDED rather than leaving it to be read as
-a passing tier.
+"THE PLAN CHANGED" MEANS ITS CRITERIA CHANGED (`_plan_last`). A feature record is rewritten at every
+step (results, decisions, ticks), so dating the plan by the last commit that touched its FILE would put
+every hunk before the plan. Ticking a box is not a change either. One case stays ambiguous by nature: code
+and its criterion arriving in the same commit, which is SAME-COMMIT.
 
 FAIL LOUD, NEVER CLEAN. Every failure path prints `WEAKENED · INVENTORY-UNAVAILABLE -- <reason>`
 and exits 0. THE SEPARATOR IS U+00B7 MIDDLE DOT AND THOSE BYTES ARE LOAD-BEARING -- do not
@@ -75,7 +62,7 @@ Stdlib only. Python 3.7+.
 Usage (the evidence block's call -- the file list arrives on stdin so there is exactly
 ONE source-file filter in the system, the block's own, and no fan-out to keep in sync):
 
-    printf '%s\n' "$FILES" | python3 change-inventory.py --base origin/main --plan dev-docs/plan.md
+    printf '%s\n' "$FILES" | python3 change-inventory.py --base origin/main --plan <record>
 """
 
 from __future__ import annotations
@@ -228,6 +215,29 @@ def _overlaps(a, b):
     return sa < eb and sb < ea
 
 
+def _criteria(ref, plan, cwd):
+    """The plan's checkbox items at `ref`, with the lines they wrap onto, ticks ignored. No plan there is the same as no criteria."""
+    try:
+        text = _git(["show", "%s:%s" % (ref, plan)], cwd=cwd)
+    except Unavailable:
+        return []
+    items = re.findall(r"^[ \t]*[-*+] \[[ xX]\](.*(?:\n[ \t]+(?![-*+] )\S.*)*)", text, re.M)
+    return [" ".join(i.split()) for i in items]
+
+
+def _plan_last(base, plan, cwd):
+    """The last commit on this branch that changed the plan's criteria, or "" when none did."""
+    log = _git(["log", "--format=%H", "%s..HEAD" % base if base else "HEAD", "--", plan], cwd=cwd).split()
+    if not log or not _criteria(log[0], plan, cwd):
+        return log[0] if log else ""        # a plan without checkboxes: any edit to it counts
+    newer = _criteria(log[0], plan, cwd)
+    for sha, older_sha in zip(log, log[1:] + [log[-1] + "^"]):
+        older = _criteria(older_sha, plan, cwd)
+        if older != newer:
+            return sha
+    return ""
+
+
 def build(files, base, plan, cwd=None, max_rows=DEFAULT_MAX_ROWS):
     """Returns the output lines. Raises Unavailable on any non-deterministic outcome.
 
@@ -251,8 +261,7 @@ def build(files, base, plan, cwd=None, max_rows=DEFAULT_MAX_ROWS):
 
     plan_last = ""
     if plan:
-        rng = "%s..HEAD" % base if base else "HEAD"
-        plan_last = _git(["log", "-1", "--format=%H", rng, "--", plan], cwd=cwd).strip()
+        plan_last = _plan_last(base, plan, cwd)
     plan_predates = not plan_last
 
     # THREE WHOLE-SET PROBES, HOISTED OUT OF THE PER-FILE LOOP. Measured (64-file diff):
@@ -385,7 +394,7 @@ def build(files, base, plan, cwd=None, max_rows=DEFAULT_MAX_ROWS):
     if rows:
         lines.append(
             "[audit-coverage] tiers — POST-PLAN / UNCOMMITTED / PLAN-PREDATES-BRANCH: no "
-            "declared criterion CAN cover it; SAME-COMMIT: the plan moved in the same commit, "
+            "declared criterion CAN cover it; SAME-COMMIT: the criteria changed in the same commit, "
             "so this is genuinely ambiguous; pre-plan: routine, a criterion could exist. "
             "Row markers — NEW-FILE: the row is the whole file, not one hunk; (deletion): the "
             "hunk only removes lines; DELETED: the whole file is gone. `in <text>`: git's "
@@ -445,16 +454,16 @@ def build(files, base, plan, cwd=None, max_rows=DEFAULT_MAX_ROWS):
     # true) and are excluded from the tally (it is not a hunk).
     if any(r[5] in FLAGGED_TIERS for r in rows):
         if plan_predates:
-            lines.append("[audit-coverage] PLAN-PREDATES-BRANCH — the plan doc (%s) was never "
-                         "touched on this branch, so NO declared criterion was written against "
+            lines.append("[audit-coverage] PLAN-PREDATES-BRANCH — the criteria in the plan doc (%s) never "
+                         "changed on this branch, so NO declared criterion was written against "
                          "ANY hunk above. Treat the whole diff as undeclared until a criterion "
                          "is named for it." % _sanitize(plan or "(none)"))
         else:
             wholeclause = (" (plus %d whole-file row%s spanning the same region)"
                            % (flagged_whole, "" if flagged_whole == 1 else "s")) if flagged_whole else ""
             if precise and flagged:
-                subject = ("%d of %d hunks%s carry lines that landed AFTER the plan was last "
-                           "edited (plan last edited at %s)"
+                subject = ("%d of %d hunks%s carry lines that landed AFTER the plan's criteria "
+                           "last changed (at %s)"
                            % (flagged, len(precise), wholeclause, plan_last[:8]))
             else:
                 # No flagged PRECISE hunks -- either every row is a whole file, or the only
@@ -465,8 +474,8 @@ def build(files, base, plan, cwd=None, max_rows=DEFAULT_MAX_ROWS):
                 # sitting directly above a NEW-FILE row -- the two halves of the same block
                 # contradicting each other. A summary that disagrees with its own rows is worse
                 # than no summary.
-                subject = ("%d whole-file row%s above %s a whole NEW file added after the plan "
-                           "was last edited (plan last edited at %s)"
+                subject = ("%d whole-file row%s above %s a whole NEW file added after the plan's "
+                           "criteria last changed (at %s)"
                            % (flagged_whole, "" if flagged_whole == 1 else "s",
                               "is" if flagged_whole == 1 else "are each", plan_last[:8]))
             # No "measured across N live runs" here: that is flow's own measurement history,

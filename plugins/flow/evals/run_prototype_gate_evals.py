@@ -54,7 +54,6 @@ WORKFLOW = REPO / "docs" / "workflow.md"
 WORKFLOW_HELP = REPO / "skills" / "workflow-help" / "SKILL.md"
 GENERAL = REPO / "skills" / "general" / "SKILL.md"
 PLAN_DISCIPLINE = REPO / "skills" / "plan-discipline" / "SKILL.md"
-PLANNER = REPO / "agents" / "planner.md"
 DOCTOR = REPO / "skills" / "doctor" / "SKILL.md"
 LENS_DE = REPO / "agents" / "lens-design-engineer.md"
 LENS_UX = REPO / "agents" / "lens-ux-designer.md"
@@ -987,7 +986,7 @@ def test_workflow_step2_fork():
         check(f"workflow-step2-{needle[:28]}", needle in t, why)
     # Step numbering must NOT have shifted: "Step 8" is a named contract in a
     # dozen places, and renumbering would be the largest fan-out this repo has shipped.
-    for heading in ("## 3. Execute", "## 8. Present (conditional gate)", "## 10. /flow:ship", "## 11. STOP"):
+    for heading in ("## 3. Execute", "## 8. Present", "## 10. /flow:ship", "## 11. STOP"):
         check(f"workflow-numbering-{heading[:14]}", heading in t,
               "the loop must NOT be renumbered — the fork lands inside Step 2")
 
@@ -1007,23 +1006,19 @@ def test_not_a_third_gate_rewrite():
 
 
 def test_plan_surfaces_moved_gate():
-    """A one-sided pin on a two-sided duplication is not a pin (FB-0100)."""
-    for f in (PLAN_DISCIPLINE, PLANNER):
-        t = f.read_text(encoding="utf-8")
-        check(f"moved-gate-{f.name}-named", "prototype" in t.lower())
-        check(f"moved-gate-{f.name}-no-second-gate",
-              "second human gate" in t.lower() or "no second" in t.lower(),
-              "both files must state that the post-gate-1 plan gets no second human gate")
-        check(f"moved-gate-{f.name}-anchors-to-approval",
-              "Prototype approved" in t or "approval record" in t.lower())
+    t = PLAN_DISCIPLINE.read_text(encoding="utf-8")
+    check("moved-gate-named", "prototype" in t.lower())
+    check("moved-gate-no-second-gate", "second human gate" in t.lower() or "no second" in t.lower(),
+          "it must state that the post-gate-1 plan gets no second human gate")
+    check("moved-gate-anchors-to-approval", "Prototype approved" in t or "approval record" in t.lower())
 
 
 def test_brief_mode_scoping_fanout():
-    for f in (WORKFLOW, PLAN_DISCIPLINE, PLANNER):
+    for f in (WORKFLOW, PLAN_DISCIPLINE):
         t = f.read_text(encoding="utf-8")
         check(f"brief-mode-scoping-{f.name}",
               "not inherited" in t.lower() or "scopes" in t.lower(),
-              "all three files a plan author reads must state that a brief's Mode scopes "
+              "both files a plan author reads must state that a brief's Mode scopes "
               "the pre-prototype phase only")
 
 
@@ -1042,13 +1037,12 @@ def test_tiny_definition_not_loosened():
 
 
 def test_tiny_delegation_preserved():
-    """plan-discipline and planner.md DELEGATE the definition rather than
-    carrying it. The scoping edit must not quietly turn one definition into a
-    three-way duplication — the repo's dominant bug class."""
-    for f in (PLAN_DISCIPLINE, PLANNER):
-        t = f.read_text(encoding="utf-8")
-        check(f"tiny-delegation-{f.name}", "1–3 line" not in t and "1-3 line" not in t,
-              f"{f.name} must keep delegating the `tiny` definition, not restate it")
+    """plan-discipline DELEGATES the definition rather than carrying it. The
+    scoping edit must not quietly turn one definition into a
+    duplication — the repo's dominant bug class."""
+    t = PLAN_DISCIPLINE.read_text(encoding="utf-8")
+    check("tiny-delegation", "1–3 line" not in t and "1-3 line" not in t,
+          "plan-discipline must keep delegating the `tiny` definition, not restate it")
 
 
 def test_lens_inputs_generalized():

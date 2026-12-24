@@ -48,7 +48,8 @@ flow_ci_status() {
   # Repo-root-relative, never CWD-relative: from a subdirectory a CWD-relative read finds
   # no config and the slot silently reverts to its default — a setting the user believes
   # is in force and is not. The `case` degrades LOUDLY for the same reason.
-  _wait=$(jq -r '.ciWaitSeconds // 600' "$_root/flow.config.json" 2>/dev/null)
+  _wait=600                             # also the whole answer in a repo with no config
+  [ ! -f "$_root/flow.config.json" ] || _wait=$(jq -r '.ciWaitSeconds // 600' "$_root/flow.config.json" 2>/dev/null)
   case "$_wait" in
     ''|*[!0-9]*)
       echo "⚠️ [ci-gate] flow.config.json.ciWaitSeconds is not a non-negative integer ('$_wait') — falling back to 600." >&2

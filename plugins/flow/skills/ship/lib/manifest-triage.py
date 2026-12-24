@@ -187,6 +187,13 @@ KIND_COPY: dict[str, dict[str, str]] = {
         "waive_cost": "this code merges without a deep review of its final version",
         "why": "re-running it is quick and tells us whether anything was actually missed",
     },
+    "record": {
+        "clears_when": "run `record.py check --for merge` again and see it pass",
+        "means": "The feature's own record says a step is missing, failing or older than the code.",
+        "needs_you": "Name anything on that list you can settle, or tell me to ship with it as it is.",
+        "waive_cost": "this merges with that list still open",
+        "why": "I ran what I could, so what is left needs you or another reader",
+    },
     "security": {
         "clears_when": "re-run /flow:security-review and confirm the BLOCKER is gone",
         "means": "The security review found something it will not fix on its own because more than one fix is defensible.",
@@ -279,7 +286,7 @@ KIND_COPY: dict[str, dict[str, str]] = {
                   "your change. This is about the machine, not about the code."),
         # The second option is stated in full because the short version ("mark it ready if you
         # accept it") dead-ends: this kind is CHECK_ONLY, so nothing in flow ever removes the
-        # block, and /flow:land refuses to reconcile a PR merged while carrying it. For
+        # block. For
         # verify-build that is a rare trap (a passing re-run clears the entry); for toolchain it
         # is the EXPECTED end state of every cloud-workspace PR, so the copy has to be honest
         # that the block stays and that flow will ask again.
@@ -477,13 +484,26 @@ def _repo_scratch(name: str) -> str:
         raise SystemExit(2)
     d.mkdir(parents=True, exist_ok=True)
     ign = d / ".gitignore"
+    if ign.is_symlink():                # a cloned branch can plant one, and the write would follow it
+        ign.unlink()
     if not ign.exists():
         ign.write_text("# Created by flow. Ephemeral scratch; never committed.\n*\n", encoding="utf-8")
     return str(d / name)
 
 
+def _own_file(name: str) -> str:
+    """A scratch file flow reads and writes. `.flow/` can be a real folder holding a link that a cloned branch planted,
+    so the file is checked as well as the folder (CWE-59)."""
+    path = _repo_scratch(name)
+    if Path(path).is_symlink():
+        print(f"BLOCKER: {path} is a symlink -- refusing to use it (CWE-59). Delete the link. Nothing was recorded.",
+              file=sys.stderr)
+        raise SystemExit(2)
+    return path
+
+
 def _default_state_path(branch: str) -> str:
-    return _repo_scratch(f"ship-state-{_slug(branch)}.json")
+    return _own_file(f"ship-state-{_slug(branch)}.json")
 
 
 def _default_manifest_path(branch: str) -> str:
@@ -491,7 +511,7 @@ def _default_manifest_path(branch: str) -> str:
     the branch and the worktree, so the next ship would re-read the previous
     one's entries — and a `verify-build` entry among them is never subtractable,
     permanently drafting a PR over a blocker from another branch."""
-    return _repo_scratch(f"manifest-{_slug(branch)}.md")
+    return _own_file(f"manifest-{_slug(branch)}.md")
 
 
 # --------------------------------------------------------------------------
@@ -809,8 +829,8 @@ def classify(entries: list[dict[str, Any]], state: dict[str, Any]) -> dict[str, 
 def render_manifest(result: dict[str, Any]) -> str:
     """The PR-body NOT-READY block.
 
-    The sentinel and both fences are byte-preserved so `lib/pr-coherence.py`,
-    `/flow:doctor` Check 2.10, and `/flow:land`'s pre-merge check keep matching.
+    The sentinel and both fences are byte-preserved so `lib/pr-coherence.py`
+    and `/flow:doctor` Check 2.10 keep matching.
     """
     residual = result.get("residual", [])
     if not residual:

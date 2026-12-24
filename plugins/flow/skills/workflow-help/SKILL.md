@@ -28,11 +28,13 @@ Output exactly this, with the resolved slot values substituted from the project 
 
 # The flow workflow loop (11 steps, 2 human gates)
 
+`/flow:flow <what you want>` starts it. The 11 steps below are how Claude Code carries it out.
+
 Flow is a managed-autonomy loop: the agent does the work it can do well; you stay in the loop where the cost of being wrong is high.
 
 ```
- 1. Clarify          read source-of-truth docs; surface conflicts; ask 2–4
-                     targeted questions (or list assumptions if autonomous)
+ 1. Clarify          read source-of-truth docs; surface conflicts; ask only
+                     what you can't settle, one question at a time
  2. Pre-exec gate    ONE human gate, two shapes. CLASSIC: write plan with
         (gate)       spec-walk + confidence verdict; /flow:critique-plan;
                      WAIT for human gate. PROTOTYPE-FIRST (UI work):
@@ -50,8 +52,8 @@ Flow is a managed-autonomy loop: the agent does the work it can do well; you sta
  7. /flow:staff-review four lenses in parallel (engineer / UX / design-eng /
                      push-further); BLOCKER + cheap NIT in-tree;
                      FOLLOW-UP → this PR's history entry
- 8. Present          reviewer notes + dev URL + branch state; flag MEDIUM-
-                     confidence assumptions for user redirect
+ 8. Present          is it ready? Fix what the record says is missing, then
+                     go on. Only the five stops in /flow:flow pause the work
  9. Iterate          apply user feedback (sub-loop of 1–7)
 10. /flow:ship       /flow:security-review + /flow:accessibility-review →
                      synthesize feedback → update docs → commit → push →
@@ -74,9 +76,9 @@ Below are the project's flow.config.json values (with built-in defaults shown fo
 | `defaultBranch` | _(see Project context above)_ | discovered via `git symbolic-ref` then literal `main` | `/flow:ship`, `/flow:ship-spike`, `/flow:staff-review` |
 | `typecheckCmd` | _(see Project context)_ | unset → loud `⚠️` warning | `/flow:ship`, `/flow:ship-spike`, `/flow:staff-review` |
 | `historyPath` | _(see Project context)_ | `dev-docs/history.md` — file or one-file-per-entry directory | `/flow:ship`, `/flow:ship-spike` |
-| `planPath` | _(see Project context)_ | `dev-docs/plan.md` | `/flow:ship`, `/flow:staff-review`, planner agent |
+| `planPath` | _(see Project context)_ | `dev-docs/plan.md` | the folder of feature records, one per branch, sits beside it (`dev-docs/plan/<branch>.md`); every skill that reads the plan |
 | `roadmapPath` | _(see Project context)_ | `dev-docs/roadmap.md` | `/flow:ship`, `/flow:staff-review` |
-| `specPath` | _(see Project context)_ | `dev-docs/spec.md` | `/flow:ship`, `/flow:security-review`, planner agent |
+| `specPath` | _(see Project context)_ | `dev-docs/spec.md` | `/flow:ship`, `/flow:security-review` |
 | `feedbackPath` | _(see Project context)_ | `dev-docs/feedback.md` — file or one-file-per-entry directory | `/flow:ship`, every reviewer (context) |
 | `changelogPath` | _(see Project context)_ | `CHANGELOG.md` — file or one-file-per-release directory | `/flow:ship` |
 | `designLanguagePath` | _(see Project context)_ | `dev-docs/design-language.md` | `/flow:staff-review`, `/flow:accessibility-review` |
@@ -90,6 +92,7 @@ To customize: edit `flow.config.json` at the project root. The schema lives at `
 
 | Skill | Purpose |
 |---|---|
+| `/flow:flow` | The feature loop on one page: what you asked for, the feature record, the passes, and the only five things that stop the work |
 | `/flow:critique-plan` | Critique a plan for scope drift / spec violation / internal incoherence (intent-vs-plan; complementary to audit-plan) |
 | `/flow:audit-plan` | Audit a plan for unverified assumptions / unverified recall (evidence-vs-claims; complementary to critique-plan) |
 | `/flow:audit-completion` | Audit a completion claim for false-verification proxies (evidence-vs-claims) |
@@ -107,8 +110,7 @@ To customize: edit `flow.config.json` at the project root. The schema lives at `
 | `/flow:spawn` | Dispatch one worker: admission control, `model · effort · why` routing (floored for `sensitivePaths`), the brief, the workspace |
 | `/flow:handoff` | Orchestrator succession: flush durable currency, externalize sandbox-local artifacts, hand over a mechanically-checked brief, archive-safety verdict |
 | `/flow:gate` | Four-axis plan-gate + merge-gate classification, ships-or-paperwork pre-check, escalation formatting. Classifies only — never merges |
-| `/flow:land` | (Post-merge) reconcile forward docs to "merged (#N)" (one PR or a group) after a human merges; late visual-history distill; opens one `docs: land` PR. Type it, or let `/flow:retro` call it — never auto-fires, because its §1a gate refuses any PR that isn't already merged |
-| `/flow:retro` | (Post-merge) the "merged — safe to archive?" close-out for one PR or a **group** (no argument = everything merged since the last retro): queue-safe merge confirm → **calls `/flow:land` once** → merge-gate feedback synthesis (user-scope) → per-PR branch cleanup → one archive-safety verdict. Type it, or ask for a retro — it never merges and refuses anything unmerged |
+| `/flow:retro` | (Post-merge) the "merged — safe to archive?" close-out for one PR or a **group** (no argument = everything merged since the last retro): queue-safe merge confirm → merge-gate feedback synthesis (user-scope) → per-PR branch cleanup → one archive-safety verdict. Type it, or ask for a retro — it never merges and refuses anything unmerged |
 
 # Bundled Claude Code native skills
 

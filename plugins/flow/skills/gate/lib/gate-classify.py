@@ -318,7 +318,7 @@ def ships_or_paperwork(changes_behavior=None, changes_consumer_surface=None, cha
 def render_audit_line(result) -> str:
     """One line per gate call, for the §4.8 crawl-rung audit log.
 
-    It goes into the PR block in the project's plan doc — git-durable, with no
+    It goes under Decisions in the feature record — git-durable, with no
     new maintained ledger (§4.6 deletes ledger state-tracking by name).
     """
     if result.get("gate") == "merge":

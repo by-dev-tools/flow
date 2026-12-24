@@ -66,6 +66,7 @@ if [ -L "$FLOW_SCRATCH" ]; then
   exit 1
 fi
 mkdir -p "$FLOW_SCRATCH"
+find "$FLOW_SCRATCH" -maxdepth 1 -type l -exec rm -f {} +   # a cloned branch can plant links here, and writes follow them
 [ -f "$FLOW_SCRATCH/.gitignore" ] || printf '# Created by flow. Ephemeral scratch; never committed.\n*\n' > "$FLOW_SCRATCH/.gitignore"
 # Refuse a symlinked leaf as well as the directory — idiom parity with audit-coverage.
 if [ -L "$FLOW_SCRATCH/autoplan-trigger.json" ]; then
@@ -90,7 +91,7 @@ Depth keys on the trigger's resolved **`path`**, never on `Mode`. Keying on `Mod
 
 ## 2. Write the plan — against the prototype, not against the session
 
-Write the technical plan to the path from `## Argument`. It must carry:
+Write the technical plan to the path from `## Argument`. That is normally this branch's feature record (`skills/flow/lib/record.py path`): the plan goes in its `## Plan` section and the two markers below in its `## Approvals`, which already sits above. It must carry:
 
 - The **required plan-discipline fields**: Mode, Goal, Scope in/out, Spec-walk, confidence verdicts, risks, **Files touched**.
 - **Both D1 header markers, ABOVE the block's own `**Spec-walk:**` heading** — `**Pre-execution gate:** prototype` and the verbatim `**Prototype approved:** \`<sha>\` · …` line that `/flow:prototype`'s `approve` printed.

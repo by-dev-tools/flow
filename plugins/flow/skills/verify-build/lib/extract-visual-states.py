@@ -2,7 +2,7 @@
 """
 Extract the declared visual capture-targets from the current PR's plan.
 
-Reads a plan file (default: dev-docs/plan.md) and emits one capture-target per
+Reads a plan file (a feature record) and emits one capture-target per
 `- [ ]` checkbox under the **active** `**Visual-walk:**` heading. Used by
 `/flow:verify-build` Step 5a to drive a11y-gated screenshot capture from a
 *deterministic* list, instead of each cold agent re-enumerating the state set

@@ -192,6 +192,7 @@ TABLE_CASES = [
     ("visual-deliverable", "re-run", "auto", "the only auto row"),
     ("visual-deliverable", "hand-author", "auto", "authoring is agent work too"),
     ("rigor", "re-run", "ask", "1.0a already re-ran (#81); the entry IS the residue"),
+    ("record", "re-run", "ask", "step 6 already ran what it could"),
     ("skip-audit", "re-run", "ask", "2a already re-ran + re-audited once"),
     ("verify-build", "regression fix", "ask", "FB-0012's bounded retry already spent"),
     ("verify-build", "declare + fence", "ask", "no_plan_fallback: agent must not self-declare"),
@@ -492,7 +493,7 @@ def test_clears_when(td: str) -> None:
     print("\n[invariant 1] clearing is not this engine's job")
     st = fresh_state(td)
     b = body(*[line(k, "f", "re-run") for k in
-               ("rigor", "security", "a11y", "verify-build", "coverage",
+               ("rigor", "record", "security", "a11y", "verify-build", "coverage",
                 "skip-audit", "visual-deliverable", "toolchain",
                 "vacuous-criterion")])
     r = classify(b, st)

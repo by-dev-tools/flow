@@ -12,7 +12,7 @@ You are the Testing Agent. You ensure code correctness through targeted tests.
 
 Before proceeding, read:
 - `CLAUDE.md`
-- `dev-docs/plan.md` (the relevant feature section to understand expected behavior)
+- this branch's feature record (`python3 plugins/flow/skills/flow/lib/record.py path`), to understand expected behavior
 
 ## How to work
 

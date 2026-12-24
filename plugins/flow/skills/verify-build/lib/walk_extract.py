@@ -402,7 +402,8 @@ def heading_re(label: str) -> "re.Pattern[str]":
     `**Label** *(italic qualifier)*:`) and the markdown-heading form
     (`## Label`, `### Label (qualifier)`).
     """
-    esc = re.escape(label)
+    # "Done means" is what a feature record calls its criteria (skills/flow/SKILL.md).
+    esc = r"(?:Spec-walk|Done means)" if label == "Spec-walk" else re.escape(label)
     return re.compile(
         r"^\s*(?:"
         r"#{1,6}\s+" + esc + r"\b.*"        # ## Label / ### Label (…)
