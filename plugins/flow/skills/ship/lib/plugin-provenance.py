@@ -385,7 +385,8 @@ _REASON = {
     "registry_absent": "Claude Code has no plugin registry on this machine",
     "registry_malformed": "the plugin registry file is corrupt",
     "plugin_absent": "the registry exists but flow is not installed in it",
-    "other_projects_only": "not verified. Flow is installed here only for other projects",
+    "other_projects_only": ("flow is installed on this machine only for other folders, so which copy ran is not "
+                            "verified. `claude plugin install flow@flow` installs it for this one"),
     "no_versions": "flow is listed in the registry but records no commit or version",
     "clone_absent": "flow's marketplace has never been downloaded here",
     "clone_malformed": "the downloaded marketplace file is corrupt",
@@ -411,7 +412,7 @@ REMEDY = (
 )
 NO_GATE = "**Nothing here blocks this merge** — these rows report, they do not gate."
 # Only flow's own repo has the check.
-GATE = "**CI fails this PR** when the copy that ran is too old or not verified (`dev-docs/check-flow-drift.py`)."
+GATE = "**CI blocks this PR only if** the copy that ran is too old or not verified (`dev-docs/check-flow-drift.py`)."
 
 UNPINNED = (
     "> **Note on the version that ran.** It is read from the plugin registry, which "

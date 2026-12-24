@@ -51,14 +51,14 @@ def load(path):
     try:
         data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     except (OSError, UnicodeDecodeError, ValueError) as exc:
-        raise ValueError("%s can't be read (%s)" % (path, type(exc).__name__))
+        raise ValueError("%s can't be read (%s). Fix: correct its JSON, then run /flow:doctor again" % (path, type(exc).__name__))
     for keys, kind in ((("permissions",), dict), (("permissions", "deny"), list),
                        (("autoMode",), dict), (("autoMode", "soft_deny"), list)):
         at = data
         for k in keys:
             at = at.get(k) if isinstance(at, dict) else None
         if not isinstance(data, dict) or not (at is None or isinstance(at, kind)):
-            raise ValueError("%s has an unexpected shape at %s" % (path, ".".join(keys)))
+            raise ValueError("%s has an unexpected shape at %s. Fix: correct it, then run /flow:doctor again" % (path, ".".join(keys)))
     return data
 
 
@@ -104,10 +104,12 @@ def main(argv):
         gaps = missing(data)
         if argv == ["apply"] and gaps:
             if prof.in_repo(path):
-                raise ValueError("%s is inside this repo, and flow adds nothing to a repo" % path)
+                raise ValueError("%s is inside this repo, and flow adds nothing to a repo. Fix: run this from another folder, "
+                                 "or add the rules by hand" % path)
             add(data, gaps)
             save(path, data)
-            print("[PASS] added %d safety rules to %s" % (len(gaps), path))
+            print("[PASS] added %d safety rules to %s. To undo, remove them from permissions.deny and "
+                  "autoMode.soft_deny there." % (len(gaps), path))
             return 0
     except (ValueError, OSError) as exc:
         print("[WARN] safety baseline UNCHECKED, and nothing was changed: %s" % exc)
@@ -116,8 +118,9 @@ def main(argv):
         print("[PASS] safety baseline is in %s" % path)
         return 0
     print("[WARN] safety baseline: %d of %d rules missing from %s" % (len(gaps), len(DENY) + 1, path))
-    print("       They stop an agent from force-pushing, running git reset --hard, reading .env files, and\n"
-          "       (in auto mode) weakening acceptance tests to make them pass.\n"
+    print("       With them, Claude refuses to force-push, run git reset --hard or read .env files, even if you ask it\n"
+          "       to, and in auto mode won't weaken acceptance tests to make them pass. They match command text, so a\n"
+          "       script gets past them: protect shared branches on the server too.\n"
           "       Fix, once you agree: python3 %s apply" % shlex.quote(str(Path(__file__).resolve())))
     return 0
 

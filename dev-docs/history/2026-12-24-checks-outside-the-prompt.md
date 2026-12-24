@@ -38,13 +38,15 @@ two setup-script lines, now in `CONTRIBUTING.md`. An organization admin has to p
    still for six weeks in November and December. Replayed over the 25 merged PRs whose row names a commit, the rule fails #193 (102 behind), #172 (26) and #190 (4).
    *Tradeoff:* rebasing after the pipeline ran raises the count, so a long-lived PR may have to run ship again. That's right: its reviewers never saw the newer flow.
 2. **Counted to where the branch left `main`, not to `main` now.** Otherwise a PR would go red because other PRs merged.
+   "On `main`" is tested against `main` as it is now. The PR's recorded base would fail a stacked PR, and a PR that had just followed the check's own advice to update.
 3. **The two exempt kinds need more than a title.** `docs: land` also needs its branch name, the same repo, and only `dev-docs/` files. `/flow:contribute` needs its label, which only a maintainer can
    add. The check guards against forgetting, not lying: anyone can type a row.
 4. **The Stop hook lets go on any doubt.** Ben's rule is that looping a session that is waiting on him is worse than no hook. No word list knows every way to say
    "over to you", so the cap does the real work: one send-back per commit and problem, five per session. A wait it misses costs one turn.
    *Tradeoff:* a ship that says "waiting for your review" over failing CI is let go. The PR's own red check still shows.
    Ship itself never pushes a fix for red CI unasked: it drafts the PR, lists the failure and asks. So a draft that lists it counts as waiting, and the
-   send-back says to propose the fix, not push it. A second failure after an approved fix isn't sent back either while the PR is still that draft.
+   send-back says to propose the fix, not push it. Only the branch ship ran on counts: the first version sent back
+   later local work on another branch and told it to push (found by `/flow:staff-review`). A second failure after an approved fix isn't sent back either while the PR is still that draft.
 5. **Facts, not words, decide the merge gate.** "Ready to merge" over failing CI is the claim to send back; over green CI there's nothing to send back.
 6. **One definition of failing CI.** The hook calls ship's own classifier.
 7. **Commits only, not uncommitted edits.** The hook can't tell the agent's edits from the user's, and "commit your changes" could sweep up someone's work in progress.
@@ -53,15 +55,25 @@ two setup-script lines, now in `CONTRIBUTING.md`. An organization admin has to p
 9. **`--force-with-lease` stays allowed.** `/flow:retro` deletes merged branches with it, and a worker needs it after a rebase.
 10. **No repo rule protects this repo's evals.** Claude Code ignores `autoMode` in a repo's settings. A deny on `evals/`, or on `ground_truth.yaml` alone, would stop
     agents adding the fixtures CLAUDE.md requires (found by `/flow:critique-plan`). The rule exists only at user scope, through doctor.
-11. **`hooks/default-hooks.json` is gone.** It was a recipe nothing loaded; one of its two hooks warned on a channel nobody reads. The approved inventory turned it into this hook.
+11. **`hooks/default-hooks.json` is gone.** It was a recipe nothing loaded; one of its two hooks warned on a channel nobody reads, and the project template's copy of that one is gone too. The approved inventory turned it into this hook.
 
 **Safety behavior.** *Added:* the deny rules, the Stop hook, the drift check. *Changed:* the version row can now say "not verified" where it named another project's install, and in this
 repo the line under it says CI will fail the PR instead of "nothing here blocks this merge".
 *Kept:* the currency hook still never runs code from the checkout.
 
-**Verified.** Each check's evals include the case it must catch, and 39 mutations across the three (each condition, cap and exemption broken in turn) were all caught.
+**Verified.** Each check's evals include the case it must catch, and 46 mutations across the three (each condition, cap and exemption broken in turn) were all caught.
 Reverting either reader's fix turns its fixture red. The deny rules were also tried live here, in bypass-permissions mode against a throwaway remote: `push --force`, `push origin +main`, `reset --hard` and a
 `.env` read were refused; `--force-with-lease` wasn't. `claude plugin details` lists the hook, and `claude auto-mode config` shows the new rule beside the 72 built-in ones.
 
 **Deletion criteria.** Drift check: installs update themselves with nothing to remember. Stop hook: Claude Code itself won't stop on failing CI. Each deny or auto-mode rule: Claude Code's own
 defaults cover it. Each is written in its file.
+
+### Follow-ups
+
+- **Reverts and outside contributors have no path through the drift check** but a maintainer running `/flow:ship` on the PR. Whether to exempt GitHub's
+  revert PRs, and what `CONTRIBUTING.md` promises people who don't use flow, are Ben's calls. One line each once decided.
+- **The Stop hook has no switch of its own.** Turning it off means disabling the plugin or all hooks. Add one if someone asks.
+- **Saying no to the safety rules isn't remembered**, so `/flow:doctor` asks again each run. Surfaces when: `skills/doctor/`.
+- **Two more readers still take every registry entry:** `audit-skips/SKILL.md` and `lib/profile.py`. And no reader honors `CLAUDE_CONFIG_DIR` for the registry.
+- **A project install made in a subfolder, or in another worktree, reads "not verified"** though Claude Code may load it. Surfaces when: `plugin-provenance.py`.
+- **The hook's word list is loose on purpose:** "Shipped the reply button" counts as waiting. Tune it from real transcripts. Surfaces when: `hooks/finish-check.py`.

@@ -547,7 +547,7 @@ def test_consumer_project():
         check("update is available" in row(out, ROW_LABELS[1]), f"a consumer must hear of it: {out}")
         check("Nothing here blocks this merge" in out and "check-flow-drift" not in out, f"no gate here: {out}")
         flow, out = both(w.home, w.checkout())
-        check(flow["branch"]["state"] != "not_flow_checkout" and "CI fails this PR" in out
+        check(flow["branch"]["state"] != "not_flow_checkout" and "CI blocks this PR only if" in out
               and "Nothing here blocks" not in out, f"flow's own repo gates on these rows: {out}")
 
 

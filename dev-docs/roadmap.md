@@ -2192,7 +2192,7 @@ the eval harness's fixture builders are next touched.
    and after a mid-session `plugin update` and see whether it moves. Amend the `bin/` entry with this
    as candidate 0 rather than opening a second one; it is the same decision.
 
-2. ~~A shipped hook warns on a channel nobody reads.~~ Resolved 2026-12-24: `default-hooks.json` was deleted
+2. ~~A shipped hook warns on a channel nobody reads.~~ Resolved 2026-12-24: `default-hooks.json` and the template's copy of the hook were deleted
    (`history/2026-12-24-checks-outside-the-prompt.md`).
 
 3. **The render fixtures still mostly exercise an install state the system cannot produce.** Only 5 of

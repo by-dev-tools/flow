@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Stop hook: a session that ran /flow:ship doesn't stop with commits unpushed or CI failing.
+"""Stop hook: a session that ran /flow:ship doesn't stop with that branch's commits unpushed or CI failing.
 
 Claude Code runs this whenever a session is about to stop, in every project flow is installed in. It
-acts only when the session ran /flow:ship or /flow:ship-spike. Exit 2 sends the session back, with
+acts only when the session ran /flow:ship or /flow:ship-spike on this branch. Exit 2 sends the session back, with
 stderr as the reason. Everything else exits 0 and lets it stop.
 
 Sending back a session that is waiting on a person is worse than missing an unfinished one, so every
@@ -13,7 +13,7 @@ doubt ends in "let it stop":
   - ship already recorded the failing CI by making the PR a draft: the fix now waits on the user's yes
   - gh, the network, or this hook's own notes aren't available (it says so)
 No word list knows every way to say "over to you". The cap covers the rest: one send-back per state
-(commit + problem), and MAX_SENDS in a session.
+(commit + problem), and MAX_SENDS in a session. After that it tells the user, once.
 
 It doesn't look at uncommitted edits: it can't tell the agent's from the user's.
 
@@ -32,9 +32,17 @@ MAX_SENDS = 5
 SHIP = ("flow:ship", "flow:ship-spike")
 PLUGIN = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-# Not waiting on a person: waiting on a machine, or saying there is no blocker.
+NEXT = {
+    "unpushed": "If they belong to that ship, continue it from the step where it stopped. If they're later work, or the "
+                "user wants them kept local, don't push: say so and stop.",
+    "ci": "Read the log, work out a fix, record it on the PR, and ask the user before pushing it. If you're waiting on "
+          "the user or can't go on, say what you need and stop.",
+}
+
+# Not waiting on a person: waiting on a machine, or saying there is no blocker. "Waiting on build approval" is a wait.
 NOT_A_WAIT = (
-    r"\b(?:wait\w*|await\w*)\s+(?:for|on)\s+(?:the\s+)?(?:ci|checks?|builds?|tests?|github|merge queue)\b"
+    r"\b(?:wait\w*|await\w*)\s+(?:for|on)\s+(?:the\s+)?(?:ci|checks?|builds?|tests?|github|merge queue)"
+    r"(?=[ \t]*(?:$|[\n.,;:!)]|(?:and|then)\b|to (?:finish|pass|complete|run|go|turn)\b))"
     r"|\b(?:no|zero|0|without(?:\s+any)?|not)\s+(?:\w+\s+)?block(?:ers?|ed|ing)\b")
 WAIT = (
     r"[?\uff1f\u061f]"
@@ -51,13 +59,18 @@ def waiting(message):
     return bool(re.search(WAIT, re.sub(NOT_A_WAIT, " ", text, flags=re.I), re.I))
 
 
-def shipped(transcript):
-    """Did this session run ship, by the agent's Skill call or by the user typing it?"""
-    typed = tuple("<command-name>/%s</command-name>" % s for s in SHIP)
+def ship_branches(transcript):
+    """-> [[branch ship was run on, the next branch the session moved to]], for the agent's Skill call or the
+    user typing it."""
+    found, typed = [], tuple("<command-name>/%s</command-name>" % s for s in SHIP)
     if not os.path.isfile(transcript):
-        return False
+        return found
     with open(transcript, encoding="utf-8", errors="replace") as f:
         for line in f:
+            if found and found[-1][1] is None:
+                m = re.search(r'"gitBranch":\s*"([^"]+)"', line)
+                if m and m.group(1) != found[-1][0]:
+                    found[-1][1] = m.group(1)
             if "flow:ship" not in line or not ('"Skill"' in line or "<command-name>" in line):
                 continue
             try:
@@ -67,15 +80,13 @@ def shipped(transcript):
                 continue
             if isinstance(content, str):
                 content = [{"type": "text", "text": content}]
-            for b in content if isinstance(content, list) else []:
-                if not isinstance(b, dict):
-                    continue
-                if kind == "assistant" and b.get("name") == "Skill" \
-                        and str((b.get("input") or {}).get("skill")).lstrip("/") in SHIP:
-                    return True
-                if kind == "user" and b.get("type") == "text" and any(t in b.get("text", "") for t in typed):
-                    return True
-    return False
+            if any(isinstance(b, dict) and (
+                    kind == "assistant" and b.get("name") == "Skill"
+                    and str((b.get("input") or {}).get("skill")).lstrip("/") in SHIP
+                    or kind == "user" and b.get("type") == "text" and any(t in b.get("text", "") for t in typed))
+                   for b in (content if isinstance(content, list) else [])):
+                found.append([entry.get("gitBranch"), None])
+    return found
 
 
 def run(cwd, *cmd):
@@ -106,34 +117,34 @@ def recorded(pr):
 
 
 def problem(cwd, head):
-    """-> (what is unfinished, why nothing could be checked). At most one is non-empty."""
+    """-> ("unpushed" | "ci" | "unchecked" | "", what is wrong)"""
     from subprocess import SubprocessError
     try:
         r = run(cwd, "gh", "pr", "view", "--json",
                 "number,state,isDraft,body,headRefOid,statusCheckRollup,mergeStateStatus")
     except FileNotFoundError:
-        return "", "gh isn't installed"
+        return "unchecked", "gh isn't installed"
     except (OSError, SubprocessError):
-        return "", "GitHub didn't answer"
+        return "unchecked", "GitHub didn't answer"
     pr = None
     if r.returncode == 0:
         try:
             pr = json.loads(r.stdout)
         except ValueError:
-            return "", "GitHub's answer couldn't be read"
+            return "unchecked", "GitHub's answer couldn't be read"
     elif "no pull requests found" not in r.stderr:
-        return "", "gh couldn't read this branch's PR"
+        return "unchecked", "gh couldn't read this branch's PR"
     if pr and pr.get("state") != "OPEN":
         return "", ""
     if not pr or pr.get("headRefOid") != head:
         ahead = run(cwd, "git", "rev-list", "--count", "HEAD", "--not", "--remotes").stdout.strip()
         if ahead.isdigit() and int(ahead):
-            return "%s commit%s not pushed" % (ahead, " is" if ahead == "1" else "s are"), ""
+            return "unpushed", "%s commit%s not pushed" % (ahead, " is" if ahead == "1" else "s are")
     if pr and not recorded(pr):
         result = ci(pr)
         if result["state"] == "failing":
-            return "CI is failing on PR #%s (%s)" % (
-                clean(pr.get("number")), ", ".join(sorted({clean(f["name"]) for f in result["failing"]}))), ""
+            return "ci", "CI is failing on PR #%s (%s)" % (
+                clean(pr.get("number")), ", ".join(sorted({clean(f["name"]) for f in result["failing"]})))
     return "", ""
 
 
@@ -153,31 +164,42 @@ def main():
     cwd, session = event.get("cwd") or "", str(event.get("session_id") or "")
     if event.get("background_tasks") or event.get("session_crons") or not session:
         return 0
-    if not shipped(event.get("transcript_path") or "") or waiting(event.get("last_assistant_message") or ""):
+    ships = ship_branches(event.get("transcript_path") or "")
+    if not ships or waiting(event.get("last_assistant_message") or ""):
         return 0
     branch = run(cwd, "git", "symbolic-ref", "--short", "-q", "HEAD").stdout.strip()
     head = run(cwd, "git", "rev-parse", "HEAD").stdout.strip()
-    if not branch or not head:
+    default = run(cwd, "git", "symbolic-ref", "--short", "-q", "refs/remotes/origin/HEAD").stdout.strip()
+    trunks = {"main", "master", default.split("/", 1)[-1]}
+    # Started on the default branch, ship makes a new one first. No branch recorded: any but the default.
+    if not branch or not head or branch in trunks \
+            or not any((later if at in trunks else at) in (branch, None) for at, later in ships):
         return 0
-    found, unchecked = problem(cwd, head)
-    if unchecked:
-        return tell_user("Didn't check whether this ship finished: %s. Check the PR's CI yourself." % unchecked)
-    if not found:
+    if "last_assistant_message" in event:
+        kind, what = problem(cwd, head)
+    else:
+        kind, what = "unchecked", "Claude Code didn't pass on the last message"
+    if not kind:
         return 0
-    state, notes = "%s %s" % (head, found), notes_file(session)
+    state, path = kind if kind == "unchecked" else "%s %s" % (head, kind), notes_file(session)
     try:
-        sent = json.loads(notes.read_text(encoding="utf-8")) if notes.exists() else []
-        if state in sent or len(sent) >= MAX_SENDS:
-            return tell_user("Stopped with this unfinished: %s." % found)
-        notes.parent.mkdir(parents=True, exist_ok=True)
-        notes.write_text(json.dumps(sent + [state]), encoding="utf-8")
-    except (OSError, ValueError, TypeError):
-        return tell_user("Stopped with this unfinished: %s. (flow couldn't save its notes, so it didn't "
-                         "send the session back.)" % found)
-    print("[flow] This ship isn't finished: %s. Pick the ship up from there: push the commits, or for failing CI "
-          "work out the fix, record it on the PR and ask before pushing it. If you're waiting on the user, or "
-          "can't go on, say what you need from them and stop. You won't be sent back for this again." % found,
-          file=sys.stderr)
+        notes = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"sent": [], "told": []}
+        send = kind != "unchecked" and state not in notes["sent"] and len(notes["sent"]) < MAX_SENDS
+        if not send and state in notes["told"]:
+            return 0
+        notes["sent" if send else "told"].append(state)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(notes), encoding="utf-8")
+    except (OSError, ValueError, TypeError, KeyError):
+        send = False
+    if kind == "unchecked":
+        return tell_user("Couldn't check whether this ship finished: %s. Check that your commits are pushed and the "
+                         "PR's checks pass." % what)
+    if not send:
+        return tell_user('This session ran /flow:ship and stopped, but %s. Say "continue the ship" to pick it up, '
+                         "or ignore this if you meant to leave it." % what)
+    print("[flow] This session ran /flow:ship, and %s. %s You won't be sent back for this again."
+          % (what, NEXT[kind]), file=sys.stderr)
     return 2
 
 

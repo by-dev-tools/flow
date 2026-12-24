@@ -29,13 +29,14 @@ skip: which flow reviewed a PR, whether a ship really finished, and the commands
    user. `plugin-provenance.py` sits in `ship/`; the orchestrator approved the change, in its own commit.
 2. *Drift check in CI.* `dev-docs/check-flow-drift.py`, a step in the required `security` job beside the deleted-docs
    check. It reads the version row from the live PR body and passes when that commit is on `main` and at most **3
-   plugin commits** (commits touching `plugins/flow`) behind the point the branch left `main`. No row, `UNKNOWN`, a bare version number
+   plugin commits** (commits touching `plugins/flow`) behind the point the branch left `main` (as `main` is now, so a stacked PR or a re-run isn't failed for its old base). No row, `UNKNOWN`, a bare version number
    with no commit, or a commit that isn't on `main` all fail as "not verified". `docs: land` PRs (title, branch, same repo, and only `dev-docs/`
    files) and `/flow:contribute` PRs (title and label) pass with a note. Skipped in the merge queue. The job's checkout
    gets the full history, which counting commits needs.
    For cloud workspaces: the two setup-script lines go in `CONTRIBUTING.md`; a Conductor admin has to paste them.
 3. *Stop hook.* `plugins/flow/hooks/hooks.json` (which Claude Code loads by itself) and `finish-check.py`. It acts only in a session
-   that ran `/flow:ship` or `/flow:ship-spike`, and sends it back (exit 2) for commits that aren't pushed or for failing CI on the branch's open PR.
+   that ran `/flow:ship` or `/flow:ship-spike`, and sends it back (exit 2) for commits that aren't pushed or for failing CI on the open PR of the branch ship ran on. Later work on
+   another branch is left alone.
    It lets the session stop when: background work or a wake-up is pending; the last message asks a question, waits on a person, or states a blocker; the PR is merged or
    closed, or is a draft in which ship already listed the failing CI for the user to decide; it already sent the session back for this same state, or 5 times in all; or `gh`, the network or its own state file isn't available
    (it says why). CI status comes from `ship-readiness.py`'s existing classifier, so there is one definition of "failing".
@@ -76,6 +77,7 @@ the agent's from the user's).
 - [x] **Each waiting case stays stopped, over the same failing CI:** a plan or prototype approval, a merge decision, a question, a stated
       blocker, a draft that already lists the failure, running background work, a scheduled wake-up. *Pinned by:* the same harness's fixtures, each paired with the message minus its wait, which is sent back.
 - [x] **A ship that is pushed and green, or whose checks are still running, stays stopped.** *Pinned by:* the same harness's fixtures.
+- [x] **Work after the ship on another branch, or on the default branch, is left alone.** *Pinned by:* the same harness's fixtures, eight sequences of branches.
 - [x] **A waiting message in words the hook doesn't know costs one extra turn at most.** *Pinned by:* the same harness's fixtures: second stop, same state, stays stopped; a new
       commit that is still red is sent back again, up to 5.
 - [x] **With no `gh`, no network or an unwritable state file, the session stops and the reason is shown.** *Pinned by:* the same harness's fixtures.

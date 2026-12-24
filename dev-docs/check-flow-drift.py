@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fail a PR whose review pipeline ran on an old flow, or can't show which flow ran.
 
-    check-flow-drift.py --pr-file <the PR as GitHub's API returns it> [--base REF --head REF]
+    check-flow-drift.py --pr-file <the PR as GitHub's API returns it> [--main REF --head REF]
     check-flow-drift.py --selftest
 
 `/flow:ship` writes a row into the PR body naming the commit of the flow copy that ran. This passes
@@ -38,9 +38,10 @@ MAX_BEHIND = 3
 LABEL = "Flow version that ran this pipeline"
 ROW = re.compile(r"^\s*\|\s*" + re.escape(LABEL) + r"\s*\|([^|\n]*)\|", re.M)
 COMMIT = re.compile(r"(?<![0-9A-Za-z.])[0-9a-f]{7,40}(?![0-9A-Za-z.])")
-FIX = ("Update flow (claude plugin marketplace update flow && claude plugin update flow@flow), start a "
-       "new session, and run /flow:ship again. It rewrites the row. Then re-run this job: editing the "
-       "body does not.")
+FIX = ("To fix it, update flow (claude plugin marketplace update flow && claude plugin update flow@flow), start a "
+       "new session, and run /flow:ship again. It rewrites the row. Then re-run this job from the PR's Checks "
+       "tab: editing the body doesn't start it. A `docs: land` PR passes without a row while it touches only "
+       "dev-docs/, and a /flow:contribute PR once a maintainer adds the flow-contribution label.")
 
 
 class Broken(Exception):
@@ -77,9 +78,10 @@ def exempt(pr, files):
     return ""
 
 
-def verdict(pr, base, head, cwd="."):
-    """-> (ok, message)"""
-    left_main = git("merge-base", base, head, cwd=cwd)
+def verdict(pr, main, head, cwd="."):
+    """-> (ok, message). `main` is main as it is now, not the PR's base: a re-run keeps the old base, and a
+    stacked PR's base is another branch. Either can lack the commit of a flow that's up to date."""
+    left_main = git("merge-base", main, head, cwd=cwd)
     files = git("diff", "--name-only", "--no-renames", left_main, head, cwd=cwd).splitlines()
     why = exempt(pr, files)
     if why:
@@ -94,7 +96,7 @@ def verdict(pr, base, head, cwd="."):
             return False, "the version row names no commit, so which flow reviewed this PR is not verified."
         ran = m.group()
         try:
-            git("merge-base", "--is-ancestor", ran, base, cwd=cwd)
+            git("merge-base", "--is-ancestor", ran, main, cwd=cwd)
         except Broken:
             return False, f"flow {ran} ran, and that commit is not on main, so its age is not verified."
         behind = int(git("rev-list", "--count", f"{ran}..{left_main}", "--", PLUGIN, cwd=cwd))
@@ -147,6 +149,9 @@ def selftest():
         for name, path in (("code", f"{PLUGIN}/b"), ("docs", "dev-docs/plan.md")):
             git("checkout", "-qb", name, fork, cwd=d)
             branches[name] = commit(path)
+        git("checkout", "-qb", "stacked", branches["code"], cwd=d)
+        for _ in range(5):                          # a parent PR's own plugin commits aren't on main
+            branches["stacked"] = commit(f"{PLUGIN}/c")
         git("checkout", "-q", "main", cwd=d)
         for _ in range(5):                          # main moves on after the branch left
             later = commit(f"{PLUGIN}/a")
@@ -163,6 +168,7 @@ def selftest():
             ("exactly 3 behind", "code", {"body": row(plugin[2][:12])}, True, "3 plugin commits"),
             ("4 behind", "code", {"body": row(plugin[1][:12])}, False, "4 plugin commits"),
             ("newer than the branch", "code", {"body": row(later)}, True, "0 plugin commits"),
+            ("stacked on another PR", "stacked", {"body": good}, True, "0 plugin commits"),
             ("an old numbered install", "code", {"body": row(f"1.70.0 (`{plugin[5][:7]}`)")}, True, ""),
             ("flow's own rendering", "code", {"body": real_row(plugin[5])}, True, "0 plugin commits"),
             ("no row", "code", {"body": "Summary\n"}, False, "no 'Flow version"),
@@ -196,8 +202,8 @@ def selftest():
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--pr-file")
-    # In CI, HEAD is GitHub's trial merge: first parent main, second parent the PR.
-    ap.add_argument("--base", default="HEAD^1")
+    ap.add_argument("--main", default="origin/main")
+    # In CI, HEAD is GitHub's trial merge, and its second parent is the PR.
     ap.add_argument("--head", default="HEAD^2")
     ap.add_argument("--selftest", action="store_true")
     a = ap.parse_args()
@@ -209,7 +215,7 @@ def main():
         pr = json.loads(Path(a.pr_file).read_text(encoding="utf-8"))
         if not isinstance(pr, dict) or "body" not in pr:
             raise Broken("the PR file is not a pull request")
-        ok, msg = verdict(pr, a.base, a.head)
+        ok, msg = verdict(pr, a.main, a.head)
         print(f"[flow-drift] OK: {msg}" if ok else f"::error::{msg} {FIX}")
         return 0 if ok else 1
     except (Broken, OSError, ValueError) as exc:

@@ -28,7 +28,7 @@ DONE = "Shipped. The PR is open, staff review found no blockers, and it's ready 
 FAILED = [{"__typename": "CheckRun", "name": "evals", "status": "COMPLETED", "conclusion": "FAILURE"}]
 PASSED = [{**FAILED[0], "conclusion": "SUCCESS"}]
 RUNNING = [{**FAILED[0], "status": "IN_PROGRESS", "conclusion": ""}]
-SKILL = {"type": "assistant", "message": {"content": [
+SKILL = {"type": "assistant", "gitBranch": "feature", "message": {"content": [
     {"type": "tool_use", "name": "Skill", "input": {"skill": "flow:ship"}}]}}
 
 checks: list[tuple[bool, str]] = []
@@ -69,14 +69,15 @@ class Session:
             "number": 7, "state": state, "isDraft": draft, "body": body, "headRefOid": git(self.repo, "rev-parse", "HEAD"),
             "statusCheckRollup": list(rollup), "mergeStateStatus": "BLOCKED"}))
 
-    def stop(self, message=DONE, path=None, data=None, **event):
+    def stop(self, message=DONE, path=None, data=None, drop=(), **event):
         env = {**os.environ, "CLAUDE_PLUGIN_ROOT": str(PLUGIN), "HOME": str(self.td),
                "CLAUDE_PLUGIN_DATA": str(data or self.td / "data"),
                "PATH": path or f"{self.bin}{os.pathsep}{os.environ['PATH']}"}
         p = subprocess.run(["/bin/sh", "-c", COMMAND], env=env, capture_output=True, text=True, input=json.dumps({
-            "session_id": "s-1", "cwd": str(self.repo), "transcript_path": str(self.transcript),
-            "hook_event_name": "Stop", "last_assistant_message": message, "background_tasks": [],
-            "session_crons": [], **event}))
+            k: v for k, v in {
+                "session_id": "s-1", "cwd": str(self.repo), "transcript_path": str(self.transcript),
+                "hook_event_name": "Stop", "last_assistant_message": message, "background_tasks": [],
+                "session_crons": [], **event}.items() if k not in drop}))
         return p.returncode, p.stdout, p.stderr
 
 
@@ -95,12 +96,12 @@ def stopped(result):
 
 def test_unfinished_ship_is_sent_back():
     r = session().stop()
-    check(sent_back(r, "CI is failing", "#7", "evals", "say what you need"), "failing CI", r)
+    check(sent_back(r, "CI is failing", "#7", "evals", "ask the user before pushing", "say what you need"), "failing CI", r)
     s = session()
     s.pr(PASSED)
     s.commit()
     r = s.stop()
-    check(sent_back(r, "1 commit is not pushed"), "unpushed commit, PR open", r)
+    check(sent_back(r, "1 commit is not pushed", "don't push"), "unpushed commit, PR open", r)
     s = session()
     s.commit()
     s.commit()
@@ -117,6 +118,8 @@ def test_waiting_stays_stopped():
         "merge decision": ("CI fails on a flaky check.", "Waiting on you to decide whether to merge anyway."),
         "question": ("The two fixes trade speed for safety.", "Which one do you want?"),
         "a numbered decision list": ("The PR is a draft.", "**Decisions for you**, answer by number."),
+        "a person deciding about CI": ("The evals job fails.", "I'm waiting for the CI decision from you."),
+        "an approval that names a build": ("The evals job fails.", "Waiting on build approval from the release team."),
         "stated blocker": ("The evals job fails.", "Blocked: it needs a secret I don't have."),
         "can't go on": ("The evals job fails.", "I can't fix this without access to the runner."),
         "asked to stop": ("The evals job fails.", "Stopped here, as you asked."),
@@ -158,7 +161,7 @@ def test_ship_already_handed_the_failure_over():
 
 
 def test_these_are_not_waits():
-    for m in ("Waiting for CI to finish.", "No open blockers, 0 blockers left.", "",
+    for m in ("Waiting for CI to finish.", "Waiting on the checks.", "Waiting for CI\n\nAll reviews passed.", "No open blockers, 0 blockers left.", "",
               "See `is it done?` and https://x.test/?q=1."):
         check(sent_back(session().stop(m)), f"not a wait: {m!r}")
 
@@ -172,12 +175,39 @@ def test_finished_or_running_stays_stopped():
         check(r == (0, "", ""), f"{name}: stays stopped, silently", r)
 
 
+def test_only_the_shipped_branch():
+    """Work after the ship, on another branch or the default one, is not this hook's business."""
+    for name, start, moves, back in (
+            ("the shipped branch", "feature", [], True),
+            ("the next task's branch", "feature", ["next-task"], False),
+            ("back on the shipped branch", "feature", ["next-task", "feature"], True),
+            ("the default branch", "feature", ["main"], False),
+            ("ship started on the default branch and made one", "main", ["made-by-ship"], True),
+            ("then a second task", "main", ["made-by-ship", "next-task"], False),
+            ("ship on the default branch, nothing made", "main", [], False),
+            ("no branch recorded", None, ["next-task"], True)):
+        lines = [{**SKILL, "gitBranch": start}] + [{"type": "user", "gitBranch": b} for b in moves]
+        if start is None:
+            lines = [{k: v for k, v in x.items() if k != "gitBranch"} for x in lines]
+        s = session(transcript=lines)
+        now = (moves or [start])[-1]
+        if now != "feature":
+            git(s.repo, "checkout", "-qb", now)
+        s.commit()
+        s.pr(error=f'no pull requests found for branch "{now}"')
+        r = s.stop()
+        check(sent_back(r, "not pushed") if back else r == (0, "", ""), f"{name}: {'sent back' if back else 'left alone'}", r)
+
+
 def test_cap():
     """A wait in words the hook doesn't know costs one turn, and real progress gets a fresh look."""
     s, words = session(), "The colour pick is with Ben."
     check(sent_back(s.stop(words)), "unknown wording is sent back once")
     r = s.stop(words)
-    check(stopped(r) and "Stopped with this unfinished" in r[1], "the same state is never sent back twice", r)
+    check(stopped(r) and "continue the ship" in r[1], "the same state is never sent back twice", r)
+    check(s.stop(words) == (0, "", ""), "and the user is told once")
+    s.pr(FAILED + [{**FAILED[0], "name": "lint"}])
+    check(s.stop(words) == (0, "", ""), "another check failing on the same commit is the same state")
     for i in range(2, 7):
         s.commit()
         git(s.repo, "push", "-q")
@@ -195,13 +225,16 @@ def test_cannot_check_means_stop_and_say_so():
         (nogh / tool).symlink_to(shutil.which(tool))
     r = s.stop(path=str(nogh))
     check(stopped(r) and "gh isn't installed" in json.loads(r[1])["systemMessage"], "no gh", r)
+    check(s.stop(path=str(nogh)) == (0, "", ""), "said once a session")
     s.pr(error="error connecting to api.github.com")
-    r = s.stop()
+    r = s.stop(session_id="s-2")
     check(stopped(r) and "couldn't read" in json.loads(r[1])["systemMessage"], "no network", r)
     s.pr(FAILED)
     (s.td / "file").write_text("")
     r = s.stop(data=s.td / "file")
-    check(stopped(r) and "couldn't save its notes" in json.loads(r[1])["systemMessage"], "notes can't be saved", r)
+    check(stopped(r) and "CI is failing" in json.loads(r[1])["systemMessage"], "notes can't be saved", r)
+    r = s.stop(drop=["last_assistant_message"], session_id="s-3")
+    check(stopped(r) and "last message" in json.loads(r[1])["systemMessage"], "no last message in the event", r)
     check(sent_back(s.stop()), "the same session with notes that save is sent back")
     empty = s.td / "empty"
     empty.mkdir()
