@@ -39,8 +39,10 @@ two setup-script lines, now in `CONTRIBUTING.md`. An organization admin has to p
    *Tradeoff:* rebasing after the pipeline ran raises the count, so a long-lived PR may have to run ship again. That's right: its reviewers never saw the newer flow.
 2. **Counted to where the branch left `main`, not to `main` now.** Otherwise a PR would go red because other PRs merged.
    "On `main`" is tested against `main` as it is now. The PR's recorded base would fail a stacked PR, and a PR that had just followed the check's own advice to update.
-3. **The two exempt kinds need more than a title.** `docs: land` also needs its branch name, the same repo, and only `dev-docs/` files. `/flow:contribute` needs its label, which only a maintainer can
-   add. The check guards against forgetting, not lying: anyone can type a row.
+3. **The two exempt kinds need more than a title.** `/flow:contribute` needs its label, which only a maintainer can add. A PR from GitHub's Revert button (Ben's call) needs GitHub's title and
+   branch name, this repo, and content that is exactly the merged PR taken back out. People push more commits onto revert branches, and title and branch alone would let that new code through.
+   Fourteen real reverts from a public repo that squash-merges, and all 5 of our last 25 PRs that still reverted cleanly, came out exempt. It finds the merged commit by the `(#N)` a squash merge
+   adds, so a merge commit isn't recognized. `docs: land` PRs were exempt until #202 removed `/flow:land`; docs PRs now go through `/flow:ship` like any other. The check guards against forgetting, not lying: anyone can type a row.
 4. **The Stop hook lets go on any doubt.** Ben's rule is that looping a session that is waiting on him is worse than no hook. No word list knows every way to say
    "over to you", so the cap does the real work: one send-back per commit for failing CI, one per branch for unpushed commits, five per session. A wait it misses costs one turn.
    *Tradeoff:* a ship that says "waiting for your review" over failing CI is let go. The PR's own red check still shows.
@@ -62,7 +64,7 @@ two setup-script lines, now in `CONTRIBUTING.md`. An organization admin has to p
 repo the line under it says CI will fail the PR instead of "nothing here blocks this merge".
 *Kept:* the currency hook still never runs code from the checkout.
 
-**Verified.** Each check's evals include the case it must catch, and 52 mutations across the three (each condition, cap and exemption broken in turn) were all caught.
+**Verified.** Each check's evals include the case it must catch, and mutations across the three (each condition, cap and exemption broken in turn) were all caught.
 Reverting either reader's fix turns its fixture red. The deny rules were also tried live here, in bypass-permissions mode against a throwaway remote: `push --force`, `push origin +main`, `reset --hard` and a
 `.env` read were refused; `--force-with-lease` wasn't. `claude plugin details` lists the hook, and `claude auto-mode config` shows the new rule beside the 72 built-in ones.
 
@@ -71,8 +73,8 @@ defaults cover it. Each is written in its file.
 
 ### Follow-ups
 
-- **Reverts and outside contributors have no path through the drift check** but a maintainer running `/flow:ship` on the PR. Whether to exempt GitHub's
-  revert PRs, and what `CONTRIBUTING.md` promises people who don't use flow, are Ben's calls. One line each once decided.
+- **Outside contributors have no path through the drift check** but a maintainer running `/flow:ship` on the PR. What `CONTRIBUTING.md` promises people who don't use flow is Ben's call.
+- **A revert still fails the deleted-docs check** when it removes the PR's history and changelog files. Whoever reverts adds a `Deletes: <path>` line for each to the PR body and re-runs the job.
 - **The Stop hook has no switch of its own.** Turning it off means disabling the plugin or all hooks. Add one if someone asks.
 - **Saying no to the safety rules isn't remembered**, so `/flow:doctor` asks again each run. Surfaces when: `skills/doctor/`.
 - **Two more readers still take every registry entry:** `audit-skips/SKILL.md` and `lib/profile.py`. And no reader honors `CLAUDE_CONFIG_DIR` for the registry.

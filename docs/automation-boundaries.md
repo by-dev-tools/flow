@@ -16,9 +16,9 @@ There is no MANUAL-only skill: every skill is at least model-invocable. Two thin
 
 Install flow, open a session, and say "build me X" with no slash commands, and Claude may load `/flow:flow` or one of the four rule-skills. Their descriptions are always in its context; whether it pulls one in is its judgment, not a path match (a plugin cannot ship path-activated rules — see § "Rules" in `plugins/flow/docs/workflow.md`). To be sure, type `/flow:flow` and what you want.
 
-If it loads `/flow:flow`, it writes a plan or a prototype and asks for your approval before it builds. After your yes it goes on to what you asked for, which can include pushing a branch and opening a pull request. It never merges. The plugin's one hook does nothing in a session that hasn't run `/flow:ship` or `/flow:ship-spike`.
+If it loads `/flow:flow`, it writes a plan or a prototype and asks for your approval before it builds. After your yes it goes on to what you asked for, which can include pushing a branch and opening a pull request. It never merges.
 
-Otherwise nothing else runs: no audit, plan critique, review, verify-build or ship pipeline, until you or a phrase trigger invokes it. The plugin registers no hooks by default.
+Otherwise nothing else runs: no audit, plan critique, review, verify-build or ship pipeline, until you or a phrase trigger invokes it. The plugin has one hook, on by default. It does nothing until a session runs `/flow:ship` or `/flow:ship-spike`.
 
 `/flow:critique-plan`, `/flow:audit-plan`, `/flow:audit-completion`, and `/flow:ship-spike` are all model-invocable within a driven loop (Claude fires them at the plan / present / spike-end points), but none of them starts from a bare request on its own. `/flow:ship` runs only after the loop has been driven all the way to Step 8; it won't start itself from a cold request either.
 
