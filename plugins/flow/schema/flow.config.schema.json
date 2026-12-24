@@ -17,7 +17,7 @@
     },
     "typecheckCmd": {
       "type": "string",
-      "description": "Shell command to run as the project's typecheck. Run via `sh -c` (NOT eval) by /flow:ship Step 3 and /flow:ship-spike Step 2 (one-shot after reviewer fixes). UNSET behavior: each invoking skill prints a loud ⚠️ warning, never silently no-ops. Project owns this string at the same trust level as package.json scripts or pre-commit hooks. Precedence vs `preflightCmd`: if both are set, BOTH run (preflightCmd at Step 1c with bounded retry; typecheckCmd at Step 3 one-shot after reviewer fixes). To use only one, set the other to empty or unset.",
+      "description": "Shell command to run as the project's typecheck. Run via `sh -c` (NOT eval) by /flow:ship Step 3 (after reviewer fixes) and /flow:ship-spike Step 2 (every spike). UNSET behavior: each invoking skill prints a loud ⚠️ warning, never silently no-ops. Project owns this string at the same trust level as package.json scripts or pre-commit hooks. Precedence vs `preflightCmd`: if both are set, BOTH run (preflightCmd at Step 1c with bounded retry; typecheckCmd at Step 3 one-shot after reviewer fixes). To use only one, set the other to empty or unset.",
       "examples": ["npm run typecheck", "pnpm typecheck", "tsc --noEmit", "cargo check --workspace"]
     },
     "preflightCmd": {

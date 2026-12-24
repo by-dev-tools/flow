@@ -160,7 +160,7 @@ Spawn both in **one tool message**, fresh context, against the rendered prototyp
 | Design engineer | `flow:lens-design-engineer` | geometry, spacing rhythm, palette fidelity, motion quality, token use vs hardcoded values |
 | UX designer | `flow:lens-ux-designer` | empty/loading/error states, keyboard reachability, focus, contrast, copy |
 
-Give each the **absolute path** to `$PROTO_DIR/prototype.html`, the design-language doc path, **`$PROTO_DIR/brief.md`**, and the workspace identity (`repo=… branch=… head=…`). The brief matters: it holds *Constraints* and *Deliberately excluded*, and without it the UX lens will flag states the brief deliberately scoped out — the same noise the "prototype under iteration" calibration exists to suppress, arriving through a different door. Iterate on what they find, then present.
+Give each the **absolute path** to `$PROTO_DIR/prototype.html`, the design-language doc path, **`$PROTO_DIR/brief.md`**, and the workspace identity (`repo=… branch=… head=…`). The brief matters: it holds *Constraints* and *Deliberately excluded*, and without it the UX lens will flag states the brief deliberately scoped out on purpose. Iterate on what they find, then present.
 
 **This is not a verdict, and the distinction matters.** FB-0066 forbids an implementer *self-certifying* shipped visual work from frames it read itself. Nothing here is certified: the verdict at gate 1 is the **human's**. This pass exists to raise the floor before spending their attention. Run it once on the candidate you intend to present — not once per edit.
 

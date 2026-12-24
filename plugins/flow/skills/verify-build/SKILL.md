@@ -215,7 +215,6 @@ if [ -n "$PLATFORM" ]; then
     case "$TC_RC" in
       0)
         echo "[verify-build] This machine cannot build the $PLATFORM target — $TC_REASON; skipping."
-        echo "[verify-build] Hand this to /flow:ship Step 2a.1 as: skip_reason=\"$TC_REASON\""
         exit 0
         ;;
       1) : ;;  # toolchain present, or platform not toolchain-gated — run the gate.

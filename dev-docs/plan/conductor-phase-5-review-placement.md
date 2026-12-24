@@ -97,7 +97,25 @@ would make this diff too big to review whole. `CLAUDE.md`'s layout table (rows l
       the shipped tree, and fails on a planted mention.
 - [x] Every skill that names a reviewer agent names one that exists. *Verify:* `run_review_evals.py` checks each `agent:`
       line against `agents/`.
-- [x] The PR lists every check that moved and where it went, and the net line change for the plugin and for evals
+- [x] On a rendered prototype with a missing state and an off-system color, the UX reader reports the state, the design engineer
+      reports the color, and neither flags what the brief rules out. *Verify:* one live run, recorded and scored.
+- [x] On code with a planted bug and an unbuilt plan line, `correctness` and `plan match` each report theirs; sound code passes.
+      *Verify:* live runs `code-flawed` and `code-sound`, recorded and scored.
+- [x] `Mode: spike` leaves out `correctness` and nothing else; two modes, or none, get every lens. *Verify:* `run_review_evals.py`.
+- [x] Failing tests exit non-zero and keep the verdict open; a run just before the commit counts for that code and not for later
+      code; a docs-only change runs none. *Verify:* `run_review_evals.py`.
+- [x] Uncommitted code, a missing base, a file name that would write into a reader's job, or a report, link or build check the
+      branch brought with it is refused, never clean. *Verify:* `run_review_evals.py`.
+- [x] A finding that isn't in the report's shape, or a security question that doesn't say what it needs, makes the lens
+      `unknown`, never a pass. *Verify:* `run_review_evals.py`, six wrong shapes and two wrong verbs.
+- [x] A lens is dropped only by a line on the profile's page. A made-up line, or a repo with no profile, is refused. When flow can't read
+      the page, the verdict says nobody checked the quote. A lens the person names runs, and an answered question clears only through a
+      new read. *Verify:* `run_review_evals.py`.
+- [x] A lens the author read alone can't produce a clean verdict, in ship or ship-spike. *Verify:* `run_review_evals.py`.
+- [x] ship-spike runs `typecheckCmd` whether or not the review led to a fix. *Verify:* `run_review_evals.py`.
+- [x] After three rounds that aren't clean, the review stops and hands over what is left. *Verify:* read `skills/review/SKILL.md`; this
+      cap is a sentence, not code.
+- [ ] The PR lists every check that moved and where it went, and the net line change for the plugin and for evals
       separately, with the plugin smaller. *Verify:* the PR body.
 
 ### Assumptions
@@ -149,6 +167,14 @@ would make this diff too big to review whole. `CLAUDE.md`'s layout table (rows l
 
 - A state in the design report can share a finding with others, if the finding names each one. The first live reads did this and
   were thrown out.
+- The lines about prototypes, spikes, tests, refusals, report shapes, the profile, self-reads, typecheck and rounds came
+  from the first review of this branch: the work was there or got fixed, the plan hadn't said so. Reworded, not newly scoped.
+- The old reviewers read once, because a loop on a reviewer's words can be gamed. The new stage may read up to three times. That is
+  safe because each round is a new reader, who reads only what changed and judges again what the last one found.
+- Not carried over: `/flow:staff-review`'s own stop on a branch behind the default one (this stage compares from the merge base, and
+  ship still checks), its notes on an open PR, and ship's Step 1.0 list of steps it assumed had run. That list gated nothing.
+- The build is now committed before it is reviewed, so a secret the review finds would go out with the push. Ship takes it out of
+  the unpushed commits first, or stops. This keeps what was true before; whether a known secret should also stop the PR is Ben's.
 - A plan reader holds a plan up only for a choice the plan leaves open and that would cost a rebuild.
 
 ## Open questions

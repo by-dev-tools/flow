@@ -284,6 +284,16 @@ def test_check():
         rc = run(root, "check", "--for", "merge", "--docs-dir", "handbook")
         check("any-other-picture-does", rc[0] == 1 and "logo.png" in rc[1], rc)
         (root / "logo.png").unlink()
+        # The lessons ship saves are its own writing too. A name git would print in quotes is still the file it is.
+        (root / ".flow-lessons").mkdir()
+        (root / ".flow-lessons/a.json").write_text("{}\n")
+        rc = run(root, "check", "--for", "merge", "--docs-dir", "handbook")
+        check("saved-lessons-do-not-make-a-row-old", rc[0] == 0, rc)
+        for odd in ('ch"ange.py', "changelog/é \"x\".md"):
+            (root / odd).write_text("x\n")
+            rc = run(root, "check", "--for", "merge", "--docs-dir", "handbook")
+            check(f"an-odd-name-is-read-as-it-is-{odd}", (rc[0] == 1 and odd in rc[1]) if odd.endswith(".py") else rc[0] == 0, rc)
+            (root / odd).unlink()
         # Only doc files count as docs there.
         (root / "changelog/run.py").write_text("x\n")
         rc = run(root, "check", "--for", "merge", "--docs-dir", "handbook")

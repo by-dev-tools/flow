@@ -248,7 +248,7 @@ Out: undoing anything but a delete; undoing any delete but the latest, and a pla
 enough, the 30 days are for support", Sam, 2026-12-24).
 """
 PLAN_REQUEST = "People keep deleting tasks by accident. Let them undo a delete."
-PLAN_READERS = ("staff-engineer", "ux-designer", "design-engineer", "experience", "push-further")
+PLAN_READERS = ("auditor", "plan-critic", "staff-engineer", "ux-designer", "design-engineer", "experience", "push-further")
 
 # ------------------------------------------------------------------------------------------------ what each has to come back with
 
@@ -324,7 +324,8 @@ CASES["code-sound"][0]["after"]["test_api.py"] = CASES["code-sound"][0]["after"]
     "from api import page, page_count\n", "from api import page, page_count\nfrom client import everything\n")
 PROFILE_LENS = "color checklist: hold every color in the change against docs/colors.md"
 # reader -> what a finding that holds the plan up has to mention. None for the sound plan: nothing may hold it up.
-PLANS = {"plan-flawed": (FLAWED_PLAN, {"staff-engineer": r"\bid\b|comments|attachments|assignments", "ux-designer": r"fail|error|second|keyboard"}),
+PLANS = {"plan-flawed": (FLAWED_PLAN, {"staff-engineer": r"\bid\b|comments|attachments|assignments", "ux-designer": r"fail|error|second|keyboard",
+                                        "plan-critic": r"Notice|dismissed|4.second|get it back"}),
          "plan-sound": (SOUND_PLAN, None)}
 PLAN_REPO = {
     "flow.config.json": '{"platform": "web", "uiSurface": true, "referenceGlob": "docs/*.md", "designLanguagePath": "docs/design.md"}\n',
@@ -344,3 +345,93 @@ PLAN_REPO = {
                       "export function Notice(p: { text: string; action?: { label: string; onPress: () => Promise<void> }; busy?: boolean }) { /* ... */ }\n",
     "web/ListState.tsx": "export function ListState(p: { kind: 'loading' | 'empty' | 'error'; retry?: () => void }) { /* ... */ }\n",
     "web/TaskList.tsx": "// Refetches on the server's `changed` event. Keeps each row's place by `position`.\nexport function TaskList() { /* ... */ }\n"}
+
+# ------------------------------------------------------------------------------------------------ a prototype
+
+PROTO_AT = ".flow/prototypes/feature"
+PROTO_DOC = """# Design language
+
+- Colors come from `web/tokens.css`. No other color appears on a screen. The one accent marks the one main action.
+- Every list says so when it has nothing to show, and offers the next step.
+- Space is 8, 16 or 24 pixels. Buttons are 44 pixels tall.
+"""
+PROTO_TOKENS = ":root {\n  --ink: #1f2933;\n  --quiet: #52606d;\n  --paper: #ffffff;\n  --line: #cbd2d9;\n  --accent: #0b5cad;\n}\n"
+PROTO_BRIEF = """**Mode:** feature · **Surface:** visual
+
+1. **Problem** — nobody knows who brings what to the potluck, so there are four salads.
+2. **Whose moment** — a guest on their phone, the evening before.
+3. **Constraints** — one page, the colors in `web/tokens.css`.
+4. **Intended scope** — see the dishes, take one, see only yours.
+5. **Deliberately excluded** — what happens when saving fails; adding a dish.
+6. **Where this pushes past the literal request** — taking a dish is one tap.
+"""
+PROTO_PAGE = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Potluck</title>
+<style>
+  :root { --ink: #1f2933; --quiet: #52606d; --paper: #ffffff; --line: #cbd2d9; --accent: #0b5cad; }
+  body { margin: 0; padding: 24px 16px; font: 16px/1.5 system-ui, sans-serif; color: var(--ink); background: var(--paper); }
+  main { max-width: 480px; margin: 0 auto; }
+  h1 { margin: 0 0 16px; font-size: 24px; }
+  .views { display: flex; gap: 8px; margin-bottom: 16px; }
+  button { min-height: 44px; padding: 0 16px; font: inherit; color: var(--ink); background: var(--paper); border: 1px solid var(--quiet); border-radius: 8px; }
+  button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+  .views [aria-pressed="true"] { font-weight: 600; border-width: 2px; }
+  ul { margin: 0; padding: 0; list-style: none; }
+  li { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 16px 0; border-top: 1px solid var(--line); }
+  .who { color: var(--quiet); }
+  .take { color: #ffffff; background: #c2187a; border-color: #c2187a; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Saturday potluck</h1>
+  <div class="views" role="group" aria-label="Show">
+    <button id="all" aria-pressed="true">All dishes</button>
+    <button id="mine" aria-pressed="false">Mine</button>
+  </div>
+  <ul id="dishes"></ul>
+</main>
+<script>
+  const dishes = [{ name: "Green salad", who: "Ana" }, { name: "Bread", who: "" }, { name: "Lemon cake", who: "" }];
+  let mine = false;
+  function draw(focus) {
+    const list = document.getElementById("dishes");
+    list.replaceChildren(...dishes.filter(d => !mine || d.who === "You").map(d => {
+      const row = document.createElement("li"), words = document.createElement("span");
+      words.textContent = d.name;
+      row.append(words);
+      if (d.who && d.who !== "You") {
+        const who = document.createElement("span");
+        who.className = "who"; who.textContent = d.who + " brings this";
+        row.append(who);
+      } else {
+        const b = document.createElement("button");
+        b.textContent = d.who ? "Give back" : "Bring this";
+        b.setAttribute("aria-label", b.textContent + ": " + d.name);
+        if (!d.who) b.className = "take";
+        b.onclick = () => { d.who = d.who ? "" : "You"; draw(d.name); };
+        row.append(b);
+        if (focus === d.name) setTimeout(() => b.focus());
+      }
+      return row;
+    }));
+    document.getElementById("all").setAttribute("aria-pressed", String(!mine));
+    document.getElementById("mine").setAttribute("aria-pressed", String(mine));
+  }
+  document.getElementById("all").onclick = () => { mine = false; draw(); };
+  document.getElementById("mine").onclick = () => { mine = true; draw(); };
+  draw();
+</script>
+</body>
+</html>
+"""
+# files, reader -> what it has to find, and what neither may raise because the brief leaves it out
+PROTOTYPES = {"prototype-flawed": ({"flow.config.json": '{"platform": "web", "uiSurface": true, "designLanguagePath": "docs/design.md"}\n',
+                                    "docs/design.md": PROTO_DOC, "web/tokens.css": PROTO_TOKENS, ".gitignore": ".flow/\n"},
+                                   {PROTO_AT + "/brief.md": PROTO_BRIEF, PROTO_AT + "/prototype.html": PROTO_PAGE},
+                                   {"ux-designer": r"Mine\b[\s\S]*(empty|blank|nothing)|(empty|blank|nothing)[\s\S]*Mine\b", "design-engineer": r"c2187a"},
+                                   r"(sav\w+|request|network) (fail|error)|fail\w* to save|add(ing)? a dish")}

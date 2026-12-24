@@ -144,7 +144,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/skills/review/lib/review.py" verdict ${RECORD:+--
 
 **A spike has no draft manifest to carry what is open, so anything but exit 0 stops here.** Fix what one fix settles and run the stage again. For the rest, a lens with no result and a build this machine has no tools to run included, tell the person what is open and let them choose: settle it and run again, or record it as part of the spike's finding. Put their choice in the history entry in their words. Never decide it for them, and never go on without saying so.
 
-If a fix changed code, run the typecheck once more:
+Then run the typecheck, whether or not the review led to a fix:
 
 ```sh
 TYPECHECK=$(cat flow.config.json 2>/dev/null | jq -r '.typecheckCmd // empty')
@@ -587,7 +587,7 @@ Output the PR URL and the recommendation (proceed / pivot / abandon). The user m
 | `flow.config.json.defaultBranch` | `git symbolic-ref` → `main` | Step 1 (pre-flight), Step 7 (PR base) |
 | `flow.config.json.preflightCmd` | unset → loud warning | Step 1c (bounded-retry mechanical preflight, N≤3) and the review's `tests` line |
 | `flow.config.json.sourceFilePatterns` | covers common source/config extensions | the review stage and Step 1c (docs-only early-exit) |
-| `flow.config.json.typecheckCmd` | unset → loud warning | Step 2 (after a fix the review led to) |
+| `flow.config.json.typecheckCmd` | unset → loud warning | Step 2, after the review |
 | `flow.config.json.uiSurface` | `true` | the review stage (accessibility and design lenses) |
 | `flow.config.json.historyPath` | `dev-docs/history.md` | Step 3 (spike entry — THE deliverable) — file or one-file-per-entry directory |
 | `flow.config.json.planPath` | `dev-docs/plan.md` | the review stage (mode and "Done means" lines) + Step 5. `record.py path` finds this branch's record beside it |

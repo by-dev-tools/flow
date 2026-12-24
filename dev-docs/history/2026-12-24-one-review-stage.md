@@ -27,7 +27,8 @@
 4. **A profile can add, replace or drop a lens**, in its own words.
 5. **Ship and ship-spike call that one stage.** `/flow:staff-review`, `/flow:security-review`,
    `/flow:accessibility-review`, `/flow:audit-skips`, the `skip-auditor` agent and `rigor-marker.py` are gone.
-6. **Live readers were run on 12 planted cases** and their reads are kept. CI scores them.
+6. **Live readers were run on 13 planted cases** and their reads are kept. CI scores them.
+7. **The new stage then reviewed its own branch**, and found nine things that had to be fixed. See lessons.
 
 ## Why
 
@@ -44,10 +45,15 @@ four lenses that ran after the code was written, and the build was then read by 
 | A docs-only change owes nothing (FB-0121) | the skip audit | `needs()`, before the machine is asked |
 | A spike skips only the craft read (FB-0100) | prose in ship-spike | `needs()`: only `correctness` is left out |
 | No helper runs out of the repo under review (FB-0142) | a two-arm lookup | no lookup: an unset plugin folder is an error |
+| A secret found in review doesn't reach the remote | the review ran before the commit | the build is committed first, so ship takes the secret out of the unpushed commits, or stops |
+| A branch can't bring its own proof | the skip audit wanted the current commit named | reports and build checks that are committed are refused |
 | `.flow` links a branch planted are refused (CWE-59) | per writer | `review.py` refuses them; ship-spike's lesson step got its own guard back |
 
 **Added:** a visible change nobody has a picture of can't pass. A fix after the review is unread code, and ship says so
-again just before the PR. **Weaker:** nothing records that `/simplify` ran. No script could ever check that line.
+again just before the PR. A finding written in the wrong shape, or a file name that writes into a reader's instructions, stops the
+stage. **Weaker:** nothing records that `/simplify` ran. No script could ever check that line. **Gone:** staff-review's own stop on a
+branch behind the default one (this stage compares from the merge base, and ship still checks), its notes on an open PR, and ship's
+Step 1.0 list of steps it assumed had run, which gated nothing.
 
 ## Design decisions
 
@@ -55,6 +61,8 @@ again just before the PR. **Weaker:** nothing records that `/simplify` ran. No s
   agent to check the excuse. With nobody able to claim a skip, there is nothing to audit.
 - **Only the design lens has to ask before anything is settled.** Between "small gap" and "layout or flow" it must choose
   the second. A question costs one word; a decision nobody saw can't be taken back once people use it.
+- **A review may take up to three rounds.** The old reviewers read once, because a loop on a reviewer's words can be gamed. Now each
+  round is a new reader, who reads only what changed and judges again what the last one found. After three, what is left goes to the person.
 - **A plan reader may hold a plan up only over something still open that would cost a rebuild.** See lessons.
 
 ## Technical decisions
@@ -90,8 +98,18 @@ again just before the PR. **Weaker:** nothing records that `/simplify` ran. No s
 - **Deleting a block deleted a guard nobody had named.** ship-spike's lesson step had been relying on the skip-audit block
   above it to refuse a planted `.flow` link. An old security test caught it.
 
-## Left for later
+- **Reviewing this branch with itself found what 173 passing tests hadn't.** A blocker written as `**BLOCKER**` vanished without a
+  word. Deleting a file aged nothing. Ship's own later commits aged everything, so no real PR could have come out clean. A profile
+  that replaced the design lens could never pass. Each now has a test that fails without the fix.
+- **A check on agent names skipped the very mistake it was for.** It only looked at lines already starting `flow:`. It now
+  has to fail on a bare name before its silence counts.
+
+### Follow-ups
 
 - Fold the three classifiers into `diff_scope.py`; shrink `audit-coverage` and `manifest-triage.py`.
 - Ship's other scripts still fall back to `plugins/flow/…` in the current folder (FB-0142's class).
+- A layout question in a draft PR points at a picture on the author's machine. Ship's picture hand-off should publish it.
+- Failing tests go into the draft list as `review`, which a person may wave through. Ship still stops on them earlier, and asks CI.
+- `verify-build`'s report page: weak contrast in dark mode, and a verdict dot with nothing for a screen reader (`render-report.py`).
+- `record.py`'s default doc places differ from ship's. `profile.find()` accepts a config in a subfolder.
 - `record.py list` ignores `defaultBranch`, and `docs/workflow.md` still says one prototype phase "is not built".

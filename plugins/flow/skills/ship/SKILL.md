@@ -167,6 +167,8 @@ Skill("flow:review")
 
 Follow it to its verdict. If the review already ran on this code it is quick: every line says `current`. Fix what it lists under Fix and run it again, up to its three rounds. Leave what it lists under Ask; you file it next. **Never answer one of those yourself, and never drop a lens because you checked by hand.** Only a report for this code counts.
 
+**A secret never leaves this machine.** The build is committed by now, so a later commit that deletes the line still pushes it. If the security lens reports one, take it out of every commit that isn't pushed yet, and run the review again on what is left. Its question stays open: the person may still have to replace the real key. If you can't take it out, stop and ask instead of pushing.
+
 ### 2.3. File what is still open
 
 ```sh
@@ -177,7 +179,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/skills/review/lib/review.py" verdict ${RECORD:+--
 [ "$RC" -eq 0 ] || [ "$RC" -eq 3 ] || { echo "⚠️ BLOCKER: the review could not say what is open (exit $RC). Not a pass; stopping." >&2; exit 1; }
 ```
 
-Each open finding, each question, and each lens with no result becomes one line of the draft manifest, so the pull request opens as a **draft** that says why. That includes a build this machine has no tools to run: nobody watched the change work, however honest the reason. Nothing halts here, and nothing open reaches a ready pull request. Step 7a.5 runs this again, because a fix made after this point is code nobody has read.
+Each open finding, each question, and each lens with no result becomes one line of the draft manifest, so the pull request opens as a **draft** that says why. That includes a build this machine has no tools to run: nobody watched the change work, however honest the reason. Nothing halts here except a secret you couldn't take out, and nothing open reaches a ready pull request. Step 7a.5 runs this again, because a fix made after this point is code nobody has read.
 
 For a coverage question, draft the missing "Done means" line as the resolution, but don't add it to the plan yourself: that would be grading your own homework.
 

@@ -60,6 +60,7 @@ BOXLIKE = re.compile(rf"{MARK}(?:\[(?:\s*|\s*\S\s*)\](?!\()|☐)")
 LOW = re.compile(r"\b[Cc]onfidence\W{1,6}(?i:low)\b|\*\*LOW\*\*")
 LOW_HERE = re.compile(r"\bLOW\b(?!-)|\*\*Low\*\*|\*\*low\*\*|^[\s>]*(?:[-*+]|\d+[.)])\s+[Ll]ow\b(?!-)|^[\s>]*[Ll]ow\s*[·|]|\|\s*[Ll]ow\s*\|")
 DOC_FILES = (".md", ".html", ".png", ".jpg")   # in a docs slot, only these are docs
+LESSONS = ".flow-lessons/"
 
 
 def warn(msg):
@@ -264,21 +265,26 @@ def open_assumptions(plan, problems):
 
 @lru_cache(maxsize=None)
 def untracked():
-    return git("ls-files", "--others", "--exclude-standard")
+    return git("ls-files", "-z", "--others", "--exclude-standard")
 
 
 @lru_cache(maxsize=None)
 def differing(commit):
     """Every file that differs between `commit` and the working tree, or None when git can't say."""
-    diff = git("diff", "--name-only", "--no-renames", "--ignore-submodules=dirty", commit, "--") if re.fullmatch(r"[0-9a-f]{7,40}", commit) else None
+    diff = git("diff", "-z", "--name-only", "--no-renames", "--ignore-submodules=dirty", commit, "--") if re.fullmatch(r"[0-9a-f]{7,40}", commit) else None
     new = untracked()
-    return None if diff is None or new is None else (diff + new).splitlines()
+    return None if diff is None or new is None else [f for f in (diff + new).split("\0") if f]
+
+
+def is_doc(f, skip):
+    """What flow itself writes after its reviews: docs in their slots, the pictures beside them, and saved lessons."""
+    return f.startswith(LESSONS) or f.endswith(DOC_FILES) and any(f == s or f.startswith(s + "/") for s in skip)
 
 
 def changed_since(commit, skip):
     """The same, docs aside: writing the record or the history entry doesn't make a review old."""
     files = differing(commit)
-    return files and [f for f in files if not (f.endswith(DOC_FILES) and any(f == s or f.startswith(s + "/") for s in skip))]
+    return files and [f for f in files if not is_doc(f, skip)]
 
 
 def approvals(body, problems):

@@ -10,6 +10,7 @@
   with the others.
 - **A check that didn't run can't look like a pass.** Anything unread, or changed after it was read, makes the PR a draft
   that says so.
+- **A password or key the review finds is taken out before anything is pushed.** If that can't be done, flow stops and asks.
 
 **Breaking changes:**
 

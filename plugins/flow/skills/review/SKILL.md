@@ -41,8 +41,8 @@ Give it nothing else: no summary, no opinion of the change. Use a general agent 
 `RUN /flow:verify-build`, run that skill yourself while they read; for a spike, tell it so. If the design lens and
 verify-build both run, start the design lens once verify-build has its pictures. For `RUN review.py tests`, run that.
 
-If you can't start agents here, do the jobs yourself, one at a time. Your own reading isn't a fresh one, so those rows go in the
-record as `unknown`, whatever the verdict prints.
+If you can't start agents here, do the jobs yourself, one at a time. Your own reading isn't a fresh one, so start each report with
+`result: unknown: read by the author` and list what you found under it. The verdict then says so instead of calling it clean.
 
 ## 3. Verdict
 
