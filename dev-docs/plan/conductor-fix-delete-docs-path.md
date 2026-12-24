@@ -43,7 +43,7 @@ Goal. `resolve-doc-slot.sh` refuses any resolved doc path that begins with `-` b
 | review | security | pass | e263af0 | /flow:security-review APPROVED — injection vector closed; command-line sites table in history entry |
 | review | accessibility | not needed | e263af0 | diff contains only .sh and .py; no UI files touched |
 | review | design | not needed | e263af0 | no visual/UI surface in diff |
-| review | coverage | pending | e263af0 | /flow:audit-coverage re-running after Done means rewrite |
+| review | coverage | pass | e263af0 | /flow:audit-coverage: 1 behavior (B1), 1 declared criterion covers it, 0 gaps |
 | review | plan match | pass | ea70486 | all Done means lines completed; fix matches plan in/out; no undeclared behaviors |
 
 ## Decisions
