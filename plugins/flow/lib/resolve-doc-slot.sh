@@ -122,6 +122,18 @@ fi
 # One plan per branch: planPath "x/plan.md" also means the folder x/plan/, once that is all there is.
 if [ "$SLOT" = planPath ] && [ ! -e "$P" ] && [ -d "${P%.md}" ]; then P="${P%.md}"; fi
 
+# Refuse a path that begins with '-': find, ls, and grep would parse it as an option,
+# not a path. No legitimate project directory is named starting with '-'; such a value
+# is a misconfiguration or a hostile repo. Ship refuses the same at its doc-gate
+# (lines 973-976 of skills/ship/SKILL.md); refusing here covers every caller
+# regardless of which skill invokes the resolver, and covers profile-derived paths
+# that ship's config-only guard does not reach.
+case "$P" in
+  -*) printf '%s UNSAFE PATH: the resolved path for %s is "%s", which begins with "-" and would be parsed as an option by find, ls, or grep. Fix the slot in flow.config.json (or the profile).\n' \
+        "$WARN" "$SLOT" "$P"
+      exit 0 ;;
+esac
+
 if [ -d "$P" ]; then
   # Fragmented (one-file-per-entry) form. Count real entries -- a README or a
   # leading-underscore helper is not an entry.
