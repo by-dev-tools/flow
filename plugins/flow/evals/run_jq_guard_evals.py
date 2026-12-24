@@ -243,16 +243,15 @@ def main() -> int:
 
     # ---- Part B: doctor NEVER false-FAILs when jq is absent (the observed bug) ----
     # Covers every jq-conditional whose false-branch is a verdict [FAIL]: Checks 1.1, 1.2
-    # (settings.json), 2.2 (config parses), 2.5 (schema slot-count). Each must degrade to an
+    # (settings.json), 2.2 (config parses). Each must degrade to an
     # honest [SKIP], never a [FAIL], on a KNOWN-GOOD install with jq merely absent.
     doctor = (SKILLS / "doctor" / "SKILL.md").read_text(encoding="utf-8")
     c11 = fenced_after(doctor, "Check 1.1 —")
     c12 = fenced_after(doctor, "Check 1.2 —")
     c22 = fenced_after(doctor, "Check 2.2 —")
-    c25 = fenced_after(doctor, "Check 2.5 —")
-    check("doctor: Checks 1.1/1.2/2.2/2.5 blocks are extractable",
-          all([c11, c12, c22, c25]), "could not locate one of the jq conditionals")
-    if all([c11, c12, c22, c25]):
+    check("doctor: Checks 1.1/1.2/2.2 blocks are extractable",
+          all([c11, c12, c22]), "could not locate one of the jq conditionals")
+    if all([c11, c12, c22]):
         with tempfile.TemporaryDirectory() as td:
             # A KNOWN-GOOD install: marketplace registered + flow@flow enabled + valid config.
             home = Path(td) / "home"
@@ -267,20 +266,12 @@ def main() -> int:
             combined = c11 + "\n" + c12 + "\n" + c22
             rc, out = run_block(combined, include_jq=False, include_gh=True,
                                 home=str(home), cwd=str(cwd))
-            # 2.5 needs the real schema reachable, so run it at the repo root — the block's
-            # `elif [ -f plugins/flow/schema/... ]` branch then resolves SCHEMA. Otherwise
-            # SCHEMA is empty and the check SKIPs before the jq read, masking the pre-fix
-            # false-FAIL this case exists to pin.
-            repo_root = Path(__file__).resolve().parents[3]
-            rc25, out25 = run_block(c25, include_jq=False, include_gh=True,
-                                    cwd=str(repo_root))
-            out_all = out + "\n" + out25
-            check("doctor: jq-absent on a GOOD install ⇒ no false [FAIL] (Checks 1.1/1.2/2.2/2.5)",
-                  not has_verdict_fail(out_all),
-                  f"emitted a false FAIL on a correct install. output: {out_all!r}")
+            check("doctor: jq-absent on a GOOD install ⇒ no false [FAIL] (Checks 1.1/1.2/2.2)",
+                  not has_verdict_fail(out),
+                  f"emitted a false FAIL on a correct install. output: {out!r}")
             check("doctor: jq-absent ⇒ emits an honest [SKIP] instead",
-                  "[SKIP]" in out and "[SKIP]" in out25,
-                  f"did not degrade to [SKIP]. output: {out_all!r}")
+                  "[SKIP]" in out,
+                  f"did not degrade to [SKIP]. output: {out!r}")
 
     # Checks 2.3/2.4/2.11 have NO [FAIL] branch, so they're outside the false-FAIL scope
     # above — but their guard's honest [SKIP] emission is still a contract to pin (FB-0010

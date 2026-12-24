@@ -52,7 +52,7 @@ EXTRACT = REPO / "scripts" / "extract_session.py"
 LENS = REPO / "agents" / "lens-experience.md"
 SKILL = REPO / "skills" / "review-brief" / "SKILL.md"
 WORKFLOW = REPO / "docs" / "workflow.md"
-LINT_SCRIPT = REPO / "skills" / "doctor" / "lib" / "skill-composition-lint.py"
+LINT_SCRIPT = REPO / "evals" / "skill-composition-lint.py"
 
 _LINT_MODULE = None
 

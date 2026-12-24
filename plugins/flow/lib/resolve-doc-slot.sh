@@ -18,7 +18,7 @@
 # `|| echo "(no ...)"` fallback to be paired with a loud [WARN] branch. This script
 # is that pairing, hoisted to one place so it cannot drift.
 #
-# CONTRACT -- one resolution line on stdout, one of SEVEN forms:
+# CONTRACT -- one resolution line on stdout, LAST, in one of these forms:
 #
 #   FILE <path> (N lines)
 #   DIR <path> (N entries) - read with: cat <path>/*.md
@@ -27,6 +27,12 @@
 #                     OR a SET slot pointing at a zero-byte file -- probably truncated)
 #   ⚠️ MISSING ...   (slot explicitly SET, resolves to nothing)
 #   (no <slot> doc at <path> - unset slot, default path; project may have none)
+#
+# With no flow.config.json, the user's profile answers instead (lib/profile.py). Then:
+#
+#   DIR/FILE <path>  outside the repo, from the profile's docs folder
+#   PAGE <link> ...  docs live on an external page; the agent opens it with its own tools
+#   ⚠️ ... ASK: ...   no profile covers this repo: ask where docs go, and write nothing
 #
 # When `jq` is absent an additional warning line is printed BEFORE the resolution
 # line, so callers must tolerate a leading notice rather than assuming exactly one
@@ -73,17 +79,30 @@ WARN='⚠️ [resolve-doc-slot]'
 
 # `jq` absent is not the same as "slot unset" -- say so rather than silently taking
 # the default, which would mask a broken host as a configuration choice (FB-0009).
-if ! command -v jq >/dev/null 2>&1; then
+if [ ! -f flow.config.json ]; then
+  # No config. The user's own profile may cover this repo; if none does, the answer is to
+  # ask. It is never to write into the repo. lib/profile.py sits beside this script, so the
+  # path is never the reviewed repo's.
+  OUT=$(python3 "$(dirname "$0")/profile.py" slot "$SLOT" 2>/dev/null)
+  RC=$?
+  case "$RC" in
+    0)  P=$(printf '%s\n' "$OUT" | tail -1)
+        printf '%s\n' "$OUT" | sed '$d'
+        SET=profile ;;
+    10) printf '%s\n' "$OUT"; exit 0 ;;
+    4)  printf '%s no flow.config.json in %s; it is at the repo root. Run this from there. Reading "%s" for now.\n' \
+          "$WARN" "$(pwd)" "$DEFAULT"
+        P="$DEFAULT"; SET=false ;;
+    *)  [ "$RC" = 3 ] || OUT="ASK: no flow.config.json, and flow could not look for a profile (is python3 on PATH?). Do not create or write a $SLOT doc until the person says where it goes."
+        printf '%s %s\n' "$WARN" "$OUT"
+        # Reading a doc that already sits at the default path is safe. Naming one that
+        # doesn't would read as an instruction to create it.
+        [ -e "$DEFAULT" ] || exit 0
+        P="$DEFAULT"; SET=false ;;
+  esac
+elif ! command -v jq >/dev/null 2>&1; then
   printf '%s jq is not on PATH, so flow.config.json.%s was NOT read. Falling back to "%s". If this project configures %s elsewhere, this reader is looking in the wrong place.\n' \
     "$WARN" "$SLOT" "$DEFAULT" "$SLOT"
-  P="$DEFAULT"
-  SET=false
-elif [ ! -f flow.config.json ]; then
-  # No config at all. Not necessarily wrong (a project may run flow unconfigured), but
-  # it must not be reported as "the slot is unset" -- that phrasing implies a config was
-  # read and this key was absent from it.
-  printf '%s no flow.config.json in %s, so no slot could be read. Falling back to "%s".\n' \
-    "$WARN" "$(pwd)" "$DEFAULT"
   P="$DEFAULT"
   SET=false
 elif ! jq -e . flow.config.json >/dev/null 2>&1; then
@@ -109,7 +128,7 @@ if [ -d "$P" ]; then
     BROWSE="ls -r $P"
     printf 'DIR %s (%s entries, one file per entry) - browse: %s | select: grep -rl <topic> %s | all %s: cat %s/%s\n' \
       "$P" "$N" "$BROWSE" "$P" "$N" "$P" "*.md"
-  elif [ -f "$P/README.md" ]; then
+  elif [ -f "$P/README.md" ] || [ "$SET" = profile ]; then
     # SCAFFOLDED: a doc directory holding only its README is exactly what bootstrap.sh
     # creates, so this is the CORRECT state on day one of every new project -- not a
     # fault. Quiet for the same reason the unset-slot case is quiet: "no entries yet"
@@ -149,6 +168,14 @@ elif [ "$SET" = true ]; then
   # never an empty set -- CLAUDE.md: "Never silently no-op on a missing slot."
   printf '%s MISSING: flow.config.json sets %s to "%s", which resolves to neither a file nor a directory. This run has NO %s context. Fix the slot or create the doc -- do NOT read this as "the project has no %s".\n' \
     "$WARN" "$SLOT" "$P" "$SLOT" "$SLOT"
+elif [ "$SET" = profile ]; then
+  # Nothing written yet. Keep the DIR form for a folder, so a caller learns the destination
+  # the same way before and after the first entry.
+  case "$P" in
+    *.md) printf '(no %s doc yet - write it at %s)\n' "$SLOT" "$P" ;;
+    */plan) printf 'DIR %s (no entries yet - create the folder, then one .md file named after the branch, with - for /)\n' "$P" ;;
+    *)    printf 'DIR %s (no entries yet - create the folder, then YYYY-MM-DD-<slug>.md)\n' "$P" ;;
+  esac
 else
   printf '(no %s doc at %s - slot unset, default path; this project may legitimately have none)\n' "$SLOT" "$P"
 fi

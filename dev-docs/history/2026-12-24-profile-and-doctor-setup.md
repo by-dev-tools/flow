@@ -1,0 +1,61 @@
+## 2026-12-24 — Phase 2b: the profile, and `/flow:doctor setup`
+
+**Branch:** `conductor/phase-2b-profile-doctor-setup-model-era-refresh` · **Program plan:** `dev-docs/handoffs/2026-12-22-model-era-workflow-refresh.md`
+
+**What.** Flow can be set up for a repo without adding a file to it. Ben keeps one page; a small skill in his own
+Claude folder points to it; flow finds it from the repo's remote.
+
+- **Lookup** (`lib/profile.py`): the repo's `flow.config.json`, then the one matching `flow-profile-*` skill, then ask.
+- **The doc resolver** (`lib/resolve-doc-slot.sh`) asks that lookup when there is no config. It names the profile's
+  folder (`DIR`, `FILE`), its external page (`PAGE <link>`), or says to ask. It no longer falls back to `dev-docs/`
+  for a doc that isn't there.
+- **`/flow:doctor setup`** (`skills/doctor/setup.md`, `profile.py check`): ten questions, each covered, missing or
+  broken, with a suggested answer for every gap.
+- **`bootstrap.sh`** stops when a profile covers the repo. Doctor says why.
+- **Doctor is shorter.** Its scaffolding checks moved into the lookup, which knows whether they apply. Checks 1.4 and 2.5 are gone; their
+  scripts moved to `evals/`, where flow's own CI still runs them.
+
+**Design decisions**
+
+1. **The agent reads the page; the script checks the agent.** The page is prose, so no parser can say whether a line
+   answers a question. The agent quotes the line. The script proves the quote is on the page, then finds every link,
+   path and skill in the *whole* line, so a pointer the agent leaves out still gets checked. The alternative, labelled
+   lines a script could read alone, is the schema the design rules out.
+2. **A link counts only with a note of what opened.** The script can't open a private page. The report says "the
+   agent opened", because that part is the agent's word.
+3. **Only the user's own Claude folder can hold a profile.** A cloned repo with a `flow-profile-*` skill of its own must not be able to say
+   where flow writes.
+4. **Two matching profiles is a question.** Picking the more specific one would be a guess about where company notes
+   go.
+5. **`asked:` sits in the pointer, not on the page.** It lets a re-run say which questions are new in flow, and keeps the page
+   to its four fixed lines.
+6. **No config now means ask.** This changes behavior for anyone who ran flow unconfigured. `{}` in
+   `flow.config.json` restores it.
+
+**What the live runs changed.** Two fresh agents followed the shipped text in throwaway repos. The first cut passed
+its evals and still had two holes:
+
+- The check called "PR text follows our PR guide" covered, though nothing says where that guide is. It is now broken.
+- The resolver named the docs folder but not the profile page, so an agent could miss the page's commit and approval
+  rules. The first line now names the page and quotes its commit rule.
+
+After the fixes, a third agent built a small feature under a profile: two code files in the commit, no co-author line,
+and the plan, history and feedback entries all in the profile's folder.
+
+**Size.** SIZE_LINE
+
+**Tradeoffs**
+
+- A consumer's own `.claude/skills/` is no longer checked for blocked skill calls. The script still exists, and one
+  fence brings it back.
+- The script can't tell whether a line really answers its question, so setup shows the line beside every "covered".
+- Machine-level only: a profile in the Conductor cloud image, on claude.ai or on Devin is untested.
+
+### Follow-ups
+
+- **`/flow:ship` doesn't follow a profile.** Step 5b demands a history entry in the repo and Step 4a names
+  `dev-docs/feedback.md`. Phase 2a took both, with the other `planPath` readers. When it lands, remove the
+  warnings in `README.md`, `docs/workflow.md`, the release note and `skills/doctor/setup.md`.
+- **Plans resolve to a folder, not a file, until 2a's `record.py path` is on `main`.** `profile.py` already calls it.
+- **Nothing reads "who merges" yet.** Phase 7 and `/flow:gate` need to.
+- **Setup is untested on a real Notion page.** Ben's pilot is the test.

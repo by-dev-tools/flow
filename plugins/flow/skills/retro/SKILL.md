@@ -57,7 +57,7 @@ merge with no local workspace); `/flow:retro` is the orchestrator that does the 
 That call took two tries to get right, and the history is the point. #79 specified it, but
 `/flow:land` carried `disable-model-invocation: true`, so the call was rejected at runtime and
 §3 degraded to its fallback on **every** run. FB-0074 caught that and added
-`doctor/lib/skill-composition-lint.py`, which fails on any skill calling a model-disabled
+`evals/skill-composition-lint.py`, which fails on any skill calling a model-disabled
 target — the right detector. But it then satisfied its own lint the wrong way, by deleting the
 call and rewriting §3 as "hand it to the human." That conceded the composition instead of
 fixing it, and reduced this skill to a reminder to run another command. FB-0077 cleared the
@@ -602,7 +602,7 @@ human's to merge.
   `/flow:land`; never reimplement it here (FB-0010 fan-out + the compose-not-combine decision),
   and never downgrade it to "ask the human to run it" — that is what made this skill a reminder
   instead of an orchestrator. `/flow:land` is model-invocable *because* its own §1a merged-PR
-  gate is the real guard; `doctor/lib/skill-composition-lint.py` keeps the call legal, and
+  gate is the real guard; `evals/skill-composition-lint.py` keeps the call legal, and
   `run_skill_composition_evals.py` fails if the flag comes back.
 - **This skill is model-invocable; the AUTO-INVOCATION clause is the only thing saying when.**
   The merge gate bounds *what* it can touch (merged PRs only), but nothing mechanical stops a

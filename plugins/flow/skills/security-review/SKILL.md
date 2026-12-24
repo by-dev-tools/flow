@@ -192,7 +192,7 @@ When invoked standalone (not via `/flow:ship` — which handles triage itself):
 - **BLOCKER `[auto-fixable]`** — fix in workspace. Re-run the project's typecheck (`flow.config.json.typecheckCmd` via `sh -c "$TYPECHECK"` with the standard loud-warning fallback if unset).
 - **BLOCKER `[decision-required]`** — do **not** best-effort a fix. Surface it to the user with the candidate fixes + the human action needed. (When invoked via `/flow:ship`, this routes to the draft-PR manifest — accumulated at Step 2, triaged at Step 7a.5, and, if still unresolved, carried into the Step 8 decision list; ship never silently proceeds past it and never hard-halts the loop.)
 - **NIT** — fix if cheap (single-file, <5 min).
-- **FOLLOW-UP** — capture in this PR's own history entry (`flow.config.json.historyPath`) under `### Follow-ups`. **Never only in the PR body** — the history entry is canonical.
+- **FOLLOW-UP** — capture in this PR's own history entry (`flow.config.json.historyPath`; with no config, wherever the lines under Project context say docs go) under `### Follow-ups`. **Never only in the PR body** — the history entry is canonical.
 
 ## 5. Report
 

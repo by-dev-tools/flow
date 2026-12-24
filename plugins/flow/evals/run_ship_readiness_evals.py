@@ -819,7 +819,7 @@ check("test_ci_wait_description_says_timeout_is_not_a_pass",
 
 # The fan-out: the shipped surfaces must agree with the live count. Delegated to
 # the shared wrap-tolerant scanner, not a local line-oriented grep (FB-0079).
-scan = _load(PLUGIN / "skills" / "doctor" / "lib" / "slot_count_scan.py", "slot_count_scan")
+scan = _load(PLUGIN / "evals" / "slot_count_scan.py", "slot_count_scan")
 root = PLUGIN.parent.parent
 stale, scanned = scan.scan_paths(
     [root / "plugins", root / "template", root / "README.md"], expected=len(props),

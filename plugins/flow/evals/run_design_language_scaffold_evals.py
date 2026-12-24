@@ -55,7 +55,7 @@ SCHEMA = PLUGIN_ROOT / "schema" / "flow.config.schema.json"
 DOCTOR_SKILL = PLUGIN_ROOT / "skills" / "doctor" / "SKILL.md"
 TEMPLATE = REPO_ROOT / "template" / "base" / "core-docs" / "design-language.md"
 BOOTSTRAP = REPO_ROOT / "template" / "base" / "bootstrap.sh"
-LINT_SCRIPT = PLUGIN_ROOT / "skills" / "doctor" / "lib" / "skill-composition-lint.py"
+LINT_SCRIPT = PLUGIN_ROOT / "evals" / "skill-composition-lint.py"
 
 _LINT_MODULE = None
 
@@ -191,7 +191,13 @@ def main():
     with tempfile.TemporaryDirectory() as td:
         out = run_block(block, td, {"uiSurface": True})
         warn_paths = dict(re.findall(r"\[WARN\] (\w+): (\S+) does not exist yet", out))
-        for slot in DOC_PATH_SLOTS:
+        # planPath is a folder of one plan per branch, made by the first plan. None yet is
+        # correct, so it passes, and names the schema's default without its ".md".
+        plan_default = schema.get("properties", {}).get("planPath", {}).get("default", "")
+        check("exec-1-planPath-names-its-folder",
+              f"[PASS] planPath: no plan yet; the first one creates {plan_default[:-3]}/" in out,
+              f"got:\n{out}")
+        for slot in [s for s in DOC_PATH_SLOTS if s != "planPath"]:
             check(f"exec-1-warn-missing-{slot}",
                   f"[WARN] {slot}:" in out,
                   f"expected a WARN for {slot} with nothing scaffolded; got:\n{out}")
@@ -215,6 +221,12 @@ def main():
             check(f"exec-2-pass-present-{slot}",
                   f"[PASS] {slot}:" in out,
                   f"expected a PASS for {slot} with dev-docs/ scaffolded; got:\n{out}")
+
+    with tempfile.TemporaryDirectory() as td:
+        (Path(td) / "docs/plan").mkdir(parents=True)
+        out = run_block(block, td, {"uiSurface": True, "planPath": "docs/plan.md"})
+        check("exec-2b-planPath-folder-passes",
+              "[PASS] planPath: docs/plan/ (one plan per branch)" in out, f"got:\n{out}")
 
     # Resolver unreachable — Check 2.4 must say so LOUDLY, not silently report clean.
     # run_block()'s docstring says this case is "asserted separately below"; this is

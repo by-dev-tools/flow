@@ -78,6 +78,8 @@ bash /path/to/flow-checkout/template/base/bootstrap.sh --stack web   # or swift 
 /flow:doctor
 ```
 
+**At work, or anywhere flow's files don't belong in the repo:** skip steps 2 and 3 and run `/flow:doctor setup`. You keep one page (a file, or a page in your team's doc system) that says where docs go, what may be committed, who merges, and which review, testing and PR guides to follow. Flow finds it from the repo's remote, checks that every link and skill on it works, asks about the gaps one at a time, and writes nothing in the repo. *Not ready yet:* `/flow:ship` doesn't follow that page, so don't run it there.
+
 `/flow:doctor` runs a PASS / WARN / FAIL / SKIP / UNCHECKED punch-list and ends in a `[READY]` verdict carrying an inline `(N unchecked)` count, with a fix command for anything it flags. `[UNCHECKED]` means the check could not see rather than that it found nothing, and each such line names what would make it checkable. `/flow:workflow-help` prints the loop and your resolved config — the onboarding front door.
 
 Adoption guides: [new project](docs/bootstrap.md) · [existing project](docs/migration.md) · [your first PR](docs/first-pr.md) · [upgrading](docs/upgrade.md).

@@ -226,7 +226,7 @@ actual source change after this point does, which correctly re-flags for re-revi
 
 ## 6. Capture follow-ups + exploration findings so they aren't lost
 
-**Never only in the PR body.** Write them into **this PR's own history entry** (`flow.config.json.historyPath`) under a `### Follow-ups` heading, one bullet each. Create the entry now if it doesn't exist (`YYYY-MM-DD-<slug>.md` in a directory-shaped history); `/flow:ship` completes the same file.
+**Never only in the PR body.** Write them into **this PR's own history entry** (`flow.config.json.historyPath`; with no config, wherever the lines under Project context say docs go) under a `### Follow-ups` heading, one bullet each. Create the entry now if it doesn't exist (`YYYY-MM-DD-<slug>.md` in a directory-shaped history); `/flow:ship` completes the same file.
 
 - **FOLLOW-UP / roadmap-concrete** → what, why it was deferred, and its rough cost.
 - **future-exploration** → the same, ending in `Surfaces when: <paths or area>` so the `exploration` rule-skill finds it during later work there.

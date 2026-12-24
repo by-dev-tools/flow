@@ -4,16 +4,9 @@ slot count (FB-0010 fan-out class; FB-0079's wrap-tolerant hardening; roadmap
 "`/flow:doctor` Check 2.5 is the line-oriented twin of a guard we just made
 wrap-tolerant").
 
-Before this module existed, flow ran the SAME predicate in two places that could
-silently drift: `run_merge_status_evals.py`'s internal sweep over `plugins/` +
-`template/` (regex, wrap-tolerant, scanning `.md`/`.json`/`.sh`/`.template`), and
-`/flow:doctor` Check 2.5's consumer-facing sweep over a project's own docs
-(`grep -rEn`, line-oriented, `.md`-ish paths only). FB-0079 hardened the first
-after `all 30\n  slots` — wrapped across a newline inside YAML frontmatter — slipped
-a line-oriented grep; Check 2.5 still had every property that produced that miss.
-Hoisting the regex here and having both callers invoke it collapses the two
-implementations to one, so a fixture proving the wrap-tolerant case is verified
-against the SAME code both runtimes run, not a private copy of it.
+Flow's own CI runs it over the shipped docs (`run_merge_status_evals.py`,
+`run_ship_readiness_evals.py`). `/flow:doctor` used to run it over a consumer's docs too
+(Check 2.5, removed 2026-12-24: it counted slots in flow's own terms, which no consumer needs).
 
 Scanning is deliberately restricted to text-ish extensions where "N slots" prose
 plausibly appears (`.md`, `.json`, `.sh`, `.template`) — the same restriction the

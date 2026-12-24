@@ -1,0 +1,19 @@
+{
+  "quotes": {
+    "review": "- review: keep flow's passes and follow https://wiki.example/acme/review-guide.",
+    "ship": "- merge: PR text follows https://wiki.example/acme/pr-guide.",
+    "test": "- verify: replace `behavior` with https://wiki.example/acme/testing-guide.",
+    "design": "- Design reference: https://design.example/acme/system. Give it to every design pass.",
+    "passes": "- Add a pass: the `acme-design-system` skill, on any UI change.",
+    "gates": "- Gates: I approve the plan before anything is built.",
+    "merge": "- Merging is done by the Acme merge queue once a code owner approves; flow never merges.",
+    "handoff": "- Hand-off: the agent that wrote the plan builds it."
+  },
+  "opened": {
+    "https://notion.example/acme/flow": "Flow, a page with one child per feature",
+    "https://design.example/acme/system": "Acme design system",
+    "https://wiki.example/acme/review-guide": "How we review code",
+    "https://wiki.example/acme/testing-guide": "How we test",
+    "https://wiki.example/acme/pr-guide": "Writing a pull request"
+  }
+}

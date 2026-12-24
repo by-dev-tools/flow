@@ -280,8 +280,8 @@ def render(body: str, argument: str | None) -> str:
 # not only a CI eval. That distinction is the whole point: flow's CI glob covers flow's
 # own skills, but flow's PRODUCT is a workflow for other people's repos -- a consumer who
 # writes an argument-taking skill and interpolates the placeholder into a shell block gets
-# render-time RCE, and flow's CI will never see their file. Doctor already scans a
-# project's own `.claude/skills/` for exactly this reason (Check 1.4).
+# render-time RCE, and flow's CI will never see their file. So doctor scans a project's
+# own `.claude/skills/` too (Check 1.5).
 #
 # Exit codes are the contract doctor keys on; keep them stable and distinguish them, so
 # "the lint could not run" is never reported as "no violations" (failure-open) and never

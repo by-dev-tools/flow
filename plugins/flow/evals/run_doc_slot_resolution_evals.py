@@ -400,12 +400,12 @@ import subprocess as _sp, tempfile as _tf
 with _tf.TemporaryDirectory() as _d:
     _f = Path(_d) / "x.md"
     _f.write_text("doc claims all 33 schema slots exist\n", encoding="utf-8")
-    _r = _sp.run([sys.executable, str(PLUGIN / "skills" / "doctor" / "lib" / "slot_count_scan.py"),
+    _r = _sp.run([sys.executable, str(PLUGIN / "evals" / "slot_count_scan.py"),
                   "--expected", "34", str(_f)], capture_output=True, text=True)
     check("cov slot-scan-word-tolerant", _r.returncode == 1 and "33 schema slots" in _r.stdout,
           f"a stale count with an interposed word must be caught (rc={_r.returncode}): {_r.stdout!r}")
     _f.write_text("doc claims all 34 schema slots exist\n", encoding="utf-8")
-    _r = _sp.run([sys.executable, str(PLUGIN / "skills" / "doctor" / "lib" / "slot_count_scan.py"),
+    _r = _sp.run([sys.executable, str(PLUGIN / "evals" / "slot_count_scan.py"),
                   "--expected", "34", str(_f)], capture_output=True, text=True)
     check("cov slot-scan-no-false-positive", _r.returncode == 0,
           f"a CORRECT count with an interposed word must not be flagged: {_r.stdout!r}")

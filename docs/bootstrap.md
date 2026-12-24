@@ -2,6 +2,8 @@
 
 This walks through adopting the [flow plugin](https://github.com/by-dev-tools/flow) in a fresh project — no prior `.claude/` content. For projects that already have `.claude/` skills/rules/agents, see [`docs/migration.md`](./migration.md) instead.
 
+Can't add files to the repo, at work for example? Don't use this guide. Install the plugin (Step 1), then run `/flow:doctor setup`.
+
 **Time estimate:** ~10 minutes per stack.
 
 ## What you get
@@ -187,7 +189,7 @@ This is an interactive Claude Code skill — it figures out how to build + launc
 
 **Why this matters:** without a recipe, `/run` falls back to heuristic launch (read README + package.json + Makefile). Anthropic's docs explicitly call this "unreliable for projects that need anything beyond a standard launch: a database, an env file, a graphical session, a multi-step build." Flow's verify gate then fires on a `/verify` that can't launch, returns Unknown, and the gate becomes noise.
 
-**Skip this step only if:** your project is a library (no runnable target) or you've set `flow.config.json.verifyEnabled: false` to opt out entirely. `/flow:doctor` Check 5.3 surfaces a WARN if `.claude/skills/run-*/` is absent and `verifyEnabled` is `true`.
+**Skip this step only if:** your project is a library (no runnable target) or you've set `flow.config.json.verifyEnabled: false` to opt out entirely. `/flow:doctor` Check 2.1 surfaces a WARN if `.claude/skills/run-*/` is absent and `verifyEnabled` is `true`.
 
 **Optional per-platform MCP install** for richer observation capture by bundled `/verify`:
 - **Web:** Playwright MCP — accessibility tree + DOM interaction + network capture

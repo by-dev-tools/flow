@@ -232,7 +232,7 @@ When invoked standalone (not via `/flow:ship`):
 - **BLOCKER `[auto-fixable]`** — fix in workspace. Re-run typecheck via `flow.config.json.typecheckCmd` (loud-warning fallback if unset). Manually verify keyboard nav for the fix where applicable.
 - **BLOCKER `[decision-required]`** — do **not** best-effort it; surface candidate fixes + the design/human input needed. (Via `/flow:ship`, this routes to the draft-PR manifest — accumulated at Step 2, triaged at Step 7a.5, and, if still unresolved, carried into the Step 8 decision list.)
 - **NIT** — fix if cheap.
-- **FOLLOW-UP** — capture in this PR's own history entry (`flow.config.json.historyPath`) under `### Follow-ups`. **Never only in the PR body.**
+- **FOLLOW-UP** — capture in this PR's own history entry (`flow.config.json.historyPath`; with no config, wherever the lines under Project context say docs go) under `### Follow-ups`. **Never only in the PR body.**
 
 ## 5. Report
 

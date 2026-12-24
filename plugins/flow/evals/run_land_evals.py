@@ -62,7 +62,7 @@ def _load_lint():
     """
     spec = importlib.util.spec_from_file_location(
         "skill_composition_lint",
-        HERE.parent / "skills" / "doctor" / "lib" / "skill-composition-lint.py")
+        HERE / "skill-composition-lint.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
