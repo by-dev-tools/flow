@@ -49,7 +49,8 @@ two setup-script lines, now in `CONTRIBUTING.md`. An organization admin has to p
    Ship itself never pushes a fix for red CI unasked: it drafts the PR, lists the failure and asks. So a draft that lists it counts as waiting, and the
    send-back says to propose the fix, not push it. Only the branch ship ran on counts: the first version sent back
    later local work on another branch and told it to push (found by `/flow:staff-review`). A second failure after an approved fix isn't sent back either while the PR is still that draft.
-5. **Facts, not words, decide the merge gate.** "Ready to merge" over failing CI is the claim to send back; over green CI there's nothing to send back.
+5. **Facts, not words, decide the merge gate.** "Ready to merge" over failing CI is the claim to send back; over green CI there's nothing to send back. `/flow:flow`, which arrived with #202, ends its merge request with
+   "reply with what", which the hook first read as a wait, so it would never have looked at CI. An eval now reads that request from the page itself.
 6. **One definition of failing CI.** The hook calls ship's own classifier. It prints how many checks failed, never their names: the repo
    picks those, and Claude reads this text as an instruction (found by `/flow:security-review`).
 7. **Commits only, not uncommitted edits.** The hook can't tell the agent's edits from the user's, and "commit your changes" could sweep up someone's work in progress.
@@ -64,7 +65,8 @@ two setup-script lines, now in `CONTRIBUTING.md`. An organization admin has to p
 repo the line under it says CI will fail the PR instead of "nothing here blocks this merge".
 *Kept:* the currency hook still never runs code from the checkout.
 
-**Verified.** Each check's evals include the case it must catch, and mutations across the three (each condition, cap and exemption broken in turn) were all caught.
+**Verified.** Each check's evals include the case it must catch, and 68 mutations across the three, each breaking one condition, cap or exemption, were all caught.
+An earlier count of 52 was partly empty: the copies the hook's mutations ran in lacked a file, so its evals failed with or without one. Every run now starts with an unchanged copy that must pass.
 Reverting either reader's fix turns its fixture red. The deny rules were also tried live here, in bypass-permissions mode against a throwaway remote: `push --force`, `push origin +main`, `reset --hard` and a
 `.env` read were refused; `--force-with-lease` wasn't. `claude plugin details` lists the hook, and `claude auto-mode config` shows the new rule beside the 72 built-in ones.
 

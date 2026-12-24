@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -166,6 +167,20 @@ def test_these_are_not_waits():
     for m in ("Waiting for CI to finish.", "Waiting on the checks.", "Waiting for CI\n\nAll reviews passed.", "No open blockers, 0 blockers left.", "",
               "See `is it done?` and https://x.test/?q=1."):
         check(sent_back(session().stop(m)), f"not a wait: {m!r}")
+
+
+def test_the_loop_pages_own_merge_request():
+    """"Ready to merge" over failing CI goes back, in the words /flow:flow tells every agent to use."""
+    page = (PLUGIN / "skills" / "flow" / "SKILL.md").read_text(encoding="utf-8")
+    ask = re.search(r"^For the merge:\n\n((?:>.*\n)+)", page, re.M)
+    check(ask and "Ready to merge" in ask.group(1), "the loop page still has a merge request to read")
+    text = re.sub(r"<[^>\n]*>", "this", ask.group(1)) if ask else ""
+    check(sent_back(session().stop(text), "CI is failing"), "a merge request over failing CI is sent back", text)
+    s = session()
+    s.pr(PASSED)
+    check(s.stop(text) == (0, "", ""), "a merge request over green CI stops")
+    check(stopped(session().stop(text.replace("reply with what.", "reply with what. Reply A or B.", 1))),
+          "asking for a choice on the same line is still a wait")
 
 
 def test_finished_or_running_stays_stopped():

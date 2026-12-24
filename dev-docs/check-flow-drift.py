@@ -66,14 +66,15 @@ def git(*args, cwd="."):
 def undoes(number, left_main, head, cwd):
     """Is this branch PR `number`'s commit on main taken back out, and nothing else? People push more commits
     onto a revert branch, and those are new code. Main moving on, or being merged in, is fine."""
-    for line in git("log", "--format=%H %s", left_main, cwd=cwd).splitlines():
+    for line in git("log", "--format=%H %s", left_main, cwd=cwd).split("\n"):
         sha, _, subject = line.partition(" ")
         if subject.endswith(f"(#{number})"):        # how a squash merge names its commit
             try:
                 undone = git("merge-tree", "--write-tree", f"--merge-base={sha}", left_main, f"{sha}^", cwd=cwd)
             except Broken:                          # it conflicts, so someone resolved it by hand
-                return False
-            return undone == git("rev-parse", f"{head}^{{tree}}", cwd=cwd)
+                continue
+            if undone == git("rev-parse", f"{head}^{{tree}}", cwd=cwd):
+                return True
     return False
 
 
@@ -110,10 +111,13 @@ def verdict(pr, main, head, cwd="."):
             return False, "the version row names no commit, so which flow reviewed this PR is not verified."
         ran = m.group()
         try:
-            git("merge-base", "--is-ancestor", ran, main, cwd=cwd)
+            full = git("rev-parse", "--verify", f"{ran}^{{commit}}", cwd=cwd)
+            if not full.startswith(ran):            # a tag can have a hash for its name
+                raise Broken(ran)
+            git("merge-base", "--is-ancestor", full, main, cwd=cwd)
         except Broken:
             return False, f"flow {ran} ran, and that commit is not on main, so its age is not verified."
-        behind = int(git("rev-list", "--count", f"{ran}..{left_main}", "--", PLUGIN, cwd=cwd))
+        behind = int(git("rev-list", "--count", f"{full}..{left_main}", "--", PLUGIN, cwd=cwd))
         if behind > MAX_BEHIND:
             return False, (f"flow {ran} reviewed this PR, and it is {behind} plugin commits behind the "
                            f"code the branch started from (limit {MAX_BEHIND}).")
@@ -155,7 +159,10 @@ def selftest():
 
         git("init", "-qb", "main", cwd=d)
         commit("README.md")
-        merged = commit(f"{PLUGIN}/d", "A merged change (#7)")
+        merged = commit(f"{PLUGIN}/d", "A merged\u2028change (#7)")      # not a line break to git
+        followed = commit("w", "Follow up (#7) (#17)")
+        commit("z", "Changed again since (#8)")
+        commit("z")
         # Six plugin commits, each followed by a docs commit that must not count.
         plugin = []
         for _ in range(6):
@@ -172,6 +179,11 @@ def selftest():
         git("revert", "--no-edit", merged, cwd=d)
         branches["revert"] = git("rev-parse", "HEAD", cwd=d)
         branches["revert and more"] = commit(f"{PLUGIN}/e")
+        git("checkout", "-qb", "revert-17", fork, cwd=d)
+        git("revert", "--no-edit", followed, cwd=d)
+        branches["revert of 17"] = git("rev-parse", "HEAD", cwd=d)
+        git("checkout", "-qb", "by-hand", fork, cwd=d)
+        branches["by hand"] = commit("z")
         git("checkout", "-q", "main", cwd=d)
         for _ in range(5):                          # main moves on after the branch left
             later = commit(f"{PLUGIN}/a")
@@ -212,7 +224,12 @@ def selftest():
             ("a revert with main merged in", "revert, main merged in", undo, True, "revert of #7"),
             ("a revert with more code pushed on", "revert and more", undo, False, "no 'Flow version"),
             ("a revert's title and branch on other code", "code", undo, False, "no 'Flow version"),
-            ("a revert of a PR main doesn't have", "revert", {**undo, "head": {**me, "ref": "revert-8-x"}}, False,
+            ("a revert of a PR main doesn't have", "revert", {**undo, "head": {**me, "ref": "revert-9-x"}}, False,
+             "no 'Flow version"),
+            ("a revert of another PR that mentions this one", "revert of 17", undo, False, "no 'Flow version"),
+            ("a revert that conflicts, resolved by hand", "by hand", {**undo, "head": {**me, "ref": "revert-8-x"}}, False,
+             "no 'Flow version"),
+            ("a revert from a deleted fork", "revert", {**undo, "head": {"repo": None, "ref": "revert-7-x"}}, False,
              "no 'Flow version"),
             ("a revert on an ordinary branch", "revert", {"title": undo["title"]}, False, "no 'Flow version"),
             ("a revert under another title", "revert", {**undo, "title": "Tidy up"}, False, "no 'Flow version"),
@@ -225,6 +242,19 @@ def selftest():
             ok, msg = verdict(pr, "main", branches[branch], cwd=d)
             if ok != want or text not in msg:
                 failures.append(f"{name}: want {want} with {text!r}, got {ok}: {msg}")
+        # Tags that pose as main, and as the commit in the row.
+        git("update-ref", "refs/remotes/origin/main", "main", cwd=d)
+        git("tag", "origin/main", plugin[0], cwd=d)
+        git("checkout", "-q", branches["code"], cwd=d)
+        Path(d, "tag.json").write_text(json.dumps({"body": row(plugin[1][:12])}))
+        p = subprocess.run([sys.executable, __file__, "--pr-file", "tag.json", "--head", "HEAD"], cwd=d,
+                           capture_output=True, text=True)
+        if p.returncode != 1 or "4 plugin commits" not in p.stdout:
+            failures.append(f"a tag named origin/main: want exit 1, got {p.returncode}: {p.stdout}{p.stderr}")
+        git("tag", plugin[0][:12], plugin[5], cwd=d)
+        ok, msg = verdict({"body": row(plugin[0][:12])}, "main", branches["code"], cwd=d)
+        if ok:
+            failures.append(f"a tag named like the row's commit: want a failure, got {msg}")
         bad = Path(d, "pr.json")
         for name, text, args in (("a file that isn't a PR", "[]", []), ("not JSON", "{", []),
                                  ("no main to compare with", '{"body": ""}', ["--main", "nope"])):
@@ -235,14 +265,15 @@ def selftest():
                 failures.append(f"{name}: want exit 2 and 'could not run', got {p.returncode}: {p.stdout}{p.stderr}")
     for f in failures:
         print(f"[flow-drift] SELFTEST FAIL: {f}")
-    print(f"[flow-drift] selftest {'FAILED' if failures else 'OK'}, {len(cases) + 7} cases")
+    print(f"[flow-drift] selftest {'FAILED' if failures else 'OK'}, {len(cases) + 9} cases")
     return 1 if failures else 0
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--pr-file")
-    ap.add_argument("--main", default="origin/main")
+    # In full, because a tag named origin/main would win over the short name.
+    ap.add_argument("--main", default="refs/remotes/origin/main")
     # In CI, HEAD is GitHub's trial merge, and its second parent is the PR.
     ap.add_argument("--head", default="HEAD^2")
     ap.add_argument("--selftest", action="store_true")

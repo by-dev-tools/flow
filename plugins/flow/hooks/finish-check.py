@@ -41,9 +41,11 @@ NEXT = {
 }
 
 # Not waiting on a person: waiting on a machine, or saying there is no blocker. "Waiting on build approval" and
-# "waiting for CI and your review" are waits.
+# "waiting for CI and your review" are waits. /flow:flow ends every merge request with "To change something first,
+# reply with what", and "ready to merge" over failing CI is the claim to send back.
 NOT_A_WAIT = (
-    r"\b(?:wait\w*|await\w*)\s+(?:for|on)\s+(?:the\s+)?(?:ci|checks?|builds?|tests?|github|merge queue)"
+    r"\bto change (?:something|anything) first\b[^.\n]*"
+    r"|\b(?:wait\w*|await\w*)\s+(?:for|on)\s+(?:the\s+)?(?:ci|checks?|builds?|tests?|github|merge queue)"
     r"(?=[ \t]*(?:$|[\n.;:!)]|to (?:finish|pass|complete|run|go|turn)\b))"
     r"|\b(?:no|zero|0|without(?:\s+any)?|not)\s+(?:\w+\s+)?block(?:ers?|ed|ing)\b")
 WAIT = (
