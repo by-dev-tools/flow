@@ -39,8 +39,8 @@
 # line. (Stated because an earlier version of this header promised exactly one line
 # while the jq branch already emitted two.)
 #
-# Two forms are quiet, and only these two: the unset-slot default, and the
-# scaffolded-but-empty directory. Both are quiet for the same reason -- "no entries"
+# Two forms are quiet, and only these two: the unset-slot default, and a directory known to
+# be empty on purpose (scaffolded, or named by a profile). Same reason for both -- "no entries"
 # is genuinely what "nothing has shipped yet" looks like, so warning there would fire
 # on correct installs. An explicitly SET slot that resolves to nothing is never quiet.
 #
@@ -74,11 +74,11 @@ DEFAULT="${2:?usage: resolve-doc-slot.sh <slotName> <defaultPath>}"
 
 # Match the repo's helper-output convention: every shared lib prefixes its warnings
 # with its own name (`[verify-pr-body]`, `[manifest-triage]`, ...) so a
-# reader can tell WHICH component is complaining. This one fans out to 11 preludes.
+# reader can tell WHICH component is complaining. This one fans out to every prelude.
 WARN='⚠️ [resolve-doc-slot]'
 
-# `jq` absent is not the same as "slot unset" -- say so rather than silently taking
-# the default, which would mask a broken host as a configuration choice (FB-0009).
+P="$DEFAULT"
+SET=false
 if [ ! -f flow.config.json ]; then
   # No config. The user's own profile may cover this repo; if none does, the answer is to
   # ask. It is never to write into the repo. lib/profile.py sits beside this script, so the
@@ -91,20 +91,18 @@ if [ ! -f flow.config.json ]; then
         SET=profile ;;
     10) printf '%s\n' "$OUT"; exit 0 ;;
     4)  printf '%s no flow.config.json in %s; it is at the repo root. Run this from there. Reading "%s" for now.\n' \
-          "$WARN" "$(pwd)" "$DEFAULT"
-        P="$DEFAULT"; SET=false ;;
+          "$WARN" "$(pwd)" "$DEFAULT" ;;
     *)  [ "$RC" = 3 ] || OUT="ASK: no flow.config.json, and flow could not look for a profile (is python3 on PATH?). Do not create or write a $SLOT doc until the person says where it goes."
         printf '%s %s\n' "$WARN" "$OUT"
         # Reading a doc that already sits at the default path is safe. Naming one that
         # doesn't would read as an instruction to create it.
-        [ -e "$DEFAULT" ] || exit 0
-        P="$DEFAULT"; SET=false ;;
+        [ -e "$DEFAULT" ] || exit 0 ;;
   esac
 elif ! command -v jq >/dev/null 2>&1; then
+  # `jq` absent is not the same as "slot unset" -- say so rather than silently taking
+  # the default, which would mask a broken host as a configuration choice (FB-0009).
   printf '%s jq is not on PATH, so flow.config.json.%s was NOT read. Falling back to "%s". If this project configures %s elsewhere, this reader is looking in the wrong place.\n' \
     "$WARN" "$SLOT" "$DEFAULT" "$SLOT"
-  P="$DEFAULT"
-  SET=false
 elif ! jq -e . flow.config.json >/dev/null 2>&1; then
   # Malformed JSON is the dangerous one: `jq -r ... 2>/dev/null || true` swallows the
   # parse error, P comes back empty, and the quiet unset-slot line then tells the reader
@@ -112,12 +110,13 @@ elif ! jq -e . flow.config.json >/dev/null 2>&1; then
   # config. Fail loud instead.
   printf '%s flow.config.json is present but does NOT parse as JSON, so NO slot could be read and every path below is a guess. Falling back to "%s" for %s. Fix the config first.\n' \
     "$WARN" "$DEFAULT" "$SLOT"
-  P="$DEFAULT"
-  SET=false
 else
   P=$(jq -r ".${SLOT} // empty" flow.config.json 2>/dev/null || true)
-  if [ -n "$P" ]; then SET=true; else SET=false; P="$DEFAULT"; fi
+  if [ -n "$P" ]; then SET=true; else P="$DEFAULT"; fi
 fi
+
+# One plan per branch: planPath "x/plan.md" also means the folder x/plan/, once that is all there is.
+if [ "$SLOT" = planPath ] && [ ! -e "$P" ] && [ -d "${P%.md}" ]; then P="${P%.md}"; fi
 
 if [ -d "$P" ]; then
   # Fragmented (one-file-per-entry) form. Count real entries -- a README or a
@@ -173,8 +172,7 @@ elif [ "$SET" = profile ]; then
   # the same way before and after the first entry.
   case "$P" in
     *.md) printf '(no %s doc yet - write it at %s)\n' "$SLOT" "$P" ;;
-    */plan) printf 'DIR %s (no entries yet - create the folder, then one .md file named after the branch, with - for /)\n' "$P" ;;
-    *)    printf 'DIR %s (no entries yet - create the folder, then YYYY-MM-DD-<slug>.md)\n' "$P" ;;
+    *)    printf 'DIR %s (no entries yet - create the folder; one .md file per entry)\n' "$P" ;;
   esac
 else
   printf '(no %s doc at %s - slot unset, default path; this project may legitimately have none)\n' "$SLOT" "$P"

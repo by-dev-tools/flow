@@ -224,9 +224,10 @@ def main():
 
     with tempfile.TemporaryDirectory() as td:
         (Path(td) / "docs/plan").mkdir(parents=True)
+        (Path(td) / "docs/plan/feat.md").write_text("x\n")
         out = run_block(block, td, {"uiSurface": True, "planPath": "docs/plan.md"})
         check("exec-2b-planPath-folder-passes",
-              "[PASS] planPath: docs/plan/ (one plan per branch)" in out, f"got:\n{out}")
+              "[PASS] planPath: docs/plan (1 entries" in out, f"got:\n{out}")
 
     # Resolver unreachable — Check 2.4 must say so LOUDLY, not silently report clean.
     # run_block()'s docstring says this case is "asserted separately below"; this is

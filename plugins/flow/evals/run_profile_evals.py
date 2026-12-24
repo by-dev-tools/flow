@@ -22,6 +22,8 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from eval_utils import commit, git, git_repo, installed_registry
+
 HERE = Path(__file__).resolve().parent
 PLUGIN = HERE.parent
 ROOT = PLUGIN.parents[1]
@@ -49,17 +51,11 @@ class World:
         self.tmp = tempfile.TemporaryDirectory()
         self.base = Path(self.tmp.name).resolve()
         self.repo, self.cfg = self.base / "app", self.base / "claude"
-        self.repo.mkdir()
         self.env = dict(os.environ, CLAUDE_CONFIG_DIR=str(self.cfg), HOME=str(self.base),
                         CLAUDE_PLUGIN_ROOT=str(PLUGIN), GIT_CONFIG_GLOBAL=os.devnull)
-        self.git("init", "-q", "-b", "main")
-        self.git("config", "user.email", "t@example.com")
-        self.git("config", "user.name", "t")
+        git_repo(self.repo, {"app.py": "print('hi')\n"})
         if remote:
             self.git("remote", "add", "origin", remote)
-        (self.repo / "app.py").write_text("print('hi')\n")
-        self.git("add", "-A")
-        self.git("commit", "-qm", "start")
 
     def __enter__(self):
         return self
@@ -72,7 +68,7 @@ class World:
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, timeout=60, **kw)
 
     def git(self, *a):
-        return self.run("git", *a).stdout
+        return git(self.repo, *a)                  # raises on failure, so an error can't read as "clean"
 
     def profile(self, *a, **kw):
         return self.run(sys.executable, PROFILE, *a, **kw)
@@ -237,7 +233,7 @@ def test_setup_check():
         w.install_skill("acme-design-system")
 
         def broken(name, item, old, new, why, answers=ANSWERS, requote=True):
-            a = json.loads(json.dumps(answers))
+            a = without(answers)
             if requote and item in a["quotes"]:
                 a["quotes"][item] = a["quotes"][item].replace(old, new)
             assert old in SAMPLE, old
@@ -267,7 +263,7 @@ def test_setup_check():
         broken("newer-format", "format", "format: 1", "format: 2", "Update flow")
         broken("match-does-not-fit", "match", "match: github.com/acme/*", "match: github.com/other/*", "does not fit")
 
-        a = json.loads(json.dumps(ANSWERS))
+        a = without(ANSWERS)
         a["quotes"]["ship"] = "- merge: we follow the usual process."
         rows = w.check_page(SAMPLE, a)[1]
         check("broken/quote-not-on-the-page", rows["ship"][0] == "BROKEN" and "not on the page" in rows["ship"][1], rows)
@@ -290,7 +286,7 @@ def test_setup_check():
         for name, new in (("installed-skill", "the `acme-design-system` skill"), ("repo-file", "`CONTRIBUTING.md`"),
                           ("program", "`git log`")):
             (w.repo / "CONTRIBUTING.md").write_text("how\n")
-            a = json.loads(json.dumps(ANSWERS))
+            a = without(ANSWERS)
             a["quotes"]["ship"] = a["quotes"]["ship"].replace(pr, new)
             rows = w.check_page(SAMPLE.replace(pr, new), a)[1]
             check("covered/" + name, rows["ship"][0] == "COVERED", rows["ship"])
@@ -299,8 +295,8 @@ def test_setup_check():
         (plug / "skills/ship/SKILL.md").write_text("x")
         (w.cfg / "plugins").mkdir()
         (w.cfg / "plugins/installed_plugins.json").write_text(json.dumps(
-            {"plugins": {"acme@corp": [{"installPath": str(plug)}]}}))
-        a = json.loads(json.dumps(ANSWERS))
+            installed_registry("1", plug)).replace("flow@flow", "acme@corp"))
+        a = without(ANSWERS)
         a["quotes"]["ship"] = a["quotes"]["ship"].replace(pr, "`/acme:ship`")
         page = SAMPLE.replace(pr, "`/acme:ship`")
         check("covered/plugin-skill", w.check_page(page, a)[1]["ship"][0] == "COVERED")
@@ -312,6 +308,44 @@ def test_setup_check():
         r = w.profile("check", "--page", "-", input=SAMPLE)
         check("setup/page-text-can-be-piped", r.returncode == 1 and "COVERED  commit" in r.stdout, r.stdout)
         check("setup/repo-untouched", w.git("status", "--porcelain").split() == ["??", "CONTRIBUTING.md"])
+
+
+def test_docs_line_means_one_thing():
+    """slot, docs-dir, doctor and check all read the docs line, so they must agree about it."""
+    for label, docs, why in (("in-the-repo", "dev-docs/", "inside the repo"),
+                             ("absent-folder", "/nonexistent/flow", "not a folder"),
+                             ("no-place", "in Notion", "names no link or folder")):
+        with World() as w:
+            text = local_docs(SAMPLE, docs)
+            w.save("--page", w.page(text))
+            slot, d, doc = w.resolve("historyPath"), w.profile("docs-dir"), w.profile("doctor").stdout
+            check("docs-line/%s/slot-asks" % label, "ASK:" in slot and why in slot, slot)
+            check("docs-line/%s/docs-dir-asks" % label, d.returncode == 3 and d.stdout == "" and why in d.stderr, d)
+            check("docs-line/%s/doctor-fails" % label, "[FAIL] profile acme" in doc and why in doc and "[PASS]" not in doc, doc)
+            check("docs-line/%s/check-says-broken" % label, why in w.check_page(text)[1]["docs"][1])
+    with World() as w:
+        w.save("--page", w.page(local_docs(SAMPLE, "none")))
+        out = w.resolve("planPath")
+        check("docs-line/none-stays-in-the-conversation", "stays in this conversation" in out and "ASK" not in out
+              and "dev-docs" not in out and w.profile("docs-dir").returncode == 10, out)
+
+
+def test_record_owns_the_plan_name():
+    """The plan's file name comes from skills/flow/lib/record.py. A stub stands in for it here."""
+    with World() as w:
+        plugin = w.base / "plugin"
+        (plugin / "skills/flow/lib").mkdir(parents=True)
+        shutil.copytree(str(PLUGIN / "lib"), str(plugin / "lib"))
+        (plugin / "skills/flow/lib/record.py").write_text(
+            "import sys\nassert sys.argv[1:3] == ['path', '--docs-dir']\nprint(sys.argv[3] + '/plan/stub.md')\n")
+        docs = w.base / "docs"
+        docs.mkdir()
+        w.save("--page", w.page(local_docs(SAMPLE, docs)))
+        run = lambda: w.run("sh", plugin / "lib/resolve-doc-slot.sh", "planPath", "dev-docs/plan.md").stdout.splitlines()[-1]
+        check("record/names-the-file-before-it-exists", run().endswith("write it at %s/plan/stub.md)" % docs), run())
+        (docs / "plan").mkdir()
+        (docs / "plan/stub.md").write_text("plan\n")
+        check("record/reads-it-once-written", run() == "FILE %s/plan/stub.md (1 lines)" % docs, run())
 
 
 def test_every_gap_has_a_default():
@@ -375,7 +409,6 @@ def test_external_page():
 def flow_run(w):
     """A run that changes code and writes its docs wherever the shipped resolver points. -> {slot: read back}"""
     w.git("checkout", "-qb", "feat/search")
-    (w.repo / "app.py").write_text("print('search')\n")
     back = {}
     for slot in SLOTS:
         def destination():
@@ -393,8 +426,7 @@ def flow_run(w):
         dest.write_text("%s for feat/search\n" % slot)
         again = destination()
         back[slot] = (dest, again.read_text() if again and again.is_file() else None, w.resolve(slot))
-    w.git("add", "-A")
-    w.git("commit", "-qm", "search")
+    commit(w.repo, {"app.py": "print('search')\n"}, "search")
     return back
 
 
@@ -423,11 +455,7 @@ def test_no_commit_run():
         check("run/without-a-profile-writes-no-doc", back == {} and
               w.git("diff", "--name-only", "main", "HEAD").split() == ["app.py"], back)
     with World() as w:                             # the harness can fail: a repo that keeps docs shows them
-        (w.repo / "flow.config.json").write_text("{}")
-        for d in SLOTS.values():
-            (w.repo / d).parent.mkdir(exist_ok=True)
-            (w.repo / d).write_text("x\n")
-        w.git("add", "-A"), w.git("commit", "-qm", "docs")
+        commit(w.repo, dict({d: "x\n" for d in SLOTS.values()}, **{"flow.config.json": "{}"}), "docs")
         flow_run(w)
         check("run/control-in-repo-docs-do-show-in-the-diff",
               len(w.git("diff", "--name-only", "main", "HEAD").split()) == 4)
@@ -481,7 +509,8 @@ def test_setup_is_wired():
 
 if __name__ == "__main__":
     # Each test owns its throwaway folder, so they run side by side.
-    tests = (test_lookup, test_ask, test_save_refuses, test_setup_check, test_every_gap_has_a_default,
+    tests = (test_lookup, test_ask, test_save_refuses, test_setup_check, test_docs_line_means_one_thing,
+             test_record_owns_the_plan_name, test_every_gap_has_a_default,
              test_new_items_on_rerun, test_external_page, test_no_commit_run, test_bootstrap_and_doctor,
              test_setup_is_wired)
     with ThreadPoolExecutor(4) as pool:

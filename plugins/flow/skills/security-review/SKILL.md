@@ -34,6 +34,7 @@ Skip if the diff is doc-only or trivially safe (e.g. a copy tweak).
 - Default branch: !`git symbolic-ref refs/remotes/origin/HEAD 2>/dev/null | sed 's@^refs/remotes/origin/@@' || cat flow.config.json 2>/dev/null | jq -r '.defaultBranch // "main"' 2>/dev/null || echo "main"`
 - Spec doc (for context): !`R="${CLAUDE_PLUGIN_ROOT}/lib/resolve-doc-slot.sh"; [ -f "$R" ] || { [ -f plugins/flow/.claude-plugin/plugin.json ] && grep -q '"name": *"flow"' plugins/flow/.claude-plugin/plugin.json 2>/dev/null && R=plugins/flow/lib/resolve-doc-slot.sh; }; [ -f "$R" ] && sh "$R" specPath dev-docs/spec.md || echo "⚠️ [resolve-doc-slot] not found — specPath was NOT resolved, so this run has NO specPath context. Reinstall the flow plugin."`
 - Feedback doc (for context): !`R="${CLAUDE_PLUGIN_ROOT}/lib/resolve-doc-slot.sh"; [ -f "$R" ] || { [ -f plugins/flow/.claude-plugin/plugin.json ] && grep -q '"name": *"flow"' plugins/flow/.claude-plugin/plugin.json 2>/dev/null && R=plugins/flow/lib/resolve-doc-slot.sh; }; [ -f "$R" ] && sh "$R" feedbackPath dev-docs/feedback.md || echo "⚠️ [resolve-doc-slot] not found — feedbackPath was NOT resolved, so this run has NO feedbackPath context. Reinstall the flow plugin."`
+- History doc (this PR's entry goes here): !`R="${CLAUDE_PLUGIN_ROOT}/lib/resolve-doc-slot.sh"; [ -f "$R" ] || { [ -f plugins/flow/.claude-plugin/plugin.json ] && grep -q '"name": *"flow"' plugins/flow/.claude-plugin/plugin.json 2>/dev/null && R=plugins/flow/lib/resolve-doc-slot.sh; }; [ -f "$R" ] && sh "$R" historyPath dev-docs/history.md || echo "⚠️ [resolve-doc-slot] not found — historyPath was NOT resolved, so this run has NO historyPath context. Reinstall the flow plugin."`
 
 ## 0. Preflight — `jq` required (BLOCKING)
 
@@ -192,7 +193,7 @@ When invoked standalone (not via `/flow:ship` — which handles triage itself):
 - **BLOCKER `[auto-fixable]`** — fix in workspace. Re-run the project's typecheck (`flow.config.json.typecheckCmd` via `sh -c "$TYPECHECK"` with the standard loud-warning fallback if unset).
 - **BLOCKER `[decision-required]`** — do **not** best-effort a fix. Surface it to the user with the candidate fixes + the human action needed. (When invoked via `/flow:ship`, this routes to the draft-PR manifest — accumulated at Step 2, triaged at Step 7a.5, and, if still unresolved, carried into the Step 8 decision list; ship never silently proceeds past it and never hard-halts the loop.)
 - **NIT** — fix if cheap (single-file, <5 min).
-- **FOLLOW-UP** — capture in this PR's own history entry (`flow.config.json.historyPath`; with no config, wherever the lines under Project context say docs go) under `### Follow-ups`. **Never only in the PR body** — the history entry is canonical.
+- **FOLLOW-UP** — capture in this PR's own history entry (the History doc under Project context) under `### Follow-ups`. **Never only in the PR body** — the history entry is canonical.
 
 ## 5. Report
 

@@ -13,26 +13,11 @@ Run `python3 P find` in the repo.
 - `CONFIG`: this repo has its own `flow.config.json`, which always wins. Say so, and stop unless the user still
   wants a profile for their other repos.
 - `PROFILE`: use the page it names.
-- `ASK`: ask one question, "Where is your flow page, or should I start one?" If they have none, start it from the
-  template below, as a page in their doc system or a file outside the repo. Suggest `match:` from the repo's
-  remote, such as `github.com/acme/*`.
+- `ASK`: ask one question, "Where is your flow page, or should I start one?" If they have none, start it as a page
+  in their doc system or a file outside the repo, with the four fixed lines `python3 P checklist` prints. The rest
+  is plain prose, in any order. Suggest `match:` from the repo's remote, such as `github.com/acme/*`.
 
 Open the page with your own tools. If it's a link you can't open, say so and stop: that is broken, not empty.
-
-```
-format: 1
-match: github.com/acme/*
-docs: <link or folder>, one page per feature, named after the branch
-commit: code and tests only. No plans, notes, config, or mention of flow or AI tools in the repo, commits (including co-author lines) or PR.
-
-Tools
-- Design reference: <link>
-
-Steps
-- review: <what to add, replace or remove>
-```
-
-Only the first four lines have a fixed form. The rest is plain prose, in whatever order the user likes.
 
 ## 2. Check it
 
@@ -67,16 +52,15 @@ Broken first, then missing. One question per message, answerable in a word:
 
 After each answer, write it into the page and read the page back to check it landed. For a suggested answer, use
 the script's wording and fill in anything in `<...>`. For a missing skill or page, offer to drop it, fix it, or use
-flow's default. A review, ship or test guideline goes under the step it plugs into: plan, build, verify, review or
-merge. Anything else goes wherever it reads best. If the docs folder doesn't exist, create it once the user agrees, outside
+flow's default. A review, ship or test guideline names the step it plugs into (`checklist` lists them). Anything
+else goes wherever it reads best. If the docs folder doesn't exist, create it once the user agrees, outside
 the repo.
 
 The user always approves the plan (or the prototype); a page can add gates but can't remove that one. If it tries, say
 so.
 
 **Who merges** is the page's call: flow, for the kinds of change it names; a person; or another system. If the page
-says flow merges but not which changes, ask. If it says nothing, flow doesn't merge: it hands off the ready PR
-and says who it expects to merge it.
+says flow merges but not which changes, ask.
 
 ## 4. Save, and prove it
 

@@ -224,21 +224,17 @@ elif [ -f flow.config.json ] && jq -e . flow.config.json >/dev/null 2>&1; then
       echo "[WARN] ${slot}: cannot check — resolve-doc-slot.sh not found (reinstall the flow plugin)"
       continue
     fi
-    # One record per branch: planPath "x/plan.md" means the folder x/plan/, which the
-    # first plan creates. Name it either way, so a wrong path is visible.
-    if [ "$slot" = planPath ] && [ -d "${P%.md}" ]; then
-      echo "[PASS] planPath: ${P%.md}/ (one plan per branch)"; continue
-    elif [ "$slot" = planPath ] && [ ! -e "$P" ]; then
+    # The first plan creates its folder, so having none is correct. Name the path anyway, so a
+    # wrong one is visible.
+    if [ "$slot" = planPath ] && [ ! -e "$P" ] && [ ! -d "${P%.md}" ]; then
       echo "[PASS] planPath: no plan yet; the first one creates ${P%.md}/"; continue
     fi
     # The resolver may print a leading jq-absent notice; the resolution is the LAST line.
     RES=$(sh "$RDS" "$slot" "$P" 2>/dev/null | tail -1)
     case "$RES" in
-      "DIR "*"(scaffolded, no entries yet)"*)
-        echo "[PASS] ${slot}: ${P}/ scaffolded, 0 entries yet (expected on a new project)" ;;
       "DIR "*)
         # Drop the read hint: it is for an agent, and this report is for a person.
-        echo "[PASS] ${slot}: $(printf '%s' "${RES#DIR }" | sed 's/ - browse:.*//')" ;;
+        echo "[PASS] ${slot}: $(printf '%s' "${RES#DIR }" | sed 's/ - .*//')" ;;
       "FILE "*)
         echo "[PASS] ${slot}: ${P} exists" ;;
       *EMPTY*)

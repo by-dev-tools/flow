@@ -8,7 +8,7 @@ through a user-scope skill, `<claude config>/skills/flow-profile-<name>/SKILL.md
 which setup questions were answered. Nothing here writes to the repo.
 
   find                   CONFIG <path> | PROFILE <name> ... (exit 0), or ASK <why> (exit 3)
-  docs-dir               the profile's docs folder (exit 0); exit 10 when docs live on an external page
+  docs-dir               the profile's docs folder (exit 0); 10 when it keeps docs elsewhere, 3 to ask
   slot <name>            what resolve-doc-slot.sh prints when a repo has no flow.config.json. For docs on
                          an external page the last line is `PAGE <link> (...)`
   doctor                 /flow:doctor's lines about the config, the profile and in-repo scaffolding
@@ -23,6 +23,7 @@ Stdlib only. Python 3.7+.
 """
 import argparse
 import fnmatch
+import functools
 import json
 import os
 import re
@@ -76,12 +77,13 @@ BARE_PATH = re.compile(r"(?<![\w/:.~])(~?/[\w.][^\s,;)\]]*)")
 def git(*args):
     try:
         r = subprocess.run(("git",) + args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                           universal_newlines=True)
-    except OSError:
+                           universal_newlines=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
         return ""
     return r.stdout.strip() if r.returncode == 0 else ""
 
 
+@functools.lru_cache(maxsize=None)
 def repo_root():
     return Path(git("rev-parse", "--show-toplevel") or os.getcwd()).resolve()
 
@@ -196,14 +198,26 @@ def split_docs(line):
     return ("path", m.group(1).rstrip(".,;:")) if m else ("", "")
 
 
-def docs_dir(profile):
-    """The local docs folder, or None when docs live somewhere only the agent can open."""
-    kind, value = split_docs(profile.fields.get("docs", ""))
+def docs_place(line):
+    """What a `docs:` line means -> ('folder', path) | ('page', link) | ('none', '') | ('unusable', why)."""
+    kind, value = split_docs(line)
+    if kind == "url":
+        return "page", value
     if kind != "path":
-        return None
+        return ("none", "") if kind else ("unusable", "its docs line names no link or folder flow can open")
     p = Path(os.path.expanduser(value))
     # Relative means "in the repo", and a profile's docs never live there.
-    return p if p.is_absolute() and not inside(p, repo_root()) else None
+    if not p.is_absolute() or inside(p, repo_root()):
+        return "unusable", "%s is inside the repo, and a profile keeps docs out of it" % value
+    return ("folder", p) if p.is_dir() else ("unusable", "docs go in %s, which is not a folder (ask before "
+                                             "creating it)" % value)
+
+
+def docs_of(profile):
+    """docs_place for a whole profile. ('page', its own link) when only the agent can open the profile."""
+    if profile.broken_page:
+        return "unusable", "its page, %s, does not open" % profile.page
+    return ("page", profile.page) if profile.text is None else docs_place(profile.fields.get("docs", ""))
 
 
 def record_path(folder):
@@ -236,12 +250,9 @@ def cmd_docs_dir(_):
     if state != "profile":
         print("ASK %s" % value if state == "ask" else "CONFIG %s" % value, file=sys.stderr)
         return 3
-    folder = docs_dir(value)
-    if folder is None:
-        print("docs: %s" % (value.fields.get("docs") or "see %s" % value.where), file=sys.stderr)
-        return 10
-    print(folder)
-    return 0
+    kind, place = docs_of(value)
+    print(place, file=sys.stdout if kind == "folder" else sys.stderr)
+    return {"folder": 0, "unusable": 3}.get(kind, 10)
 
 
 def cmd_slot(a):
@@ -257,51 +268,38 @@ def cmd_slot(a):
     head = "PROFILE %s: read %s before you start; it says how this repo works. Write no flow file in this " \
            "repo.%s" % (value.name, value.where, " Commit rule: " + value.fields["commit"]
                         if value.fields.get("commit") else "")
-    kind = {"planPath": "plan", "historyPath": "history", "feedbackPath": "feedback"}.get(a.name)
-    if value.broken_page:
-        print("ASK: profile %s points at %s, which does not open. Do not create or write a %s doc until it does."
-              % (value.name, value.page, a.name))
+    where, place = docs_of(value)
+    if where == "unusable":
+        print("ASK: profile %s can't be used yet: %s. Do not create or write a %s doc until that is fixed."
+              % (value.name, place, a.name))
         return 3
+    kind = {"planPath": "plan", "historyPath": "history", "feedbackPath": "feedback"}.get(a.name)
     if kind is None:
         print("%s Flow keeps no %s doc here, so don't create one. If %s names one, read that."
               % (head, a.name, value.where))
-        return 10
-    folder = docs_dir(value)
-    if folder is None:
-        docs = value.fields.get("docs", "")
-        where, link = split_docs(docs)
-        if where == "none":
-            print("%s The profile keeps no docs, so the %s stays in this conversation." % (head, kind))
-        elif where == "url":
-            print("%s Its docs line: %s" % (head, docs))
-            print("PAGE %s (the %s goes there: read and write it with your own tools, then read it back)"
-                  % (link, kind))
-        elif value.text is None:
-            print(head)
-            print("PAGE %s (the profile page: open it, and its `docs:` line says where the %s goes)"
-                  % (value.page, kind))
-        else:
-            print("ASK: profile %s has no `docs:` line flow can use (%s). Do not create or write a %s doc until "
-                  "it does."
-                  % (value.name, docs or "missing", a.name))
-            return 3
-        return 10
-    if not folder.is_dir():
-        print("ASK: profile %s keeps docs in %s, which does not exist. Ask before creating it."
-              % (value.name, folder))
-        return 3
-    print("%s The %s doc goes here:" % (head, kind))
-    print(record_path(folder) if kind == "plan" else folder / kind)
-    return 0
+    elif where == "none":
+        print("%s The profile keeps no docs, so the %s stays in this conversation." % (head, kind))
+    elif value.text is None:
+        print("%s\nPAGE %s (the profile page: open it, and its `docs:` line says where the %s goes)"
+              % (head, place, kind))
+    elif where == "page":
+        print("%s Its docs line: %s\nPAGE %s (the %s goes there: read and write it with your own tools, then "
+              "read it back)" % (head, value.fields["docs"], place, kind))
+    else:
+        print("%s The %s doc goes here:\n%s"
+              % (head, kind, record_path(place) if kind == "plan" else place / kind))
+        return 0
+    return 10
 
 
 def cmd_doctor(_):
     state, value, remote = find()
     root = repo_root()
     if state == "profile":
-        if value.broken_page:
-            print("[FAIL] profile %s points at %s, which does not open" % (value.name, value.page))
-            print("       Fix: restore the page, or run /flow:doctor setup to point at a new one.")
+        where, place = docs_of(value)
+        if where == "unusable":
+            print("[FAIL] profile %s: %s" % (value.name, place))
+            print("       Fix: correct %s, or run /flow:doctor setup." % value.where)
         else:
             print("[PASS] profile %s covers %s (page: %s)" % (value.name, remote, value.where))
         print("[SKIP] bootstrap.sh, and the files it copies: it adds files to the repo, and this profile "
@@ -355,7 +353,7 @@ def cmd_save(a):
         print("REFUSED: %s. Nothing was written." % problem, file=sys.stderr)
         return 2
     new = {"match": a.match, "page": page, "asked": ", ".join(asked)}
-    body = re.sub(r"\A---\n.*?\n---\n", "", read_text(target) or "", flags=re.S).strip("\n").split("\n")
+    body = re.sub(r"\A---\n.*?\n---\n", "", read_text(target) or "", flags=re.S).strip("\n").splitlines()
     kept = []
     for line in body:                              # keep what the user wrote; replace only these lines
         m = FIELD.match(line)
@@ -363,7 +361,7 @@ def cmd_save(a):
         if key in new and new[key]:
             line = "%s: %s" % (key, new.pop(key))
         kept.append(line)
-    kept = ["%s: %s" % kv for kv in new.items() if kv[1]] + [ln for ln in kept if ln or len(kept) > 1]
+    kept = ["%s: %s" % kv for kv in new.items() if kv[1]] + kept
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text("---\nname: flow-profile-%s\ndescription: Flow profile for repositories under %s.\n---\n%s\n"
                       % (a.name, a.match, "\n".join(kept)), encoding="utf-8")
@@ -372,6 +370,8 @@ def cmd_save(a):
 
 
 def cmd_checklist(_):
+    print("The page opens with four fixed lines: format: %d, match: <host>/<org>/*, docs: and commit:\n"
+          "Steps a guideline can plug into: %s\n" % (FORMAT, ", ".join(STEPS)))
     for item, question, default in CHECKLIST:
         print("%-8s %s\n         suggested: %s" % (item, question, default))
     return 0
@@ -499,14 +499,9 @@ def judge(item, text, context, root, opened, names):
     if item == "commit":                           # it names things NOT to write, so nothing to resolve
         return "COVERED", ""
     if item == "docs":
-        kind, value = split_docs(text.split(":", 1)[-1].strip())
-        if kind == "path":
-            p = Path(os.path.expanduser(value))
-            if not p.is_absolute() or inside(p, root):
-                return "BROKEN", "%s is inside the repo, and a profile keeps docs out of it" % value
-            return ("COVERED", "") if p.is_dir() else ("BROKEN", "%s is not a folder" % value)
-        if not kind:
-            return "BROKEN", "it names no link or folder flow can open"
+        kind, value = docs_place(text.split(":", 1)[-1].strip())
+        if kind != "page":
+            return ("BROKEN", value) if kind == "unusable" else ("COVERED", "")
     plain = URL.sub(" ", TICK.sub(" ", text + "\n" + context))
     if item in NEEDS_STEP and not re.search(r"\b(%s)\b" % "|".join(STEPS), plain, re.I):
         return "BROKEN", "it names no step to plug into (%s)" % ", ".join(STEPS)

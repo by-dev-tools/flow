@@ -20,19 +20,13 @@ count"). Widening this module's API to a configurable noun is that roadmap item'
 job, not this hoist's — this PR fixes the wrap-tolerance/line-orientation/scan-target
 gap the roadmap named, not a second, larger scope change.
 
-Exit codes: 0 clean (scanned > 0, no stale survivors), 1 stale survivor(s) found,
-2 a vacuous scan (scanned == 0 — nothing was measured, so a PASS verdict here would
-be false; the FB-0010 silent-skip class applied to this check itself), 3 a usage
-error (bad flags, missing --expected — kept distinct from 2 so a caller can't
-misread "the arguments were wrong" as "the scan found nothing to check").
+A caller must check `scanned > 0`: a scan that read nothing proves nothing.
 Stdlib only. Python 3.7+.
 """
 
 from __future__ import annotations
 
-import argparse
 import re
-import sys
 from pathlib import Path
 
 # Wrap-tolerant by construction: matched over each file's FULL text (not per-line),
@@ -64,8 +58,6 @@ SLOT_RE = re.compile(r"(\d+[\s-]+(?:[A-Za-z-]+\s+){0,2}slots?)\b")
 # Extensions worth scanning for "N slots" prose. Kept narrow deliberately (see
 # module docstring) rather than scanning every file a directory walk turns up.
 SCAN_SUFFIXES = (".md", ".json", ".sh", ".template")
-
-PREFIX = "[slot-count-scan]"
 
 
 def _iter_candidate_files(paths):
@@ -136,37 +128,3 @@ def scan_paths(paths, expected, exclude_substrings=(), root=None):
                 display = f.relative_to(root) if root is not None else f
                 stale.append(f"{display}:{line_no}: {words}")
     return stale, scanned
-
-
-def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(prog="slot_count_scan.py")
-    ap.add_argument("--expected", required=True, type=int,
-                     help="the schema's actual slot count")
-    ap.add_argument("--exclude", action="append", default=[],
-                     help="substring to exclude from the scan (repeatable)")
-    ap.add_argument("paths", nargs="+", help="files or directories to scan")
-    # argparse's own SystemExit(2) on a bad-args error is remapped to 3 below, so a
-    # caller can tell "you asked me something I couldn't parse" apart from "I parsed
-    # your request and scanned nothing" — argparse itself only ever hands us "2".
-    try:
-        args = ap.parse_args(argv)
-    except SystemExit as e:
-        raise SystemExit(3 if e.code not in (0, None) else e.code) from None
-
-    stale, scanned = scan_paths(args.paths, args.expected, exclude_substrings=args.exclude)
-
-    # Machine-parseable trailer, not just prose: a caller shelling out to this CLI
-    # (doctor's Check 2.5) needs the scanned-file count without coupling to word
-    # position in a human sentence that could be reworded later (staff-review NIT).
-    print(f"{PREFIX} SCANNED {scanned} file(s) across {len(args.paths)} path(s)")
-    print(f"{PREFIX} SCANNED_COUNT={scanned}")
-    for line in stale:
-        print(f"{PREFIX} STALE {line}")
-
-    if scanned == 0:
-        return 2
-    return 1 if stale else 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

@@ -40,6 +40,8 @@ import tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from slot_count_scan import scan_paths
+
 
 HERE = Path(__file__).parent
 SKILLDIR = HERE.parent / "skills" / "retro"
@@ -80,20 +82,6 @@ def _lint():
         _LINT = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(_LINT)
     return _LINT
-
-
-_SLOT_SCAN = None
-SLOT_SCAN_PATH = HERE / "slot_count_scan.py"
-
-
-def _slot_scan():
-    """Load slot_count_scan.py by path."""
-    global _SLOT_SCAN
-    if _SLOT_SCAN is None:
-        spec = importlib.util.spec_from_file_location("slot_count_scan", SLOT_SCAN_PATH)
-        _SLOT_SCAN = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(_SLOT_SCAN)
-    return _SLOT_SCAN
 
 
 
@@ -540,7 +528,7 @@ def main() -> int:
         # old VALUE also misses the class; this greps the SHAPE. The predicate itself
         # lives in slot_count_scan.py.
         root = Path(__file__).resolve().parents[3]
-        stale, scanned = _slot_scan().scan_paths(
+        stale, scanned = scan_paths(
             # README.md is a SHIPPED surface (CLAUDE.md's artifact table lists it) and this
             # sweep never read it -- which is exactly why "A 24-slot flow.config.json" sat in
             # the most-read file in the repo against a 37-slot schema while this check stayed
@@ -563,7 +551,7 @@ def main() -> int:
             # The literal FB-0079 shape: the number and "slots" separated by a newline
             # inside what would be YAML frontmatter — invisible to `grep -n`.
             wrapped.write_text("---\nname: x\ndescription: all 30\n  slots\n---\n")
-            lib_stale, lib_scanned = _slot_scan().scan_paths([wrapped], expected=len(props))
+            lib_stale, lib_scanned = scan_paths([wrapped], expected=len(props))
             check("slot-count-scan-catches-wrapped-fixture",
                   lib_scanned == 1 and any("30" in s for s in lib_stale),
                   f"scan_paths() did not catch a newline-wrapped '30\\n  slots' "
@@ -576,7 +564,7 @@ def main() -> int:
             # everything -- both were real false positives on the first, looser fix.
             hyph = Path(scratch) / "HYPH.md"
             hyph.write_text("- **A 30-slot `flow.config.json`** ships today.\n")
-            h_stale, h_scanned = _slot_scan().scan_paths([hyph], expected=len(props))
+            h_stale, h_scanned = scan_paths([hyph], expected=len(props))
             check("slot-count-scan-catches-hyphenated-fixture",
                   h_scanned == 1 and any("30-slot" in s for s in h_stale),
                   f"scan_paths() did not catch 'A 30-slot' (scanned={h_scanned}, "
@@ -584,7 +572,7 @@ def main() -> int:
             quiet = Path(scratch) / "QUIET.md"
             quiet.write_text("(FB-0058 boolean-slot footgun) and the Step 4 config-slot "
                              "consumers are not counts.\n")
-            q_stale, q_scanned = _slot_scan().scan_paths([quiet], expected=len(props))
+            q_stale, q_scanned = scan_paths([quiet], expected=len(props))
             # PAIRED NEGATIVE for the hyphen support, and it is the one that was missing: the
             # positive above ("30-slot" against 37) passed even while the comparison was broken,
             # because a broken comparison flags EVERY hyphenated form whatever its number. Only
@@ -592,7 +580,7 @@ def main() -> int:
             # validate the instrument on the case where it must stay quiet, too).
             okhyph = Path(scratch) / "OKHYPH.md"
             okhyph.write_text(f"- **A {len(props)}-slot `flow.config.json`** ships today.\n")
-            ok_stale, ok_scanned = _slot_scan().scan_paths([okhyph], expected=len(props))
+            ok_stale, ok_scanned = scan_paths([okhyph], expected=len(props))
             check("slot-count-scan-does-not-flag-a CORRECT hyphenated count",
                   ok_scanned == 1 and not ok_stale,
                   f"a hyphenated count that MATCHES the schema was reported stale: {ok_stale} "

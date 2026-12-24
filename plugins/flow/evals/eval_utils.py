@@ -1,11 +1,7 @@
 #!/usr/bin/env python3
 """Shared helpers for eval harnesses that need to extract and execute a SKILL.md's
-fenced shell blocks (as opposed to grepping its prose). Hoisted out of
-`run_role_slot_evals.py` when `run_merge_status_evals.py` needed the identical
-helper — two eval harnesses independently defining the same parser is the exact
-FB-0010 fan-out class this repo's own consistency rule names, so it gets one home
-like every other shared predicate in this codebase (`_lint()` / `skill-composition-lint.py`,
-`slot_count_scan.py`).
+fenced shell blocks (as opposed to grepping its prose). One home, like
+every other shared predicate here (`skill-composition-lint.py`, `slot_count_scan.py`).
 
 Also home to the fixture builders: `git_repo()` / `commit()` for throwaway repos, and
 `installed_registry()` for the host's `installed_plugins.json` shape (hoisted here because
