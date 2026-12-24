@@ -94,6 +94,8 @@ jobs:
       - run: python3 plugins/flow/evals/run_two_pr_evals.py
       - run: python3 plugins/flow/evals/run_spawn_admission_evals.py
       - run: python3 plugins/flow/evals/run_profile_evals.py
+      - run: python3 plugins/flow/evals/run_finish_check_evals.py
+      - run: python3 plugins/flow/evals/run_safety_baseline_evals.py
 
   dev-docs:
     name: dev-docs index
@@ -133,11 +135,11 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      pull-requests: read   # the deleted-docs check reads this PR's body
+      pull-requests: read   # the two PR checks below read this PR's body
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2      # the PR merge commit and its first parent, the base
+          fetch-depth: 0      # the drift check counts commits back to the flow that ran
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -155,3 +157,13 @@ jobs:
           python3 dev-docs/check-doc-deletions.py --selftest
           gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '.body // ""' > "$RUNNER_TEMP/pr-body.md"
           python3 dev-docs/check-doc-deletions.py HEAD^1 HEAD --body-file "$RUNNER_TEMP/pr-body.md"
+      # Same job, same reasons, and the same way to clear a red: fix the body, then re-run.
+      - name: this PR was reviewed by a current flow
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          python3 dev-docs/check-flow-drift.py --selftest
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" > "$RUNNER_TEMP/pr.json"
+          python3 dev-docs/check-flow-drift.py --pr-file "$RUNNER_TEMP/pr.json"

@@ -82,6 +82,27 @@ interactive Claude Code session re-prompts on a changed hook command string, the
 becomes viable and should be built — the experiment is: edit the `command` string in
 `.claude/settings.json`, start a session, observe whether you are asked to approve it.
 
+### A new cloud workspace starts on an old flow
+
+The hook can't help the first session in a fresh workspace: the session has already loaded the flow copy saved in the machine
+image by the time the hook runs. Put these lines in the setup script instead, which runs when the workspace is created. In
+Conductor cloud, an organization admin saves the script from an admin workspace; it can't live in this repo. Not measured yet:
+whether it always finishes before the first session loads. `claude plugin list` in that session tells you.
+
+```sh
+claude plugin marketplace update flow || claude plugin marketplace add by-dev-tools/flow
+claude plugin update flow@flow
+```
+
+CI checks the result: a PR whose pipeline ran on a flow more than 3 plugin commits old, or that can't show which flow ran, fails
+(`dev-docs/check-flow-drift.py`).
+
+### Several installs on one machine
+
+Claude Code keeps one install per scope and project, and `claude plugin update` moves only the one that applies where you run it.
+An old project install elsewhere on the machine is harmless here: flow reads the one for this checkout. Until 2026-12-24 it read the
+first one listed, which is very likely how #193 came to report flow 1.2.0.
+
 ## Everything else
 
 See [`CLAUDE.md`](CLAUDE.md) for repository layout, the three-surface boundary, and the quality bar.

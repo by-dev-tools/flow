@@ -1,0 +1,16 @@
+{
+  "description": "Sends a /flow:ship session back when its commits aren't pushed or its PR's CI is failing. Stays quiet everywhere else.",
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if command -v python3 >/dev/null 2>&1; then python3 -I \"${CLAUDE_PLUGIN_ROOT}/hooks/finish-check.py\"; fi",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}

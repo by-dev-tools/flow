@@ -136,6 +136,16 @@ fi
 
 **1** is a real violation, anything else is a tool failure. A `[WARN]` here means the check did not run — never read it as clean.
 
+**Check 1.6 — safety baseline in the user's own settings**
+
+Already run. Copy these lines into the report as they are:
+
+!`python3 "${CLAUDE_PLUGIN_ROOT}/lib/safety_baseline.py" check 2>/dev/null || echo "[WARN] safety baseline UNCHECKED, not clean: it could not run. Fix: install python3, or reinstall the flow plugin."`
+
+If rules are missing, finish the report and its verdict first, then ask once: "Add these safety rules to your own Claude settings? They apply
+in every repo, and nothing is added to this one. I suggest yes." **Only on a yes**, run the `apply` command above and show the line it
+prints. Never write these rules into a repo's settings.
+
 ### Section 2: project config
 
 **Check 2.1 — where this repo's settings come from, and the scaffolding that goes with them**

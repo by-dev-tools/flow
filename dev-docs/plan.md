@@ -59,34 +59,34 @@ the agent's from the user's).
 
 ### Spec-walk
 
-- [ ] **A PR whose pipeline ran 4 or more plugin commits behind fails CI; 3 behind passes.** *Pinned by:*
-      `check-flow-drift.py --selftest`, on a real fixture repo.
-- [ ] **A PR with no version row fails, and so do `UNKNOWN`, a bare version, an unknown commit, a commit not on `main`, and a row inside a hidden
-      comment.** *Pinned by:* the same selftest.
-- [ ] **A `docs: land` PR and a `/flow:contribute` PR pass with a one-line note.** *Pinned by:* the same selftest; paired with a land title on a PR that touches
+- [x] **A PR whose pipeline ran 4 or more plugin commits behind fails CI; 3 behind passes.** *Pinned by:*
+      `check-flow-drift.py --selftest`, on a fixture repo with real commits.
+- [x] **A PR with no version row fails, and so do `UNKNOWN`, a bare version, an unknown commit, a commit not on `main`, and a row inside a hidden
+      comment.** *Pinned by:* the same selftest's fixtures.
+- [x] **A `docs: land` PR and a `/flow:contribute` PR pass with a one-line note.** *Pinned by:* the same selftest's fixtures; paired with a land title on a PR that touches
       plugin code, a land title from a fork, and a contribute title with no label, which all fail.
-- [ ] **The merge-queue run skips the check, and a normal PR run doesn't.** *Pinned by:* the same selftest, reading the step's `if:` in
+- [x] **The merge-queue run skips the check, and a normal PR run doesn't.** *Pinned by:* the same selftest's fixtures, reading the step's `if:` in
       `ci.yml`; paired with the step being present in a required job whose checkout fetches full history.
-- [ ] **The check reads the row flow really writes.** *Pinned by:* the same selftest, rendering a row through `plugin-provenance.py`.
-- [ ] **On a machine with several flow installs, both readers name the one this checkout uses.** *Pinned by:*
+- [x] **The check reads the row flow really writes.** *Pinned by:* the same selftest's fixtures, rendering a row through `plugin-provenance.py`.
+- [x] **On a machine with several flow installs, both readers name the one this checkout uses.** *Pinned by:*
       `run_plugin_provenance_evals.py`: two projects in the registry with the wrong one first, all three scopes at once in every order, and no matching entry, which
       reads "not verified".
-- [ ] **A ship session with failing CI is sent back with exit 2 and told which check failed; so is one with unpushed commits.** *Pinned by:*
+- [x] **A ship session with failing CI is sent back with exit 2 and told which check failed; so is one with unpushed commits.** *Pinned by:*
       `run_finish_check_evals.py`, running the shipped hook command with a stub `gh` and real git repos.
-- [ ] **Each waiting case stays stopped, over the same failing CI:** a plan or prototype approval, a merge decision, a question, a stated
-      blocker, running background work, a scheduled wake-up. *Pinned by:* the same harness, each paired with the message minus its wait, which is sent back.
-- [ ] **A ship that is pushed and green, or whose checks are still running, stays stopped.** *Pinned by:* the same harness.
-- [ ] **A waiting message in words the hook doesn't know costs one extra turn at most.** *Pinned by:* the same harness: second stop, same state, stays stopped; a new
+- [x] **Each waiting case stays stopped, over the same failing CI:** a plan or prototype approval, a merge decision, a question, a stated
+      blocker, running background work, a scheduled wake-up. *Pinned by:* the same harness's fixtures, each paired with the message minus its wait, which is sent back.
+- [x] **A ship that is pushed and green, or whose checks are still running, stays stopped.** *Pinned by:* the same harness's fixtures.
+- [x] **A waiting message in words the hook doesn't know costs one extra turn at most.** *Pinned by:* the same harness's fixtures: second stop, same state, stays stopped; a new
       commit that is still red is sent back again, up to 5.
-- [ ] **With no `gh`, no network or an unwritable state file, the session stops and the reason is shown.** *Pinned by:* the same harness.
-- [ ] **A session that never ran ship is left alone, silently, and `gh` is never called.** *Pinned by:* the same harness.
-- [ ] **A planted force push, `git reset --hard` and `.env` read are each blocked in this repo.** *Pinned by:* `run_safety_baseline_evals.py`, matching this
+- [x] **With no `gh`, no network or an unwritable state file, the session stops and the reason is shown.** *Pinned by:* the same harness's fixtures.
+- [x] **A session that never ran ship is left alone, silently, and `gh` is never called.** *Pinned by:* the same harness's fixtures.
+- [x] **A planted force push, `git reset --hard` and `.env` read are each blocked in this repo.** *Pinned by:* `run_safety_baseline_evals.py`, matching this
       repo's `settings.json` by Claude Code's documented rules: every deny rule has a command only it blocks, and an allowed neighbour
       (`git push`, `--force-with-lease`, `git reset --soft`, `.env.example`). *Verify:* live attempts in this workspace against a throwaway remote.
-- [ ] **Doctor's offer writes only to user scope, keeps what is there, and changes nothing until told to.** *Pinned by:* the same harness: `check` writes nothing; `apply`
+- [x] **Doctor's offer writes only to user scope, keeps what is there, and changes nothing until told to.** *Pinned by:* the same harness's fixtures: `check` writes nothing; `apply`
       keeps existing keys, adds every deny rule and the auto-mode rule (beside `$defaults`) once, refuses a file it can't parse or one inside the repo, and leaves a fixture work repo with a profile clean.
-- [ ] **The net line change is reported, plugin and evals separately.** *Verify:* the PR body.
-- [ ] **Every check names what would delete it.** *Verify:* a "Deletion criterion" line in each new file and beside the deny list's source.
+- [ ] **The net line change is reported, plugin and evals separately.** *Verify:* line counts from the diff, in the PR body.
+- [x] **Every check names what would delete it.** *Verify:* a "Deletion criterion" line in each new file and beside the deny list's source, read in the diff.
 
 ### Visual-walk — N/A
 

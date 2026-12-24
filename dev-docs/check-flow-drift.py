@@ -1,0 +1,220 @@
+#!/usr/bin/env python3
+"""Fail a PR whose review pipeline ran on an old flow, or can't show which flow ran.
+
+    check-flow-drift.py --pr-file <the PR as GitHub's API returns it> [--base REF --head REF]
+    check-flow-drift.py --selftest
+
+`/flow:ship` writes a row into the PR body naming the commit of the flow copy that ran. This passes
+when that commit is on main and at most MAX_BEHIND plugin commits (commits touching plugins/flow)
+older than the point where the branch left main. Anything it can't verify fails: no row, UNKNOWN, a
+version with no commit (FB-0062: "not verified" is not a pass).
+
+Two kinds of PR never run the pipeline and pass with a note: `docs: land #N`, only while it touches
+nothing outside dev-docs/, and `/flow:contribute`'s, which carry a label only maintainers can add.
+
+It guards against forgetting, not lying: an author can type any row.
+
+Dev-side only, not shipped. Deletion criterion (FB-0088): remove once installs update themselves with
+nothing to remember, so a stale pipeline can't happen.
+
+Exit 0 = pass. 1 = stale or not verified. 2 = the check could not run.
+"""
+
+import argparse
+import importlib.util
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+PLUGIN = "plugins/flow"
+# Three releases, in the unit that replaced them: each release was one plugin PR (#199 dropped versions).
+# Replayed over 25 merged PRs, this fails #193 (102 behind), #172 (26) and #190 (4).
+MAX_BEHIND = 3
+LABEL = "Flow version that ran this pipeline"
+ROW = re.compile(r"^\s*\|\s*" + re.escape(LABEL) + r"\s*\|([^|\n]*)\|", re.M)
+COMMIT = re.compile(r"(?<![0-9A-Za-z.])[0-9a-f]{7,40}(?![0-9A-Za-z.])")
+FIX = ("Update flow (claude plugin marketplace update flow && claude plugin update flow@flow), start a "
+       "new session, and run /flow:ship again. It rewrites the row. Then re-run this job: editing the "
+       "body does not.")
+
+
+class Broken(Exception):
+    pass
+
+
+def git(*args, cwd="."):
+    p = subprocess.run(["git", "-C", str(cwd), *args], capture_output=True, text=True)
+    if p.returncode:
+        raise Broken(f"git {args[0]} failed: {p.stderr.strip()[:200]}")
+    return p.stdout.strip()
+
+
+def exempt(pr, files):
+    """Why this PR never ran the pipeline, or ''."""
+    title, head, base = pr.get("title") or "", pr.get("head") or {}, pr.get("base") or {}
+    repo = (head.get("repo") or {}).get("full_name")
+    if repo is None or repo != (base.get("repo") or {}).get("full_name"):
+        return ""                                   # a fork can copy a title and a branch name
+    if (re.match(r"docs: land #\d", title) and re.search(r"(^|/)land-\d", head.get("ref") or "")
+            and files and all(f.startswith("dev-docs/") for f in files)):
+        return "a docs: land PR"
+    labels = {x.get("name") for x in pr.get("labels") or []}
+    if title.startswith("flow-contribution:") and "flow-contribution" in labels:
+        return "a /flow:contribute PR"
+    return ""
+
+
+def verdict(pr, base, head, cwd="."):
+    """-> (ok, message)"""
+    left_main = git("merge-base", base, head, cwd=cwd)
+    files = git("diff", "--name-only", "--no-renames", left_main, head, cwd=cwd).splitlines()
+    why = exempt(pr, files)
+    if why:
+        return True, f"skipped: {why}, which never runs the pipeline."
+    body = re.sub(r"<!--.*?(?:-->|\Z)", "", (pr.get("body") or "").replace("\r", ""), flags=re.S)
+    cells = [c.strip() for c in ROW.findall(body)]
+    if not cells:
+        return False, f"the PR body has no '{LABEL}' row, so which flow reviewed it is not verified."
+    for cell in cells:
+        m = COMMIT.search(cell)
+        if not m:
+            return False, "the version row names no commit, so which flow reviewed this PR is not verified."
+        ran = m.group()
+        on_main = subprocess.run(["git", "-C", str(cwd), "merge-base", "--is-ancestor", ran, base],
+                                 capture_output=True).returncode
+        if on_main != 0:
+            return False, f"flow {ran} ran, and that commit is not on main, so its age is not verified."
+        behind = int(git("rev-list", "--count", f"{ran}..{left_main}", "--", PLUGIN, cwd=cwd))
+        if behind > MAX_BEHIND:
+            return False, (f"flow {ran} reviewed this PR, and it is {behind} plugin commits behind the "
+                           f"code the branch started from (limit {MAX_BEHIND}).")
+    return True, f"flow {ran} ran, {behind} plugin commits behind (limit {MAX_BEHIND})."
+
+
+def run(pr, base, head, cwd="."):
+    ok, msg = verdict(pr, base, head, cwd)
+    print(f"[flow-drift] OK: {msg}" if ok else f"::error::{msg} {FIX}")
+    return 0 if ok else 1
+
+
+def real_row(sha):
+    """The row as flow's own reporter writes it, so a reworded label breaks this check loudly."""
+    path = ROOT / PLUGIN / "skills/ship/lib/plugin-provenance.py"
+    spec = importlib.util.spec_from_file_location("provenance", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod._row(mod.L_INSTALLED, mod._label(sha[:12], sha), "✓ same code as this branch.")
+
+
+def ci_wiring():
+    """The step must sit in a job a merge requires, skip the merge queue, and have full history."""
+    text = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    job = re.search(r"^  security:\n(.*?)(?=^  \S|\Z)", text, re.M | re.S)
+    job = job.group(1) if job else ""
+    step = next((s for s in re.split(r"^      - ", job, flags=re.M) if "check-flow-drift.py" in s), "")
+    return [msg for ok, msg in (
+        (step, "no check-flow-drift.py step in the security job"),
+        ("if: github.event_name == 'pull_request'" in step, "the step must run on pull_request only"),
+        (re.search(r"check-flow-drift\.py --pr-file", step), "the step never checks a real PR"),
+        ("fetch-depth: 0" in job, "the job must fetch full history, or no commit can be counted"),
+    ) if not ok]
+
+
+def selftest():
+    os.environ.update({"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t",
+                       "GIT_COMMITTER_EMAIL": "t@t", "GIT_CONFIG_GLOBAL": os.devnull})
+    failures = [f"ci.yml: {m}" for m in ci_wiring()]
+    with tempfile.TemporaryDirectory() as d:
+        def commit(path):
+            f = Path(d, path)
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text((f.read_text() if f.exists() else "") + "x\n")
+            git("add", "-A", cwd=d)
+            git("commit", "-qm", path, cwd=d)
+            return git("rev-parse", "HEAD", cwd=d)
+
+        git("init", "-qb", "main", cwd=d)
+        # Six plugin commits, each followed by a docs commit that must not count.
+        plugin = []
+        for _ in range(6):
+            plugin.append(commit(f"{PLUGIN}/a"))
+            fork = commit("dev-docs/x")
+        branches = {}
+        for name, path in (("code", f"{PLUGIN}/b"), ("docs", "dev-docs/plan.md")):
+            git("checkout", "-qb", name, fork, cwd=d)
+            branches[name] = commit(path)
+        git("checkout", "-q", "main", cwd=d)
+        for _ in range(5):                          # main moves on after the branch left
+            later = commit(f"{PLUGIN}/a")
+
+        row = lambda v: f"## Flow run\n| {LABEL} | {v} | note |\n"  # noqa: E731
+        good = row(plugin[5][:12])
+        me = {"repo": {"full_name": "o/r"}}
+        land = {"title": "docs: land #1 #2", "head": {**me, "ref": "land-1-2"}}
+        contrib = {"title": "flow-contribution: harvested lessons"}
+        tag = {"labels": [{"name": "flow-contribution"}]}
+        cases = [
+            # (name, branch, PR fields, want exit, text the output must hold)
+            ("current", "code", {"body": good}, 0, "0 plugin commits"),
+            ("exactly 3 behind", "code", {"body": row(plugin[2][:12])}, 0, "3 plugin commits"),
+            ("4 behind", "code", {"body": row(plugin[1][:12])}, 1, "4 plugin commits"),
+            ("newer than the branch", "code", {"body": row(later)}, 0, "0 plugin commits"),
+            ("an old numbered install", "code", {"body": row(f"1.70.0 (`{plugin[5][:7]}`)")}, 0, ""),
+            ("flow's own rendering", "code", {"body": real_row(plugin[5])}, 0, "0 plugin commits"),
+            ("no row", "code", {"body": "Summary\n"}, 1, "no 'Flow version"),
+            ("no body", "code", {"body": None}, 1, "no 'Flow version"),
+            ("UNKNOWN", "code", {"body": row("UNKNOWN")}, 1, "names no commit"),
+            ("a version with no commit", "code", {"body": row("1.29.0")}, 1, "names no commit"),
+            ("a commit this repo lacks", "code", {"body": row("0123456789ab")}, 1, "not on main"),
+            ("a commit only on the branch", "code", {"body": row(branches["code"][:12])}, 1, "not on main"),
+            ("the row hidden in a comment", "code", {"body": f"<!--\n{good}-->"}, 1, "no 'Flow version"),
+            ("a good row, then a stale one", "code", {"body": good + row(plugin[0][:12])}, 1, "5 plugin"),
+            ("docs: land", "docs", land, 0, "a docs: land PR"),
+            ("docs: land touching the plugin", "code", land, 1, "no 'Flow version"),
+            ("docs: land from a fork", "docs",
+             {**land, "head": {"repo": {"full_name": "x/r"}, "ref": "land-1"}}, 1, "no 'Flow version"),
+            ("a land title on another branch", "docs", {"title": land["title"]}, 1, "no 'Flow version"),
+            ("contribute", "code", {**contrib, **tag}, 0, "a /flow:contribute PR"),
+            ("contribute without the label", "code", contrib, 1, "no 'Flow version"),
+            ("any other docs PR", "docs", {"title": "docs: tidy"}, 1, "no 'Flow version"),
+        ]
+        for name, branch, fields, want, text in cases:
+            pr = {"title": "a change", "head": {**me, "ref": "feature"}, "base": me, **fields}
+            ok, msg = verdict(pr, "main", branches[branch], cwd=d)
+            if (0 if ok else 1) != want or text not in msg:
+                failures.append(f"{name}: want exit {want} with {text!r}, got {0 if ok else 1}: {msg}")
+    for f in failures:
+        print(f"[flow-drift] SELFTEST FAIL: {f}")
+    print(f"[flow-drift] selftest {'FAILED' if failures else 'OK'}, {len(cases) + 4} cases")
+    return 1 if failures else 0
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--pr-file")
+    # In CI, HEAD is GitHub's trial merge: first parent main, second parent the PR.
+    ap.add_argument("--base", default="HEAD^1")
+    ap.add_argument("--head", default="HEAD^2")
+    ap.add_argument("--selftest", action="store_true")
+    a = ap.parse_args()
+    if a.selftest:
+        return selftest()
+    if not a.pr_file:
+        ap.error("need --pr-file, or --selftest")
+    try:
+        pr = json.loads(Path(a.pr_file).read_text(encoding="utf-8"))
+        if not isinstance(pr, dict) or "body" not in pr:
+            raise Broken("the PR file is not a pull request")
+        return run(pr, a.base, a.head)
+    except (Broken, OSError, ValueError) as exc:
+        print(f"::error::the flow-drift check could not run: {exc}")
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

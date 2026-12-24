@@ -565,7 +565,7 @@ def test_installed_layout():
                  "import importlib.util as u;"
                  "s=u.spec_from_file_location('pp',sys.argv[2]);m=u.module_from_spec(s);"
                  "s.loader.exec_module(m);"
-                 "print(json.dumps(m.read_installed(__import__('pathlib').Path(sys.argv[3]))))",
+                 "P=__import__('pathlib').Path;print(json.dumps(m.read_installed(P(sys.argv[3]),P.cwd())))",
                  str(prov.parent), str(prov), str(fake_home)],
                 capture_output=True, text=True, check=False)
             try:

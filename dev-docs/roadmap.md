@@ -2175,9 +2175,9 @@ across the harness is the remaining work.
 **Deletion criterion:** delete when a mutation table exists with its own `--selftest` and CI runs it,
 so "verified by mutation" is a thing the suite asserts rather than a thing a commit message claims.
 
-### Four deferred findings from v1.57.0's staff-review, all real, none in scope (2026-10-03)
+### Three deferred findings from v1.57.0's staff-review, all real, none in scope (2026-10-03)
 
-**Surfaces when:** `plugin-provenance.py`'s renderer, `plugins/flow/hooks/default-hooks.json`, or
+**Surfaces when:** `plugin-provenance.py`'s renderer or
 the eval harness's fixture builders are next touched.
 
 1. **`CLAUDE_PLUGIN_ROOT` is a candidate run-pinned signal, and it costs nothing to try** (push-further
@@ -2192,16 +2192,8 @@ the eval harness's fixture builders are next touched.
    and after a mid-session `plugin update` and see whether it moves. Amend the `bin/` entry with this
    as candidate 0 rather than opening a second one; it is the same decision.
 
-2. **A SHIPPED hook warns on a channel nobody reads — this PR's own lesson, unswept.**
-   `plugins/flow/hooks/default-hooks.json` Hook 2 is a `PreToolUse` path-validation warning whose
-   entire output is one `echo … >&2` and which exits 0. Per the hook docs this PR quotes three times,
-   stderr from a hook that exits 0 "goes to the debug log only, never the transcript, and Claude never
-   sees it". So flow ships consumers a warning that cannot warn anyone — the FB-0085 class, in shipped
-   code, found by sweeping FB-0131's own "know which channel your audience reads" corollary. Options:
-   emit via the hook's JSON output (`permissionDecisionReason` / `systemMessage`), or delete it and let
-   the in-script cwd constraint stand alone, which its own `$comment` already calls the primary
-   defense. **Pick by probe, not by docs** — ask a fresh session to quote the line back, exactly as
-   FB-0131 did. Shipped surface: needs a version and an eval.
+2. ~~A shipped hook warns on a channel nobody reads.~~ Resolved 2026-12-24: `default-hooks.json` was deleted
+   (`history/2026-12-24-checks-outside-the-prompt.md`).
 
 3. **The render fixtures still mostly exercise an install state the system cannot produce.** Only 5 of
    ~25 `make_home` fixtures pass `cache_versions=`, so most row-rendering tests run against a registry
@@ -4819,7 +4811,7 @@ PR T (v1.4.1) makes each ship emit structured per-step self-documentation on its
 
 ### Stop-hook enforcement for the Step 8 ship-readiness predicate (post-PR-S, push-further exploration)
 
-**Surfaces when:** `plugins/flow/skills/ship/SKILL.md`'s auto-invocation contract is widened to a currently-skipped platform (per FB-0018's "applies to"), OR a consumer reports an auto-ship that fired when the predicate should have stopped it, OR `plugins/flow/hooks/default-hooks.json` gains a Stop hook for any other reason.
+**Surfaces when:** `plugins/flow/skills/ship/SKILL.md`'s auto-invocation contract is widened to a currently-skipped platform (per FB-0018's "applies to"), OR a consumer reports an auto-ship that fired when the predicate should have stopped it, OR `plugins/flow/hooks/finish-check.py` is next changed.
 
 PR S deliberately keeps the Step 8 predicate as *guidance* (rule + skill description), with verify-build as the only mechanical backstop — correct ceiling for a flag-flip PR. A Stop-hook is the lever that would make the predicate genuinely non-bypassable (the model can't talk past a hook), but it's a different surface and out of scope. This entry records that the soft-enforcement model was a deliberate choice, not an oversight, so a future widening session doesn't reinvent the question.
 
