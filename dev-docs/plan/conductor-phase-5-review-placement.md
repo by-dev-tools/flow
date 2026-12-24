@@ -109,7 +109,22 @@ would make this diff too big to review whole. `CLAUDE.md`'s layout table (rows l
 - [x] A finding that isn't in the report's shape, or a question that doesn't say what it needs, makes the lens `unknown`, never a
       pass. A leaked key is filed so one word can't wave it through, whichever lens found it. *Verify:* `run_review_evals.py`.
 - [x] A change to what a lens checks against (the "Done means" lines, the profile's instructions, the test command) makes its report
-      old, like a change to the code. *Verify:* `run_review_evals.py`.
+      old, like a change to the code. That includes the build check: a line it never tried holds the review open. *Verify:*
+      `run_review_evals.py`, on a project where the build check runs.
+- [x] What ship writes after the review (text in the docs slots, the visual history page, its pictures, saved lessons) ages neither the
+      review nor the record. Any other file does, and is read. *Verify:* `run_review_evals.py` and `run_record_evals.py`, both
+      directions, with a script under `.flow-lessons/` and a web page in a docs folder.
+- [x] A secret the review finds, by any lens, is out of every unpushed commit before ship or ship-spike pushes, or the run stops. Its
+      question outlives the deleted line. *Verify:* `run_review_evals.py` for the question; the taking out is a rule in both skills,
+      not code.
+- [x] A profile can replace a lens that is read, never `tests` or `behavior`. A replaced design lens still needs pictures and still
+      asks about layout. *Verify:* `run_review_evals.py`.
+- [x] `reviewLenses` and `uiSurface` alone choose the plan-stage readers. A misspelled or malformed value keeps all four and says so.
+      *Verify:* `run_autoplan_evals.py`.
+- [x] When the profile keeps the plan on a page, the stage refuses until it is given the plan's text, and never treats that as having no
+      plan. *Verify:* `run_review_evals.py`, with and without `--record`.
+- [x] Each reader is given the project's own rule docs and the profile's past corrections, and a configured path that isn't there is said
+      out loud. *Verify:* `run_review_evals.py`.
 - [x] A lens is dropped only by a line on the profile's page. A made-up line, or a repo with no profile, is refused. When flow can't read
       the page, the verdict says nobody checked the quote. A lens the person names runs, and an answered question clears only through a
       new read. *Verify:* `run_review_evals.py`.
@@ -146,10 +161,10 @@ would make this diff too big to review whole. `CLAUDE.md`'s layout table (rows l
 ### Files touched
 
 `plugins/flow/skills/{review,review-brief,autoplan,prototype,ship,ship-spike,verify-build,audit-coverage,doctor,flow,gate,`
-`general,spawn,plan-discipline,exploration,workflow-help,critique-plan,audit-plan}/**`, the five deleted paths above,
+`general,spawn,plan-discipline,exploration,workflow-help,critique-plan,audit-plan,audit-completion}/**`, the five deleted paths above,
 `plugins/flow/agents/lens-*.md`, `plugins/flow/lib/**` (comments and patterns naming what went), `plugins/flow/docs/workflow.md`,
 `plugins/flow/schema/flow.config.schema.json`, `plugins/flow/evals/**`, `.github/workflows/ci.yml` (two lines),
-`flow.config.json`, `template/**`, `docs/**`, `README.md`, `tools/**` (names), `.claude/rules/safety.md` (names), `dev-docs/**`,
+`flow.config.json`, `template/**`, `docs/**`, `README.md`, `tools/**` (names), `.claude/rules/general.md` (names), `plugins/flow/scripts/flow_scratch.py`, `dev-docs/**`,
 `changelog/**`.
 
 ## Steps
@@ -169,8 +184,9 @@ would make this diff too big to review whole. `CLAUDE.md`'s layout table (rows l
 
 - A state in the design report can share a finding with others, if the finding names each one. The first live reads did this and
   were thrown out.
-- The lines about prototypes, spikes, tests, refusals, report shapes, the profile, self-reads, typecheck and rounds came
-  from the first review of this branch: the work was there or got fixed, the plan hadn't said so. Reworded, not newly scoped.
+- The "Done means" lines from the prototype one down came from the two reviews of this branch: the work was there or got fixed,
+  the plan hadn't said so. Not newly scoped.
+- Coverage was read twice, the limit set for this PR. The second read's six findings are answered above and not read again.
 - The old reviewers read once, because a loop on a reviewer's words can be gamed. The new stage may read up to three times. That is
   safe because each round is a new reader, who reads only what changed and judges again what the last one found.
 - Not carried over: `/flow:staff-review`'s own stop on a branch behind the default one (this stage compares from the merge base, and

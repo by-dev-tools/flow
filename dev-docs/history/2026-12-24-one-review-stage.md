@@ -28,7 +28,7 @@
 5. **Ship and ship-spike call that one stage.** `/flow:staff-review`, `/flow:security-review`,
    `/flow:accessibility-review`, `/flow:audit-skips`, the `skip-auditor` agent and `rigor-marker.py` are gone.
 6. **Live readers were run on 13 planted cases** and their reads are kept. CI scores them.
-7. **The new stage then reviewed its own branch**, and found nine things that had to be fixed. See lessons.
+7. **The new stage then reviewed its own branch**, more than once. See lessons.
 
 ## Why
 
@@ -45,7 +45,7 @@ four lenses that ran after the code was written, and the build was then read by 
 | A docs-only change owes nothing (FB-0121) | the skip audit | `needs()`, before the machine is asked |
 | A spike skips only the craft read (FB-0100) | prose in ship-spike | `needs()`: only `correctness` is left out |
 | No helper runs out of the repo under review (FB-0142) | a two-arm lookup | no lookup: an unset plugin folder is an error |
-| A secret found in review doesn't reach the remote | the review ran before the commit | the build is committed first, so ship takes the secret out of the unpushed commits, or stops |
+| A secret found in review doesn't reach the remote | the review ran before the commit | the build is committed first, so ship and ship-spike take the secret out of the unpushed commits, or stop. The question outlives the deleted line |
 | A branch can't bring its own proof | the skip audit wanted the current commit named | reports and build checks that are committed are refused |
 | `.flow` links a branch planted are refused (CWE-59) | per writer | `review.py` refuses them; ship-spike's lesson step got its own guard back |
 
@@ -106,6 +106,11 @@ Step 1.0 list of steps it assumed had run, which gated nothing.
   It also cut the test file from 55 seconds to 22.
 - **A check on agent names skipped the very mistake it was for.** It only looked at lines already starting `flow:`. It now
   has to fail on a bare name before its silence counts.
+
+- **The second round found that some of my fixes opened new holes.** To stop ship's own files from aging a review, I had left out
+  a whole folder and every web page in a docs folder, so a script placed there was read by nobody. The exception now names the
+  exact files ship writes. A second read of only the fixes is where that showed.
+- **A file name can be an instruction to git.** `:!evil.py` tells `git diff` to leave out `evil.py`, however well it is quoted.
 
 ### Follow-ups
 

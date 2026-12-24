@@ -60,6 +60,7 @@ class Repo:
     """A branch with one commit of changes on top of `origin/main`, and helpers to act as its readers."""
 
     def __init__(self, changed, cfg=None, mode="feature", lines=LINES, plan=True, home=None):
+        self.lines = lines
         self.dir = Path(tempfile.mkdtemp(prefix="flow-review-"))
         self.at = self.dir / "repo"
         base = {"README.md": "x\n", "src/app.py": "a = 1\n", "ui/page.css": "a { color: red }\n"}
@@ -117,10 +118,12 @@ class Repo:
     def built(self, verdict="PASS", frames=0, visual=False, sha=None, branch=BRANCH, **meta):
         """What /flow:verify-build leaves behind."""
         shots = [{"type": "screenshot", "content": f"assets/{n}.png"} for n in range(frames)]
+        tried = [{"text": ln[6:], "aggregated_verdict": verdict, "observations": shots if n == 0 else []}
+                 for n, ln in enumerate(self.lines.splitlines()) if ln.startswith("- [ ] ")]
         (self.at / ".flow").mkdir(exist_ok=True)
         (self.at / ".flow/verify-findings.json").write_text(json.dumps({
             "metadata": {"branch": branch, "head_sha_short": (sha or self.head())[:7], "visual_significant": visual, **meta},
-            "overall_verdict": verdict, "criteria": [{"text": "c", "observations": shots}]}))
+            "overall_verdict": verdict, "criteria": tried}))
 
     def read_all(self):
         """Every lens that must run, run and clean."""
@@ -184,7 +187,7 @@ def jobs():
     with Repo({PY: "a = 2\n", CSS: "a { color: blue }\n"}, WEB) as r:
         r.pick()
         job = (r.at / ".flow/review/accessibility.job.md").read_text()
-        check("job-names-the-range", f"git diff {git(r.at, 'rev-parse', 'refs/remotes/origin/main')} {r.head()[:12]}" in job, job)
+        check("job-names-the-range", f"git --literal-pathspecs diff {git(r.at, 'rev-parse', 'refs/remotes/origin/main')} {r.head()[:12]}" in job, job)
         check("job-names-only-its-files", "`ui/page.css`" in job and "`src/app.py`" not in job, job)
         check("job-carries-the-lens-text", "Real elements" in job, job)
         check("job-says-where-to-report", f"accessibility.base-{r.head()[:12]}." in job, job)
@@ -208,12 +211,24 @@ def file_names():
         r.read_all()
         job = (r.at / ".flow/review/correctness.job.md").read_text(encoding="utf-8")
         check("a-name-with-shell-in-it-is-quoted", "`'src/$(touch ran).py'`" in job, job)
+        r.report("security", "result: clean\nread: 'src/$(touch ran).py', \"src/a\"b.py\"\n")
+        check("a-name-copied-with-its-quotes-is-still-read", "2 of 2 files" in r.verdict()["security"][1], r.out)
         commit(r.at, {'src/a"b.py': "a = 2\n"}, "more")
         check("a-quoted-name-still-ages", r.verdict()["security"][0] == "unknown", r.out)
         r.read_all()
         git(r.at, "rm", "-q", 'src/a"b.py')
         commit(r.at, {}, "drop it")
         check("and-ages-when-it-is-dropped", r.verdict()["security"][0] == "unknown", r.out)
+
+
+def hidden_file():
+    """git reads `:!name` as "leave that file out", so the command a reader is given has to show both files."""
+    with Repo({"src/evil.py": "steal()\n", ":!src/evil.py": "x = 1\n"}, SPARE) as r:
+        r.pick()
+        job = (r.at / ".flow/review/security.job.md").read_text(encoding="utf-8")
+        cmd = re.search(r"`(git .*?) <files>`", job).group(1) + " " + " ".join(re.findall(r"^- `(.+)`$", job, re.M))
+        shown = subprocess.run(["bash", "-c", cmd], cwd=str(r.at), capture_output=True, text=True).stdout
+        check("a-file-name-cannot-hide-another-file", "steal()" in shown and "x = 1" in shown, f"{cmd}\n{shown}")
 
 
 def believing():
@@ -241,6 +256,9 @@ def believing():
         check("and-the-real-one-is", r.code == 0 and "1 of 1 files" in r.out, r.out)
         r.report("security", "result: unknown: read by the author\nread: src/app.py\n- NIT · src/app.py:1 · x · y\n")
         check("the-authors-own-read-is-not-clean", r.verdict()["security"] == ("unknown", "it could not finish: read by the author") and r.code == 3, r.out)
+        r.report("security", "result: unknown: read by the author\nread: src/app.py\n- BLOCKER · src/app.py:1 · leaks · stop\n")
+        check("but-what-they-found-is-listed", r.verdict("--manifest", str(r.dir / "m.md"))["security"][0] == "unknown" and "Fix\n1. [security]" in r.out and
+              "leaks" in (r.dir / "m.md").read_text(encoding="utf-8"), r.out)
         for n, line in enumerate(("- **BLOCKER** · src/app.py:1 · leaks · stop", "- BLOCKER: src/app.py:1 leaks", "1. BLOCKER · src/app.py:1 · leaks",
                                   "- BLOCKER · src/app.py:1 leaks", "### Blocker: it leaks", "* `BLOCKER` · src/app.py:1 · leaks")):
             r.report("security", f"result: findings\nread: src/app.py\n- NIT · src/app.py:1 · small · x\n{line}\n")
@@ -320,7 +338,7 @@ def carrying():
         got = ran(r.pick())
         check("a-code-fix-reruns-the-code-lenses-only", got == ["behavior", "correctness", "coverage", "plan match", "security"], got)
         job = (r.at / ".flow/review/correctness.job.md").read_text()
-        check("and-only-on-what-changed", f"git diff {first[:12]}" in job and "`src/app.py`" in job and "`ui/page.css`" not in job, job)
+        check("and-only-on-what-changed", f"git --literal-pathspecs diff {first[:12]}" in job and "`src/app.py`" in job and "`ui/page.css`" not in job, job)
         check("old-code-is-not-clean", r.verdict()["correctness"] == ("unknown", "the code changed after it ran"), r.out)
         r.report("correctness", "result: clean\nread: src/app.py\n", start=first[:12])
         check("a-second-read-stands-on-the-first", r.verdict()["correctness"][0] == "pass", r.out)
@@ -398,6 +416,37 @@ def aging():
         check("without-the-stage-file-too", [f.unlink() for f in (r.at / ".flow/review").glob("stage-*")] and
               r.verdict()["coverage"][0] == "unknown", r.out)
         check("which-start-over", starts == {"plan-match": True, "coverage": True, "security": False}, starts)
+    with Repo({PY: "a = 2\n"}, WEB) as r:
+        r.read_all()
+        plan = r.at / "dev-docs/plan/feature.md"
+        commit(r.at, {"dev-docs/plan/feature.md": plan.read_text(encoding="utf-8").replace(LINES, LINES + "\n- [ ] It exports a CSV. *Verify:* open it")}, "a new line")
+        p, v = r.pick(), r.verdict()
+        check("a-line-the-build-check-never-tried-holds-it-open", "RUN" in p["behavior"] and v["behavior"][0] == "unknown" and
+              "It exports a CSV" in v["behavior"][1], r.out)
+        r.lines += "\n- [ ] It exports a CSV. *Verify:* open it"
+        r.built()
+        check("until-it-is-tried", r.verdict()["behavior"][0] == "pass", r.out)
+    for name in (".flow-lessons/run.py", "changelog/index.html", "dev-docs/spec.html"):         # beside ship's own files, and not one of them
+        with Repo({name: "x = 1\n"}, WEB) as r:
+            p = r.pick()
+            check(f"{name}-is-read", "RUN" in p["security"] and "RUN" in p["correctness"], r.out)
+            r.read_all()
+            commit(r.at, {name: "x = 2\n"}, "more")
+            check(f"{name}-ages-the-review", r.verdict()["security"][0] == "unknown", r.out)
+    with Repo({PY: "a = 2\n"}, SPARE) as r:
+        r.read_all()
+        git(r.at, "checkout", "-q", "main")
+        commit(r.at, {"src/theirs.py": "t = 1\n"}, "theirs")
+        git(r.at, "update-ref", "refs/remotes/origin/main", "HEAD")
+        git(r.at, "checkout", "-q", BRANCH)
+        git(r.at, "rebase", "-q", "main")
+        commit(r.at, {PY: "a = 3\n"}, "more")
+        r.pick()
+        start = re.search(r"security\.(\w+)-", (r.at / ".flow/review/security.job.md").read_text(encoding="utf-8")).group(1)
+        r.report("security", f"result: clean\nread: {PY}\n", start=start)
+        check("after-a-rebase-only-our-files-count", "1 of 1 files" in r.verdict()["security"][1] and start != "base", r.out)
+        r.report("security", "result: clean\nread: src/theirs.py\n", start=start)
+        check("and-reading-theirs-is-not-reading-ours", r.verdict()["security"][0] == "unknown", r.out)
     with Repo({CSS: "a { color: blue }\n"}, WEB) as r:
         r.pick()
         r.built(frames=0, visual=True)
@@ -405,21 +454,33 @@ def aging():
         r.built("FAIL", frames=1)
         f = r.at / ".flow/verify-findings.json"
         data = json.loads(f.read_text(encoding="utf-8"))
-        data["criteria"] = [{"text": "Saving works", "verdicts": {"correctness": {"verdict": "FAIL", "notes": "the toast never came"}}},
-                            {"text": "Opening works", "verdicts": {"correctness": {"verdict": "PASS"}}}]
+        skip = {"verdict": "Unknown", "notes": "no plan — dimension not applicable"}
+        data["criteria"] = [{"text": "Saving works", "aggregated_verdict": "FAIL",
+                             "verdicts": {"correctness": {"verdict": "FAIL", "notes": "the toast never came"}, "scope-creep": skip}},
+                            {"text": "Opening works", "aggregated_verdict": "PASS",
+                             "verdicts": {"correctness": {"verdict": "PASS"}, "scope-creep": skip}}]
+        data["frame_integrity"] = [{"frame": "assets/7.png", "verdict": "FAIL", "failing_items": ["cut off on the right"]}]
         f.write_text(json.dumps(data), encoding="utf-8")
         r.verdict("--manifest", str(r.dir / "m.md"))
         filed = (r.dir / "m.md").read_text(encoding="utf-8")
         check("a-failed-build-check-says-what-failed", "Saving works" in filed and "the toast never came" in filed and "Opening works" not in filed, filed)
+        check("and-which-picture", "assets/7.png: cut off on the right" in filed and "not applicable" not in filed, filed)
+        check("a-reason-is-not-advice", "resolutions: the toast" not in filed, filed)
     with Repo({PY: "a = 2\n", "flow.config.json": json.dumps({"platform": "web", "verifyFindingsPath": "docs/build.md"}), ".gitignore": "docs/build.md\n"}, WEB) as r:
         (r.at / "docs").mkdir()
         meta = {"branch": BRANCH, "head_sha_short": r.head()[:7], "visual_significant": False}
-        told = json.dumps({"metadata": meta, "overall_verdict": "PASS", "criteria": []})
+        told = json.dumps({"metadata": meta, "overall_verdict": "PASS", "criteria": [{"text": LINES[6:], "aggregated_verdict": "PASS"}]})
         (r.at / "docs/build.md").write_text(told, encoding="utf-8")
         check("a-build-check-left-here-counts", r.verdict()["behavior"][0] == "pass", r.out)
         git(r.at, "add", "-f", "docs/build.md")
         commit(r.at, {}, "bring it")
         check("one-the-branch-brought-does-not", r.verdict()["behavior"][0] == "unknown", r.out)
+        (r.at / "docs/way").symlink_to(".")
+        commit(r.at, {"flow.config.json": json.dumps({"platform": "web", "verifyFindingsPath": "docs/way/build.md"})}, "behind a link")
+        meta["head_sha_short"] = r.head()[:7]
+        (r.at / "docs/build.md").write_text(json.dumps({**json.loads(told), "metadata": meta}), encoding="utf-8")
+        git(r.at, "commit", "-qam", "bring it again")
+        check("nor-one-behind-a-link", r.verdict()["behavior"][0] == "unknown", r.out)
     with Repo({PY: "a = 2\n"}, SPARE) as r:
         mine, theirs = str(r.dir / "a.md"), str(r.dir / "b.md")
         r.verdict("--manifest", mine)
@@ -439,6 +500,15 @@ def leaked_key():
             r.report("correctness", f"result: findings\nread: src/app.py\n- QUESTION · src/app.py:1 · live key committed {needs} · yes\n")
             v = r.verdict("--manifest", str(r.dir / "m.md"))
             check(f"any-lens-says-what-its-question-needs-{want}", v["correctness"][0] == want, r.out)
+        commit(r.at, {PY: "a = 3\n"}, "delete the line")
+        r.pick()
+        job = (r.at / ".flow/review/correctness.job.md").read_text(encoding="utf-8")
+        start = re.search(r"correctness\.(\w+)-", job).group(1)
+        r.report("correctness", start=start)
+        check("deleting-the-line-does-not-take-a-key-back", r.verdict()["correctness"][0] == "unknown" and "leaked key" in r.out, r.out)
+        r.pick("--again", "correctness")
+        r.report("correctness")
+        check("a-new-read-after-the-answer-does", r.verdict()["correctness"][0] == "pass", r.out)
         check("a-key-is-filed-as-security-whoever-found-it", "- [security]" in (r.dir / "m.md").read_text(encoding="utf-8"), r.out)
 
 
@@ -510,6 +580,9 @@ commit: code only
             p = r.pick("--record", str(rec), "--extra", "design: our newer guide at https://example.com/look-2")
             check("a-new-guide-is-a-new-read", p["design"].startswith("RUN an agent") and "checks against" in
                   r.verdict("--record", str(rec))["design"][1], r.out)
+            for lens in ("tests", "behavior"):
+                r.run("pick", "--record", str(rec), "--extra", f"{lens}: our own guide at https://example.com/t")
+                check(f"a-reader-cannot-stand-in-for-{lens}", r.code == 2 and "what a command did" in r.out, r.out)
             r.run("pick", "--record", str(rec), "--drop", "security: we never said this")
             check("a-made-up-drop-is-refused", r.code == 2 and "not on the page" in r.out, r.out)
             r.pick("--record", str(rec), "--extra", "security: our own guide at https://example.com/sec")
@@ -630,6 +703,8 @@ def shipped():
     spike = (FLOW / "skills/ship-spike/SKILL.md").read_text(encoding="utf-8")
     before = spike[:spike.index("TYPECHECK=$(")].rsplit("\n\n", 2)[-2]
     check("a-spike-is-typechecked-every-time", "typecheck" in before and "whether or not" in before, before)
+
+    check("both-pipelines-keep-a-secret-here", all("**A secret never leaves this machine.**" in t and "If any lens reports one" in t for t in (ship, spike)))
 
     def wrong_agents(some):
         """Every agent named, and those no `flow:` agent file answers to. A bare name loads a general agent instead."""
@@ -987,7 +1062,7 @@ def main():
     if len(sys.argv) > 1:
         what, case, where = sys.argv[1:4]
         return capture(case, where, sys.argv[4]) if what == "--capture" else setup(case, where)
-    parts = (routing, jobs, file_names, believing, design, carrying, aging, leaked_key, the_tests, profile_lenses, replay, shipped, live)
+    parts = (routing, jobs, file_names, hidden_file, believing, design, carrying, aging, leaked_key, the_tests, profile_lenses, replay, shipped, live)
     with ThreadPoolExecutor(max_workers=min(len(parts), os.cpu_count() or 1)) as pool:
         for part in [pool.submit(p) for p in parts]:
             part.result()

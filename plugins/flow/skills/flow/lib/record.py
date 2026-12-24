@@ -59,8 +59,8 @@ BOXLIKE = re.compile(rf"{MARK}(?:\[(?:\s*|\s*\S\s*)\](?!\()|☐)")
 # A LOW rating anywhere in the plan, then what else reads as one in the list of assumptions.
 LOW = re.compile(r"\b[Cc]onfidence\W{1,6}(?i:low)\b|\*\*LOW\*\*")
 LOW_HERE = re.compile(r"\bLOW\b(?!-)|\*\*Low\*\*|\*\*low\*\*|^[\s>]*(?:[-*+]|\d+[.)])\s+[Ll]ow\b(?!-)|^[\s>]*[Ll]ow\s*[·|]|\|\s*[Ll]ow\s*\|")
-DOC_FILES = (".md", ".html", ".png", ".jpg")   # in a docs slot, only these are docs
-LESSONS = ".flow-lessons/"
+PICTURES = ("visual-history-assets", "pr-frames")       # beside the visual history page
+LESSONS = ".flow-lessons"
 
 
 def warn(msg):
@@ -283,8 +283,13 @@ def differing(commit):
 
 
 def is_doc(f, skip):
-    """What flow itself writes after its reviews: docs in their slots, the pictures beside them, and saved lessons."""
-    return f.startswith(LESSONS) or f.endswith(DOC_FILES) and any(f == s or f.startswith(s + "/") for s in skip)
+    """What flow itself writes after its reviews: text in the docs slots, the visual history page, the pictures beside it, and
+    saved lessons. Anything else in those folders, such as a web page or a script, is part of the build."""
+    if posixpath.dirname(f) == LESSONS:
+        return f.endswith(".json")
+    slots = [s for s in skip if f == s or f.startswith(s + "/")]
+    return bool(slots) and (f.endswith(".md") or f in skip and f.endswith(".html") or
+                            f.endswith((".png", ".jpg")) and any(posixpath.basename(s) in PICTURES for s in slots))
 
 
 def changed_since(commit, skip):
@@ -380,7 +385,7 @@ def doc_places(cfg, docs_dir=None):
     skip = {record_dir(cfg)} | {posixpath.normpath(str(cfg.get(s) or default)) for s, default in DOC_SLOTS.items()}
     # The screenshots ship commits after its reviews sit beside the visual history page.
     pictures = posixpath.dirname(posixpath.normpath(str(cfg.get("visualHistoryPath") or DOC_SLOTS["visualHistoryPath"])))
-    skip |= {posixpath.join(pictures, d) for d in ("visual-history-assets", "pr-frames")}
+    skip |= {posixpath.join(pictures, d) for d in PICTURES}
     if docs_dir:
         skip.add(os.path.relpath(os.path.realpath(docs_dir), str(root())))
     return skip

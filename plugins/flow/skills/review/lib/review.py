@@ -10,8 +10,8 @@ No option leaves a lens out on an agent's word. `pick` states the fact behind ea
 again instead of trusting it. A lens counts as run only when its report is about this code and names files that are in
 the diff; anything else is `unknown`, which is never clean (FB-0062: a pass with nothing to show for it is a skip).
 
-Reports are `.flow/review/<lens>.<from>-<to>.md`. A lens stays current until a file it cares about changes, then reads
-only what changed since. Stdlib only, Python 3.7+.
+Reports are `.flow/review/<lens>.<from>-<to>.<told>.md`: the commits read, and a digest of what the reader checked them against.
+A lens stays current until a file it cares about changes, then reads only what changed since. Stdlib only, Python 3.7+.
 """
 
 import argparse
@@ -209,11 +209,14 @@ class Change:
     def newer(self, commit, lens):
         """This lens's files that differ from `commit`, or None when git can't say. Only this branch's files count, so a
         rebase over other people's work leaves a review standing. Files it had at `commit` and has since dropped count too."""
-        now = RECORD.differing(commit)
-        then = between(merge_base(self.scope["base"], commit), commit)
+        now, then = RECORD.differing(commit), self.had(commit)
         if now is None or then is None:
             return None
         return sorted(self.concerns(lens, set(now) & (then | set(self.files))))
+
+    def had(self, commit):
+        """The files this branch had changed at `commit`, or None."""
+        return between(merge_base(self.scope["base"], commit), commit)
 
     def told(self, lens, stage):
         """What this lens's reader checks the code against. A report made against anything else says nothing about this."""
@@ -285,10 +288,15 @@ def behavior_need(ch):
 
 # ------------------------------------------------------------------------------------------------ reports
 
+def plain(criterion):
+    """A "Done means" line as compared: its words, without how to verify it."""
+    return re.sub(r"[\W_]+", " ", re.split(r"\*?Verify:", str(criterion))[0]).strip().lower()
+
+
 def behavior_buffer(ch):
     """What /flow:verify-build left behind, or None when it is about other code."""
-    path = RECORD.root() / str(ch.cfg.get("verifyFindingsPath") or ".flow/verify-findings.json")
-    if git("ls-files", "--", str(path)):        # committed, so the branch brought it and no build check wrote it
+    path = Path(os.path.realpath(RECORD.root() / str(ch.cfg.get("verifyFindingsPath") or ".flow/verify-findings.json")))
+    if git("--literal-pathspecs", "ls-files", "--", str(path)):     # committed, so the branch brought it and no build check wrote it
         return None
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -298,13 +306,17 @@ def behavior_buffer(ch):
                   if o.get("type") == "screenshot"]
         if meta["branch"] != RECORD.current_branch() or ch.newer(commit, "behavior") != []:
             return None
-        failed = []
+        failed = [(f"picture {f.get('frame')}", ", ".join(map(str, f.get("failing_items") or [])))
+                  for f in data.get("frame_integrity") or [] if f.get("verdict") == "FAIL"]
         for c in data.get("criteria") or []:
-            bad = [v for v in (c.get("verdicts") or {}).values() if v.get("verdict") != "PASS"]
-            if bad:
-                failed.append((str(c.get("text", "")), "; ".join(str(v.get("notes") or v.get("verdict") or "") for v in bad)))
+            if c.get("aggregated_verdict") != "PASS":           # a part marked not applicable isn't why it failed
+                failed.append((str(c.get("text", "")), "; ".join(
+                    str(v.get("notes") or v.get("verdict")) for v in (c.get("verdicts") or {}).values()
+                    if v.get("verdict") != "PASS" and "not applicable" not in str(v.get("notes")))))
+        tried = {plain(c.get("text", "")) for c in data.get("criteria") or []}
         return {"verdict": str(data.get("overall_verdict")), "visual": meta.get("visual_significant") is True,
                 "frames": frames, "unplanned": meta.get("no_plan_fallback") is True, "failed": failed,
+                "untried": [c for c in ch.criteria if ch.mode != "spike" and plain(c) not in tried],
                 "vague": [str(v) for v in meta.get("vacuous_criteria_found") or []]}
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return None
@@ -315,7 +327,7 @@ class Report:
         self.path, self.ch, self.lens = path, ch, lens
         self.start, self.end, self.told = re.match(r".*\.([0-9a-z]+)-([0-9a-f]+)\.([0-9a-f]+)\.md$", path.name).groups()
         self.found, self.states, self.fields = [], [], {}
-        self.unread = None
+        self.unread, self.saw = None, ""
         for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
             f, s, k = FINDING.match(line.strip()), STATE.match(line.strip()), FIELD.match(line.strip())
             if f:
@@ -342,9 +354,10 @@ class Report:
             return "its report says clean and lists findings" if self.found else "its report says findings and lists none"
         if self.lens == "tests" and "ran" in self.fields:       # this script's own report
             return None
-        read = {re.sub(r"^\./|:\d.*$", "", f.strip(" `")) for f in self.fields.get("read", "").split(",")}
+        read = {re.sub(r"^\./|:\d.*$", "", f.strip(" `'\"")) for f in self.fields.get("read", "").split(",")}
         given = self.ch.subject(self.lens) if self.start == "base" else \
-            self.ch.concerns(self.lens, between(self.start, self.end) or [])
+            self.ch.concerns(self.lens, (between(self.start, self.end) or set()) &
+                             ((self.ch.had(self.start) or set()) | set(self.ch.files)))
         self.saw = f"{len(read & given)} of {len(given)} files"
         if not read & given:
             return "it names no file it was given, so it read something else or nothing"
@@ -394,8 +407,12 @@ def whole(report, others):
     return report is not None and report.start == "base"
 
 
+def leaked(report):
+    return any("secret rotation" in NEEDS.findall(text) for _, _, text in report.found)
+
+
 def standing(ch, lens, stage):
-    """(the newest report about this code, None) or (None, why there is none)."""
+    """(the newest report about this code or None, why it doesn't count or None)."""
     every = reports(ch, lens)
     told = [r for r in every if r.told == ch.told(lens, stage)]
     now = [r for r in told if ch.newer(r.end, lens) == []]
@@ -403,9 +420,12 @@ def standing(ch, lens, stage):
         return None, "it never ran" if not every else "the code changed after it ran" if told else \
             "what it checks against (the plan, or the project's instructions) changed after it ran"
     if now[0].problem:
-        return None, now[0].problem
+        return now[0], now[0].problem
     if not whole(now[0], told):
-        return None, "it read only the latest changes, and the read before that is gone"
+        return now[0], "it read only the latest changes, and the read before that is gone"
+    before = next((r for r in told if r.end == now[0].start), None)
+    if before and leaked(before) and not leaked(now[0]):
+        return now[0], "the last read found a leaked key and this one doesn't mention it. Deleting the line doesn't take a key back"
     return now[0], None
 
 
@@ -431,6 +451,8 @@ Write `{report}`, in exactly this shape:
   the repo. When unsure between the two, it is a QUESTION. The verb is one of: {verbs}.
 - NIT: real, cheap, and in this change. FOLLOW-UP: real, and would widen this change.
 - `clean` is a good answer when it is true. If you could not read the files or finish, write `unknown`, never `clean`.
+- A key or password in the change is always a QUESTION with `needs: secret rotation`, and stays one after the line is deleted,
+  until the plan's Decisions say the person replaced it. Name the file, the line and the kind of key, never its value.
 - When the problem is a gap or a contradiction in the project's own rules, the fix is to the project's docs ({docs}),
   never to flow.
 """
@@ -454,7 +476,8 @@ def write_job(ch, lens, stage, docs, page):
     files = sorted(ch.subject(lens)) if earlier is None else ch.newer(earlier.end, lens)
     start = "base" if earlier is None else earlier.end
     report = new_report(lens, start, ch.head, told)
-    diff = f"git diff {ch.base if earlier is None else start} {ch.head[:12]} --"
+    # A file can be named `:!other.py`, which git would read as "leave out other.py".
+    diff = f"git --literal-pathspecs diff {ch.base if earlier is None else start} {ch.head[:12]} --"
     many = len(files) > 40
     text = [f"# Review lens: {lens}", "",
             f"Repo `{RECORD.root()}`, branch `{RECORD.current_branch()}`, commit `{ch.head[:12]}`.", "",
@@ -520,6 +543,8 @@ def ask_profile(args, stage):
             raise CantTell(f"which lens {name!r} is. Lenses: {', '.join(LENSES)}")
         if prof.text is not None and flow_profile.locate(prof.text, quote)[2]:
             raise CantTell(f"where the profile drops {name}: {flow_profile.locate(prof.text, quote)[2]}")
+    for name in set(stage["extra"]) & set(MAKERS):
+        raise CantTell(f"how a reader could stand in for {name!r}, which is what a command did. Give the profile's pass another name")
     if page and not stage.get("asked"):
         raise CantTell("which lenses the profile wants. Read " + page + ", then run this again with --extra \"name: what to "
                        "check and the link to it\" for each pass it adds or replaces, --drop \"name: the line that says so\" "
@@ -568,7 +593,7 @@ def cmd_pick(args):
     for n in ch.notes + nothing_added(stage):
         print(f"⚠️ {n}")
     for lens, (must, why) in needs(ch, stage).items():
-        who = maker(lens, stage)
+        who = MAKERS.get(lens, "reader")
         if not must:
             say = f"not needed: {why}"
         elif lens not in stage["again"] and answer(ch, lens, stage)[0] in (("pass", "fail") if who == "reader" else ("pass",)):
@@ -621,19 +646,14 @@ def cmd_tests(_):
 
 # ------------------------------------------------------------------------------------------------ verdict
 
-def maker(lens, stage):
-    """Who gives a lens its result. One the profile replaced always goes to a reader."""
-    return "reader" if lens in stage["extra"] else MAKERS.get(lens, "reader")
-
-
 def answer(ch, lens, stage):
     """(pass | fail | unknown, evidence, findings) for a lens that has to run. `pick` and `verdict` both ask here."""
-    who = maker(lens, stage)
+    who = MAKERS.get(lens, "reader")
     if who == "verify-build":
         return judge_behavior(ch)
     r, gap = standing(ch, lens, stage)
-    if r is None:
-        return "unknown", gap, []
+    if gap:         # what it found still counts: an author reading alone can be right
+        return "unknown", gap, r.found if r else []
     open_ = [f for f in r.found if f[0] in ("BLOCKER", "QUESTION")]
     count = f"{len(open_)} open" if open_ else f"{len(r.found)} smaller findings" if r.found else "nothing found"
     return "fail" if open_ else "pass", f"{'preflightCmd' if who == 'tests' else 'a fresh reader, ' + r.saw}: {count}", r.found
@@ -663,9 +683,11 @@ def judge_behavior(ch):
         found.append(("QUESTION", "the plan", "this was checked against behavior read off the diff, because no plan says what "
                       "done means. needs: declare + fence"))
     if ran["verdict"] != "PASS":
-        found[:0] = [("BLOCKER", "/flow:verify-build", f"{one_line(text)} · {one_line(why) or 'it gave no reason'}")
+        found[:0] = [("BLOCKER", "/flow:verify-build", f"{one_line(text)}: {one_line(why) or 'it gave no reason'}")
                      for text, why in ran["failed"]] or \
             [("BLOCKER", "/flow:verify-build", f"the build check came back {one_line(ran['verdict'], 20)}")]
+    elif ran["untried"]:
+        return "unknown", f"/flow:verify-build never tried this \"Done means\" line: {one_line(ran['untried'][0], 160)}", found
     elif ran["visual"] and not ran["frames"]:
         return "unknown", "the change is visible and /flow:verify-build captured no picture of it", found
     return "fail" if found else "pass", f"/flow:verify-build: {one_line(ran['verdict'], 20)}, {len(ran['frames'])} pictures", found

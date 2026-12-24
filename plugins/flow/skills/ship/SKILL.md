@@ -167,7 +167,7 @@ Skill("flow:review")
 
 Follow it to its verdict. If the review already ran on this code it is quick: every line says `current`. Fix what it lists under Fix and run it again, up to its three rounds. Leave what it lists under Ask; you file it next. **Never answer one of those yourself, and never drop a lens because you checked by hand.** Only a report for this code counts.
 
-**A secret never leaves this machine.** The build is committed by now, so a later commit that deletes the line still pushes it. If the security lens reports one, take it out of every commit that isn't pushed yet, and run the review again on what is left. Its question stays open: the person may still have to replace the real key. If you can't take it out, stop and ask instead of pushing.
+**A secret never leaves this machine.** The build is committed by now, so a later commit that deletes the line still pushes it. If any lens reports one, take it out of every commit that isn't pushed yet, and run the review again on what is left. Its question stays open until the person says the real key was replaced. If you can't take it out, stop and ask instead of pushing.
 
 ### 2.3. File what is still open
 
@@ -334,7 +334,7 @@ MARKER="$(jq -r '.lastHarvestedPath // empty' flow.config.json 2>/dev/null | sed
 python3 "$S/harvest_lesson.py" prescan --marker-file "$MARKER"   # exit 0 = signal; exit 1 = none
 ```
 
-If the pre-scan exits 1 (no correction / symptom / human-overrule / endorsed-reviewer signal in the transcript since the last harvest), **STOP Step 4c here** — do not spend tokens on the analysis. Print `[analyze] pre-scan: no candidate signal — skipped` and continue to Step 5. Also skip 4c entirely on a docs-only/trivial diff (reuse the Step 1c source-file detection). Only run the analysis below when the pre-scan trips.
+If the pre-scan exits 1 (no correction / symptom / human-overrule / endorsed-reviewer signal in the transcript since the last harvest), **STOP Step 4c here** — do not spend tokens on the analysis. Print `[analyze] pre-scan: no candidate signal — skipped` and continue to Step 5. Also skip 4c entirely on a docs-only/trivial diff (`${CLAUDE_PLUGIN_ROOT}/skills/verify-build/lib/diff_scope.py` says which). Only run the analysis below when the pre-scan trips.
 
 **Step 4c.ii — Analyze + route (only if the pre-scan tripped).**
 
