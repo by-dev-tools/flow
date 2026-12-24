@@ -14,6 +14,7 @@ Deletion criterion (FB-0088): this harness dies with the engine it pins, in the 
 from __future__ import annotations
 
 import importlib.util
+import itertools
 import json
 import os
 import re
@@ -398,6 +399,61 @@ def test_cached_versions_is_confined_to_the_cache():
             check(f(bad) == [], f"{bad!r} must list nothing, got {f(bad)}")
 
 
+def _entry(sha: str, scope: str, project: Path | None = None, tree: Path | None = None) -> dict:
+    e = eval_utils.installed_registry(sha[:12], tree or "/x", scope=scope)["plugins"]["flow@flow"][0]
+    e["gitCommitSha"] = sha
+    return {**e, "projectPath": str(project)} if project else e
+
+
+def test_registry_entry_is_the_one_for_this_checkout():
+    """#193: the registry held two installs, another project's stale one first, and flow reported
+    that one. Both readers must name the install that applies here, whatever the order."""
+    with tempfile.TemporaryDirectory() as t:
+        w = World(Path(t))
+        tree = w.install(w.first, register=False)
+        w.market()
+        root, other = w.checkout(), Path(t) / "other-project"
+        reg = lambda *es: write_registry(  # noqa: E731
+            w.home, {"version": 2, "plugins": {"flow@flow": list(es)}})
+        stale = _entry("3abc236b195eafe29cf47e8ebf6ea50b95eaf956", "project", other)
+        a, b, c = ("a" * 40, "b" * 40, "c" * 40)
+        drive = _hook_driver(Path(t))
+        for name, entries, want in (
+                ("another project first, user second", [stale, _entry(w.first, "user", None, tree)], w.first),
+                ("user first", [_entry(w.first, "user", None, tree), stale], w.first),
+                ("two projects, the wrong one first", [stale, _entry(w.first, "project", root, tree)],
+                 w.first)):
+            reg(*entries)
+            d, out = both(w.home, root)
+            check(d["installed"].get("git_sha") == want, f"{name}: read {d['installed']}")
+            check("3abc236" not in out, f"{name}: the other project's install reached the row:\n{out}")
+            _, so, se, calls = drive(w.home, cwd=root)
+            check("3abc236" not in so + se, f"{name}: the hook read the other project's entry:\n{so}{se}")
+            check(bool(calls), f"{name}: the hook never ran")
+        scoped = {"user": _entry(a, "user"), "project": _entry(b, "project", root),
+                  "local": _entry(c, "local", root)}
+        # The hook carries its own copy of the rule, so it is asked too.
+        parser = re.search(r"^_registry_field\(\) \{.*?^\}", HOOK.read_text(encoding="utf-8"), re.M | re.S).group()
+        ask = lambda: subprocess.run(  # noqa: E731
+            ["bash", "-c", parser + "\n_registry_field gitCommitSha"], cwd=root, capture_output=True, text=True,
+            env={**os.environ, "_reg": str(w.home / ".claude/plugins/installed_plugins.json")}).stdout.strip()
+        for order in itertools.permutations(scoped):
+            reg(*(scoped[k] for k in order))
+            check(ask() == c, f"the hook: local wins in order {order}, got {ask()}")
+            got = _engine.read_installed(w.home, root).get("git_sha")
+            check(got == c, f"local wins over project and user in order {order}, got {got}")
+        reg(scoped["user"], scoped["project"])
+        check(ask() == b, f"the hook: project wins over user, got {ask()}")
+        check(_engine.read_installed(w.home, root).get("git_sha") == b, "project wins over user")
+        reg(stale)
+        d, out = both(w.home, root)
+        first = row(out, ROW_LABELS[0])
+        check(d["ran_sha"] is None and "UNKNOWN" in first and "not verified" in first,
+              f"with only another project's install, the row must say not verified: {first}")
+        _, so, se, _ = drive(w.home, cwd=root)
+        check("3abc236" not in so + se, f"the hook fell back to another project's entry:\n{so}{se}")
+
+
 def test_unreadable_states_stay_distinct():
     """Absent, malformed, not-installed and empty are different problems with different fixes. Each
     must be its own state, exit 0, warn, keep all four rows, and read as plain language."""
@@ -496,6 +552,10 @@ def test_consumer_project():
         w.market()
         _, out = both(w.home, root)
         check("update is available" in row(out, ROW_LABELS[1]), f"a consumer must hear of it: {out}")
+        check("Nothing here blocks this merge" in out and "check-flow-drift" not in out, f"no gate here: {out}")
+        flow, out = both(w.home, w.checkout())
+        check(flow["branch"]["state"] != "not_flow_checkout" and "CI blocks this PR only if" in out
+              and "Nothing here blocks" not in out, f"flow's own repo gates on these rows: {out}")
 
 
 def test_missing_surfaces_are_named_by_how_they_fail():

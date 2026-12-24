@@ -80,3 +80,6 @@ hand them the PR for now.
 
 The pointer is a small skill in `~/.claude/skills/` on this machine (or `$CLAUDE_CONFIG_DIR/skills/`). On a host that
 doesn't keep that folder, add the same file as a personal skill there.
+
+Last, run `python3 <the folder P is in>/safety_baseline.py check`. If rules are missing, ask the question in
+`SKILL.md`'s Check 1.6 as one more yes-or-no, and run the `apply` command it prints only on a yes.

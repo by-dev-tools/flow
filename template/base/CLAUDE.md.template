@@ -65,8 +65,8 @@ After the assumption surface, `/flow:ship` runs hard pre-flight gates (Step 1a s
 
 ### What's NOT enforced today (honest gaps)
 
-- **No Stop hook** that fails a session if `/flow:critique-plan` was skipped on a plan. The user can technically execute against an un-critiqued plan. Workflow.md's "Run on EVERY plan" qualifier captures the discipline, but enforcement is your own `.claude/rules/` + `/flow:ship` Step 1.0 surface, not a hard hook (the plugin's four rule-skills are model-invoked, so they cannot enforce anything). v1.x autonomous-routines work will add Stop hooks for this class.
-- **No scope-check on Edit|Write** outside a plan's declared `files_touched`. Same v1.x scope.
+- **Nothing stops a session** if `/flow:critique-plan` was skipped on a plan. The user can technically execute against an un-critiqued plan. Workflow.md's "Run on EVERY plan" qualifier captures the discipline, but enforcement is your own `.claude/rules/` + `/flow:ship` Step 1.0 surface, not a hard hook (the plugin's four rule-skills are model-invoked, so they cannot enforce anything).
+- **No scope-check on Edit|Write** outside a plan's declared `files_touched`.
 
 ## Docs
 

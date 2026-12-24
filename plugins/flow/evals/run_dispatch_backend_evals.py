@@ -325,8 +325,8 @@ for f in sorted((PLUGIN / "lib").glob("*.py")):
 # adding a shared lib, not friction to route around — and it worked twice:
 # `preview_backend.py` and then `capture_frames.py` each landed in this directory and this
 # line is what noticed, which is also why neither file needs a host-literal check of its own.
-check("the scan covered all 15 new shipped artifacts (an empty or partial sweep is a vacuous pass)",
-      scanned == 15, str(scanned))
+check("the scan covered all 16 new shipped artifacts (an empty or partial sweep is a vacuous pass)",
+      scanned == 16, str(scanned))
 # POSITIVE — without this, deleting the adapter entirely would turn every line above green.
 for name in SUITE:
     txt = (PLUGIN / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
