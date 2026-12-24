@@ -68,6 +68,11 @@ the agent's from the user's).
       plugin code, a land title from a fork, and a contribute title with no label, which all fail.
 - [x] **The merge-queue run skips the check, and a normal PR run doesn't.** *Pinned by:* the same selftest's fixtures, reading the step's `if:` in
       `ci.yml`; paired with the step being present in a required job whose checkout fetches full history.
+- [x] **A drift check that can't run (unreadable PR data, a git error) fails the job with its own "could not run" message.** *Pinned by:* the same selftest's fixtures.
+- [x] **The line under the version rows says CI can block the PR in flow's own repo, and that nothing blocks the merge anywhere else.** *Pinned by:*
+      `run_plugin_provenance_evals.py`, both cases.
+- [x] **`hooks/default-hooks.json` is gone, nothing shipped points at it, and the release note says copied hooks keep working.** *Pinned by:*
+      `run_finish_check_evals.py`, a sweep of the plugin, template and docs. The release note is read by eye.
 - [x] **The check reads the row flow really writes.** *Pinned by:* the same selftest's fixtures, rendering a row through `plugin-provenance.py`.
 - [x] **On a machine with several flow installs, both readers name the one this checkout uses.** *Pinned by:*
       `run_plugin_provenance_evals.py`: two projects in the registry with the wrong one first, all three scopes at once in every order, and no matching entry, which
@@ -76,7 +81,7 @@ the agent's from the user's).
       `run_finish_check_evals.py`, running the shipped hook command with a stub `gh` and real git repos.
 - [x] **Each waiting case stays stopped, over the same failing CI:** a plan or prototype approval, a merge decision, a question, a stated
       blocker, a draft that already lists the failure, running background work, a scheduled wake-up. *Pinned by:* the same harness's fixtures, each paired with the message minus its wait, which is sent back.
-- [x] **A ship that is pushed and green, or whose checks are still running, stays stopped.** *Pinned by:* the same harness's fixtures.
+- [x] **A ship that is pushed and green, whose checks are still running, or whose PR is merged or closed (even with failing CI or a later commit), stays stopped.** *Pinned by:* the same harness's fixtures.
 - [x] **Work after the ship on another branch, or on the default branch, is left alone.** *Pinned by:* the same harness's fixtures, eight sequences of branches.
 - [x] **A waiting message in words the hook doesn't know costs one extra turn at most.** *Pinned by:* the same harness's fixtures: second stop, same state, stays stopped; a new
       commit that is still red is sent back again, up to 5.

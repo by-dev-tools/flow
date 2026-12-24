@@ -193,9 +193,17 @@ def selftest():
             ok, msg = verdict(pr, "main", branches[branch], cwd=d)
             if ok != want or text not in msg:
                 failures.append(f"{name}: want {want} with {text!r}, got {ok}: {msg}")
+        bad = Path(d, "pr.json")
+        for name, text, args in (("a file that isn't a PR", "[]", []), ("not JSON", "{", []),
+                                 ("no main to compare with", '{"body": ""}', ["--main", "nope"])):
+            bad.write_text(text)
+            p = subprocess.run([sys.executable, __file__, "--pr-file", str(bad), "--head", "HEAD", *args], cwd=d,
+                               capture_output=True, text=True)
+            if p.returncode != 2 or "could not run" not in p.stdout:
+                failures.append(f"{name}: want exit 2 and 'could not run', got {p.returncode}: {p.stdout}{p.stderr}")
     for f in failures:
         print(f"[flow-drift] SELFTEST FAIL: {f}")
-    print(f"[flow-drift] selftest {'FAILED' if failures else 'OK'}, {len(cases) + 4} cases")
+    print(f"[flow-drift] selftest {'FAILED' if failures else 'OK'}, {len(cases) + 7} cases")
     return 1 if failures else 0
 
 

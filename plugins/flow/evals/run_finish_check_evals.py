@@ -173,6 +173,9 @@ def test_finished_or_running_stays_stopped():
         s.pr(rollup, state)
         r = s.stop()
         check(r == (0, "", ""), f"{name}: stays stopped, silently", r)
+        if state != "OPEN":
+            s.commit()
+            check(s.stop() == (0, "", ""), f"{name}, with a later commit unpushed: stays stopped, silently")
 
 
 def test_only_the_shipped_branch():
@@ -256,6 +259,17 @@ def test_other_sessions_are_left_alone():
     typed = user("<command-message>flow:ship</command-message>\n<command-name>/flow:ship</command-name>")
     for name, line in {"typed by the user": typed, "ship-spike": skill("flow:ship-spike")}.items():
         check(sent_back(session(transcript=[line]).stop()), f"{name}: counts as a ship session")
+
+
+def test_the_old_recipe_is_gone_everywhere():
+    """hooks.json replaced default-hooks.json. A doc or template still pointing at it would be a dead end."""
+    check([p.name for p in (PLUGIN / "hooks").glob("*.json")] == ["hooks.json"], "one hooks file ships")
+    repo = PLUGIN.parents[1]
+    files = [p for d in (PLUGIN, repo / "template", repo / "docs") for p in d.rglob("*")
+             if p.is_file() and "evals" not in p.parts and p.suffix != ".pyc"]
+    texts = {p: p.read_text(encoding="utf-8", errors="replace") for p in files + [repo / "README.md"]}
+    check(any("Stop hook" in t for t in texts.values()), "the sweep reads the docs that name the new hook")
+    check([str(p) for p, t in texts.items() if "default-hooks" in t] == [], "nothing shipped points at the old recipe")
 
 
 def test_check_names_cannot_forge_lines():
