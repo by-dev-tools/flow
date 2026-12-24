@@ -657,7 +657,7 @@ def test_readers_follow_the_config() -> None:
         (Path(d) / "flow.config.json").write_text("{ not json", encoding="utf-8")
         p = subprocess.run([sys.executable, str(readers.__file__)], cwd=d, capture_output=True, text=True)
         check("readers-broken-config-keeps-everyone-and-says-so",
-              p.returncode == 0 and "7 readers" in p.stdout and "can't be read" in p.stderr, p.stdout + p.stderr)
+              p.returncode == 0 and "7 readers" in p.stdout and "could not be read" in p.stderr, p.stdout + p.stderr)
     for _, agent, _ in readers.READERS:
         check(f"reader-{agent}-exists", (REVIEW_BRIEF.parents[2] / "agents" / (agent.split(":")[1] + ".md")).is_file())
 

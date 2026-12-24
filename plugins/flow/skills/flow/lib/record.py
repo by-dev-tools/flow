@@ -112,6 +112,12 @@ def record_dir(cfg):
     return raw[:-3] if raw.endswith(".md") else raw
 
 
+def mode(text):
+    """`spike`, `tiny` or `feature`. A plan that names two modes, or none, gets `feature`, which excuses nothing."""
+    said = {m.lower() for m in re.findall(r"^[\s>*-]*\*\*Mode:\*\*\s*`?(\w+)", text, re.M)}
+    return said.pop() if len(said) == 1 else "feature"
+
+
 def slug(branch):
     return re.sub(r"[^\w.-]", "", branch.replace("/", "-"))
 
@@ -327,7 +333,7 @@ def check(text, gate, skip=()):
         problems.append("no `## Plan (revision N)` section")
     listed = open_assumptions(plan, problems)
     open_assumptions(parts.get("open questions", []), problems)
-    if revision is not None and not re.search(r"^\*\*Mode:\*\*\s*(tiny|spike)\b", "\n".join(plan), re.M):
+    if revision is not None and mode("\n".join(plan)) not in ("tiny", "spike"):
         if not ticks:
             problems.append("the plan has no \"Done means\" checkboxes")
         if not listed:

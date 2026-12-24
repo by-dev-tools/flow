@@ -68,7 +68,7 @@ Step 1.0 list of steps it assumed had run, which gated nothing.
 ## Technical decisions
 
 - Lenses are files, not agents, so the stage works on a host that can't register agents.
-- Reports are stamped with the commit they read. After a fix, only lenses whose files changed run again, on what changed.
+- A report's name says which commits it read and what it was told to check against. If either changes, it is old. After a fix, only lenses whose files changed run again, on what changed.
 - `security` and `correctness` run the host's bundled reviewers and then ask for what those leave out.
 - `audit-plan`, `audit-completion`, `critique-plan` and `audit-coverage` now name their agent `flow:auditor` or
   `flow:plan-critic`. Without the prefix the host loaded a general agent. **Not tested live:** this repo runs the installed
@@ -101,6 +101,9 @@ Step 1.0 list of steps it assumed had run, which gated nothing.
 - **Reviewing this branch with itself found what 173 passing tests hadn't.** A blocker written as `**BLOCKER**` vanished without a
   word. Deleting a file aged nothing. Ship's own later commits aged everything, so no real PR could have come out clean. A profile
   that replaced the design lens could never pass. Each now has a test that fails without the fix.
+- **`/simplify` found the rule under two special cases.** "The plan changed" was tracked for two lenses in a side file; deleting the
+  file forgot it, and a changed profile instruction was never noticed at all. Putting both in the report's name fixed all three.
+  It also cut the test file from 55 seconds to 22.
 - **A check on agent names skipped the very mistake it was for.** It only looked at lines already starting `flow:`. It now
   has to fail on a bare name before its silence counts.
 

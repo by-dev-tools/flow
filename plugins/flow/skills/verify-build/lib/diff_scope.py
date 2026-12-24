@@ -148,8 +148,8 @@ def classify(cfg, explicit_base=None, files=None):
     """Return a dict with `verdict` in {docs-only, source-touching, undetermined} + evidence. `files` judges that list
     instead of the branch's own."""
     warnings: list = []
-    base = resolve_base(cfg, explicit_base)
-    if base is None:
+    base = explicit_base if files is not None else resolve_base(cfg, explicit_base)
+    if files is None and base is None:
         return {"verdict": "undetermined", "base": None, "files": [], "matched": [],
                 "reason": "no base ref resolved (neither origin/<branch> nor <branch> verifies)",
                 "warnings": warnings, "rulers": {}}

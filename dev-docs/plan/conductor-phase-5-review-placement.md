@@ -106,8 +106,10 @@ would make this diff too big to review whole. `CLAUDE.md`'s layout table (rows l
       code; a docs-only change runs none. *Verify:* `run_review_evals.py`.
 - [x] Uncommitted code, a missing base, a file name that would write into a reader's job, or a report, link or build check the
       branch brought with it is refused, never clean. *Verify:* `run_review_evals.py`.
-- [x] A finding that isn't in the report's shape, or a security question that doesn't say what it needs, makes the lens
-      `unknown`, never a pass. *Verify:* `run_review_evals.py`, six wrong shapes and two wrong verbs.
+- [x] A finding that isn't in the report's shape, or a question that doesn't say what it needs, makes the lens `unknown`, never a
+      pass. A leaked key is filed so one word can't wave it through, whichever lens found it. *Verify:* `run_review_evals.py`.
+- [x] A change to what a lens checks against (the "Done means" lines, the profile's instructions, the test command) makes its report
+      old, like a change to the code. *Verify:* `run_review_evals.py`.
 - [x] A lens is dropped only by a line on the profile's page. A made-up line, or a repo with no profile, is refused. When flow can't read
       the page, the verdict says nobody checked the quote. A lens the person names runs, and an answered question clears only through a
       new read. *Verify:* `run_review_evals.py`.

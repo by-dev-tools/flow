@@ -35,6 +35,7 @@ REPO = FLOW.parent.parent
 RV = FLOW / "skills/review/lib/review.py"
 CASES = HERE / "fixtures/review"
 BRANCH = "feature"
+AGENTS = {name: agent.split(":")[1] for name, agent, _ in readers_lib.READERS}        # who reads a plan
 failures, checks = [], []
 
 
@@ -46,40 +47,13 @@ def check(name, ok, detail=""):
 
 # ------------------------------------------------------------------------------------------------ a repo to review
 
-PLAN = """# Feature
-
-Branch: feature
-Deliverable: a PR
-Next: review
-
-## Approvals
-
-- plan revision 1: "go", Sam, 2026-12-24
-
-## Plan (revision 1)
-
-**Mode:** {mode}
-Goal.
-
-### Done means
-
-{lines}
-
-### Assumptions
-
-- None.
-
-## Steps
-
-| step | pass | result | commit | evidence |
-|---|---|---|---|---|
-
-## Decisions
-
-## Open questions
-"""
 LINES = "- [ ] `count` prints the number of tasks. *Verify:* run it"
 WEB = {"platform": "web", "uiSurface": True}
+
+
+def plan_text(mode="feature", lines=LINES):
+    return review_cases.RECORD.format(title="Feature", approved='plan revision 1: "go", Sam, 2026-12-24', mode=mode, goal="Goal.",
+                                      done=lines, out="- Nothing.")
 
 
 class Repo:
@@ -96,7 +70,7 @@ class Repo:
         git(self.at, "checkout", "-qb", BRANCH)
         files = dict(changed)
         if plan:
-            files["dev-docs/plan/feature.md"] = PLAN.format(mode=mode, lines=lines)
+            files["dev-docs/plan/feature.md"] = plan_text(mode, lines)
         commit(self.at, files, "change")
         self.env = {**os.environ, "CLAUDE_CONFIG_DIR": str(home or self.dir / "home"), "FLOW_EVAL_WHICH": ""}
 
@@ -133,7 +107,10 @@ class Repo:
             (self.at / ".flow/review").mkdir(parents=True, exist_ok=True)
             (self.at / ".flow/review/f.png").write_bytes(b"png")
             body += "frames: .flow/review/f.png\n" + ("" if "STATE" in body else "- STATE · normal · matches · same\n")
-        path = self.at / ".flow/review" / f"{lens.replace(' ', '-')}.{start}-{self.head()[:12]}.md"
+        key = lens.replace(" ", "-")
+        job = self.at / f".flow/review/{key}.job.md"
+        told = re.search(rf"{key}\.\w+-\w+\.(\w+)\.md`", job.read_text(encoding="utf-8")) if job.is_file() else None
+        path = self.at / f".flow/review/{key}.{start}-{self.head()[:12]}.{told.group(1) if told else 'aaaaaaaa'}.md"
         path.write_text(body, encoding="utf-8")
         return path
 
@@ -210,7 +187,7 @@ def jobs():
         check("job-names-the-range", f"git diff {git(r.at, 'rev-parse', 'refs/remotes/origin/main')} {r.head()[:12]}" in job, job)
         check("job-names-only-its-files", "`ui/page.css`" in job and "`src/app.py`" not in job, job)
         check("job-carries-the-lens-text", "Real elements" in job, job)
-        check("job-says-where-to-report", f"accessibility.base-{r.head()[:12]}.md" in job, job)
+        check("job-says-where-to-report", f"accessibility.base-{r.head()[:12]}." in job, job)
         check("every-job-is-complete", all("{" not in (r.at / f".flow/review/{n}.job.md").read_text() for n in
               ("correctness", "security", "design", "coverage", "plan-match")), "a placeholder was left in a job")
         rule = [ln for ln in job.splitlines() if "project's own rules, the fix" in ln]
@@ -283,7 +260,7 @@ def believing():
         r.report("security", "result: findings\nread: src/app.py\n- NIT · a · x\x1b[31m red · y\n")
         r.verdict()
         check("report-text-cannot-color-the-terminal", "\x1b" not in r.out and "red" in r.out, r.out)
-    with Repo({PY: "a = 2\n", ".flow/review/correctness.base-aaaaaaa.md": "result: clean\nread: src/app.py\n"}, WEB) as r:
+    with Repo({PY: "a = 2\n", ".flow/review/correctness.base-aaaaaaa.aaaaaaaa.md": "result: clean\nread: src/app.py\n"}, WEB) as r:
         r.run("pick")
         check("a-report-the-branch-brought-is-refused", r.code == 2 and "committed under" in r.out, r.out)
     with Repo({PY: "a = 2\n"}, WEB) as r:
@@ -413,11 +390,13 @@ def aging():
         commit(r.at, {"dev-docs/plan/feature.md": text.replace(LINES, LINES + "\n- [ ] It exports a CSV. *Verify:* open it")}, "a new line")
         v = r.verdict()
         check("a-new-line-in-the-plan-ages-its-two-lenses", {k for k in v if v[k][0] == "unknown"} == {"coverage", "plan match"} and
-              "the plan changed" in v["coverage"][1], r.out)
+              "(the plan, or" in v["coverage"][1], r.out)
         r.pick()
         commit(r.at, {PY: "a = 3\n"}, "build it")
         r.pick()
-        starts = {k: f"{k}.base-{r.head()[:12]}.md" in (r.at / f".flow/review/{k}.job.md").read_text(encoding="utf-8") for k in ("plan-match", "coverage", "security")}
+        starts = {k: f"{k}.base-{r.head()[:12]}." in (r.at / f".flow/review/{k}.job.md").read_text(encoding="utf-8") for k in ("plan-match", "coverage", "security")}
+        check("without-the-stage-file-too", [f.unlink() for f in (r.at / ".flow/review").glob("stage-*")] and
+              r.verdict()["coverage"][0] == "unknown", r.out)
         check("which-start-over", starts == {"plan-match": True, "coverage": True, "security": False}, starts)
     with Repo({CSS: "a { color: blue }\n"}, WEB) as r:
         r.pick()
@@ -450,6 +429,17 @@ def aging():
         r.read_all()
         r.verdict("--manifest", mine)
         check("two-branches-keep-their-own-lists", r.code == 0 and not Path(mine).read_text(encoding="utf-8").strip(), Path(mine).read_text(encoding="utf-8"))
+
+
+def leaked_key():
+    """Whichever lens finds something only the person can do outside this session, one word can't wave it through."""
+    with Repo({PY: "a = 2\n"}, SPARE) as r:
+        r.read_all()
+        for needs, want in (("needs: rotate the secret", "unknown"), ("needs: secret rotation", "fail")):
+            r.report("correctness", f"result: findings\nread: src/app.py\n- QUESTION · src/app.py:1 · live key committed {needs} · yes\n")
+            v = r.verdict("--manifest", str(r.dir / "m.md"))
+            check(f"any-lens-says-what-its-question-needs-{want}", v["correctness"][0] == want, r.out)
+        check("a-key-is-filed-as-security-whoever-found-it", "- [security]" in (r.dir / "m.md").read_text(encoding="utf-8"), r.out)
 
 
 def the_tests():
@@ -491,7 +481,7 @@ commit: code only
         with Repo({CSS: "a { color: blue }\n"}, None, home=home) as r:
             git(r.at, "remote", "add", "origin", "https://github.com/acme/app.git")
             rec = r.dir / "record.md"
-            rec.write_text(PLAN.format(mode="feature", lines=LINES))
+            rec.write_text(plan_text())
             for what in ("pick", "verdict"):
                 r.run(what)
                 check(f"{what}-will-not-go-on-without-the-record", r.code == 2, r.out)
@@ -517,6 +507,9 @@ commit: code only
             check("a-replaced-design-lens-still-needs-pictures", "example.com/look" in job and "STATE ·" in job and "layout or flow" in job, job)
             r.report("design")
             check("and-can-pass", r.verdict("--record", str(rec))["design"][0] == "pass", r.out)
+            p = r.pick("--record", str(rec), "--extra", "design: our newer guide at https://example.com/look-2")
+            check("a-new-guide-is-a-new-read", p["design"].startswith("RUN an agent") and "checks against" in
+                  r.verdict("--record", str(rec))["design"][1], r.out)
             r.run("pick", "--record", str(rec), "--drop", "security: we never said this")
             check("a-made-up-drop-is-refused", r.code == 2 and "not on the page" in r.out, r.out)
             r.pick("--record", str(rec), "--extra", "security: our own guide at https://example.com/sec")
@@ -525,11 +518,18 @@ commit: code only
         with Repo({CSS: "a { color: blue }\n"}, None, home=home) as r:       # only an agent can open this page
             git(r.at, "remote", "add", "origin", "https://github.com/acme/app.git")
             rec = r.dir / "record.md"
-            rec.write_text(PLAN.format(mode="feature", lines=LINES))
+            rec.write_text(plan_text())
             p = r.pick("--record", str(rec), "--drop", "security: the platform team does it")
             v = r.verdict("--record", str(rec))
             check("a-quote-flow-cannot-check-says-so", r.code == 3 and "nobody checked the quote" in p["security"] and
                   "nobody checked the quote" in v["security"][1], f"{p} {r.out}")
+        f.write_text(page.replace("docs: none", f"docs: {home}/docs"))
+        with Repo({CSS: "a { color: blue }\n"}, None, home=home) as r:       # past corrections live beside the profile's record
+            git(r.at, "remote", "add", "origin", "https://github.com/acme/app.git")
+            (home / "docs/github.com/acme/app/feedback").mkdir(parents=True)
+            r.pick("--no-extra")
+            job = (r.at / ".flow/review/design.job.md").read_text(encoding="utf-8")
+            check("readers-get-the-profile's-past-corrections", str(home / "docs/github.com/acme/app/feedback") in job, r.out + job)
     finally:
         shutil.rmtree(str(home))
     with Repo({PY: "a = 2\n"}, WEB) as r:
@@ -790,8 +790,8 @@ def stage(at, env, *args):
 
 def lens_text(name):
     """The file a reader's instructions come from."""
-    if name in review_cases.PLAN_READERS:
-        return FLOW / f"agents/{name}.md" if name in ("auditor", "plan-critic") else FLOW / f"agents/lens-{name}.md"
+    if name in AGENTS:
+        return FLOW / f"agents/{AGENTS[name]}.md"
     f = FLOW / f"skills/review/lenses/{name.replace(' ', '-')}.md"
     return f if f.is_file() else FLOW / "skills/review/lenses/profile.md"
 
@@ -799,7 +799,7 @@ def lens_text(name):
 def readers(case):
     """Who reads this case."""
     if case in review_cases.PLANS:
-        return review_cases.PLAN_READERS
+        return tuple(AGENTS)
     return tuple(review_cases.PROTOTYPES[case][2] if case in review_cases.PROTOTYPES else review_cases.CASES[case][1])
 
 
@@ -877,35 +877,37 @@ def sections(out, lens):
     return found
 
 
-def score(case, reads):
-    """Problems with what the readers wrote, put through the real verdict."""
-    wrong = []
+def score(case, *tries):
+    """For each set of reads, the problems with it once the real verdict has read it."""
+    out = []
     with tempfile.TemporaryDirectory(prefix="flow-review-") as t:
         at = Path(t).resolve() / "repo"
         env = build(case, at)
-        rc, out = stage(at, env, "pick")
-        for lens, body in reads.items():
-            jobs = [ln for ln in out.splitlines() if ln.strip().startswith(lens) and "RUN an agent" in ln]
-            if not jobs:
-                wrong.append(f"{lens} was not picked: {out}")
-                continue
-            head = git(at, "rev-parse", "HEAD")[:12]
-            (at / f".flow/review/{lens.replace(' ', '-')}.base-{head}.md").write_text(body, encoding="utf-8")
-            for pic in set(re.findall(r"[\w./-]+\.png", body)):         # the pictures themselves aren't kept
-                if not pic.startswith("/") and ".." not in pic:
-                    (at / pic).parent.mkdir(parents=True, exist_ok=True)
-                    (at / pic).write_bytes(b"png")
-        rc, out = stage(at, env, "verdict")
-        for lens in reads:
-            want, needles = review_cases.CASES[case][1][lens]
-            row = re.search(rf"^  {re.escape(lens)} +(pass|fail|unknown|not needed) *(.*)$", out, re.M)
-            if not row or row.group(1) != want:
-                wrong.append(f"{lens} is {row and row.groups()}, want {want}\n{out}")
-            said = sections(out, lens)
-            for where, pattern in needles:
-                if not any(re.search(pattern, said.get(s, ""), re.I) for s in where.split("|")):
-                    wrong.append(f"{lens}: nothing under {where} matches {pattern!r}\n{said}")
-    return wrong
+        rc, picked = stage(at, env, "pick")
+        for reads in tries:
+            wrong = []
+            out.append(wrong)
+            for lens, body in reads.items():
+                job = re.search(rf"^  {re.escape(lens)} +RUN an agent on (\S+)$", picked, re.M)
+                if not job:
+                    wrong.append(f"{lens} was not picked: {picked}")
+                    continue
+                Path(re.search(r"^Write `(.+?)`", Path(job.group(1)).read_text(encoding="utf-8"), re.M).group(1)).write_text(body, encoding="utf-8")
+                for pic in set(re.findall(r"[\w./-]+\.png", body)):         # the pictures themselves aren't kept
+                    if not pic.startswith("/") and ".." not in pic:
+                        (at / pic).parent.mkdir(parents=True, exist_ok=True)
+                        (at / pic).write_bytes(b"png")
+            rc, said = stage(at, env, "verdict")
+            for lens in reads:
+                want, needles = review_cases.CASES[case][1][lens]
+                row = re.search(rf"^  {re.escape(lens)} +(pass|fail|unknown|not needed) *(.*)$", said, re.M)
+                if not row or row.group(1) != want:
+                    wrong.append(f"{lens} is {row and row.groups()}, want {want}\n{said}")
+                listed = sections(said, lens)
+                for where, pattern in needles:
+                    if not any(re.search(pattern, listed.get(s, ""), re.I) for s in where.split("|")):
+                        wrong.append(f"{lens}: nothing under {where} matches {pattern!r}\n{listed}")
+    return out
 
 
 SHAPES = {"auditor": ("AUDIT SUMMARY\n", r"AUDIT SUMMARY|ISSUE ·|No issues flagged\."),
@@ -915,16 +917,23 @@ SHAPES = {"auditor": ("AUDIT SUMMARY\n", r"AUDIT SUMMARY|ISSUE ·|No issues flag
           "push-further": ("PUSH-FURTHER LENS\n", "PUSH-FURTHER")}
 
 
+def issues(body):
+    return [b for b in re.split(r"(?m)^(?=ISSUE)", body) if b.startswith("ISSUE")]
+
+
+def score_issues(name, body, found, flaw):
+    """What is wrong with one plan-stage read: its shape, or a planted flaw that isn't among `found`."""
+    return ([] if re.match(SHAPES[name][1], body) else [f"{name} did not use its shape: {body[:200]}"]) + \
+        ([] if not flaw or any(re.search(flaw, b, re.I) for b in found) else [f"{name} missed its flaw: {body}"])
+
+
 def score_prototype(case, reads):
     _, _, wants, left_out = review_cases.PROTOTYPES[case]
     wrong = []
     for name, body in reads.items():
-        issues = [b for b in re.split(r"(?m)^(?=ISSUE)", body) if b.startswith("ISSUE")]
-        if not re.match(SHAPES[name][1], body):
-            wrong.append(f"{name} did not use its shape: {body[:200]}")
-        if not any(re.search(wants[name], b, re.I) for b in issues):
-            wrong.append(f"{name} missed its flaw: {body}")
-        wrong += [f"{name} raises what the brief leaves out: {b}" for b in issues if re.search(left_out, b, re.I)]
+        found = issues(body)
+        wrong += score_issues(name, body, found, wants[name])
+        wrong += [f"{name} raises what the brief leaves out: {b}" for b in found if re.search(left_out, b, re.I)]
     return wrong
 
 
@@ -932,13 +941,10 @@ def score_plan(case, reads):
     wrong, wants = [], review_cases.PLANS[case][1]
     for name, body in reads.items():
         holds = r"ISSUE" if name == "auditor" else r"ISSUE(?: \d+)? · \[?(BLOCKER|REDIRECT)"          # review-brief's step 3
-        holding = [b for b in re.split(r"(?m)^(?=ISSUE)", body) if re.match(holds, b)]
-        if not re.match(SHAPES[name][1], body):
-            wrong.append(f"{name} did not use its shape: {body[:200]}")
+        holding = [b for b in issues(body) if re.match(holds, b)]
+        wrong += score_issues(name, body, holding, (wants or {}).get(name))
         if wants is None and holding:
             wrong.append(f"{name} holds up a sound plan: {holding}")
-        if wants and name in wants and not any(re.search(wants[name], b, re.I) for b in holding):
-            wrong.append(f"{name} missed its flaw: {body}")
         if name == "push-further" and holding:
             wrong.append("push-further tried to hold a plan up")
     return wrong
@@ -950,16 +956,14 @@ def live():
         reads = {lens: recorded(case, lens) for lens in lenses}
         if not all(reads.values()):
             continue
-        wrong = score(case, reads)
-        check(f"live-{case}", not wrong, wrong)
         clean = "result: clean\nread: index.html, api.py, src/ui/Row.tsx, src/ui/Link.tsx\nframes: .flow/review/f.png\n- STATE · normal · matches · same\n"
-        if any(want == "fail" for want, _ in lenses.values()):
-            check(f"live-{case}-would-catch-a-miss", len(score(case, dict.fromkeys(reads, clean))) >= len(reads), "a read that finds nothing scored as good")
-        else:
-            noisy = clean.replace("clean", "findings", 1) + "- BLOCKER · api.py:1 · something · something else\n"
-            check(f"live-{case}-would-catch-noise", len(score(case, dict.fromkeys(reads, noisy))) == len(reads), "a false alarm scored as good")
+        flawed = any(want == "fail" for want, _ in lenses.values())
+        fake = clean if flawed else clean.replace("clean", "findings", 1) + "- BLOCKER · api.py:1 · something · something else\n"
+        wrong, caught = score(case, reads, dict.fromkeys(reads, fake))
+        check(f"live-{case}", not wrong, wrong)
+        check(f"live-{case}-would-catch-{'a-miss' if flawed else 'noise'}", len(caught) >= len(reads), "a bad read scored as good")
     for case, (_, wants) in review_cases.PLANS.items():
-        reads = {name: recorded(case, name) for name in review_cases.PLAN_READERS}
+        reads = {name: recorded(case, name) for name in tuple(AGENTS)}
         if not all(reads.values()):
             continue
         wrong = score_plan(case, reads)
@@ -983,7 +987,7 @@ def main():
     if len(sys.argv) > 1:
         what, case, where = sys.argv[1:4]
         return capture(case, where, sys.argv[4]) if what == "--capture" else setup(case, where)
-    parts = (routing, jobs, file_names, believing, design, carrying, aging, the_tests, profile_lenses, replay, shipped, live)
+    parts = (routing, jobs, file_names, believing, design, carrying, aging, leaked_key, the_tests, profile_lenses, replay, shipped, live)
     with ThreadPoolExecutor(max_workers=min(len(parts), os.cpu_count() or 1)) as pool:
         for part in [pool.submit(p) for p in parts]:
             part.result()

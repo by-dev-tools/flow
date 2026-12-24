@@ -7,10 +7,13 @@
 Stdlib only, Python 3.7+.
 """
 
-import json
-import subprocess
+import importlib.util
 import sys
 from pathlib import Path
+
+_spec = importlib.util.spec_from_file_location("flow_record", str(Path(__file__).resolve().parents[2] / "flow/lib/record.py"))
+RECORD = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(RECORD)
 
 READERS = (
     ("auditor", "flow:auditor", "unverified assumption, unverified recall (plan-audit categories only)"),
@@ -42,17 +45,7 @@ def expected(cfg):
 
 def here():
     """The same, for the repo this runs in."""
-    root = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip()
-    try:
-        cfg = json.loads((Path(root or ".") / "flow.config.json").read_text(encoding="utf-8"))
-        if not isinstance(cfg, dict):
-            raise ValueError("it is not an object")
-    except FileNotFoundError:
-        cfg = {}
-    except (OSError, ValueError) as e:
-        readers, _ = expected({})
-        return readers, [f"flow.config.json can't be read ({e}), so every reader runs"]
-    return expected(cfg)
+    return expected(RECORD.config())
 
 
 def missing(roster):

@@ -15,8 +15,10 @@ only what changed since. Stdlib only, Python 3.7+.
 """
 
 import argparse
+import contextlib
 import hashlib
 import importlib.util
+import io
 import json
 import os
 import re
@@ -24,6 +26,7 @@ import shlex
 import subprocess
 import sys
 import tempfile
+from functools import lru_cache
 from pathlib import Path
 
 HERE = Path(__file__).resolve()
@@ -49,12 +52,13 @@ RECORD = load("skills/flow/lib/record.py")
 VISUAL = load("skills/verify-build/lib/visual-significance.py")
 TRIAGE = load("skills/ship/lib/manifest-triage.py")
 
-# In reading order. `tests` is run by this script and `behavior` by /flow:verify-build; the rest get a job file.
-LENSES = ("tests", "correctness", "security", "accessibility", "design", "behavior", "coverage", "plan match")
-STEP = {"tests": "build", "behavior": "verify"}          # the feature record's step for each; the rest are `review`
+STEP = {name: step for step in RECORD.AGES for name in RECORD.PASSES[step]}     # the lenses, and the feature record's step for each
+LENSES = tuple(STEP)
+MAKERS = {"tests": "tests", "behavior": "verify-build"}  # who runs a lens that isn't a reader with a job file
 KIND = {"security": "security", "accessibility": "a11y", "design": "design", "coverage": "coverage",
         "behavior": "verify-build"}                      # the draft-PR entry each files; the rest are `review`
 NITS = 5
+STAGE, FILED = "stage-{}.json", "filed-{}.txt"           # one of each per branch
 STATES = ("matches", "drift", "small gap", "layout or flow")
 FINDING = re.compile(r"^[-*]\s*(BLOCKER|QUESTION|NIT|FOLLOW-UP)\s*·\s*([^·]*?)\s*·\s*(.+)$")
 STATE = re.compile(r"^[-*]\s*STATE\s*·\s*([^·]+?)\s*·\s*([^·]+?)\s*(?:·\s*(.*))?$")
@@ -73,33 +77,64 @@ def git(*args):
     return (RECORD.git(*args) or "").strip()
 
 
-def names(*args):
-    """The paths a git command lists, or None when it can't."""
-    out = RECORD.git(*args)
-    return None if out is None else [f for f in out.split("\0") if f]
+@lru_cache(maxsize=None)
+def merge_base(a, b):
+    return git("merge-base", a, b)
+
+
+@lru_cache(maxsize=None)
+def between(a, b):
+    """The files that differ between two commits, or None when git can't say."""
+    out = RECORD.git("diff", "-z", "--name-only", "--no-renames", a, b) if a and b else None
+    return None if out is None else frozenset(f for f in out.split("\0") if f)
 
 
 def one_line(text, size=400):
     """Report text can quote the diff, so nothing in it gets to draw on the terminal or start a line of its own."""
-    return "".join(c for c in " ".join(str(text).split()) if c.isprintable())[:size]
+    return RECORD.shown(" ".join(str(text).split()), size)
+
+
+def digest(*told):
+    return hashlib.sha256("\n".join(told).encode("utf-8")).hexdigest()[:8]
 
 
 # ------------------------------------------------------------------------------------------------ scratch
 
-def scratch(name):
-    """A file under `.flow/review/`. A cloned branch can commit links or ready-made reports there, so both are refused."""
-    folder = Path(TRIAGE._repo_scratch("review"))        # refuses a linked `.flow`, and ignores the folder in git
-    path = folder / name
-    if folder.is_symlink() or path.is_symlink():
+def not_a_link(path):
+    if path.is_symlink():
         raise CantTell(f"{path} is a link, and flow writes nothing through one (CWE-59). Delete it")
-    if git("ls-files", "--", str(folder)):
-        raise CantTell(f"this branch has files committed under {folder}, so a report there proves nothing. Remove them")
-    folder.mkdir(exist_ok=True)
     return path
 
 
-def stage_file():
-    return scratch(f"stage-{RECORD.slug(RECORD.current_branch()) or 'detached'}.json")
+@lru_cache(maxsize=None)
+def folder():
+    """`.flow/review/`. A cloned branch can commit links or ready-made reports there, so both are refused."""
+    at = not_a_link(Path(TRIAGE._repo_scratch("review")))        # refuses a linked `.flow`, and ignores the folder in git
+    if git("ls-files", "--", str(at)):
+        raise CantTell(f"this branch has files committed under {at}, so a report there proves nothing. Remove them")
+    at.mkdir(exist_ok=True)
+    return at
+
+
+def scratch(name):
+    return not_a_link(folder() / name)
+
+
+def branch_file(name):
+    """Of this branch only: two branches can be under review in one checkout."""
+    return scratch(name.format(TRIAGE._slug(RECORD.current_branch())))
+
+
+def key(lens):
+    return lens.replace(" ", "-")
+
+
+def new_report(lens, start, end, told):
+    """Where a report goes. The name says what it read (from which commit to which) and what it was told to check."""
+    path = scratch(f"{key(lens)}.{start}-{end[:12]}.{told}.md")
+    if path.exists():
+        path.unlink()
+    return path
 
 
 # ------------------------------------------------------------------------------------------------ what changed
@@ -114,7 +149,7 @@ class Change:
         if self.scope["verdict"] == "undetermined":
             raise CantTell(f"what this branch changed: {self.scope['reason']}")
         self.head = git("rev-parse", "HEAD")
-        self.base = git("merge-base", self.scope["base"], "HEAD")
+        self.base = merge_base(self.scope["base"], self.head)
         if not self.head or not self.base:
             raise CantTell("which commits this branch adds")
         self.files = self.scope["files"]
@@ -122,24 +157,24 @@ class Change:
         if odd:         # it would write lines of its own into what the readers are told
             raise CantTell(f"what to tell the readers: a changed file's name has a line break or a backtick in it, {ascii(odd[0])}. "
                            "Rename it")
+        place = argparse.Namespace(docs_dir=docs_dir)
+        RECORD.follow_profile(place)
+        self.docs_dir = place.docs_dir
         self.skip = RECORD.doc_places(self.cfg, docs_dir)
         self.docs, warned = doc_patterns.doc_patterns_list(root=str(RECORD.root()))
         self.a11y, _, w1 = file_patterns.compile_for(self.cfg, file_patterns.A11Y)
         self.seen, _, w2 = file_patterns.compile_for(self.cfg, file_patterns.VISUAL)
         self.asset = re.compile(VISUAL.DEFAULT_ASSET_PATTERN)
         self.notes += [one_line(w) for w in warned + w1 + w2]
-        self.source, self.prose, self.markup, self.visible = self.sort(self.files)
-        self.record_file, self.plan = self.read_plan(record, docs_dir)
-        self.mode = self.declared_mode()
+        self.by = self.sort(self.files)
+        self.record_file, self.plan = self.read_plan(record, place)
+        self.mode = RECORD.mode(self.plan)
         self.criteria = walk_extract.extract_block(self.plan, "Spec-walk")["items"] if self.plan else []
-        self.done = hashlib.sha256("\n".join(self.criteria).encode("utf-8")).hexdigest()[:12]
-        self.plans = {}         # {report name: the `done` its reader was given}
 
-    def read_plan(self, record, docs_dir):
+    def read_plan(self, record, place):
         path = record
         if not path:
-            args = argparse.Namespace(docs_dir=docs_dir)
-            path = RECORD.record_path(args)
+            path = RECORD.record_path(place)
             if path is None and flow_profile.find()[0] == "profile":     # it exists, and only an agent can open it
                 raise CantTell("what the plan says: this repo's profile keeps it outside the repo. Save its text to a file and "
                                "pass --record <file>")
@@ -151,31 +186,22 @@ class Change:
             self.notes.append("no feature record found, so nothing here is checked against a plan")
             return None, ""
 
-    def declared_mode(self):
-        """`spike` or `tiny` only when the plan says so once, plainly. Anything unclear gets the full stage."""
-        modes = {m.lower() for m in re.findall(r"^[\s>*-]*\*\*Mode:\*\*\s*`?(\w+)", self.plan, re.M)}
-        return modes.pop() if len(modes) == 1 else "feature"
-
     def sort(self, files):
-        """(source, prose that ships behavior, markup, visible) among `files`. What ship writes after its reviews is none of them."""
-        prose = {f for f in files if any(p.search(f) for p in self.docs)}           # a skill or prompt is behavior
+        """{a lens with files of its own: those among `files`; "code": source, and prose that ships behavior such as a skill}.
+        What ship writes after its reviews is none of them."""
+        prose = {f for f in files if any(p.search(f) for p in self.docs)}
         files = {f for f in files if f in prose or not RECORD.is_doc(f, self.skip)}
         source = set(diff_scope.classify(self.cfg, files=sorted(files))["matched"])
-        return (source, prose, {f for f in files if self.a11y.search(f)},
-                {f for f in files if (self.seen.search(f) or self.asset.search(f)) and not VISUAL.FLOW_CAPTURED_FRAMES.search(f)})
+        return {"behavior": source, "code": source | prose, "accessibility": {f for f in files if self.a11y.search(f)},
+                "design": {f for f in files
+                           if (self.seen.search(f) or self.asset.search(f)) and not VISUAL.FLOW_CAPTURED_FRAMES.search(f)}}
 
     def concerns(self, lens, files):
         """Those of `files` this lens reads. A lens that runs though no name matches its patterns reads all the code."""
-        def own(some):
-            source, prose, markup, visible = self.sort(some)
-            if lens in ("accessibility", "design", "behavior"):
-                return {"accessibility": markup, "design": visible, "behavior": source}[lens]
-            return source | prose if lens in LENSES else {f for f in some if not RECORD.is_doc(f, self.skip)}
-        got = own(files)
-        if not got and not own(self.files):
-            source, prose, _, _ = self.sort(files)
-            got = source | prose
-        return got
+        def own(some, by):
+            return by.get(lens, by["code"]) if lens in LENSES else {f for f in some if not RECORD.is_doc(f, self.skip)}
+        by = self.sort(files)
+        return own(files, by) or (set() if own(self.files, self.by) else by["code"])
 
     def subject(self, lens):
         return self.concerns(lens, self.files)
@@ -184,58 +210,56 @@ class Change:
         """This lens's files that differ from `commit`, or None when git can't say. Only this branch's files count, so a
         rebase over other people's work leaves a review standing. Files it had at `commit` and has since dropped count too."""
         now = RECORD.differing(commit)
-        start = git("merge-base", self.scope["base"], commit)
-        then = names("diff", "-z", "--name-only", "--no-renames", start, commit) if start else None
+        then = between(merge_base(self.scope["base"], commit), commit)
         if now is None or then is None:
             return None
-        return sorted(self.concerns(lens, set(now) & (set(self.files) | set(then))))
+        return sorted(self.concerns(lens, set(now) & (then | set(self.files))))
 
-    def same_plan(self, report, lens):
-        """Two lenses hold the code against the plan's "Done means" lines, so for them a new line makes a report old."""
-        return lens not in ("coverage", "plan match") or self.plans.get(report.path.name, self.done) == self.done
-
-    def fresh(self, report, lens):
-        """Is this report about the code, and the plan if the lens reads it, as they are now?"""
-        return self.same_plan(report, lens) and self.newer(report.end, lens) == []
+    def told(self, lens, stage):
+        """What this lens's reader checks the code against. A report made against anything else says nothing about this."""
+        return digest(stage["extra"].get(lens, ""), *(self.criteria if lens in ("coverage", "plan match") else []),
+                      *([str(self.cfg.get("preflightCmd"))] if lens == "tests" else []))
 
     def looks_different(self):
         """(does this change what people see, why)."""
-        cmd = [sys.executable, VISUAL.__file__, "--config", str(RECORD.root() / "flow.config.json")]
-        p = subprocess.run(cmd + (["--plan", self.record_file] if self.record_file else []),
-                           cwd=str(RECORD.root()), capture_output=True, text=True)
+        said = io.StringIO()
         try:
-            said = json.loads(p.stdout)
+            with contextlib.redirect_stdout(said):
+                VISUAL.main(["", "--config", str(RECORD.root() / "flow.config.json")] +
+                            (["--plan", self.record_file] if self.record_file else []))
+            said = json.loads(said.getvalue())
             return bool(said["visual_significant"]), one_line(said["reason"])
-        except (ValueError, KeyError, TypeError):
+        except (Exception, SystemExit):
             return True, "whether this is visible could not be checked, so it is treated as visible"
 
 
 # ------------------------------------------------------------------------------------------------ which lenses
 
+def need(why, *stops):
+    """(must it run, the fact that decides it). The first of `stops` that applies keeps it from running."""
+    return next(((False, reason) for applies, reason in stops if applies), (True, why))
+
+
 def needs(ch, stage):
     """{lens: (must it run, the fact that decides it)}"""
-    cfg, out = ch.cfg, {}
-    code = ch.source or ch.prose
-    no_code = "only documentation changed"
-    out["tests"] = ((True, "preflightCmd is set") if str(cfg.get("preflightCmd") or "").strip() else
-                    (False, "flow.config.json has no preflightCmd")) if code else (False, no_code)
-    out["correctness"] = (False, "the plan is a spike, and its code is thrown away") if code and ch.mode == "spike" else \
-        (bool(code), "code or a prompt changed" if code else no_code)
-    out["security"] = (bool(ch.source), "source changed" if ch.source else "no source file changed")
-    ui = cfg.get("uiSurface") is not False
-    no_ui = "uiSurface is false"
-    out["accessibility"] = (ui and bool(ch.markup), no_ui if not ui else
-                            "UI markup changed" if ch.markup else "no file with an accessibility surface changed")
-    visible, why = ch.looks_different() if ui else (False, no_ui)
-    ran = behavior_buffer(ch)
-    if ui and not visible and ran and ran["visual"]:
+    docs_only = (not ch.by["code"], "only documentation changed")
+    no_ui = (not VISUAL.ui_surface(ch.cfg), "uiSurface is false")
+    no_plan = (not ch.criteria, "the plan has no \"Done means\" lines" if ch.plan else "there is no plan to compare with")
+    visible, why = ch.looks_different()
+    if not visible and (behavior_buffer(ch) or {}).get("visual"):
         visible, why = True, "verify-build found this change visible"
-    out["design"] = (visible, why)
-    out["behavior"] = behavior_need(ch)
-    planned = bool(ch.criteria)
-    no_plan = "the plan has no \"Done means\" lines" if ch.plan else "there is no plan to compare with"
-    for lens in ("coverage", "plan match"):
-        out[lens] = (planned and bool(code), no_code if not code else "" if planned else no_plan)
+    out = {
+        "tests": need("preflightCmd is set", docs_only,
+                      (not str(ch.cfg.get("preflightCmd") or "").strip(), "flow.config.json has no preflightCmd")),
+        "correctness": need("code or a prompt changed", docs_only,
+                            (ch.mode == "spike", "the plan is a spike, and its code is thrown away")),
+        "security": need("source changed", (not ch.by["behavior"], "no source file changed")),
+        "accessibility": need("UI markup changed", no_ui,
+                              (not ch.by["accessibility"], "no file with an accessibility surface changed")),
+        "design": need(why, no_ui, (not visible, why)),
+        "behavior": behavior_need(ch),
+        "coverage": need("the plan says what done means", docs_only, no_plan),
+        "plan match": need("the plan says what done means", docs_only, no_plan)}
     for name, how in stage["extra"].items():
         out[name] = (True, f"the profile: {how}")
     prof = flow_profile.find()[1] if stage["drop"] else None
@@ -248,15 +272,14 @@ def needs(ch, stage):
 
 
 def behavior_need(ch):
-    if not ch.source:
+    if not ch.by["behavior"]:
         return False, "nothing here has behavior a build could show"          # before the toolchain: FB-0121
     if ch.cfg.get("verifyEnabled") is False:
         return False, "verifyEnabled is false"
     platform = ch.cfg.get("platform")
     if platform in ("library", "none"):
         return False, f"platform is {platform}, so there is nothing to run"
-    present = toolchain.load_present(os.environ.get("FLOW_EVAL_WHICH")) if os.environ.get("FLOW_EVAL_WHICH") else None
-    absent = toolchain.skip_reason(platform, present)
+    absent = toolchain.skip_reason(platform, toolchain.load_present(os.environ.get("FLOW_EVAL_WHICH")))
     return (False, absent) if absent else (True, "source changed")
 
 
@@ -275,11 +298,13 @@ def behavior_buffer(ch):
                   if o.get("type") == "screenshot"]
         if meta["branch"] != RECORD.current_branch() or ch.newer(commit, "behavior") != []:
             return None
+        failed = []
+        for c in data.get("criteria") or []:
+            bad = [v for v in (c.get("verdicts") or {}).values() if v.get("verdict") != "PASS"]
+            if bad:
+                failed.append((str(c.get("text", "")), "; ".join(str(v.get("notes") or v.get("verdict") or "") for v in bad)))
         return {"verdict": str(data.get("overall_verdict")), "visual": meta.get("visual_significant") is True,
-                "frames": frames, "unplanned": meta.get("no_plan_fallback") is True, "failed": [
-                    (str(c.get("text", "")), "; ".join(str(v.get("notes") or v.get("verdict") or "") for v in bad))
-                    for c in data.get("criteria") or []
-                    for bad in [[v for v in (c.get("verdicts") or {}).values() if v.get("verdict") != "PASS"]] if bad],
+                "frames": frames, "unplanned": meta.get("no_plan_fallback") is True, "failed": failed,
                 "vague": [str(v) for v in meta.get("vacuous_criteria_found") or []]}
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return None
@@ -288,7 +313,7 @@ def behavior_buffer(ch):
 class Report:
     def __init__(self, path, ch, lens):
         self.path, self.ch, self.lens = path, ch, lens
-        self.start, self.end = re.match(r".*\.([0-9a-z]+)-([0-9a-f]+)\.md$", path.name).groups()
+        self.start, self.end, self.told = re.match(r".*\.([0-9a-z]+)-([0-9a-f]+)\.([0-9a-f]+)\.md$", path.name).groups()
         self.found, self.states, self.fields = [], [], {}
         self.unread = None
         for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
@@ -319,14 +344,13 @@ class Report:
             return None
         read = {re.sub(r"^\./|:\d.*$", "", f.strip(" `")) for f in self.fields.get("read", "").split(",")}
         given = self.ch.subject(self.lens) if self.start == "base" else \
-            self.ch.concerns(self.lens, names("diff", "-z", "--name-only", "--no-renames", self.start, self.end) or [])
+            self.ch.concerns(self.lens, between(self.start, self.end) or [])
         self.saw = f"{len(read & given)} of {len(given)} files"
         if not read & given:
             return "it names no file it was given, so it read something else or nothing"
-        if self.lens in ("security", "accessibility"):          # a wrong verb would let one word wave it through
-            for severity, where, text in self.found:
-                if severity == "QUESTION" and not NEEDS.search(text):
-                    return f"its question about \"{one_line(where, 60)}\" doesn't say what it needs, in the words it was given"
+        for severity, where, text in self.found:
+            if severity == "QUESTION" and not NEEDS.search(text):          # guessed, one word could wave a leaked key through
+                return f"its question about \"{one_line(where, 60)}\" doesn't say what it needs, in the words it was given"
         return self.design_gap() if self.lens == "design" else None
 
     def design_gap(self):
@@ -355,12 +379,10 @@ class Report:
 
 
 def reports(ch, lens):
-    key = lens.replace(" ", "-")
-    out = []
-    for p in sorted(scratch(".").glob(f"{key}.*-*.md"), key=lambda p: p.stat().st_mtime, reverse=True):
-        if re.fullmatch(re.escape(key) + r"\.(base|[0-9a-f]{7,40})-[0-9a-f]{7,40}\.md", p.name) and not p.is_symlink():
-            out.append(Report(p, ch, lens))
-    return out
+    """Newest first."""
+    ours = re.compile(re.escape(key(lens)) + r"\.(base|[0-9a-f]{7,40})-[0-9a-f]{7,40}\.[0-9a-f]{8}\.md")
+    return [Report(p, ch, lens) for p in sorted(folder().iterdir(), key=lambda p: p.lstat().st_mtime, reverse=True)
+            if ours.fullmatch(p.name) and not p.is_symlink()]
 
 
 def whole(report, others):
@@ -372,16 +394,17 @@ def whole(report, others):
     return report is not None and report.start == "base"
 
 
-def standing(ch, lens):
+def standing(ch, lens, stage):
     """(the newest report about this code, None) or (None, why there is none)."""
     every = reports(ch, lens)
-    now = [r for r in every if ch.fresh(r, lens)]
+    told = [r for r in every if r.told == ch.told(lens, stage)]
+    now = [r for r in told if ch.newer(r.end, lens) == []]
     if not now:
-        return None, "it never ran" if not every else \
-            "the plan changed after it ran" if any(ch.newer(r.end, lens) == [] for r in every) else "the code changed after it ran"
+        return None, "it never ran" if not every else "the code changed after it ran" if told else \
+            "what it checks against (the plan, or the project's instructions) changed after it ran"
     if now[0].problem:
         return None, now[0].problem
-    if not whole(now[0], every):
+    if not whole(now[0], told):
         return None, "it read only the latest changes, and the read before that is gone"
     return now[0], None
 
@@ -414,7 +437,7 @@ Write `{report}`, in exactly this shape:
 
 
 def shape(ch, lens, how):
-    f = FLOW / "skills/review/lenses" / f"{lens.replace(' ', '-')}.md"
+    f = FLOW / "skills/review/lenses" / f"{key(lens)}.md"
     if how is None and f.is_file():
         return f.read_text(encoding="utf-8")
     text = (FLOW / "skills/review/lenses/profile.md").read_text(encoding="utf-8").replace("{lens}", lens).replace("{how}", how or "")
@@ -424,16 +447,13 @@ def shape(ch, lens, how):
 
 def write_job(ch, lens, stage, docs, page):
     """Everything one reader needs, in a file, so the prompt that starts it is one line and can't drift."""
-    every = reports(ch, lens)
+    told = ch.told(lens, stage)
+    every = [r for r in reports(ch, lens) if r.told == told]
     earlier = None if lens in stage["again"] else \
-        next((r for r in every if not r.problem and ch.newer(r.end, lens) and whole(r, every) and
-              ch.same_plan(r, lens)), None)
+        next((r for r in every if not r.problem and ch.newer(r.end, lens) and whole(r, every)), None)
     files = sorted(ch.subject(lens)) if earlier is None else ch.newer(earlier.end, lens)
     start = "base" if earlier is None else earlier.end
-    report = scratch(f"{lens.replace(' ', '-')}.{start}-{ch.head[:12]}.md")
-    if report.exists():
-        report.unlink()
-    ch.plans[report.name] = ch.done
+    report = new_report(lens, start, ch.head, told)
     diff = f"git diff {ch.base if earlier is None else start} {ch.head[:12]} --"
     many = len(files) > 40
     text = [f"# Review lens: {lens}", "",
@@ -455,7 +475,7 @@ def write_job(ch, lens, stage, docs, page):
         text += ["", "Repeat in your report each of these that is still true. Leave out the ones the change fixed."]
     text += ["", shape(ch, lens, stage["extra"].get(lens)).strip(),
              REPORT.format(report=report, verbs=", ".join(TRIAGE.VERBS), docs=", ".join(docs) or "wherever it keeps them")]
-    job = scratch(f"{lens.replace(' ', '-')}.job.md")
+    job = scratch(f"{key(lens)}.job.md")
     job.write_text("\n".join(text), encoding="utf-8")
     return job
 
@@ -514,19 +534,21 @@ def doc_paths(ch):
         if ch.cfg.get(s) and not (RECORD.root() / str(ch.cfg[s])).exists():
             ch.notes.append(one_line(f"flow.config.json's {s} is {ch.cfg[s]}, which isn't there, so nobody reads it"))
     out = [str(ch.cfg.get(s) or d) for s, d in slots.items()] + ["CLAUDE.md", "AGENTS.md"]
+    if ch.docs_dir:
+        out.append(str(Path(ch.docs_dir) / "feedback"))         # past corrections, when a profile keeps them out of the repo
     return [p for p in out if (RECORD.root() / p).exists()]
 
 
-def start_stage(args, change):
+def start_stage(args):
+    """What `pick` was told, now or in an earlier call on this branch."""
+    blank = {"extra": {}, "drop": {}, "also": [], "asked": False}
     try:
-        stage = json.loads(stage_file().read_text(encoding="utf-8"))
-        stage = {"extra": dict(stage["extra"]), "drop": dict(stage["drop"]), "also": list(stage["also"]),
-                 "asked": bool(stage.get("asked")), "plans": dict(stage.get("plans") or {})}
+        saved = json.loads(branch_file(STAGE).read_text(encoding="utf-8"))
+        stage = {k: type(v)(saved[k]) for k, v in blank.items()}
     except (OSError, ValueError, KeyError, TypeError):
-        stage = {"extra": {}, "drop": {}, "also": [], "asked": False, "plans": {}}
+        stage = blank
     stage["also"] = sorted(set(stage["also"]) | set(getattr(args, "also", None) or []))
     stage["again"] = getattr(args, "again", None) or []
-    change.plans = stage["plans"]
     return stage
 
 
@@ -536,7 +558,7 @@ def cmd_pick(args):
     if loose:
         raise CantTell(f"which code to read: {len(loose)} changed file(s) are not committed, such as {loose[0]}. Commit "
                        "them first, so every report is about a commit")
-    stage = start_stage(args, ch)
+    stage = start_stage(args)
     page = ask_profile(args, stage)
     for name in stage["also"] + stage["again"]:
         if name not in LENSES and name not in stage["extra"]:
@@ -546,18 +568,17 @@ def cmd_pick(args):
     for n in ch.notes + nothing_added(stage):
         print(f"⚠️ {n}")
     for lens, (must, why) in needs(ch, stage).items():
+        who = maker(lens, stage)
         if not must:
             say = f"not needed: {why}"
-        elif lens == "behavior" and lens not in stage["extra"]:
-            say = "current" if judge_behavior(ch)[0] == "pass" and lens not in stage["again"] else "RUN /flow:verify-build"
-        elif lens not in stage["again"] and standing(ch, lens)[0]:
+        elif lens not in stage["again"] and answer(ch, lens, stage)[0] in (("pass", "fail") if who == "reader" else ("pass",)):
             say = "current"
-        elif lens == "tests" and lens not in stage["extra"]:
-            say = "RUN review.py tests"
         else:
-            say = f"RUN an agent on {write_job(ch, lens, stage, docs, page)}"
+            say = {"verify-build": "RUN /flow:verify-build", "tests": "RUN review.py tests"}.get(who) or \
+                f"RUN an agent on {write_job(ch, lens, stage, docs, page)}"
         print(f"  {lens:<14} {say}")
-    stage_file().write_text(json.dumps({k: stage[k] for k in ("extra", "drop", "also", "asked", "plans")}), encoding="utf-8")
+    del stage["again"]
+    branch_file(STAGE).write_text(json.dumps(stage), encoding="utf-8")
     return 0
 
 
@@ -587,13 +608,10 @@ def cmd_tests(_):
               "tests here.")
         return 0
     ch = Change()
-    if not (ch.source or ch.prose):
+    if not ch.by["code"]:
         print("[review] only documentation changed, so no tests ran.")
         return 0
-    commit = snapshot()
-    report = scratch(f"tests.base-{commit[:12]}.md")
-    if report.exists():
-        report.unlink()
+    report = new_report("tests", "base", snapshot(), ch.told("tests", {"extra": {}}))
     code = subprocess.run(cmd, shell=True, cwd=str(RECORD.root())).returncode
     report.write_text(f"result: {'findings' if code else 'clean'}\nran: {one_line(cmd)}\n" +
                       (f"- BLOCKER · preflightCmd · `{one_line(cmd, 120)}` exits {code}\n" if code else ""), encoding="utf-8")
@@ -603,26 +621,34 @@ def cmd_tests(_):
 
 # ------------------------------------------------------------------------------------------------ verdict
 
+def maker(lens, stage):
+    """Who gives a lens its result. One the profile replaced always goes to a reader."""
+    return "reader" if lens in stage["extra"] else MAKERS.get(lens, "reader")
+
+
+def answer(ch, lens, stage):
+    """(pass | fail | unknown, evidence, findings) for a lens that has to run. `pick` and `verdict` both ask here."""
+    who = maker(lens, stage)
+    if who == "verify-build":
+        return judge_behavior(ch)
+    r, gap = standing(ch, lens, stage)
+    if r is None:
+        return "unknown", gap, []
+    open_ = [f for f in r.found if f[0] in ("BLOCKER", "QUESTION")]
+    count = f"{len(open_)} open" if open_ else f"{len(r.found)} smaller findings" if r.found else "nothing found"
+    return "fail" if open_ else "pass", f"{'preflightCmd' if who == 'tests' else 'a fresh reader, ' + r.saw}: {count}", r.found
+
+
 def judge(ch, stage):
     """[(lens, result, evidence, findings)] with findings as (severity, where, text)."""
     out = []
-    page = flow_profile.find()
     for lens, (must, why) in needs(ch, stage).items():
         if not must:
             absent = lens == "behavior" and why.startswith(toolchain.SKIP_REASON_PREFIX)
             out.append((lens, "unknown" if absent else "not needed", why, []))
-        elif lens == "behavior" and lens not in stage["extra"]:
-            out.append((lens,) + judge_behavior(ch))
         else:
-            r, gap = standing(ch, lens)
-            if r is None:
-                out.append((lens, "unknown", gap, []))
-                continue
-            open_ = [f for f in r.found if f[0] in ("BLOCKER", "QUESTION")]
-            count = f"{len(open_)} open" if open_ else f"{len(r.found)} smaller findings" if r.found else "nothing found"
-            what = "preflightCmd" if "ran" in r.fields else f"a fresh reader, {r.saw}"
-            out.append((lens, "fail" if open_ else "pass", f"{what}: {count}", r.found))
-    if page[0] == "profile" and not stage["asked"]:
+            out.append((lens,) + answer(ch, lens, stage))
+    if flow_profile.find()[0] == "profile" and not stage["asked"]:
         out.append(("profile", "unknown", "nobody has checked which lenses the profile adds; run `pick`", []))
     return out
 
@@ -648,7 +674,6 @@ def judge_behavior(ch):
 def entries(judged):
     """The draft-PR entries for everything still open: (kind, verb, text, resolution)."""
     for lens, result, evidence, found in judged:
-        kind = KIND.get(lens, "review")
         if result == "unknown" and evidence.startswith(toolchain.SKIP_REASON_PREFIX):
             yield "toolchain", "re-run", "This machine can't build the project, so nothing was run", evidence
         elif result == "unknown":
@@ -659,15 +684,16 @@ def entries(judged):
             verb = NEEDS.search(text)
             text = NEEDS.sub("", text).strip()
             what, _, fix = text.partition(" · ")
-            need = verb.group(1) if verb else "declare + fence" if lens == "coverage" else \
-                "regression fix" if severity == "BLOCKER" else "design decision"
+            verb = verb.group(1) if verb else "regression fix"          # a question always names one: see `why_not`
+            # Whoever found it, what must happen outside this session (a leaked key) is never one word to wave through.
+            kind = "security" if verb in TRIAGE.OUT_OF_SESSION_VERBS else KIND.get(lens, "review")
             vague = what.startswith("Declared criterion (too vague)")
-            yield ("vacuous-criterion" if vague else kind), need, what if vague else f"{what} ({where})", fix
+            yield ("vacuous-criterion" if vague else kind), verb, what if vague else f"{what} ({where})", fix
 
 
 def file_entries(judged, manifest):
     """Put what is open into the draft PR's list. Lines an earlier run of this stage filed are taken out first."""
-    mine = scratch(f"filed-{RECORD.slug(RECORD.current_branch()) or 'detached'}.txt")
+    mine = branch_file(FILED)
     old = set(mine.read_text(encoding="utf-8").splitlines()) if mine.is_file() else set()
     path = Path(manifest)
     kept = [ln for ln in (path.read_text(encoding="utf-8").splitlines() if path.is_file() else []) if ln not in old]
@@ -679,7 +705,8 @@ def file_entries(judged, manifest):
 
 def cmd_verdict(args):
     ch = Change(args.record, args.docs_dir)
-    judged = judge(ch, start_stage(args, ch))
+    stage = start_stage(args)
+    judged = judge(ch, stage)
     every = [(lens, f) for lens, _, _, found in judged for f in found]
     pick = lambda s: [(lens, f) for lens, f in every if f[0] == s]  # noqa: E731
     fix, ask, nits, later = map(pick, ("BLOCKER", "QUESTION", "NIT", "FOLLOW-UP"))
@@ -690,7 +717,7 @@ def cmd_verdict(args):
     print(f"REVIEW of {RECORD.current_branch()} at {ch.head[:12]}: {state}\n")
     for lens, result, evidence, _ in judged:
         print(f"  {lens:<14} {result:<11} {evidence}")
-    for n in nothing_added(start_stage(args, ch)):
+    for n in nothing_added(stage):
         print(f"⚠️ {n}")
     for title, rows in (("Fix", fix), ("Ask", ask), (f"Nits ({min(NITS, len(nits))} of {len(nits)})", nits[:NITS]),
                         ("Follow-ups, for this PR's history entry", later)):
@@ -699,8 +726,9 @@ def cmd_verdict(args):
             for n, (lens, (_, where, text)) in enumerate(rows, 1):
                 print(f"{n}. [{lens}] {where}: {text}")
     print("\nRows for the feature record:")
+    head = git("rev-parse", "--short", "HEAD")
     for lens, result, evidence, _ in judged:
-        cells = (STEP.get(lens, "review"), lens, result, git("rev-parse", "--short", "HEAD"), evidence)
+        cells = (STEP.get(lens, "review"), lens, result, head, evidence)
         print("| " + " | ".join(c.replace("|", "\\|") for c in cells) + " |")
     if args.manifest:
         file_entries(judged, args.manifest)

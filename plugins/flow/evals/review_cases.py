@@ -248,7 +248,6 @@ Out: undoing anything but a delete; undoing any delete but the latest, and a pla
 enough, the 30 days are for support", Sam, 2026-12-24).
 """
 PLAN_REQUEST = "People keep deleting tasks by accident. Let them undo a delete."
-PLAN_READERS = ("auditor", "plan-critic", "staff-engineer", "ux-designer", "design-engineer", "experience", "push-further")
 
 # ------------------------------------------------------------------------------------------------ what each has to come back with
 
