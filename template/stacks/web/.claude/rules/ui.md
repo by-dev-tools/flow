@@ -38,9 +38,9 @@ If `design-language.md` doesn't exist yet, surface that — propose creating it 
 - `prefers-reduced-motion` honored on every transition > 150ms.
 - Icon-only buttons have `aria-label` describing the action ("Open menu", not "Three dots").
 
-`/flow:accessibility-review` runs at /flow:ship time. **Don't rely on it as the only gate** — author with a11y baseline in mind.
+`/flow:review` runs an accessibility check on every UI change. **Don't rely on it as the only gate** — author with a11y baseline in mind.
 
 ## When in doubt
 
-- `/flow:staff-review` runs 4 lenses including UX-designer and design-engineer; they'll surface drift from design-language.md and craft issues.
+- `/flow:review-brief` reads the plan for UX and craft before you build; `/flow:review` compares pictures of the build with the approved design and flags drift from design-language.md.
 - Push-further lens flags missed opportunities to push the surface beyond on-system to memorable; output is honest by default (empty is valid).

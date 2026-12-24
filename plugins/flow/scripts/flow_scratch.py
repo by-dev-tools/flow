@@ -5,14 +5,12 @@ Handoff stamping for flow (FB-0082).
 Two failures this exists to close, which turned out to share one cause and one fix:
 
 1. FORK TRANSPORT. A `context: fork` skill cannot see a `/tmp` handoff written by
-   the parent shell. Reproduced as a same-file A/B: `/tmp/flow-skip-audit-stages.json`,
-   valid and readable, yielded a full report from the parent shell and
-   "no stage report to audit" from `Skill("flow:audit-skips")`. Every forked reader
-   of a `/tmp` handoff is therefore blind to it, which silently disabled the
-   skip-legitimacy gate. A REPO-RELATIVE path is visible to both.
+   the parent shell. Reproduced as a same-file A/B: the same valid file gave a full
+   report in the parent shell and "nothing to audit" in the fork, which silently
+   disabled a gate for eight releases. A REPO-RELATIVE path is visible to both.
 
 2. CROSS-PROJECT COLLISION. `/tmp/flow-*` is one global namespace, so two sessions on
-   two different projects clobber each other's reviewer inputs (observed: a staff-review
+   two different projects clobber each other's reviewer inputs (observed: a review
    lens reading another project's diff). A repo-relative path is per-repo BY
    CONSTRUCTION -- no hashing, no session id, nothing to keep unique.
 

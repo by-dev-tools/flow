@@ -382,7 +382,7 @@ def test_split_handles_closing_fence_with_trailing_prose(_tmp: Path) -> None:
 def test_split_warns_loudly_on_odd_fence_count(_tmp: Path) -> None:
     """Regression: an unclosed fence must never silently drop the trailing
     marker or flip open/close parity for the rest of the document -- it must
-    surface as a warning (FB-0010 silent-skip class), caught in staff-review
+    surface as a warning (FB-0010 silent-skip class), caught in review
     for this PR."""
     text = "prose\n```sh\necho unclosed\n"
     split = ha.compute_prose_shell_split(text)

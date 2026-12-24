@@ -22,7 +22,7 @@ sync. Two failure modes this module pins down deterministically:
      can be a draft for other reasons); ready-with-manifest is the violation (FAIL).
 
 Manifest detection is the single source of truth for every caller (ship, doctor,
-land, ship-spike, staff-review). A body "carries the manifest" iff it contains the
+ship-spike). A body "carries the manifest" iff it contains the
 canonical marker comment OR the human-readable heading — either one is enough, so a
 hand-edit that stripped one but not the other still trips the check.
 

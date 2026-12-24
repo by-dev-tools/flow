@@ -16,8 +16,7 @@ routing everything to draft.
     class `auto`    -- a resolution is prescribed and has not been attempted yet.
                        Only `visual-deliverable` qualifies: every other producer
                        already makes its own bounded attempt before it writes an
-                       entry (rigor re-runs at 1.0a per #81, skip-audit re-runs
-                       at 2a, verify-build spends FB-0012's bounded retry), or is
+                       entry (the review stage makes up to three rounds), or is
                        doctrinally barred from one (coverage must not self-declare
                        a criterion).
     class `ask`     -- a decision the human can answer now. The agent drafts the
@@ -263,9 +262,8 @@ KIND_COPY: dict[str, dict[str, str]] = {
     },
     # The one kind whose blocker is a property of the MACHINE, not of the code:
     # the change is verifiable in principle, just not on this host (a cloud Linux
-    # workspace on an iOS project). Emitted by ship Step 2a.3 when /flow:audit-skips
-    # returns a verify-build skip whose toolchain-absence claim it VERIFIED against
-    # the host (see audit-skips/lib/skip-audit-checks.py). It is deliberately NOT
+    # workspace on an iOS project). Filed by the review stage, which asks the host
+    # itself (verify-build/lib/toolchain.py). It is deliberately NOT
     # `verify-build`: that kind's copy says the app was built and exercised and did
     # not do what the plan said -- actively wrong here, where nothing ran at all.
     #
@@ -587,14 +585,14 @@ def parse_entries(body: str) -> list[dict[str, Any]]:
     # `classify()` derives class and waivability from, i.e. exactly the field an attacker
     # wants to change. Including it can only ever ADD an entry, never drop one, which is the
     # direction this whole function is built around; on ordinary input both passes yield
-    # identical lines, so it changes nothing there. (/flow:security-review caught the
+    # identical lines, so it changes nothing there. (/flow:review caught the
     # narrower key.)
     def _key(e: dict[str, Any]) -> tuple[str, str, bool]:
         # EVERY field `classify()` reads, so a collision can never discard an entry that
         # would classify differently. `_class_for(kind, needs, attempted, ...)` reads three:
         # kind+finding (inside the fingerprint), needs, and already_attempted. `needs` was
-        # added by /flow:security-review; `already_attempted` was still missing, and
-        # /flow:staff-review measured the consequence — a narrow-pass entry colliding on the
+        # added by /flow:review; `already_attempted` was still missing, and
+        # /flow:review measured the consequence — a narrow-pass entry colliding on the
         # shorter key was discarded WITH its attempted flag, so a `[visual-deliverable]` pair
         # parsed to one entry at class `auto`, the single class that triggers a silent
         # re-run -> commit -> push (invariant 4). Widening can only ever ADD an entry.
@@ -1077,7 +1075,7 @@ _DEFANGED = {
 }
 
 # The FIELD separators are matched as a REGEX, not as literals, because `_LINE_RE` matches
-# them as a regex. That asymmetry was itself the bug (found by /flow:security-review on the
+# them as a regex. That asymmetry was itself the bug (found by /flow:review on the
 # FB-0109 branch, measured end to end):
 #
 #   `_LINE_RE` reads the separator as `\s+—\s*needs:` -- a whitespace CLASS. The defang read

@@ -17,7 +17,7 @@ behaviour it fails to enumerate now shows up as an UNACCOUNTED row instead of as
 silence. "The model can suggest, but never define."
 
 It also answers the sequencing question behind the measured misses in #158 -- 3 of its 5 --
-namely that behaviour added during `/simplify` and `/flow:staff-review`
+namely that behaviour added during `/simplify` and `/flow:review`
 lands AFTER the Spec-walk was written, so no declared criterion CAN cover it. That is
 not a heuristic and not a prior -- it is a `git` fact, computed here:
 

@@ -93,7 +93,7 @@ python3 "${CLAUDE_PLUGIN_ROOT:-plugins/flow}/skills/gate/lib/gate-classify.py" m
 
 **Pass `--plan-result`, not `--plan-axes-green`, whenever step 1 ran.** Retyping a verdict this same engine computed minutes ago is an agent-authored string standing in for an artifact that exists — inside the one module whose thesis is that a wrong answer fails silently. A malformed or non-plan file is ignored and leaves the axis `unknown`, which takes the non-delegable branch. (`--plan-axes-green` remains for the case where no plan-gate run exists.)
 
-The other merge inputs are still declared, and that is a known weakness rather than a design claim: a verification verdict in particular has a canonical per-HEAD artifact, and this repo's own skip-auditor already refuses a verdict whose artifact is absent. Reading the buffer directly is routed as a follow-up.
+The other merge inputs are still declared, and that is a known weakness rather than a design claim: a verification verdict in particular has a canonical per-HEAD artifact, and `/flow:review` already refuses a verdict whose artifact is absent. Reading the buffer directly is routed as a follow-up.
 
 Three branches: **docs-only** (no behavior to get wrong); **code with a real end-to-end verification** — a behavioral PASS, extremely-high confidence, and still inside the plan-gate green quadrant (the green run *is* the proof); and **anything else** — verification skipped or Unknown, or any red axis — which has no behavioral proof.
 

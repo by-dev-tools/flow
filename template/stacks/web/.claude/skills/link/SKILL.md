@@ -3,8 +3,7 @@ name: link
 description: >
   Start the project's local dev server (Vite by convention) and return the URL.
   Use whenever you've made a UI change and want to see it in-browser, or whenever
-  /flow:staff-review's UX-designer / design-engineer / push-further lens needs
-  a live URL to reference. Idempotent — if the server is already running, just
+  /flow:review's design check needs a live URL to take pictures of. Idempotent — if the server is already running, just
   returns the URL.
 disable-model-invocation: false
 allowed-tools: Bash

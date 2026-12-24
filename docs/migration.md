@@ -56,7 +56,7 @@ Once those are confirmed:
 
   ```
   /plugin marketplace list | grep -E '^flow($|[[:space:]])'   # must return a line — word-anchored so a sibling marketplace doesn't false-positive
-  /help | grep -E '/flow:(ship|staff-review|workflow-help)'   # must return matches
+  /help | grep -E '/flow:(ship|review|workflow-help)'   # must return matches
   ```
 
   If `/plugin marketplace list | grep -E '^flow($|[[:space:]])'` is empty, the marketplace registered under a different key (most common cause: stale-keyed `extraKnownMarketplaces.<old-name>` entry from before a rename — flow renamed from `llm-auditor`/`assumption-auditor` to `flow`/`flow` during PR 1, so any pre-rename install of the assumption-auditor plugin can leave this drift). Re-run `/plugin marketplace add by-dev-tools/flow` to register under the correct name; the stale entry is harmless once the canonical entry exists.
@@ -83,7 +83,7 @@ Once those are confirmed:
 
 - Add a short section to your `CLAUDE.md` referencing the plugin:
 
-  > **Flow plugin (in-migration):** This project is migrating to the flow plugin for its workflow. Both local skills (`/staff-review`, `/security-review`, etc.) and plugin skills (`/flow:staff-review`, `/flow:security-review`, etc.) currently work. Local skills will be removed after Stage 1.5's dogfood validation lands. Authoritative loop reference: `${CLAUDE_PLUGIN_ROOT}/docs/workflow.md`.
+  > **Flow plugin (in-migration):** This project is migrating to the flow plugin for its workflow. Both local skills (`/staff-review`, `/security-review`, etc.) and plugin skills (`/flow:review`, `/flow:ship`, etc.) currently work. Local skills will be removed after Stage 1.5's dogfood validation lands. Authoritative loop reference: `${CLAUDE_PLUGIN_ROOT}/docs/workflow.md`.
 
 - **Zero deletions of existing `.claude/` content.** Belt and suspenders.
 
@@ -95,11 +95,11 @@ In a fresh `claude` session in your project:
 /help | head -40
 ```
 
-You should see BOTH `/staff-review` (your local) AND `/flow:staff-review` (plugin). Plugins are auto-namespaced — no conflict by design.
+You should see BOTH your local `/ship` AND `/flow:ship` (plugin). Plugins are auto-namespaced — no conflict by design.
 
 ### Smoke test
 
-Invoke `/flow:staff-review` on this PR's own diff (the install + config + CLAUDE.md edit). All 4 lenses should spawn; output should match the documented BLOCKER/NIT/FOLLOW-UP/EXPLORATION shape. Any rough edges: capture in **flow's** `dev-docs/feedback/` (a new `YYYY-MM-DD-<slug>.md`) via a follow-up PR in flow's repo — NOT in your project's feedback.md (plugin feedback belongs to plugin's dev-tracking).
+Invoke `/flow:review` on this PR's own diff (the install + config + CLAUDE.md edit). It should print one line per lens with the reason, run the ones it picked, and end in one verdict. Any rough edges: capture in **flow's** `dev-docs/feedback/` (a new `YYYY-MM-DD-<slug>.md`) via a follow-up PR in flow's repo — NOT in your project's feedback.md (plugin feedback belongs to plugin's dev-tracking).
 
 Open the Stage 1 PR against `main`. Don't merge — let the user merge.
 
@@ -114,7 +114,7 @@ Open the Stage 1 PR against `main`. Don't merge — let the user merge.
 - Pick a change from your `core-docs/roadmap.md` (Now or Next). Constraints:
   - Small: 1–3 files, < 100 LOC delta.
   - Real: actual product improvement, not contrived.
-  - Touches code (not just docs) so all 4 lenses have something to engage with.
+  - Touches code (not just docs) so the review has something to read.
   - NOT safety-critical.
 
 - Run the full 11-step loop using plugin skills only:
@@ -124,10 +124,10 @@ Open the Stage 1 PR against `main`. Don't merge — let the user merge.
   4. Preflight — your project's own (project-specific by definition).
   5. Commit.
   6. `/simplify` — bundled native.
-  7. `/flow:staff-review` — all 4 lenses must spawn + produce findings + triage.
+  7. `/flow:review` — every lens it picks must leave a report, and the verdict must be yours to act on.
   8. Present.
   9. Iterate.
-  10. `/flow:ship` — runs `/flow:security-review` + `/flow:accessibility-review` + `/flow:verify-build` (the runtime gate; wraps bundled `/verify`), synthesizes feedback into both layers (user feedback in `core-docs/feedback/` AND agent memory at `~/.claude/projects/<canonical>/memory/feedback_*.md`), updates `core-docs/*.md`, commits, pushes, opens PR.
+  10. `/flow:ship` — runs `/flow:review` on anything that changed (with `/flow:verify-build` as its runtime check; wraps bundled `/verify`), synthesizes feedback into both layers (user feedback in `core-docs/feedback/` AND agent memory at `~/.claude/projects/<canonical>/memory/feedback_*.md`), updates `core-docs/*.md`, commits, pushes, opens PR.
 
   **Note for verify-build:** run `/run-skill-generator` once before this stage if you haven't (one-time per-project setup that scaffolds `.claude/skills/run-<name>/`). Without it, `/flow:verify-build` falls back to heuristic launch and may return Unknown verdicts, which BLOCK ship per FB-0011. `/flow:doctor` Check 2.1 surfaces this prerequisite.
   11. STOP.
@@ -237,7 +237,7 @@ ls .claude/agents
 
 # Full plugin loop works on the Stage 2 PR itself
 /flow:critique-plan   # on the Stage 2 PR's plan
-/flow:staff-review    # on the Stage 2 PR's diff
+/flow:review          # on the Stage 2 PR's diff
 /flow:ship            # to close out
 ```
 
