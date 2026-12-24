@@ -119,17 +119,19 @@ fi
 
 # --- a profile covers this repo: nothing may be copied in -------------------
 # The user keeps this repo's settings on their own page and wants no flow files here.
-PROFILE_PY="$FLOW_DIR/plugins/flow/lib/profile.py"
-if ! command -v python3 >/dev/null 2>&1 || [ ! -f "$PROFILE_PY" ]; then
-  echo "$TAG ⚠️ could not check for a flow profile (python3 or $PROFILE_PY is missing); continuing without it." >&2
-else
-  FOUND="$(python3 "$PROFILE_PY" find 2>/dev/null || true)"
+# Unless the lookup clearly says "none covers it", stop.
+if ls -d "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/skills/flow-profile-* >/dev/null 2>&1; then
+  FOUND="$(python3 "$FLOW_DIR/plugins/flow/lib/profile.py" find 2>/dev/null || true)"
   case "$FOUND" in
-    PROFILE*)
-      echo "$TAG skipped: nothing was copied. ${FOUND#PROFILE } is a profile, which keeps flow's files out of the repo." >&2
-      echo "       To check or change it, run /flow:doctor setup in a Claude Code session here." >&2
-      exit 3 ;;
+    CONFIG*|"ASK no "*) WHY="" ;;
+    PROFILE*) WHY="Your flow profile covers this repo and keeps flow's files out of it: ${FOUND#PROFILE }" ;;
+    "ASK "*)  WHY="${FOUND#ASK }, then run this again." ;;
+    *)        WHY="You have flow profiles, but flow could not check whether one covers this repo. Is python3 on PATH?" ;;
   esac
+  if [ -n "$WHY" ]; then
+    echo "$TAG skipped: nothing was copied. $WHY" >&2
+    exit 3
+  fi
 fi
 
 # --- begin scaffold ----------------------------------------------------------

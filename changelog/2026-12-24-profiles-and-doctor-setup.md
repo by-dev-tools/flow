@@ -11,12 +11,13 @@ You can now use flow in a repo where its files don't belong, such as one at work
   `~/.claude/skills/`. A repo's own `flow.config.json` still wins.
 - **With no config and no page, flow asks where docs go** instead of assuming `dev-docs/`.
 
-**Not ready yet:** `/flow:ship` doesn't follow the page, and may write docs into the repo. Don't run it there.
+**Not ready yet:** `/flow:ship`, `/flow:ship-spike` and `/flow:land` don't follow the page, and may commit docs to the
+repo. Don't run them there.
 
 **Breaking changes:**
 
 - A repo with no `flow.config.json` used to get docs under `dev-docs/`. Flow now asks first. To keep the old
   behavior, add a `flow.config.json` (`{}` is enough).
-- `bootstrap.sh` copies nothing in a repo your page covers, and exits with code 3.
+- `bootstrap.sh` copies nothing in a repo your page covers, or when it can't tell, and exits with code 3.
 - `/flow:doctor` no longer checks your own `.claude/skills/` for calls to skills that Claude can't run (Check 1.4), or
   counts "N slots" in your docs (Check 2.5). Checks 3.1 and 5.1 to 5.3 are now part of Check 2.1.

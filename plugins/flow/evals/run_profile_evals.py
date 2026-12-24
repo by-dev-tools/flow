@@ -119,7 +119,7 @@ def test_lookup():
     for remote in ("https://github.com/acme/app.git", "git@github.com:acme/app.git",
                    "ssh://git@github.com:22/acme/app", "https://user:s3cret@GitHub.com/Acme/app.git"):
         with World(remote) as w:
-            r = w.save("--page", w.page(SAMPLE), "--asked", "all")
+            r = w.save("--page", w.page(SAMPLE))
             f = w.profile("find")
             check("lookup/found over %s" % remote.replace("s3cret", "***"),
                   r.returncode == 0 and f.returncode == 0 and f.stdout.startswith("PROFILE acme for github.com/acme/app"),
@@ -199,9 +199,24 @@ def test_save_refuses():
         check("save/refuses-a-store-in-the-repo", r.returncode == 2 and not (w.repo / "cfg").exists(), r.stderr)
         r = w.profile("save", "--name", "../x", "--match", "x")
         check("save/refuses-a-path-as-a-name", r.returncode == 2, r.stderr)
-        r = w.save("--asked", "nope")
-        check("save/refuses-an-unknown-item", r.returncode == 2, r.stderr)
         check("save/nothing-was-written", w.git("status", "--porcelain") == "" and not w.cfg.exists())
+        w.git("worktree", "add", "-q", "--detach", str(w.base / "wt"))
+        r = w.profile("save", "--name", "acme", "--match", "x", "--page", inside, cwd=w.base / "wt")
+        check("save/refuses-a-page-in-another-worktree", r.returncode == 2 and "REFUSED" in r.stderr, r.stderr)
+        r = w.save(match="zeta/*")
+        check("save/says-when-the-match-misses-this-repo", r.returncode == 0 and "NOTE: zeta/* doesn't match" in r.stdout, r.stdout)
+        for match in ("https://github.com/acme/*", "git@github.com:acme/*", "`github.com/Acme/*`"):
+            r = w.save(match=match)
+            check("save/match-may-be-written-%s" % match, "NOTE" not in r.stdout and w.profile("find").returncode == 0, r.stdout)
+        # What the user wrote in the file survives a save, and a file flow can't read is left alone.
+        f = w.cfg / "skills/flow-profile-acme/SKILL.md"
+        f.write_text("---\nname: flow-profile-acme\ndescription: mine\n---\nmatch: old/*\nMy own note.\n")
+        w.save()
+        check("save/keeps-the-users-own-lines", "description: mine" in f.read_text() and "My own note." in f.read_text()
+              and "match: github.com/acme/*" in f.read_text() and "old/*" not in f.read_text(), f.read_text())
+        f.write_bytes(b"match: caf\xe9\n")
+        r = w.save()
+        check("save/leaves-an-unreadable-file-alone", r.returncode == 2 and f.read_bytes() == b"match: caf\xe9\n", r.stderr)
 
 
 # ---------------------------------------------------------------- setup's check
@@ -290,6 +305,24 @@ def test_setup_check():
             a["quotes"]["ship"] = a["quotes"]["ship"].replace(pr, new)
             rows = w.check_page(SAMPLE.replace(pr, new), a)[1]
             check("covered/" + name, rows["ship"][0] == "COVERED", rows["ship"])
+        for name, item, old, new in (
+                ("a-word-in-backticks-is-not-a-skill", "merge", "a code owner", "a `CODEOWNERS` reviewer"),
+                ("a-pattern-in-the-commit-rule", "commit", "code and tests only.", "code only, as `ABC-<n>: summary`."),
+                ("match-in-backticks", "match", "match: github.com/acme/*", "match: `github.com/acme/*`")):
+            w.save()                               # a pointer spelled the plain way
+            a = without(ANSWERS)
+            if item in a["quotes"]:
+                a["quotes"][item] = a["quotes"][item].replace(old, new)
+            assert old in SAMPLE, old
+            rows = w.check_page(SAMPLE.replace(old, new), a)[1]
+            check("covered/" + name, rows.get(item, ("COVERED",))[0] == "COVERED", rows.get(item))
+        # A blank line in a list, or a commit rule that wraps, hides nothing.
+        loose = SAMPLE.replace("  - Add a pass: the `acme-design-system`", "\n  - Add a pass: the `acme-gone`")
+        rows = w.check_page(loose)[1]
+        check("broken/sub-line-after-a-blank-line", rows["review"][0] == "BROKEN" and "acme-gone" in rows["review"][1], rows)
+        w.save("--page", w.page(SAMPLE.replace("No plans, notes,", "No plans,\nnotes,")))
+        check("covered/wrapped-commit-rule-is-whole", "or PR." in w.resolve("planPath").splitlines()[0], w.resolve("planPath"))
+        shutil.rmtree(str(w.cfg / "skills/flow-profile-acme"))
         plug = w.base / "acme-plugin"
         (plug / "skills/ship").mkdir(parents=True)
         (plug / "skills/ship/SKILL.md").write_text("x")
@@ -314,9 +347,12 @@ def test_docs_line_means_one_thing():
     """slot, docs-dir, doctor and check all read the docs line, so they must agree about it."""
     for label, docs, why in (("in-the-repo", "dev-docs/", "inside the repo"),
                              ("absent-folder", "/nonexistent/flow", "not a folder"),
-                             ("no-place", "in Notion", "names no link or folder")):
+                             ("no-place", "in Notion", "names no link or folder"),
+                             ("name-runs-on", "/tmp/Work Notes", "Put it in backticks"),
+                             ("folder-and-link", "/tmp, laid out as in https://wiki.example/x", "more than one place"),
+                             ("two-links", "https://a.example/x and https://b.example/y", "more than one place")):
         with World() as w:
-            text = local_docs(SAMPLE, docs)
+            text = re.sub(r"(?m)^docs: .*$", "docs: " + docs, SAMPLE)
             w.save("--page", w.page(text))
             slot, d, doc = w.resolve("historyPath"), w.profile("docs-dir"), w.profile("doctor").stdout
             check("docs-line/%s/slot-asks" % label, "ASK:" in slot and why in slot, slot)
@@ -328,6 +364,18 @@ def test_docs_line_means_one_thing():
         out = w.resolve("planPath")
         check("docs-line/none-stays-in-the-conversation", "stays in this conversation" in out and "ASK" not in out
               and "dev-docs" not in out and w.profile("docs-dir").returncode == 10, out)
+    with World() as w:
+        docs = w.base / "Work Notes"
+        docs.mkdir()
+        for label, line in (("none-in-the-repo", "none in the repo; use `%s`" % docs), ("quoted-space", "`%s`" % docs),
+                            ("plain-words-after-a-comma", "%s, in plan and history folders" % w.base)):
+            w.save("--page", w.page(re.sub(r"(?m)^docs: .*$", "docs: " + line, SAMPLE)))
+            want = w.base if "comma" in label else docs
+            check("docs-line/%s" % label, w.profile("docs-dir").stdout.strip() == str(want), w.profile("docs-dir"))
+        w.save("--page", w.page(re.sub(r"(?m)^docs: .*$", "docs: `%s`" % w.repo, SAMPLE)))
+        w.git("worktree", "add", "-q", "--detach", str(w.base / "wt"))
+        out = w.resolve("historyPath", cwd=w.base / "wt")
+        check("docs-line/another-worktree-is-the-repo", "ASK:" in out and "inside the repo" in out, out)
 
 
 def test_record_owns_the_plan_name():
@@ -371,16 +419,19 @@ def test_new_items_on_rerun():
         for asked, new in ((items, True), (items + ", handoff", False)):
             with World() as w:
                 w.install_skill("acme-design-system")
+                f = w.cfg / "skills/flow-profile-acme/SKILL.md"
                 if shape == "pointer":
-                    w.save("--page", w.page(gap), "--asked", asked)
+                    w.save("--page", w.page(gap))
                 else:
                     w.install_skill("flow-profile-acme")
-                    f = w.cfg / "skills/flow-profile-acme/SKILL.md"
                     f.write_text(f.read_text() + gap)
-                    w.save("--asked", asked)
+                    w.save()
                     check("rerun/save-keeps-the-page-text", "design-system" in f.read_text()
                           and "PR text follows" in f.read_text(), f.read_text())
                     check("rerun/whole-profile-is-found", w.profile("find").returncode == 0)
+                check("rerun/save-records-every-question", "asked: %s, handoff\n" % items in f.read_text(), f.read_text())
+                # An older flow, whose checklist lacked an item, recorded a shorter list.
+                f.write_text(re.sub(r"(?m)^asked: .*$", "asked: " + asked, f.read_text()))
                 _, rows, out = w.check_page(gap, without(ANSWERS, "handoff"))
                 check("rerun/%s/%s" % (shape, "new item is marked" if new else "known gap is not marked new"),
                       rows["handoff"][0] == "MISSING" and ("new in flow" in rows["handoff"][1]) == new, out)
@@ -473,10 +524,31 @@ def test_bootstrap_and_doctor():
         w.save("--page", w.page(SAMPLE))
         r = w.run("bash", boot, "--stack", "web")
         check("bootstrap/skipped-under-a-profile", r.returncode == 3 and "skipped" in r.stderr
-              and "out of the repo" in r.stderr and w.git("status", "--porcelain", "--ignored") == "", r.stdout + r.stderr)
+              and "out of it" in r.stderr and w.git("status", "--porcelain", "--ignored") == "", r.stdout + r.stderr)
         out = w.run("sh", "-c", line).stdout
         check("doctor/says-why-bootstrap-is-skipped", "[SKIP] bootstrap.sh" in out and "out of it" in out
-              and "[PASS] profile acme" in out and "[WARN]" not in out and "[FAIL]" not in out, out)
+              and "[PASS] profile acme" in out and "missing" not in out and "[FAIL]" not in out, out)
+        check("doctor/says-which-skills-to-avoid", all(n in out for n in ("/flow:ship,", "/flow:ship-spike", "/flow:land")), out)
+        w.save("--page", "https://notion.example/acme/profile")
+        out = w.run("sh", "-c", line).stdout
+        check("doctor/an-unopened-page-is-unchecked", "[PASS] profile acme" in out and "[UNCHECKED] whether that page" in out, out)
+        w.save("--page", w.page(SAMPLE))
+        w.save("--page", w.page(SAMPLE), name="acme2", match="github.com/acme/app")
+        r = w.run("bash", boot, "--stack", "web")
+        check("bootstrap/skipped-when-two-profiles-match", r.returncode == 3 and "acme, acme2" in r.stderr
+              and "Narrow or remove" in r.stderr and w.git("status", "--porcelain", "--ignored") == "", r.stdout + r.stderr)
+        out = w.run("sh", "-c", line).stdout
+        check("doctor/two-matches-never-suggests-bootstrap", "[FAIL] 2 profiles match" in out and "bootstrap" not in out, out)
+        (w.base / "bin").mkdir()
+        (w.base / "bin/python3").write_text("#!/bin/sh\nexit 1\n")
+        (w.base / "bin/python3").chmod(0o755)
+        r = w.run("bash", boot, "--stack", "web", env=dict(w.env, PATH="%s:%s" % (w.base / "bin", os.environ["PATH"])))
+        check("bootstrap/skipped-when-the-lookup-fails", r.returncode == 3 and "could not check" in r.stderr
+              and w.git("status", "--porcelain", "--ignored") == "", r.stdout + r.stderr)
+    with World("https://github.com/other/app.git") as w:
+        w.save("--page", w.page(SAMPLE))
+        r = w.run("bash", boot, "--stack", "web")
+        check("bootstrap/a-profile-for-another-org-does-not-stop-it", r.returncode == 0, r.stderr)
     with World() as w:
         out = w.run("sh", "-c", line).stdout
         check("doctor/no-profile-offers-both-ways", "[FAIL]" in out and "/flow:doctor setup" in out and "bootstrap.sh" in out, out)

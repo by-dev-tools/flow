@@ -11,7 +11,7 @@ Claude folder points to it; flow finds it from the repo's remote.
   for a doc that isn't there.
 - **`/flow:doctor setup`** (`skills/doctor/setup.md`, `profile.py check`): ten questions, each covered, missing or
   broken, with a suggested answer for every gap.
-- **`bootstrap.sh`** stops when a profile covers the repo. Doctor says why.
+- **`bootstrap.sh`** stops when a profile covers the repo, or when it can't tell. Doctor says why.
 - **Doctor is shorter.** Its scaffolding checks moved into the lookup, which knows whether they apply. Checks 1.4 and 2.5 are gone; their
   scripts moved to `evals/`, where flow's own CI still runs them.
 
@@ -39,11 +39,21 @@ its evals and still had two holes:
 - The resolver named the docs folder but not the profile page, so an agent could miss the page's commit and approval
   rules. The first line now names the page and quotes its commit rule.
 
-After the fixes, a third agent built a small feature under a profile: two code files in the commit, no co-author line,
+**What staff review changed.**
+
+- `bootstrap.sh` still copied files in when two profiles matched, or when the lookup crashed. It now stops in both cases.
+- A `docs:` line such as `none in the repo; use ~/flow-docs/acme` was read as "keeps no docs", and an unquoted folder
+  name with a space resolved to the wrong folder. Four readers each had their own rule. They now share one, and a line
+  that could mean two things is a question.
+- Setup asked "where is your page?" even when two profiles matched or the repo had no remote, and gave up on a page it
+  couldn't open. Each now has a next step.
+- The warning named only `/flow:ship`. `/flow:ship-spike` and `/flow:land` have the same gap.
+
+After the live-run fixes, a third agent built a small feature under a profile: two code files in the commit, no co-author line,
 and the plan, history and feedback entries all in the profile's folder.
 
-**Size.** The shipped plugin (`plugins/flow` without `evals/`) went from 36,602 lines to 36,557, down 45, with setup
-added. Evals went from 31,596 to 32,434, up 838, most of it the new harness.
+**Size.** The shipped plugin (`plugins/flow` without `evals/`) went from 36,602 lines to 36,594, down 8, with setup
+added. Evals went from 31,596 to 32,506, up 910, most of it the new harness.
 
 **Tradeoffs**
 
@@ -54,9 +64,15 @@ added. Evals went from 31,596 to 32,434, up 838, most of it the new harness.
 
 ### Follow-ups
 
-- **`/flow:ship` doesn't follow a profile.** Step 5b demands a history entry in the repo and Step 4a names
+- **`/flow:ship`, `/flow:ship-spike` and `/flow:land` don't follow a profile.** In ship, Step 5b demands a history entry in the repo and Step 4a names
   `dev-docs/feedback.md`. Phase 2a took both, with the other `planPath` readers. When it lands, remove the
-  warnings in `README.md`, `docs/workflow.md`, the release note and `skills/doctor/setup.md`.
+  warnings in `README.md`, `docs/workflow.md`, the release note, `skills/doctor/setup.md` and
+  `profile.py doctor`. If they stay unconverted past the pilot, have them refuse to run when `profile.py find` says `PROFILE`.
 - **Plans resolve to a folder, not a file, until 2a's `record.py path` is on `main`.** `profile.py` already calls it.
 - **Nothing reads "who merges" yet.** Phase 7 and `/flow:gate` need to.
-- **Setup is untested on a real Notion page.** Ben's pilot is the test.
+- **Setup is untested on a real Notion page.** Ben's pilot is the test. Include a sign-in screen and a read-only page.
+- **An SSH host alias doesn't match.** `git@github-work:acme/app.git` reads as `github-work/acme/app`, so
+  `github.com/acme/*` misses it. Flow asks, and `save` says so; `*/acme/*` works today. `ssh -G` could resolve it.
+- **"Names a step" accepts ordinary words.** "Our review guide" passes because `review` is a step. Decide after real pages.
+- **Setup should end by showing how each step will run here**, once the loop follows a profile. Surfaces when:
+  `plugins/flow/skills/doctor/setup.md`, `plugins/flow/skills/flow/`.

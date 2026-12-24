@@ -5,14 +5,14 @@ A profile is one prose page the user keeps wherever they like, with four fixed l
 `match:`, `docs:` and `commit:`. This script reads those four and nothing else on the page. Flow finds it
 through a user-scope skill, `<claude config>/skills/flow-profile-<name>/SKILL.md`, which holds `match:` and
 `page:` (a path or a link), or the four lines themselves. That file also carries `asked:`, flow's own note of
-which setup questions were answered. Nothing here writes to the repo.
+which setup questions were asked. Nothing here writes to the repo.
 
   find                   CONFIG <path> | PROFILE <name> ... (exit 0), or ASK <why> (exit 3)
   docs-dir               the profile's docs folder (exit 0); 10 when it keeps docs elsewhere, 3 to ask
   slot <name>            what resolve-doc-slot.sh prints when a repo has no flow.config.json. For docs on
                          an external page the last line is `PAGE <link> (...)`
   doctor                 /flow:doctor's lines about the config, the profile and in-repo scaffolding
-  save --name N --match M [--page P] [--asked all|a,b]
+  save --name N --match M [--page P]
   checklist              the setup questions, with their suggested answers
   check [--page F|-] [--answers F|-]   covered / missing / broken (exit 0 no gaps, 1 gaps, 2 can't check)
 
@@ -41,7 +41,7 @@ PASSES = ("fresh read", "tests", "behavior", "correctness", "security", "accessi
 # fixed lines. Add an item here and nowhere else: setup asks it, and a re-run marks it new.
 CHECKLIST = (
     ("docs", "Where do plans, history and feedback go?",
-     "docs: ~/flow-docs/<name>, in plan, history and feedback folders"),
+     "docs: `~/flow-docs/<org>`, in plan, history and feedback folders"),
     ("commit", "What may be committed to the repo?",
      "commit: code and tests only. No plans, notes, config, or mention of flow or AI tools in the repo, "
      "commits (including co-author lines) or PR."),
@@ -49,11 +49,11 @@ CHECKLIST = (
     ("ship", "Which guidelines does a PR follow, and at which step?",
      "- merge: PR text follows the repo's own template, or says what changed, why, and how it was tested."),
     ("test", "Which testing guidelines apply, and at which step?",
-     "- verify: flow's default, which exercises each \"Done means\" line."),
+     "- verify: flow's default, which tries out each thing the plan promised."),
     ("design", "Which design-system references should design passes and prototypes get?",
      "- Design reference: none. Follow the patterns already in the code."),
-    ("passes", "Any extra passes or review lenses?", "- Extra passes: none."),
-    ("gates", "Which gates run?", "- Gates: I approve the plan before anything is built."),
+    ("passes", "Any extra checks on each change?", "- Extra passes: none."),
+    ("gates", "Where should flow stop and wait for you?", "- Gates: I approve the plan before anything is built."),
     ("merge", "Who merges: flow (and for which kinds of change), a person, or another system (which)?",
      "- Merging: flow never merges. It hands me the ready PR and says who it expects to merge it."),
     ("handoff", "Which agent picks up the work once a plan is approved?",
@@ -88,6 +88,12 @@ def repo_root():
     return Path(git("rev-parse", "--show-toplevel") or os.getcwd()).resolve()
 
 
+def in_repo(path):
+    """Inside this checkout, or any other worktree of the same repo."""
+    trees = [ln[9:] for ln in git("worktree", "list", "--porcelain").splitlines() if ln.startswith("worktree ")]
+    return any(inside(path, t) for t in [repo_root()] + trees)
+
+
 def normalize_remote(url):
     """`host/owner/repo`, lowercased. Drops the user and any token, so it is safe to print."""
     m = (re.match(r"^[a-z][a-z0-9+.-]*://(?:[^/]*@)?([^/:@]+)(?::\d+)?/+(.+)$", url.strip(), re.I)
@@ -97,9 +103,14 @@ def normalize_remote(url):
     return re.sub(r"\.git$", "", "%s/%s" % (m.group(1), m.group(2).strip("/"))).lower()
 
 
-def matches(pattern, remote):
-    pattern = re.sub(r"^[a-z][a-z0-9+.-]*://", "", pattern.strip().strip("`"), flags=re.I)
-    return bool(remote) and fnmatch.fnmatchcase(remote, re.sub(r"\.git$", "", pattern.lower()))
+def pattern_of(match):
+    """A `match:` value as `host/owner/repo` with wildcards, however the user wrote it."""
+    match = match.strip().strip("`")
+    return normalize_remote(match) or re.sub(r"\.git$", "", match.lower())
+
+
+def matches(match, remote):
+    return bool(remote) and fnmatch.fnmatchcase(remote, pattern_of(match))
 
 
 def inside(path, folder):
@@ -124,12 +135,17 @@ def read_text(path):
 
 
 def fields(text):
-    """The fixed lines, first occurrence of each."""
-    out = {}
+    """The fixed lines, first occurrence of each. A `commit:` rule may wrap onto the next lines."""
+    out, last = {}, ""
     for line in (text or "").splitlines():
         m = FIELD.match(line)
         if m:
+            last = "" if m.group(1).lower() in out else m.group(1).lower()
             out.setdefault(m.group(1).lower(), m.group(2))
+        elif last == "commit" and re.match(r"\s*[^\s#>*+-]", line):
+            out[last] += " " + line.strip()
+        else:
+            last = ""
     return out
 
 
@@ -174,7 +190,8 @@ def find():
     if len(hits) == 1:
         return "profile", hits[0], remote
     if hits:
-        why = "%d profiles match %s (%s)" % (len(hits), remote, ", ".join(p.name for p in hits))
+        why = "%d profiles match %s (%s). Narrow or remove one in %s" % (
+            len(hits), remote, ", ".join(p.name for p in hits), config_dir() / "skills")
     elif not remote:
         why = "no flow.config.json, and no `origin` remote to match a profile against"
     else:
@@ -184,33 +201,36 @@ def find():
     return "ask", why + (". No `match:` line in: " + ", ".join(unusable) if unusable else ""), remote
 
 
-def split_docs(line):
-    """-> ('url'|'path'|'none'|'', value) for a `docs:` line."""
-    url = URL.search(line)
-    if url:
-        return "url", url.group(0).rstrip(".,;:")
-    if re.match(r"(none|nowhere)\b", line, re.I):
-        return "none", ""
-    for tok in TICK.findall(line):
-        if tok[0].startswith(("/", "~", "./", "../")):
-            return "path", tok[0]
-    m = BARE_PATH.search(line) or re.match(r"(\.{0,2}[\w.-]*/[^\s,;]*)", line)
-    return ("path", m.group(1).rstrip(".,;:")) if m else ("", "")
-
-
 def docs_place(line):
-    """What a `docs:` line means -> ('folder', path) | ('page', link) | ('none', '') | ('unusable', why)."""
-    kind, value = split_docs(line)
-    if kind == "url":
-        return "page", value
-    if kind != "path":
-        return ("none", "") if kind else ("unusable", "its docs line names no link or folder flow can open")
-    p = Path(os.path.expanduser(value))
+    """What a `docs:` line means -> ('folder', path) | ('page', link) | ('none', '') | ('unusable', why).
+
+    A wrong guess here files company notes in the wrong place and says nothing, so a line that could mean two
+    things is unusable."""
+    links = [u.rstrip(".,;:") for u in URL.findall(line)]
+    rest = URL.sub(" ", line)
+    folders = [t for t, _ in TICK.findall(rest) if re.match(r"~|\.{0,2}/", t)]
+    prose = TICK.sub("`", rest)
+    for m in BARE_PATH.finditer(prose):
+        if m.group(1)[-1] not in ".:" and re.match(r"\s+\w", prose[m.end():]):
+            return "unusable", "flow can't tell where the folder name ends in its docs line. Put it in backticks"
+        folders.append(m.group(1).rstrip(".,;:"))
+    if not links + folders:
+        if re.match(r"(none|nowhere)\b", line, re.I):
+            return "none", ""
+        folders = re.findall(r"^\.{0,2}[\w.-]*/[^\s,;]*", line)
+        if not folders:
+            return "unusable", "its docs line names no link or folder flow can open"
+    places = sorted(set(links + folders))
+    if len(places) > 1:
+        return "unusable", "its docs line names more than one place (%s). Keep one" % ", ".join(places)
+    if links:
+        return "page", links[0]
+    p = Path(os.path.expanduser(folders[0]))
     # Relative means "in the repo", and a profile's docs never live there.
-    if not p.is_absolute() or inside(p, repo_root()):
-        return "unusable", "%s is inside the repo, and a profile keeps docs out of it" % value
+    if not p.is_absolute() or in_repo(p):
+        return "unusable", "%s is inside the repo, and a profile keeps docs out of it" % folders[0]
     return ("folder", p) if p.is_dir() else ("unusable", "docs go in %s, which is not a folder (ask before "
-                                             "creating it)" % value)
+                                             "creating it)" % folders[0])
 
 
 def docs_of(profile):
@@ -262,7 +282,8 @@ def cmd_slot(a):
         return 4
     if state == "ask":
         print("ASK: %s. Do not create or write a %s doc until the person says where it goes; "
-              "`/flow:doctor setup` records the answer. If your own account (not this repo) lists a "
+              "`/flow:doctor setup` records the answer, and a flow.config.json (`{}` is enough) keeps docs in the "
+              "repo. If your own account (not this repo) lists a "
               "flow-profile-* skill that fits this repo, use that." % (value, a.name))
         return 3
     head = "PROFILE %s: read %s before you start; it says how this repo works. Write no flow file in this " \
@@ -295,22 +316,29 @@ def cmd_slot(a):
 def cmd_doctor(_):
     state, value, remote = find()
     root = repo_root()
+    boot = "bash <flow-checkout>/template/base/bootstrap.sh --stack <web|swift|tauri-rust-ts>"
     if state == "profile":
         where, place = docs_of(value)
         if where == "unusable":
             print("[FAIL] profile %s: %s" % (value.name, place))
-            print("       Fix: correct %s, or run /flow:doctor setup." % value.where)
+            print("       Fix: correct or restore %s, or run /flow:doctor setup and give the page's new address."
+                  % value.where)
         else:
             print("[PASS] profile %s covers %s (page: %s)" % (value.name, remote, value.where))
+            if value.text is None:
+                print("[UNCHECKED] whether that page opens. /flow:doctor setup opens it and checks it.")
+        print("[WARN] /flow:ship, /flow:ship-spike and /flow:land don't follow a profile yet and may commit docs to "
+              "the repo.\n       Fix: don't run them here. Open the PR yourself for now.")
         print("[SKIP] bootstrap.sh, and the files it copies: it adds files to the repo, and this profile "
               "keeps flow's files out of it.")
         return 0
     if state == "ask":
         print("[FAIL] %s" % value)
+        if "profiles match" in value:
+            return 0
         print("       Flow asks before it writes a doc here. Fix, either one:")
         print("         - keep flow out of the repo (work): /flow:doctor setup")
-        print("         - keep flow's docs in the repo (personal): bash <flow-checkout>/template/base/"
-              "bootstrap.sh --stack <web|swift|tauri-rust-ts>")
+        print("         - keep flow's docs in the repo (personal): %s" % boot)
         return 0
     print("[PASS] flow.config.json exists at repo root" if value.parent.resolve() == root else
           "[WARN] flow.config.json is in %s, not at the repo root" % value.parent)
@@ -318,7 +346,7 @@ def cmd_doctor(_):
         verify = json.loads(read_text(value) or "{}").get("verifyEnabled") is not False
     except (ValueError, AttributeError):
         verify = True                              # Check 2.2 reports the parse error
-    boot = "bootstrap.sh copies one in; it never overwrites a file you have."
+    boot += " copies one in; it never overwrites a file you have."
     for ok, label, fix in (
             ((root / ".claude/rules/safety.md").is_file(), ".claude/rules/safety.md", boot),
             (any((root / "tools/preflight" / n).is_file() for n in ("check.mjs", "check.sh")),
@@ -339,23 +367,23 @@ def cmd_save(a):
     if page and "://" not in page:
         page = str(Path(os.path.expanduser(page)).resolve())
     target = config_dir() / "skills" / ("flow-profile-" + a.name) / "SKILL.md"
-    asked = list(IDS) if a.asked == "all" else [x.strip() for x in (a.asked or "").split(",") if x.strip()]
+    old = read_text(target)
     problem = None
     if not re.match(r"^[a-z0-9][a-z0-9-]*$", a.name):
         problem = "--name takes lowercase letters, digits and dashes"
     elif "\n" in a.match + page:
         problem = "--match and --page take one line each"
-    elif inside(target, root) or (page and "://" not in page and inside(page, root)):
+    elif in_repo(target) or (page and "://" not in page and in_repo(page)):
         problem = "the profile would sit inside this repo (%s)" % root
-    elif set(asked) - set(IDS):
-        problem = "--asked names an item that is not in the checklist: %s" % ", ".join(set(asked) - set(IDS))
+    elif old is None and target.exists():
+        problem = "%s exists but can't be read as UTF-8 text" % target
     if problem:
         print("REFUSED: %s. Nothing was written." % problem, file=sys.stderr)
         return 2
-    new = {"match": a.match, "page": page, "asked": ", ".join(asked)}
-    body = re.sub(r"\A---\n.*?\n---\n", "", read_text(target) or "", flags=re.S).strip("\n").splitlines()
+    new = {"match": a.match, "page": page, "asked": ", ".join(IDS)}
+    head, body = re.match(r"(---\n.*?\n---\n)?(.*)", old or "", re.S).groups()
     kept = []
-    for line in body:                              # keep what the user wrote; replace only these lines
+    for line in body.strip("\n").splitlines():     # keep what the user wrote; replace only these lines
         m = FIELD.match(line)
         key = m.group(1).lower() if m else ""
         if key in new and new[key]:
@@ -363,14 +391,19 @@ def cmd_save(a):
         kept.append(line)
     kept = ["%s: %s" % kv for kv in new.items() if kv[1]] + kept
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text("---\nname: flow-profile-%s\ndescription: Flow profile for repositories under %s.\n---\n%s\n"
-                      % (a.name, a.match, "\n".join(kept)), encoding="utf-8")
+    head = head or "---\nname: flow-profile-%s\ndescription: Flow profile for repositories under %s.\n---\n" % (
+        a.name, a.match)
+    target.write_text(head + "\n".join(kept) + "\n", encoding="utf-8")
     print("SAVED %s" % target)
+    remote = normalize_remote(git("remote", "get-url", "origin"))
+    if not matches(a.match, remote):
+        print("NOTE: %s doesn't match the repo you're in (%s), so flow won't use this profile here."
+              % (a.match, remote or "no `origin` remote"))
     return 0
 
 
 def cmd_checklist(_):
-    print("The page opens with four fixed lines: format: %d, match: <host>/<org>/*, docs: and commit:\n"
+    print("A page opens with these two lines, then `docs:` and `commit:`\nformat: %d\nmatch: <host>/<org>/*\n\n"
           "Steps a guideline can plug into: %s\n" % (FORMAT, ", ".join(STEPS)))
     for item, question, default in CHECKLIST:
         print("%-8s %s\n         suggested: %s" % (item, question, default))
@@ -421,7 +454,7 @@ def pointers(text):
             out.append(("skill", value))
         elif not re.search(r"\s", value) and ("/" in value or re.search(r"\.\w{2,4}$", value)):
             out.append(("path", value))
-        else:
+        elif re.search(r"\w[:-]\w", value):       # shaped like a skill; `main` and `CODEOWNERS` are not
             out.append(("name", value))
     rest = TICK.sub(" ", rest)
     out += [("skill", n) for n in NAMED.findall(rest)]
@@ -470,8 +503,8 @@ def locate(page, quote):
         i = hits[0]
         block.append(lines[i])
         j = i + 1
-        while j < len(lines) and indent[j] is not None and indent[j] > indent[i]:
-            block.append(lines[j])
+        while j < len(lines) and (indent[j] is None or indent[j] > indent[i]):
+            block += [lines[j]] if lines[j].strip() else []
             j += 1
         level = indent[i]
         for k in range(i - 1, -1, -1):             # parents by indent, then the nearest heading
@@ -493,7 +526,7 @@ def judge(item, text, context, root, opened, names):
     """-> (state, reason) for the text that answers an item."""
     if not text.strip() or re.match(r"^[^:]*:\W*$", text):
         return "MISSING", ""
-    hole = PLACEHOLDER.search(text)
+    hole = PLACEHOLDER.search(TICK.sub(" ", text) if item == "commit" else text)
     if hole:
         return "BROKEN", "`%s` was never filled in" % hole.group(0)
     if item == "commit":                           # it names things NOT to write, so nothing to resolve
@@ -546,7 +579,7 @@ def cmd_check(a):
     pattern = fixed.get("match", "")
     if not pattern:
         rows.append(("MISSING", "match", "Suggested: match: %s/*" % (remote or "github.com/<org>/<repo>").rsplit("/", 1)[0]))
-    elif prof and prof.match != pattern:
+    elif prof and pattern_of(prof.match) != pattern_of(pattern):
         rows.append(("BROKEN", "match", "the page says %s and %s says %s" % (pattern, prof.file, prof.match)))
     elif remote and not matches(pattern, remote):
         rows.append(("BROKEN", "match", "%s does not fit this repo, %s" % (pattern, remote)))
@@ -587,7 +620,6 @@ def main(argv=None):
             p.add_argument("--name", required=True)
             p.add_argument("--match", required=True)
             p.add_argument("--page")
-            p.add_argument("--asked")
         elif name == "check":
             p.add_argument("--page")
             p.add_argument("--answers")

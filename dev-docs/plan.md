@@ -49,41 +49,51 @@ any Notion or Figma integration; a profile schema beyond the four fixed lines (`
 `commit`); cutting `flow.config.json` to nine settings. **Known gap, raised with the orchestrator:** this PR
 makes the resolver safe, not every writer. `ship` Step 5b reads `historyPath` inline and blocks a branch with no
 `dev-docs/history.md` entry, Step 4a names `dev-docs/feedback.md`, and `planPath` is read inline at 2a's sites. So
-under a profile, don't run `/flow:ship` until those sites are converted.
+under a profile, don't run `/flow:ship`, `/flow:ship-spike` or `/flow:land` until those sites are converted.
 
 ### Spec-walk
 
-- [ ] **A profile at user scope is found for a matching repo and nothing is written into that repo.** *Pinned
+- [x] **A profile at user scope is found for a matching repo and nothing is written into that repo.** *Pinned
       by:* `run_profile_evals.py`: save a pointer, look it up from a fixture repo over https, ssh and
       credentialed remotes, read the store back, `git status` empty. Paired: another org's repo doesn't match.
-- [ ] **When docs live on an external page, the resolver names that page and no path in the repo.** *Pinned by:* `run_profile_evals.py`, over the sample page, for plan, history and feedback.
-- [ ] **No config and no profile means ask, never write.** *Pinned by:* `run_profile_evals.py`, running the shipped resolver: it
+- [x] **When docs live on an external page, the resolver names that page and no path in the repo.** *Pinned by:* `run_profile_evals.py`, over the sample page, for plan, history and feedback.
+- [x] **No config and no profile means ask, never write.** *Pinned by:* `run_profile_evals.py`, running the shipped resolver: it
       says ASK and names no write path, with and without `jq`. Two matching profiles, and a profile planted in the repo's own
       `.claude/skills/`, also end in ASK.
-- [ ] **Setup reports one covered, one missing and one broken item correctly, and a full page reports no
+- [x] **Setup reports one covered, one missing and one broken item correctly, and a full page reports no
       gaps.** *Pinned by:* `run_profile_evals.py`, over the sample page. Broken covers: an uninstalled skill, a URL nobody
       opened, a missing file, an uninstalled plugin, an unfilled `<placeholder>`, a guideline with no step, a quote that isn't on the page.
-- [ ] **Setup asks who merges, and a page that doesn't say gets "flow never merges" as the default.** *Pinned by:*
+- [x] **Setup asks who merges, and a page that doesn't say gets "flow never merges" as the default.** *Pinned by:*
       `run_profile_evals.py`: the sample page names a company system and is covered; without that line it's missing.
       (Added by Ben, 2026-12-24.)
-- [ ] **A line that names a guide but not where it is counts as broken, and the resolver points to the profile page
+- [x] **A line that names a guide but not where it is counts as broken, and the resolver points to the profile page
       and its commit rule.** *Pinned by:* `run_profile_evals.py`. (Found by the first live runs.)
-- [ ] **A pointer the agent leaves out of its answer is still checked.** *Pinned by:* `run_profile_evals.py`: the quote
+- [x] **A pointer the agent leaves out of its answer is still checked.** *Pinned by:* `run_profile_evals.py`: the quote
       omits the link, and the item is still broken.
-- [ ] **Setup asks one gap at a time with a suggested default, and writes answers to the page, never the
+- [x] **Setup asks one gap at a time with a suggested default, and writes answers to the page, never the
       repo.** *Pinned by:* `run_profile_evals.py`: every missing item prints a default, and accepting them
       all leaves no gaps. *Verify:* a fresh agent follows
       `setup.md` on the sample page in a throwaway repo; page gains the answers, `git status` stays empty.
-- [ ] **On re-run, an item added since the last setup is marked new.** *Pinned by:* `run_profile_evals.py`, for both
+- [x] **On re-run, an item added since the last setup is marked new.** *Pinned by:* `run_profile_evals.py`, for both
       shapes of skill file, with one item not yet asked; paired with a current file that marks none.
-- [ ] **Under a profile, `bootstrap.sh` copies nothing and doctor says why.** *Pinned by:* `run_profile_evals.py`, running the shipped script and
+- [x] **Under a profile, `bootstrap.sh` copies nothing and doctor says why.** *Pinned by:* `run_profile_evals.py`, running the shipped script and
       doctor's shipped line; paired with a repo with no profile, where bootstrap still scaffolds.
-- [ ] **Under a no-commit profile, writes routed through the resolver leave the repo diff code-only, and every
+- [x] **Under a no-commit profile, writes routed through the resolver leave the repo diff code-only, and every
       plan, history and feedback write arrives at the profile's folder and is read back from it.** *Pinned by:* `run_profile_evals.py`: a run that writes wherever the shipped resolver says. Both halves asserted; with the profile
       removed, the run writes nothing at all. *Verify:* a fresh agent does a small feature under the profile.
-- [ ] **Checks 1.4 and 2.5 still guard flow's own skills in CI.** *Pinned by:* `run_skill_composition_evals.py` and
+- [x] **A `docs:` line that could mean two things is a question, and every reader agrees.** *Pinned by:*
+      `run_profile_evals.py`: seven `docs:` lines, each read by the resolver, `docs-dir`, doctor and setup's check. (Found by staff review.)
+- [x] **`bootstrap.sh` also copies nothing when two profiles match or the lookup fails.** *Pinned by:*
+      `run_profile_evals.py`; paired with a profile for another org, where it still scaffolds. (Found by staff review.)
+- [x] **Saving the pointer keeps the user's own lines, refuses a file it can't read or a page in any worktree of the
+      repo, and says when the match misses this repo.** *Pinned by:* `run_profile_evals.py`.
+- [x] **Under a profile, doctor warns off `/flow:ship`, `/flow:ship-spike` and `/flow:land`, and marks a linked page
+      it can't open as unchecked.** *Pinned by:* `run_profile_evals.py`.
+- [x] **A `planPath` whose file is absent resolves to the folder of the same name, for every reader.** *Pinned by:*
+      `run_design_language_scaffold_evals.py`, through doctor's shipped block and the shipped resolver.
+- [x] **Checks 1.4 and 2.5 still guard flow's own skills in CI.** *Pinned by:* `run_skill_composition_evals.py` and
       `run_merge_status_evals.py`, loading the moved scripts. Assertions about the deleted fences go with them.
-- [ ] **Shipped lines go down.** *Verify:* `git ls-files plugins/flow | grep -v /evals/ | xargs cat | wc -l`, before
+- [x] **Shipped lines go down.** *Verify:* `git ls-files plugins/flow | grep -v /evals/ | xargs cat | wc -l`, before
       and after, in the PR body.
 
 ### Visual-walk — N/A
@@ -111,7 +121,7 @@ No UI. Skill text, one Python helper, shell, docs.
 ### Files touched
 
 `plugins/flow/lib/{profile.py,resolve-doc-slot.sh}`, `plugins/flow/skills/doctor/**`,
-`plugins/flow/skills/retro/SKILL.md` (two path mentions), three reviewer skills (one line each),
+`plugins/flow/skills/retro/SKILL.md` (two path mentions), three reviewer skills (two lines each),
 `plugins/flow/evals/**` (seven harnesses load a moved script or a deleted fence), `.github/workflows/ci.yml`,
 `template/base/bootstrap.sh`, `README.md`, `docs/{bootstrap,upgrade}.md`, `plugins/flow/docs/workflow.md` (one paragraph),
 `changelog/`, `dev-docs/`.
