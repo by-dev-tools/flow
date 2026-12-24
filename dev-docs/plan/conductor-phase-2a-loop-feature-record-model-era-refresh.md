@@ -2,7 +2,7 @@
 
 Branch: conductor/phase-2a-loop-feature-record-model-era-refresh
 Deliverable: a PR
-Next: review, then ship
+Next: waiting for Ben: merge the pull request?
 
 ## Approvals
 
@@ -195,8 +195,14 @@ marked NOT READY (`/flow:ship` §7b and `/flow:doctor` still check it before the
 | plan | fresh read | pass | 2b8d485 | two readers who didn't write it, in the rows below |
 | plan | plan critic | pass | 2b8d485 | `/flow:critique-plan`: 2 blockers, 3 follow-ups; all five folded into this revision |
 | plan | auditor | pass | 2b8d485 | `/flow:audit-plan`: 4 assumptions; all folded in, roadmap conflict reproduced by hand |
-| build | tests | pass | f07ce23 | all 50 eval harnesses exit 0, run in parallel; each new gate test fails on the version before it |
-| verify | behavior | pass | f07ce23 | five live agents on throwaway repos, page `ad2efb0` (unchanged since): prototype only, own design, pickup without approval, small doubt, no reader; end states in `plugins/flow/evals/fixtures/loop/` |
+| build | tests | pass | 1db04c5 | all 51 eval harnesses exit 0, run in parallel; every new gate test was seen failing on the version before it |
+| verify | behavior | pass | 1db04c5 | five live agents on throwaway repos: prototype only, own design, pickup without approval, small doubt, no reader (page `4290daf8aadb`; one sentence about a profile's docs folder changed since). Two more ran ship under a profile, one with a docs folder and one with none: only code was pushed, and the PR followed the page |
+| review | correctness | pass | 1db04c5 | `/flow:staff-review`, four readers: 4 blockers fixed. Then a fresh reader after each round of fixes; the last found none |
+| review | security | pass | 1db04c5 | `/flow:security-review`: 1 blocker fixed. A fresh reader then attacked the profile and `.flow/` code: 4 more fixed, none left |
+| review | accessibility | pass | 1db04c5 | `/flow:accessibility-review` on the HTML report: 1 blocker and 1 nit fixed, report unchanged since |
+| review | design | pass | 1db04c5 | UX and design-engineer readers: 4 blockers and nits fixed, the last two in messages for repos with no config; before and after pictures in the PR |
+| review | coverage | pass | 1db04c5 | `/flow:audit-coverage`, twice: undeclared behaviors became "Done means" lines, approved. Both runs were partial (size limits). A fresh reader listed what came later; it is under Decisions |
+| review | plan match | pass | 1db04c5 | a fresh reader found no "Done means" line the code fails |
 
 ## Decisions
 
