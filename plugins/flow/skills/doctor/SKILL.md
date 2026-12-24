@@ -244,14 +244,14 @@ elif [ -f flow.config.json ] && jq -e . flow.config.json >/dev/null 2>&1; then
         echo "       correct ${slot} in flow.config.json." ;;
       *MISSING*)
         echo "[WARN] ${slot}: ${P} does not exist yet"
-        echo "       Fix: mkdir -p \$(dirname \"${P}\") && touch \"${P}\"" ;;
+        echo "       Fix: correct ${slot} in flow.config.json. If that path is right, write the doc there." ;;
       *)
         # Unset slot: most projects want core-docs/, so don't lead with a stub in dev-docs/.
         echo "[WARN] ${slot}: ${P} does not exist yet (unset — resolved via the dev-docs/ default)"
         echo "       Fix: run bootstrap.sh to scaffold core-docs/*.md from"
         echo "       template/base/core-docs/*.md, then set '${slot}' to that path in flow.config.json."
         echo "       (Or, if this project deliberately uses dev-docs/ like flow's own repo:"
-        echo "       mkdir -p dev-docs && touch \"${P}\".)" ;;
+        echo "       create dev-docs/ and write the doc there.)" ;;
     esac
   done
   if [ "$UI_SURFACE" != "true" ]; then

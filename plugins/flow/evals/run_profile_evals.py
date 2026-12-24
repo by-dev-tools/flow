@@ -19,6 +19,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -138,7 +139,9 @@ def test_lookup():
                 f.write('[remote "origin"]\n\turl = "%s"\n' % remote.replace("\n", "\\n"))
             check("lookup/hostile-remote-%s/is-set" % label, w.git("remote", "get-url", "origin").strip() == remote)
             w.save("--page", w.page(SAMPLE), match="*")
+            start = time.monotonic()
             out = w.profile("find").stdout + w.resolve("planPath") + w.check_page(SAMPLE)[2]
+            check("lookup/hostile-remote-%s/is-quick" % label, time.monotonic() - start < 8)     # uncapped, "long" takes 25s
             check("lookup/hostile-remote-%s/never-printed" % label, "evil" not in out and "ASK no flow.config.json, and no `origin`" in out, out)
     with World() as w:
         w.save("--page", w.page(SAMPLE))
@@ -470,14 +473,21 @@ def test_external_page():
         r = w.profile("docs-dir")
         check("page/docs-dir-exits-10", r.returncode == 10 and r.stdout == "", r.stdout)
         out = w.resolve("roadmapPath")
-        check("page/other-docs-are-not-created", "don't create one" in out and "dev-docs" not in out, out)
-        for slot in ("specPath", "planPath"):      # one the repo already has is read; the profile's three never are
+        check("page/other-docs-are-not-created", "Don't create a roadmapPath doc" in out and "dev-docs" not in out, out)
+        for slot in ("specPath",) + tuple(SLOTS):      # one the repo already has is read; the profile's three never are
             (w.repo / "dev-docs").mkdir(exist_ok=True)
             default = w.repo / SLOTS.get(slot, "dev-docs/x.md")
             default.write_text("theirs\n")
             read = w.resolve(slot).splitlines()[-1].startswith("FILE dev-docs/")
             check("page/existing-%s-%s" % (slot, "is-read" if slot == "specPath" else "is-not"), read == (slot == "specPath"),
                   w.resolve(slot))
+        (w.repo / "src").mkdir()
+        out = w.resolve("specPath", cwd=w.repo / "src")
+        check("page/existing-spec-is-read-from-a-subfolder", "FILE %s/dev-docs/" % w.repo in out, out)
+    for remote, want in (("https://github.com/app", "github.com/app"), ("https://github.com/acme/app", "github.com/acme/*"), (None, "<host>/<org>/*")):
+        with World(remote) as w:
+            out = w.check_page(SAMPLE.replace("match: github.com/acme/*\n", ""))[2]
+            check("setup/suggested-match-for-%s" % remote, "Suggested: match: %s\n" % want in out, out)
     with World() as w:                             # the page itself is a link the script can't read
         w.save("--page", "https://notion.example/acme/profile")
         out = w.resolve("historyPath")

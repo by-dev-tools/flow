@@ -299,7 +299,7 @@ def cmd_slot(a):
         return 3
     kind = {"planPath": "plan", "historyPath": "history", "feedbackPath": "feedback"}.get(a.name)
     if kind is None:
-        print("%s Flow keeps no %s doc here, so don't create one. If %s names one, read that."
+        print("%s Don't create a %s doc here. Read the one %s names, or the repo's own if it is listed below."
               % (head, a.name, value.where))
     elif where == "none":
         print("%s The profile keeps no docs, so the %s stays in this conversation." % (head, kind))
@@ -375,7 +375,7 @@ def cmd_save(a):
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", a.name):
         problem = "--name takes lowercase letters, digits and dashes"
     elif not re.fullmatch(r"[A-Za-z0-9._~%%+/:@%s-]+" % WILD, a.match) or len(page.splitlines()) > 1:
-        problem = "--match takes a pattern such as github.com/acme/*, and --page takes one line"
+        problem = "--match takes one pattern with no spaces or quotes, such as github.com/acme/*; --page takes one line"
     elif in_repo(target) or (page and "://" not in page and in_repo(page)):
         problem = "the profile would sit inside this repo (%s)" % root
     elif old is None and target.exists():
@@ -581,7 +581,8 @@ def cmd_check(a):
                      "let it rewrite the page" % (FORMAT, fmt)))
     pattern = fixed.get("match", "")
     if not pattern:
-        rows.append(("MISSING", "match", "Suggested: match: %s/*" % (remote or "github.com/<org>/<repo>").rsplit("/", 1)[0]))
+        rows.append(("MISSING", "match", "Suggested: match: " + (       # never a whole host
+            remote if remote.count("/") == 1 else (remote or "<host>/<org>/").rsplit("/", 1)[0] + "/*")))
     elif prof and pattern_of(prof.match) != pattern_of(pattern):
         rows.append(("BROKEN", "match", "the page says %s and %s says %s" % (pattern, prof.file, prof.match)))
     elif remote and not matches(pattern, remote):

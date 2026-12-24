@@ -225,6 +225,9 @@ def main():
         out = run_block(block, td, {"uiSurface": True, "planPath": "typo/plan.md"})
         check("exec-2a-planPath-wrong-folder-warns",
               "[WARN] planPath: typo/plan.md does not exist yet" in out, f"got:\n{out}")
+        # An empty stub at docs/plan.md hides every plan in docs/plan/, so no hint may suggest one.
+        check("exec-2a-planPath-hint-corrects-the-slot", "correct planPath in flow.config.json" in out
+              and "touch" not in out + run_block(block, td, {"uiSurface": True}), f"got:\n{out}")
         (Path(td) / "docs/plan").mkdir()
         (Path(td) / "docs/plan/feat.md").write_text("x\n")
         out = run_block(block, td, {"uiSurface": True, "planPath": "docs/plan.md"})

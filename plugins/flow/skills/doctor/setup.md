@@ -44,7 +44,7 @@ Write this to a temporary file outside the repo (delete it when setup ends), and
   its name to `opened` with its description.
 - The script flags "our testing guide" with no link. If it misses a wording like that, call it broken yourself.
 - The user always approves the plan (or the prototype). A page can add gates but can't remove that one. If a line
-  tries to, call it broken, say why, and suggest the script's line in its place.
+  tries to, call it broken, say why, and suggest the script's `gates` line in its place.
 
 Show the user the result as three short lists: **covered** (with the line that covers it), **missing**, **broken**
 (with why). Mention items marked new: flow added them since the last setup.
@@ -70,7 +70,7 @@ hand them the PR for now.
 ## 4. Save, and prove it
 
 1. Run the check again. An edit can open a new gap; if it did, go back to step 3. Finish only when nothing is
-   missing or broken, by the script's count or yours, or the user chose to leave a gap.
+   missing or broken, by the script's count or yours, or the user chose to leave a gap (never that approval).
 2. Save the pointer, so every session finds the page:
    `python3 P save --name '<the org, such as acme>' --match '<the page's match>' --page '<link or path>'`. Keep the
    single quotes; if a value has one inside, don't run it, and ask the user for a plain value.
