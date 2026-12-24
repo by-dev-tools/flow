@@ -52,7 +52,7 @@ RV="${CLAUDE_PLUGIN_ROOT}/skills/review/lib/review.py"; [ -f "$RV" ] || RV="plug
 python3 "$RV" verdict
 ```
 
-Exit 0 means nothing is open. Exit 1 lists what is. Exit 2 means it could not tell, which is not a pass.
+Exit 0 means nothing is open. Exit 3 lists what is. Any other exit means it could not tell, which is not a pass.
 
 - **Fix:** check it against the code, because a reader can be wrong. If it is right, fix it. If it isn't, put the reason under
   Decisions in the record and run `pick --again <lens>`; the next reader sees the reason.

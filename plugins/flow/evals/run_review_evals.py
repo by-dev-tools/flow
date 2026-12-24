@@ -236,13 +236,13 @@ def believing():
             path = r.report("security")
             path.unlink() if body is None else path.write_text(body)
             v = r.verdict()
-            check(f"not-believed-{name}", r.code == 1 and v["security"][0] == "unknown", r.out)
+            check(f"not-believed-{name}", r.code == 3 and v["security"][0] == "unknown", r.out)
         r.report("security")
         r.verdict()
         check("and-the-real-one-is", r.code == 0, r.out)
         r.report("security", "result: findings\nread: ./src/app.py:3\n- BLOCKER · src/app.py:1 · leaks · stop\n")
         v = r.verdict()
-        check("a-blocker-stays-open", r.code == 1 and v["security"][0] == "fail" and "leaks" in r.out, r.out)
+        check("a-blocker-stays-open", r.code == 3 and v["security"][0] == "fail" and "leaks" in r.out, r.out)
         r.report("security", "result: findings\nread: src/app.py\n" + "".join(f"- NIT · src/app.py:{n} · nit{n} · x\n" for n in range(9)))
         r.verdict()
         shown = set(re.findall(r"nit\d", r.out))
@@ -278,7 +278,7 @@ def design():
                     ("silent-layout-change", f"frames: {pic}\n- STATE · normal · layout or flow · button moved\n")):
                 r.report("design", f"result: clean\nread: ui/page.css\n{tail}")
                 v = r.verdict()
-                check(f"design-{mode}-refuses-{name}", r.code == 1 and v["design"][0] == "unknown", r.out)
+                check(f"design-{mode}-refuses-{name}", r.code == 3 and v["design"][0] == "unknown", r.out)
             for name, line, ok in (
                     ("a-nit-instead-of-a-question", "- NIT · normal · moved · x", "unknown"),
                     ("a-question-with-no-picture", "- QUESTION · normal · keep it? needs: design decision · yes", "unknown"),
@@ -286,7 +286,7 @@ def design():
                     ("a-real-question", f"- QUESTION · normal · keep it? needs: design decision picture: {pic} · yes", "fail")):
                 r.report("design", f"result: findings\nread: ui/page.css\nframes: {pic}\n- STATE · normal · layout or flow · moved\n{line}\n")
                 v = r.verdict()
-                check(f"design-{mode}-{name}-is-{ok}", r.code == 1 and v["design"][0] == ok, r.out)
+                check(f"design-{mode}-{name}-is-{ok}", r.code == 3 and v["design"][0] == ok, r.out)
     with Repo({"src/draw.py": "canvas = 1\n"}, WEB) as r:
         check("invisible-to-the-patterns", r.pick()["design"].startswith("not needed"), r.out)
         r.built(frames=1, visual=True)
@@ -342,6 +342,11 @@ def the_tests():
         check("but-not-for-later-code", r.verdict()["tests"][0] == "unknown", r.out)
 
 
+    with Repo({DOC: "hello\n"}, {**WEB, "preflightCmd": "exit 9"}) as r:
+        r.run("tests")
+        check("a-docs-change-runs-no-tests", r.code == 0 and "only documentation" in r.out, r.out)
+
+
 def profile_lenses():
     page = """---
 name: flow-profile-acme
@@ -367,7 +372,7 @@ commit: code only
             r.run("pick", "--record", str(rec))
             check("a-profile-nobody-read-stops-the-stage", r.code == 2 and "token checklist" in r.out, r.out)
             r.run("verdict", "--record", str(rec))
-            check("and-is-never-clean", r.code == 1 and "nobody has checked which lenses the profile adds" in r.out, r.out)
+            check("and-is-never-clean", r.code == 3 and "nobody has checked which lenses the profile adds" in r.out, r.out)
             p = r.pick("--record", str(rec), "--extra", "tokens: the checklist at https://example.com/tokens",
                        "--drop", "accessibility: - review: drop accessibility, the platform team does it.")
             check("an-added-lens-runs", p.get("tokens", "").startswith("RUN an agent"), r.out)
@@ -408,7 +413,7 @@ def replay():
             if buffer is None:
                 (r.at / ".flow/verify-findings.json").write_text("")
             v = r.verdict()
-            check(f"replay-{name}", r.code == 1 and v["behavior"][0] in ("unknown", "fail"), r.out)
+            check(f"replay-{name}", r.code == 3 and v["behavior"][0] in ("unknown", "fail"), r.out)
 
     with Repo({DOC: "hello\n"}, WEB) as r:                                  # case3
         v = r.verdict()

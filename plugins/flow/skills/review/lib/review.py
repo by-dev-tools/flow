@@ -3,7 +3,8 @@
 
     review.py pick     decide every lens from the diff, the config and the record, and write a job for each one to run
     review.py tests    run `preflightCmd` and write down what happened
-    review.py verdict  one answer for the whole stage: 0 nothing open, 1 something open, 2 could not tell
+    review.py verdict  one answer for the whole stage: 0 nothing open, 3 something open. Any other exit
+                       means it could not tell, a crash included
 
 No option leaves a lens out on an agent's word. `pick` states the fact behind each skip, and `verdict` works the list out
 again instead of trusting it. A lens counts as run only when its report is about this code and names files that are in
@@ -510,6 +511,10 @@ def cmd_tests(_):
         print("⚠️ [review] flow.config.json.preflightCmd is not set, so no tests ran. Set it to run typecheck, lint and "
               "tests here.")
         return 0
+    ch = Change()
+    if not (ch.source or ch.prose):
+        print("[review] only documentation changed, so no tests ran.")
+        return 0
     commit = snapshot()
     report = scratch(f"tests.base-{commit[:12]}.md")
     if report.exists():
@@ -620,7 +625,7 @@ def cmd_verdict(args):
         print("| " + " | ".join(c.replace("|", "\\|") for c in cells) + " |")
     if args.manifest:
         file_entries(judged, args.manifest)
-    return 0 if state == "clean" else 1
+    return 0 if state == "clean" else 3
 
 
 def main(argv=None):
