@@ -38,8 +38,10 @@ Every entry must include:
 - **Synthesized rule** -- the actionable takeaway
 - **Applies to** -- which areas of the project this affects
 
-## plan.md maintenance
+## Feature records
 
-- Each PR edits only its own block, so two open PRs can merge in either order. Never add a shared status line ("current version", "recently shipped", "next up") -- what shipped is `ls` over the history.
-- "Handoff Notes" belong in the PR's own block; clear them when the next session picks them up
-- Never delete planned items without documenting why in history.md
+`dev-docs/plan/<branch>.md`, one per branch; the layout is on the loop page (`plugins/flow/skills/flow/SKILL.md` § 3). Edit only your own branch's record. `dev-docs/plan.md` is an archive: don't add to it. Never add a shared status line ("current version", "recently shipped", "next up") to any doc -- what shipped is `ls` over the history.
+
+## Finished roadmap items
+
+A PR never edits the roadmap to say something shipped. Its history entry says `**Closes:** <item title>`, word for word, and that marks the item done. List them with `grep -rhF '**Closes:**' dev-docs/history`; delete finished items when the roadmap is next regroomed.

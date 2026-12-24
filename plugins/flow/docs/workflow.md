@@ -8,6 +8,7 @@ This is the long-form narrative. Each invoked skill carries its own short-form i
 
 Everything described in the loop below is shipped and installable today. The full user-visible surface:
 
+- **`/flow:flow`** — the feature loop on one page: the deliverables and where each starts, the feature record, the passes each step needs, and the only five things that stop the work. Any agent can follow it from the page alone.
 - **`/flow:ship`** / **`/flow:ship-spike`** — final-pass pipeline (security + a11y + verify-build reviews) → feedback synthesis → doc updates → commit → push → open PR. Never merges.
 - **`/flow:staff-review`** — four-lens parallel review (engineer / UX-designer / design-engineer / push-further).
 - **`/flow:security-review`** / **`/flow:accessibility-review`** / **`/flow:verify-build`** / **`/flow:audit-coverage`** — the four final-pass reviewers, each also invocable standalone. (`/flow:audit-coverage` flags behavior no declared `**Spec-walk:**` criterion covers — the under-declaration complement to verify-build. Two input modes: no argument reads the workspace **diff**; `/flow:audit-coverage <path>` reads an approved prototype's **source tree**, so the same check can run before any diff exists.)
@@ -18,12 +19,11 @@ Everything described in the loop below is shipped and installable today. The ful
 - **`/flow:review-brief`** — one review pass over a queued document: one extraction, fanned to `auditor` + `plan-critic` + `lens-experience` (experience/ambition + push-further-on-quality) in one tool message, returning one triaged verdict. `decision-required` findings render as an answerable question list, never a document to read. **Two call sites, one harness** — `/flow:prototype` passes a *design brief* before the prototype, `/flow:autoplan` passes a *technical plan* before Execute; the caller names the artifact and the next step; also standalone-invocable, the same way `/flow:critique-plan <path>` is. See § "D1 design-brief template".
 - **`/flow:log-disagreement`** — auto-invoked feedback channel that captures user pushback on a finding for prompt-tuning input.
 - **`/flow:contribute`** — drains the lesson-harvest queue (and the `log-disagreement` store) into a **draft** PR back to the flow plugin. The drain end of the self-improvement loop; run from the flow checkout, self-triggered, never merges (v1.11.0; see § "Contributing lessons back to flow").
-- **`/flow:land`** — post-merge, human-invoked: after *you* merge a PR — or a **group** of them (`/flow:land 151 153 154`, one docs PR for all, v1.69.0) — removes finished items from the roadmap and marks plan blocks "merged (#N)", re-runs the visual-history distill if a blocked visual pass since completed, and opens a small `docs: land #N` PR. Closes the "at PR → merged never reconciles" gap. Never merges (v1.12.0). Independently invocable, and **called by `/flow:retro`** §3 (model-invocable since v1.25.0/FB-0077; kept from auto-firing by its own §1a merged-PR gate and §1b clean-tree gate) for its doc-currency step.
-- **`/flow:retro`** — post-merge: the "merged — anything left, or safe to archive?" close-out (v1.21.0, FB-0072), for **one PR or a group** (`/flow:retro 151 153 154`; with no argument, every PR merged since the last retro — v1.69.0, FB-0144). Typed by you, or run by the agent when you ask for a retro or tell it PRs have merged (**model-invocable since v1.69.0**; its merge gate refuses anything unmerged, and it never merges). One run that (1) confirms each merge with a **merge-queue-safe** three-state gate (a queued-but-unlanded PR is *not merged yet* → polled, never a false failure; only a `CLOSED`-unmerged PR fails loud, and in a group it fails that PR, not the run), (2) **calls `/flow:land` once** for the whole group's doc-currency, then holds the archive verdict at `🚫` until you merge the `docs: land` PR it opens, (3) synthesizes the merge-gate feedback window `/flow:ship` structurally can't see into user-scope memory + the `/flow:contribute` queue, (4) safe-deletes each merged branch (remote only if its tip still equals what the PR merged; never a branch checked out in another worktree; squash-merged local branches that `-d` refuses are reported, not force-deleted), (5) prints a `✅ safe to archive` / `🚫 not safe` verdict listing every PR. Never merges.
+- **`/flow:retro`** — post-merge: the "merged — anything left, or safe to archive?" close-out, for **one PR or a group** (`/flow:retro 151 153 154`; with no argument, every PR merged since the last retro). Typed by you, or run by the agent when you ask for a retro or tell it PRs have merged; its merge gate refuses anything unmerged. Confirms each merge (queue-safe), captures the merge-gate feedback, cleans up merged branches and gives a verdict per PR. Opens no PR; never merges (§ "11. STOP").
 - **`/flow:orchestrate`** / **`/flow:spawn`** / **`/flow:handoff`** / **`/flow:gate`** — the orchestrator suite, for running several worker workspaces from one seat. `/flow:orchestrate` doubles as the "where do things stand" digest, derived on demand and stored nowhere. All four are **agent-invocable**, because a freshly-spawned worker has to be able to run them with no human in the loop. Host mechanics live behind the `dispatchBackend` config slot (five command templates you supply), so no host's CLI is named anywhere in the plugin. They wrap checklists and decision trees — **the judgment stays the agent's** — and compose the rest of the loop rather than reimplementing it. `/flow:gate` classifies and formats only: **it never merges.** See § "Running several workspaces from one seat".
 - **`/flow:workflow-help`** / **`/flow:doctor`** — onboarding (print the loop + resolved config) and setup verification.
 
-Plus the two reviewer subagents (`auditor`, `plan-critic`) the four staff-review lens agents, the D1 `lens-experience` agent (experience/ambition + push-further-on-quality, reached only through `/flow:review-brief`), the `planner` and `docs` context-isolation agents, the four portable rules (`general`, `plan-discipline`, `documentation`, `exploration` — model-invoked skills, `user-invocable: false`, no `paths:`; a plugin cannot ship `.claude/rules/*.md`, so Claude loads these by judgment from their descriptions), the memory machinery (`tools/memory/check.mjs`), the `flow.config.json` JSON Schema (39 slots), an **opt-in** default-hooks recipe (`hooks/default-hooks.json` — not auto-applied; consumers merge the hooks they want into their own `.claude/settings.json`), and the template directory (`template/base/` + per-stack overlays). `/simplify` is bundled with Claude Code — flow references it directly rather than re-implementing it.
+Plus the two reviewer subagents (`auditor`, `plan-critic`) the four staff-review lens agents, the D1 `lens-experience` agent (experience/ambition + push-further-on-quality, reached only through `/flow:review-brief`), the four portable rules (`general`, `plan-discipline`, `documentation`, `exploration` — model-invoked skills, `user-invocable: false`, no `paths:`; a plugin cannot ship `.claude/rules/*.md`, so Claude loads these by judgment from their descriptions), the memory machinery (`tools/memory/check.mjs`), the `flow.config.json` JSON Schema (39 slots), an **opt-in** default-hooks recipe (`hooks/default-hooks.json` — not auto-applied; consumers merge the hooks they want into their own `.claude/settings.json`), and the template directory (`template/base/` + per-stack overlays). `/simplify` is bundled with Claude Code — flow references it directly rather than re-implementing it.
 
 ## What this workflow is (and isn't)
 
@@ -40,8 +40,8 @@ The doctrine is: **more human gates than pure autonomous, fewer than fully manua
 The user's request kicks the loop off (input, not a Claude step). From there:
 
 ```
- 1. Clarify          read source-of-truth docs; surface conflicts; ask 2–4
-                     targeted questions (or list assumptions if autonomous)
+ 1. Clarify          read source-of-truth docs; surface conflicts; ask only
+                     what you can't settle, one question at a time
  2. Pre-exec gate    ONE human gate, two shapes. CLASSIC: write a plan with
         (gate)       spec-walk checkboxes + confidence verdict; run
                      /flow:critique-plan; WAIT for human gate.
@@ -61,10 +61,9 @@ The user's request kicks the loop off (input, not a Claude step). From there:
                      designer / design engineer / push-further); fix
                      BLOCKER + cheap NIT in-tree; FOLLOW-UP and
                      EXPLORATION → this PR's history entry; commit
- 8. Present          CONDITIONAL GATE: auto-advance into /flow:ship when the
-        (gate)       ship-readiness predicate holds + FB-0011 risk gate clear;
-                     else stop, present reviewer notes + dev URL + branch state
-                     (NO PR yet) + why it stopped, flag MEDIUM assumptions
+ 8. Present          is it ready? Fix what the record says is missing, then go
+                     on to /flow:ship. Stop only for the five reasons on the
+                     loop page (skills/flow/SKILL.md § 5)
  9. Iterate          apply user feedback (sub-loop of 1–7)
 10. /flow:ship       security + a11y + verify-build final pass → feedback synthesis
                      → doc updates → commit → push → open PR
@@ -143,7 +142,7 @@ User states a feature, change, or fix. May be one line, may be a paragraph. The 
 Before asking anything, **read the source-of-truth docs that govern the change**. The default paths assume `core-docs/*.md` at repo root; override via the corresponding `flow.config.json.*Path` slots if your project keeps them elsewhere:
 
 - `flow.config.json.specPath` (default `core-docs/spec.md`) — feature scope and decisions.
-- `flow.config.json.planPath` (default `core-docs/plan.md`) — current focus + handoff notes.
+- The branch's feature record, if it has one (`skills/flow/lib/record.py path`; one file per branch, in the folder named after `planPath`) — continue from its `Next` line.
 - `flow.config.json.feedbackPath` (default `core-docs/feedback.md`) — synthesized user preferences and corrections.
 - Project-specific design or domain docs — for UI projects, `design-language.md` is the common convention (visual and interaction rules).
 - Any doc the user explicitly pointed to in the request.
@@ -151,7 +150,7 @@ Before asking anything, **read the source-of-truth docs that govern the change**
 
 Then:
 
-- **Synchronous mode** (user present): ask **2–4 focused questions** to fill in gaps. Don't ask twenty. Surface conflicts ("the spec says X, you're asking for Y — which wins?").
+- **Synchronous mode** (user present): ask only what you can't settle from the docs, the code or a sensible default, one question at a time. Surface conflicts ("the spec says X, you're asking for Y — which wins?").
 - **Autonomous mode** (no user present at planning): replace questions with **explicit assumption list** in the plan. Each load-bearing assumption gets a confidence rating (see § "Confidence gates").
 
 The goal: leave step 1 with enough shared understanding to plan without ambiguity.
@@ -209,7 +208,7 @@ The backstop is unchanged and unrelated to this PR: `/flow:audit-coverage` again
 
 ### Classic
 
-Write the plan to the configured plan doc under "Active Work Items". The plan **must include**:
+Write the plan in the branch's feature record. The plan **must include**:
 
 #### Before activating a queued item — check for concurrent work
 
@@ -258,10 +257,10 @@ The critic informs the user's decision; it does not replace the human gate. **LO
 **On the D1 prototype-first path, assert a plan exists before writing any code:**
 
 ```sh
-python3 ${CLAUDE_PLUGIN_ROOT}/skills/prototype/lib/prototype-gate.py gate-execute --plan <planPath>
+python3 ${CLAUDE_PLUGIN_ROOT}/skills/prototype/lib/prototype-gate.py gate-execute --plan "$(python3 "${CLAUDE_PLUGIN_ROOT}/skills/flow/lib/record.py" path)"
 ```
 
-Do not proceed on `ok: false`. It asserts that the plan doc carries a **well-formed** `**Prototype approved:**` digest (a sha-shaped token plus a non-empty verbatim quote) and an active Spec-walk block — evidence of an approval, not cryptographic proof of one: the sha cannot be re-verified because the artifact it hashes lives in gitignored `.flow/`. It reads those markers **only from the header region above the active `**Spec-walk:**` heading**, so a retained (merged) PR's digest further down the same plan doc cannot satisfy a later PR's gate, and it refuses a digest whose recorded branch is not this one. It reads **committed state only** — the plan doc's `**Pre-execution gate:**` declaration and `**Prototype approved:**` digest — so its verdict survives a lost workspace, and a `false` means either no approval digest or no active Spec-walk block: nothing approved, or nothing to build against. That is exactly FB-0080's condition, and this is the check that makes "no second human gate" defensible rather than conventional. On the classic path it returns `ok: true` immediately and costs nothing.
+Do not proceed on `ok: false`. It asserts that the record carries a **well-formed** `**Prototype approved:**` digest (a sha-shaped token plus a non-empty verbatim quote) and an active Spec-walk block — evidence of an approval, not cryptographic proof of one: the sha cannot be re-verified because the artifact it hashes lives in gitignored `.flow/`. It reads those markers **only from the header region above the active `**Spec-walk:**` heading**, so an older digest further down the same file cannot satisfy this PR's gate, and it refuses a digest whose recorded branch is not this one. It reads **committed state only** — the record's `**Pre-execution gate:**` declaration and `**Prototype approved:**` digest — so its verdict survives a lost workspace, and a `false` means either no approval digest or no active Spec-walk block: nothing approved, or nothing to build against. That is exactly FB-0080's condition, and this is the check that makes "no second human gate" defensible rather than conventional. On the classic path it returns `ok: true` immediately and costs nothing.
 
 Implement the approved plan against the spec-walk checkboxes. During execution:
 
@@ -325,34 +324,21 @@ Findings triaged:
 
 **Don't skip a lens** because a human gave a visual opinion or because another lens already ran. AI review and human opinion catch different things; the four lenses cover distinct surfaces. The only legitimate skip is when a lens genuinely doesn't apply (e.g., a backend-only change has nothing for the design-engineer or push-further lens) — in that case say so explicitly rather than running an empty review.
 
-## 8. Present (conditional gate)
+## 8. Present
 
-Step 8 is where the loop decides between two paths: **auto-advance into `/flow:ship`** (autonomous) or **stop and present** (human-in-the-loop). The decision is a predicate, not a vibe.
+Step 8 asks whether the work is ready to hand over. **When the record's deliverable is a pull request, a "no" is work to do, not a question for the person:** fix what is named, run it again, then run `/flow:ship`. Nobody has to say "ship it".
 
-### Ship-readiness predicate
-
-Auto-advance into `/flow:ship` **only when ALL hold**:
-
-1. **Every spec-walk checkbox in the approved plan is checked** — the plan is fully satisfied, not partially.
-2. **No open BLOCKER** from `/simplify` (Step 6) or `/flow:staff-review` (Step 7).
-3. **No load-bearing assumption is unresolved at MEDIUM or LOW confidence** (see § "Confidence gates").
-4. **A behavioral gate exists and returns PASS.** `/flow:verify-build` would return `overall_verdict: PASS` — a *positive* behavioral pass. **"verify-build didn't FAIL" is NOT sufficient, and skipped ≠ ready.** If verify-build is skipped (`verifyEnabled=false`, `platform=library|none`, a toolchain absent from this host, or a doc-only diff) there is **no** behavioral gate, so the predicate is **not** satisfied — those changes stop and present, requiring an explicit "ship it". (This is FB-0018: the readiness signal must be a positive PASS, never absence-of-failure.)
-5. **No unanswered `this-iteration` open question.** If verify-build's findings buffer carries an `open_questions[]` entry with `routing: this-iteration` that the human hasn't answered, the loop **stops and presents** it — it is a subjective/taste call only the human can make (distinct from an epistemic `Unknown`), and it mirrors an unresolved MEDIUM assumption. `future-planning` questions go in the PR's history entry as follow-ups and do NOT block. (V2: surfaced in the rendered walkthrough's "Open questions for you" block.)
-
-6. **CI checks are green, and `pending` is its own state.** If a PR already exists for this branch, its checks must be *observed* passing. A failing check means not ready; **checks still running means not ready either** — "nothing has failed yet" is not "everything passed"; and if `gh` cannot be reached, or GitHub reports no checks while also reporting the PR as blocked, that is "CI status unknown", which is likewise not ready. Before any PR exists there are no checks to read (most projects' CI triggers on `pull_request`), so this condition is **UNDECLARED** — which does not satisfy the predicate either. (FB-0131/FB-0137. Enforcement at the ready/draft boundary is `/flow:ship` § 7a.7, a separate decision — see below.)
-
-**Evaluate the predicate with the engine, not from memory.** The six conditions above are a script, so run it rather than recomputing them from your recollection of your own session:
+### What ready means
 
 ```sh
-R="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/ship-readiness.py"; [ -f "$R" ] || R="plugins/flow/skills/ship/lib/ship-readiness.py"
-PLAN=$(jq -r '.planPath // "dev-docs/plan.md"' flow.config.json 2>/dev/null)
-BUF=$(jq -r '.verifyFindingsPath // ".flow/verify-findings.json"' flow.config.json 2>/dev/null)
-python3 "$R" check --plan "$PLAN" --findings "$BUF" --render
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/flow/lib/record.py" check --for merge
 ```
 
-It prints one line per condition and **names** the ones that did not pass. `ready` requires every condition to have returned PASS — so a condition that could not be evaluated (`UNDECLARED`) blocks auto-advance exactly as a failing one does, which is the conservative default this step already had.
+It reads the record and names what is missing: an unticked "Done means" line, a pass with no row or no evidence, a row older than the code, an open LOW assumption. Rows that `/flow:ship` fills itself (security, accessibility, coverage) can still be missing here. Three things to know:
 
-**Two conditions are `UNDECLARED` by construction today, and that is honest rather than broken.** Nothing on disk records the `/simplify` + `/flow:staff-review` BLOCKER count (the rigor marker records that the review *ran*, never what it *found*), and nothing records that the gate resolved a MEDIUM/LOW confidence verdict. So on most runs the engine will not return `ready`, and **Step 8 stops and presents** — which costs an explicit "ship it" and nothing else. Do not read those two rows as failures, and do not route them to a draft PR: `/flow:ship`'s ready/draft decision keys on the CI condition alone, because a human who typed `/flow:ship` has already decided. See `dev-docs/roadmap.md` for the artifact that would close them.
+- **"verify-build didn't fail" is not a pass.** If it was skipped, the `verify` row says `unknown`, or `not needed` with the reason, and `/flow:ship` says so in the PR (FB-0018).
+- **An unanswered `this-iteration` question doesn't stop the work.** Take its recommended default, write that under Decisions, and name it when you hand over.
+- **CI counts too, once there is a PR.** A failing check, a check still running and a status nobody could read all mean not ready (`/flow:ship` § 7a.7).
 
 **This step is the discovery boundary.** Behavioral *and visual* dialing-in happens HERE (steps 8–9), before the ship decision — running verify-build to know it would PASS, observing the app, iterating on visual gaps. `/flow:ship` only *confirms* (re-runs verify-build as a regression check); it must not be where you first find out whether the thing works or looks right. **Step 8 is never a gate, on either path — but the reason differs, and the difference is the point.**
 
@@ -365,25 +351,15 @@ Either way, if the agent's visual confidence is low that's a `[decision-required
 
 **Operator discipline — no self-certifying visual work from ad-hoc screenshots (FB-0066).** An implementing agent may **NOT** claim a UI change "verified" from screenshots it took and read *itself* during Execute. Ad-hoc Execute screenshots (the platform screenshot MCP fired inline while iterating) are for iterating — never for sign-off. The failure they invite is concrete: an implementer glancing at its own output pattern-matches "looks like the app" and waves through an obvious defect the frame plainly shows (a broken safe-area background, a seam, clipped text). A **visually-significant** change must route through `/flow:verify-build` §5a — a11y-gated capture → **fresh-context** judge → the fixed **frame-integrity checklist** (`lib/frame-integrity-checklist.md`) — before "verified" is claimed; that path removes the conflict of interest and forces a per-edge/per-corner description before any verdict. This extends the existing MANDATORY-capture gate's spirit: zero captured frames ⇒ `Unknown` (not PASS); **implementer-eyeballed frames ⇒ not a verdict at all.** Verify-build §5a is the only path to a visual verdict.
 
-### Risk gate (FB-0011)
+### The only things that stop the work
 
-Even when the predicate holds, **stop and present** if any of FB-0011's escalation triggers apply: the path forward is unclear, significant risk remains, competing options of comparable merit exist, or the decision is one-way-door. Default to ESCALATE when in doubt — a false stop costs the user a moment of attention; a false auto-advance can open a PR built on a wrong call. (`/flow:ship` never merges, so the cost is bounded — but the merge gate is not a license to auto-advance carelessly.)
+The five entries on the loop page (`skills/flow/SKILL.md` § 5). For any other doubt, take the option you would recommend, write the decision and the reason in the record, and keep going.
 
-### Auto-advance path
+**When the deliverable is a pull request, invoke `/flow:ship` (Step 10).** Its own mechanical gates (stale-base, Step 1c preflight, Step 2 verify-build confirmation) are the safety net: a regression or an unresolved finding opens a **draft PR + manifest**, never a merge-ready PR.
 
-When the predicate holds and the risk gate is clear, Claude invokes `/flow:ship` directly (Step 10) without waiting for "ship it". This is the autonomous-loop trigger — the loop runs unattended between the two load-bearing human gates (the Step 2 pre-execution gate — plan approval, or prototype approval on the D1 path — and merge at Step 11). `/flow:ship`'s own mechanical gates (stale-base, Step 1c preflight, Step 2 verify-build confirmation) remain the safety net: a falsely-confident auto-advance produces a regression at ship's verify-build confirmation, which routes to a **draft PR + manifest** rather than a merge-ready PR — caught before the merge gate, never silently shipped.
+**When you do stop,** ask one question that one word can answer, with your recommendation and confidence, and put it in the record's `Next` line. Add what was found, fixed and deferred, a preview if there is something to look at, and the branch.
 
-### Stop-and-present path
-
-When the predicate fails or the risk gate trips, Claude returns:
-- Reviewer notes (findings, what was fixed, what was deferred and where).
-- The dev server URL — flow does not bundle a dev-server skill; invoke your project's equivalent (e.g., a `/link`-style skill) if one exists.
-- The branch and commit state. **No PR exists yet** — that's `/flow:ship`'s job.
-- **Why it stopped** — which predicate condition failed, or which FB-0011 trigger applied. **Any MEDIUM-confidence assumptions that turned out to be load-bearing** surface here (the step-8 redirect window) so the user can redirect before `/flow:ship` locks the PR.
-
-The user then redirects, resolves the open item, or says "ship it" to proceed.
-
-**Never merged, either path.** The whole point is the human hand-off at merge.
+**Never merged, either way.** The hand-off at merge is the whole point.
 
 ## 9. Iterate
 
@@ -391,13 +367,13 @@ User responds with feedback. Claude addresses it — code changes, doc updates, 
 
 ## 10. /flow:ship
 
-Claude **auto-advances here from Step 8** when the ship-readiness predicate holds and the FB-0011 risk gate is clear (see § "8. Present (conditional gate)"), **or** the user says "ship it" (or `/flow:ship`). Either way, Claude runs the ship pipeline (full spec: `plugins/flow/skills/ship/SKILL.md`):
+Claude comes here from Step 8 on its own when the record's deliverable is a pull request, or when the user types `/flow:ship`. Either way, Claude runs the ship pipeline (full spec: `plugins/flow/skills/ship/SKILL.md`):
 
 1. Final-pass reviews in sequence: `/flow:security-review` + `/flow:accessibility-review` + `/flow:verify-build` + `/flow:audit-coverage`. Each self-detects skip conditions (security: doc-only; a11y: `uiSurface=false` or non-UI diff; verify-build: `verifyEnabled=false`, `platform=library|none`, or the platform's toolchain absent from this host; audit-coverage: doc/test/refactor-only diff or no `**Spec-walk:**` block — runs on all platforms). Verify-build here is a **confirmation re-run** — behavioral *discovery* already happened at the Step 8/9 readiness boundary; ship re-runs it to catch a regression since readiness. **Audit-coverage** flags behavior in the diff that no declared criterion covers (the under-declaration complement: verify-build checks the declared criteria *pass*; audit-coverage checks the declared set is *complete*) — an uncovered behavior is a `[decision-required]` finding routed to the draft manifest (the resolution is to declare the criterion + let verify-build verify it, or the human waives; never auto-add the criterion). It is best-effort LLM judgment, so it routes to draft, never a hard halt — and **what that is worth is measured rather than asserted, on cases with committed ground truth.** Its precision is unblemished across every measured run: it has never once reported a gap that was not real. Its **recall** is the limitation, and v1.49.0 addressed it by splitting the reviewer's single pass into two labelled stages — Stage 1 enumerates every user-perceptible behaviour with the suppression rules scoped *off*, Stage 2 matches each one against the declared criteria with the existing judgment unchanged. Measured, and **the two input modes gave different answers — read them separately.** In **source mode** (a 60 KB prototype with ten documented undeclared behaviours): mean recall **65% → 82%**, non-overlapping distributions across 4 before-runs and 5 after-runs, union across runs **80% → 100%** (so **running the source-mode pass 2–3× and unioning is worth +18pp** over a single pass — see § "Running this more than once"). In **diff mode** — the path this Step 2 takes — **recall did not move: 3-of-5 before and after (n=3)**, and **union added +0pp** there (three runs found the same gaps) — **n=1 input, so read that as "this input had no variance", not as "diff mode has none"; a second diff-mode case should revisit it rather than inherit it.** On the evidence available this step stays a single pass rather than doubling every PR's cost for a measured-zero gain. What changed in diff mode is that both residual misses are now *attributable*: they appear in the enumeration and the `COVERAGE MAP` marks them `covered`, so the bottleneck is the matcher's "covers it even loosely" rule rather than an enumerator that never looked. **Do not read the source-mode gain as a diff-mode gain.** Precision unchanged in both at zero false positives across 15 runs, and the 82% is a floor, not a point estimate (a real gap outside the reference list was found twice and deliberately left out of the scoring key). **The bar is raised; completeness is still not guaranteed** — so nothing downstream should build a completeness guarantee on it. The output now carries Stage 1's enumeration and a one-line `COVERAGE MAP` verdict for *every* behaviour, so a clean result is falsifiable by the one reader who knows what is actually in their change.
 
    **Two limitations stated plainly, because both have been measured rather than imagined.** *(a)* **Behaviour in `.md` is invisible to this gate.** `sourceFilePatterns`/`EXCL` exclude markdown, so on a project whose behaviour lives in prompts — a Claude Code plugin, for instance — most of the diff never reaches the reviewer. Measured on one real PR: **4 of 63 changed files** reached it, and an entire new shipped skill did not. Read this as a completeness gate over the subset of the diff matching `sourceFilePatterns`, not over the diff. *(b)* **The criteria it compares against can belong to a different PR.** Only the **first** `**Spec-walk:**` block in the plan doc is read, so a plan doc retaining shipped PRs' blocks can put another PR's criteria on top — against which every behaviour is trivially "undeclared". The skill now surfaces that warning in its output; keeping the active PR's Spec-walk block **first** is what prevents it (see § plan-discipline's active-block placement rule).
 
-   **In diff mode the evidence also carries a deterministic change inventory** — one row per hunk, computed by `git`, that Stage 1 must account for; anything it cannot classify appears as `UNACCOUNTED` rather than disappearing. Rows are tiered by their relation to the plan, and the load-bearing tier is **`POST-PLAN`**: the hunk landed in a commit *after* the plan was last edited, so no declared criterion *can* cover it. That is the shape of most measured misses, because behaviour added during `/simplify` and `/flow:staff-review` arrives after the Spec-walk was written. `INVENTORY-UNAVAILABLE` and `PLAN-PREDATES-BRANCH` are **weakenings, never skips** — each says a clean result below is weaker than a normal one, not equal to it. **Its sibling, criterion *quality*:** a declared criterion can dodge coverage by being vacuous ("Rate limiting works correctly" plausibly maps to the hunk, so coverage stays silent). `/flow:verify-build` Step 3 runs a deterministic (never LLM) `vacuous-criterion` heuristic over every extracted criterion — no named output/state/value/error path, just a generic "works"/"correctly"/"as expected" claim — and routes each hit to the same draft manifest, `[decision-required]`, same `declare + fence` resolution shape as coverage. Every finding resolves to one of three outcomes, **never a silent proceed and never a hard mid-loop halt**: `[auto-fixable]` BLOCKER + cheap NIT → fixed in-tree; `[decision-required]` BLOCKER (security/a11y tag this axis) or a non-converging verify-build regression → added to the **draft manifest**, which Step 7a.5 then triages (see § "A draft PR is a last resort, not a deliverable") — an untried resolution is attempted once, a real decision reaches the human as an answerable numbered question at the Step 8 hand-off with the fix already drafted, and only an item needing an out-of-session action leaves the PR as a plain draft; FOLLOW-UP → plan/roadmap. A verify-build regression first gets the FB-0012 bounded mechanical fix (loop only on the exit code, never judge prose); only a non-converging one routes to draft. **Invariant: no merge-ready PR is ever produced on a non-PASS build.**
+   **In diff mode the evidence also carries a deterministic change inventory** — one row per hunk, computed by `git`, that Stage 1 must account for; anything it cannot classify appears as `UNACCOUNTED` rather than disappearing. Rows are tiered by their relation to the plan, and the load-bearing tier is **`POST-PLAN`**: the hunk landed in a commit *after* the plan's criteria last changed, so no declared criterion *can* cover it. That is the shape of most measured misses, because behaviour added during `/simplify` and `/flow:staff-review` arrives after the Spec-walk was written. `INVENTORY-UNAVAILABLE` and `PLAN-PREDATES-BRANCH` are **weakenings, never skips** — each says a clean result below is weaker than a normal one, not equal to it. **Its sibling, criterion *quality*:** a declared criterion can dodge coverage by being vacuous ("Rate limiting works correctly" plausibly maps to the hunk, so coverage stays silent). `/flow:verify-build` Step 3 runs a deterministic (never LLM) `vacuous-criterion` heuristic over every extracted criterion — no named output/state/value/error path, just a generic "works"/"correctly"/"as expected" claim — and routes each hit to the same draft manifest, `[decision-required]`, same `declare + fence` resolution shape as coverage. Every finding resolves to one of three outcomes, **never a silent proceed and never a hard mid-loop halt**: `[auto-fixable]` BLOCKER + cheap NIT → fixed in-tree; `[decision-required]` BLOCKER (security/a11y tag this axis) or a non-converging verify-build regression → added to the **draft manifest**, which Step 7a.5 then triages (see § "A draft PR is a last resort, not a deliverable") — an untried resolution is attempted once, a real decision reaches the human as an answerable numbered question at the Step 8 hand-off with the fix already drafted, and only an item needing an out-of-session action leaves the PR as a plain draft; FOLLOW-UP → plan/roadmap. A verify-build regression first gets the FB-0012 bounded mechanical fix (loop only on the exit code, never judge prose); only a non-converging one routes to draft. **Invariant: no merge-ready PR is ever produced on a non-PASS build.**
    **Skip-legitimacy audit (`/flow:audit-skips`, ship Step 2a — AFTER the four reviewers, BEFORE doc routing).** No stage skip is accepted on its own say-so, and "the agent did it manually" never substitutes for a stage's real pipeline output. The audit cross-checks every stage (preflight, `/simplify`, `/flow:staff-review`, security, a11y, verify-build, audit-coverage, and the visual-verification/Present step) against ground truth and classifies each **LEGITIMATE** (the skip reason is verified — config/diff backs it) or **SHOULD-RE-RUN** (the reason is contradicted by the diff/config, OR the stage *claims* it ran but its canonical OUTPUT ARTIFACT is absent/stale for HEAD). The load-bearing rule: **a stage's claimed verdict is trusted only if its artifact EXISTS and matches HEAD** — a verify-build PASS with no fresh findings buffer is the "confirmed manually + self-certified" short-circuit, and the missing buffer is the tell (verdict-without-artifact == skip). Resolution mirrors audit-coverage's routing, never a hard halt: a SHOULD-RE-RUN with a cheap re-run available → re-run the stage now + re-audit once; one that can't be auto-resolved → a `[decision-required]` draft-manifest entry. All-LEGITIMATE → a one-line confirmation. A docs-only / backend-only PR rules clean here — the skip-audit confirms those skips without noise (no false positives). It validates the skip; it does not ban skipping. (Spike mode runs this same gate at `/flow:ship-spike` Step 2a — see § "Spike mode audits its own skips" for what it may and may not skip there.)
 
    **"Verifiable in principle, just not on _this_ machine" (the `toolchain` kind).** Flow could always say *there is no runnable target* — `platform: library|none`, `verifyEnabled: false`. It could not say *there is a runnable target and this machine cannot build it*, which is the normal condition of a Linux cloud workspace on an iOS project. That gap had no honest exit: run `/flow:verify-build` and it fails to launch, judges `Unknown`, and gets filed as a regression that was never introduced; skip it and the auditor refuses the skip, because `platform` is `ios`, not `library`. Both outcomes fight the gates instead of composing with them.
@@ -411,7 +387,7 @@ Claude **auto-advances here from Step 8** when the ship-readiness predicate hold
    - **User feedback** — review the conversation since the last PR for corrections, preferences, decisions, and solved challenges. New entries go in `flow.config.json.feedbackPath`.
    - **Agent self-feedback (pattern capture)** — review the session for recurring failure patterns and write memory entries per the source-diversity bar (§ "Continuous improvement").
    - **Flow-generalizable lessons (Step 4c)** — a third routing branch over the same evidence: a ~free deterministic pre-scan (`harvest_lesson.py prescan`) gates whether to spend any tokens; if it trips, the analyzer classifies each finding as PROJECT-LOCAL (handled by the two layers above) vs FLOW-GENERALIZABLE (a reviewer false-positive, a gate misfire, a transferable taste call) vs BOTH, drops noise/low-confidence, and enqueues the generalizable ones to a user-scope cross-project queue. No cross-repo action here — `/flow:contribute` drains the queue later (see § "Contributing lessons back to flow").
-4. **Update project docs** (ship Step 5). Every write is a new file (history, feedback, release note) or lines only this PR owns (its plan block, the spec lines it changed), so **two PRs opened from the same `main` can merge in either order**. Ship doesn't touch the roadmap; the history entry names the item it closes and `/flow:land` removes it after the merge. No status summary is copied into a shared doc: what shipped is `ls` over the history and release notes. A mechanical gate (Step 5b) blocks the ship when the branch adds no history entry, or no release note and no stated reason. *Known gap:* two branches that both insert a new block at the top of one shared plan file still conflict there; one plan file per branch closes it.
+4. **Update project docs** (ship Step 5). Every write is a new file (history, feedback, release note) or lines only this PR owns (its feature record, the spec lines it changed), so **two PRs opened from the same `main` can merge in either order**. Ship doesn't touch the roadmap; the history entry names the item it closes. No status summary is copied into a shared doc: what shipped is `ls` over the history and release notes. A mechanical gate (Step 5b) blocks the ship when the branch adds no history entry, or no release note and no stated reason.
 5. Commit doc updates.
 6. Push and open the PR with base branch via fallback chain (`git symbolic-ref` → `flow.config.json.defaultBranch` → literal `main`).
 7. Output the PR URL.
@@ -480,7 +456,7 @@ The `🚫 NOT READY TO MERGE` manifest and the PR's draft flag are two encodings
 Two mechanisms keep it true:
 
 - **Read-back after every write.** A `gh` write can silently no-op — a masked exit code (`gh pr edit … | tail -1 && …` reports the pipe's `0`, not gh's failure), a `projectCards` GraphQL error swallowed downstream, an API hiccup — and leave the stale body in place while the pipeline reports success. That is how a ready PR ends up still carrying the manifest. So after *any* `gh pr edit --body-file` / `gh api PATCH …/pulls/N` / `gh pr ready[/--undo]`, flow re-fetches the live PR and asserts the write took (`skills/ship/lib/verify-pr-body.sh` → `lib/pr-coherence.py`): the intended substrings are present, the forbidden ones (the manifest, on a ready PR) are absent, and the draft state matches intent. A gh write is its own checked statement — never piped into a filter that masks its exit code.
-- **A coherence gate at three points.** `/flow:ship` Step 7b asserts the invariant as the last thing it does (fix-in-place or halt loud on violation); `/flow:doctor` Check 2.10 asserts it against any open PR for HEAD (catching a PR that drifted between ship and merge); `/flow:land` blocks if the PR it is asked to reconcile merged while still carrying the manifest (an escape worth a human's eyes before the forward docs record it as cleanly shipped). The predicate is pinned by `evals/run_pr_coherence_evals.py`.
+- **A coherence gate at two points.** `/flow:ship` Step 7b asserts the invariant as the last thing it does (fix-in-place or halt loud on violation); `/flow:doctor` Check 2.10 asserts it against any open PR for HEAD (catching a PR that drifted between ship and merge). The predicate is pinned by `evals/run_pr_coherence_evals.py`.
 
 When a blocker is cleared *out-of-band* (e.g. the operator drives the sim to clear the last Unknown, outside a full ship re-run), the honest way to make the body match is the **ship reconcile fast-path** (Step 7c): re-render the body + reconcile draft state from the current findings buffer, no reviewers or doc synthesis. Hand-editing the PR body — the write that silently fails — is never the path.
 
@@ -547,15 +523,15 @@ The feedback machinery above improves **this project**. Flow also learns about *
 The temptation is to update the history doc as soon as a decision is made. **Resist it.** Mid-feature doc updates produce fragmentary slices that have to be reconciled later anyway. `/flow:ship` synthesizes the full change once, coherently. Two carve-outs:
 
 - **Mechanical contract artifacts update inline** — e.g., a `component-manifest.json`, a `generation-log.md`, a `pattern-log.md`. They're not narrative; they're tracked state.
-- **`plan.md` "Active Work Items"** is allowed to update mid-feature for handoff/checkpoint purposes.
+- **The feature record updates as you go** — whenever a step ends, a question opens or you decide something — so another agent can pick the work up.
 
 ## 11. STOP
 
 Claude does not merge. Ever. `gh pr merge` is not a Claude action. The user merges.
 
-**After you merge — `/flow:retro [<PR#> …]` (recommended).** This is the post-merge entry point (v1.21.0, FB-0072) — the one command for the "merged — anything left, or safe to archive?" moment. Give it a list (`/flow:retro 151 153 154`) or nothing at all — a bare `/flow:retro` takes **every PR merged into the default branch since the last retro** (a per-repo watermark; the first run looks back 7 days, capped at 20) and does not ask first, so a batch of merges is one command rather than one per PR. You can also just say "run the retro": it is model-invocable (v1.69.0, FB-0144), and the agent may run it when you ask for one or tell it PRs have merged — never mid-loop ahead of a merge, since its gate refuses anything unmerged. It **orchestrates** the close-out, with the shared steps run once per group and the per-PR steps (merge check, branch cleanup) per PR: (1) confirms each merge with a **merge-queue-safe** three-state gate (`MERGED` → proceed; `CLOSED`-unmerged → fail loud; `OPEN` → poll up to `postMergeWaitSeconds`, then a graceful "still queued, re-run" — so a merge queue's 1–2 min delay never produces a false failure); (2) **calls `/flow:land` once** with the whole group for the doc-currency reconciliation below, then holds the archive verdict at `🚫` until you merge the single `docs: land` PR it opens (Claude never merges that PR); (3) synthesizes the merge-gate feedback window (your review→iterate→merge comments, which land *after* `/flow:ship`'s synthesis window closes) into user-scope agent memory + the `/flow:contribute` queue; (4) safe-deletes each merged branch — remote head only if its tip still equals the PR's `headRefOid`, a branch checked out in another worktree is skipped and named, and a squash-merged local branch that `git branch -d` refuses is reported as left behind rather than force-deleted; (5) prints a `✅ safe to archive` / `🚫 not safe: <reasons>` verdict that lists every PR. Never merges.
+**After you merge, run `/flow:retro [<PR#> …]`,** or ask for a retro in words. With no numbers it takes every PR merged since the last one. It confirms each merge (a queued PR is "not yet", not a failure), saves what your merge comments taught, deletes the merged branches it safely can, and says whether the workspace is safe to archive.
 
-`/flow:retro` **composes with, and does not replace,** `/flow:land`: `/flow:ship` leaves the shared roadmap alone, so open PRs don't collide on it. Clearing a finished item waits until after the merge. `/flow:land <PR#>` does exactly that reconciliation (+ re-runs the visual-history distill if a visual pass was blocked at ship and has since completed) and opens a small `docs: land #N` PR you merge. **Run `/flow:land <PR#>` standalone** when there's nothing else to close out — e.g. you merged via the GitHub web UI with no local workspace to clean or archive. Neither can live in `/flow:ship`, because both run after a merge and Claude can't merge. Both are model-invocable: `/flow:land` so `/flow:retro` can actually call it (FB-0077), and `/flow:retro` (v1.69.0) so "run the retro" works in chat. What keeps either from acting on unmerged work is the gate inside each — `/flow:retro` §2 and `/flow:land` §1a both refuse any PR that isn't already merged — and what keeps `/flow:retro` from firing *early* is its AUTO-INVOCATION clause, not the frontmatter. Skip only if your project reconciles post-merge another way (e.g. a GitHub-Action-on-merge).
+**Docs need no pass after a merge.** Each PR carries its own record, history entry and release note. A roadmap item is done when a merged history entry says `**Closes:** <item title>`; nobody edits the roadmap for it, so open PRs don't collide there.
 
 ---
 
@@ -654,7 +630,7 @@ Every plan must declare confidence per load-bearing assumption. The trigger for 
 | Level | Meaning | Effect on the loop |
 |---|---|---|
 | **HIGH** | The assumption is well-supported by docs, prior decisions, or unambiguous user direction. Proceed normally. | Plan can be approved; Execute proceeds on user OK. |
-| **MEDIUM** | Reasonable assumption but a different choice was defensible. The plan works either way; the specific solution might not. | Plan can be approved; **an unresolved MEDIUM assumption blocks Step 8 auto-advance** — the loop stops and presents it for redirect rather than auto-invoking `/flow:ship` (see § "8. Present (conditional gate)"). |
+| **MEDIUM** | Reasonable assumption but a different choice was defensible. The plan works either way; the specific solution might not. | Plan can be approved; the work goes ahead on the recommended option, the record says so, and the PR lists the ones that turned out to matter. |
 | **LOW** | A load-bearing assumption could flip the entire approach. Examples: ambiguous user intent, unresolved spec, conflicting prior decisions, unknown user preference on a one-way-door choice. | **Automatic human gate. The plan cannot proceed.** Surface the question to the user in step 2 and wait for an explicit answer that resolves the assumption (which then becomes HIGH or MEDIUM). `/flow:critique-plan` should treat LOW-confidence plans as REDIRECT findings; the human gate is the actual enforcement. |
 
 ### How to write a confidence verdict
@@ -662,10 +638,7 @@ Every plan must declare confidence per load-bearing assumption. The trigger for 
 In the plan, for each load-bearing assumption:
 
 ```
-**Assumption:** <what you're assuming>
-**Confidence:** HIGH | MEDIUM | LOW
-**Why:** <one line — what evidence supports the rating>
-**If it flips:** <one line — what would change in the approach>
+- **HIGH** · <what you're assuming, and what supports the rating>. If it flips: <what would change>
 ```
 
 If "If it flips" answers "the entire approach," confidence is automatically LOW.
@@ -780,6 +753,7 @@ Listed in loop order. **Invocation:** AUTO (self-fires) / HUMAN (you type it; ca
 
 | Skill | What it does | When | Invocation | Source |
 |---|---|---|---|---|
+| `/flow:flow` | The feature loop on one page: deliverables, the feature record, passes, the five stops | Any request to design, plan, build or continue something | BOTH | flow |
 | `/flow:workflow-help` | Print the loop + resolved config | Reference / onboarding | BOTH | flow |
 | `/flow:doctor` | Setup PASS/FAIL/WARN punch-list | After bootstrap / when something feels off | BOTH | flow |
 | `/flow:critique-plan` | Critique plan vs. core-docs (scope drift / spec violation / internal incoherence) | At the plan gate within a driven loop (never cold-start); also typeable | BOTH | flow |
@@ -790,7 +764,7 @@ Listed in loop order. **Invocation:** AUTO (self-fires) / HUMAN (you type it; ca
 | `/simplify` | Cold-read changed code for reuse, clarity, efficiency; fix in-tree | After commit, before staff-review | — | bundled (Claude Code) |
 | `/flow:staff-review` | Four-lens parallel review (engineer / UX / design-engineer / push-further) | After `/simplify`, before presenting | BOTH | flow |
 | `/flow:audit-completion` | Audit "done / fixed / ready" claims for false-verification proxies | At the present gate within a driven loop (never cold-start); also typeable | BOTH | flow |
-| `/flow:ship` | Final-pass reviews (security + a11y + verify-build) + doc updates + commit + push + PR (no merge) | Auto-advances from Step 8 when the readiness predicate holds; else user says "ship it" | AUTO·when-ready | flow |
+| `/flow:ship` | Final-pass reviews (security + a11y + verify-build) + doc updates + commit + push + PR (no merge) | Once the build is done and the record's deliverable is a PR | BOTH | flow |
 | `/flow:security-review` | Diff-focused security audit | Inside `/flow:ship`; also standalone | BOTH | flow |
 | `/flow:accessibility-review` | Diff-focused WCAG 2.1 AA audit | Inside `/flow:ship`; also standalone | BOTH | flow |
 | `/flow:verify-build` | Plan-driven behavioral verification: extract criteria from `**Spec-walk:**` checkboxes, adversarial transform, judge bundled `/verify`'s observations per dimension. Discovery at the Step 8/9 readiness boundary; a *confirmation* re-run inside ship (a regression routes to draft, not a hard halt) | Step 8/9 readiness + `/flow:ship` Step 2 confirm + `/flow:ship-spike` Step 2; also standalone mid-iterate | BOTH | flow |
@@ -800,10 +774,9 @@ Listed in loop order. **Invocation:** AUTO (self-fires) / HUMAN (you type it; ca
 | `/flow:handoff` | Orchestrator succession: flush durable currency, externalize sandbox-local artifacts, hand over a mechanically-checked brief, archive-safety verdict | Per seat rotation — cheap and frequent by design | BOTH | flow |
 | `/flow:gate` | Four-axis plan-gate + merge-gate classification, ships-or-paperwork pre-check, escalation formatting with a return address. **Classifies only — never merges** | Per gate decision | BOTH | flow |
 | `/flow:audit-skips` | Skip-legitimacy auditor: per stage, LEGITIMATE (skip reason verified vs config/diff) or SHOULD-RE-RUN (reason contradicted, OR a "ran" claim with no canonical artifact for HEAD — verdict-without-artifact == skip). Backed by the deterministic `lib/skip-audit-checks.py`. SHOULD-RE-RUN → re-run + re-audit once, or a `[decision-required]` draft entry. Read-only; never fixes | `/flow:ship` Step 2a (after the four reviewers) + `/flow:ship-spike` Step 2a; also standalone | flow-internal | flow |
-| `/flow:ship-spike` | Lightweight ship for spike-mode PRs (also invokes `/flow:verify-build --spike` for a 3-check smoke gate) | At spike-loop end (auto-advance is **judgment-gated** — no mechanical predicate, unlike `/flow:ship`; never cold-start); also typeable | BOTH | flow |
+| `/flow:ship-spike` | Lightweight ship for spike-mode PRs (also invokes `/flow:verify-build --spike` for a 3-check smoke gate) | At spike-loop end (never cold-start); also typeable | BOTH | flow |
 | `/flow:log-disagreement` | Capture user pushback on a finding for prompt tuning | After a reviewer issues a finding the user disputes in plain language | AUTO | flow |
-| `/flow:land` | Post-merge doc-currency: removes each merged PR's finished item from the roadmap (one PR or a group), marks its plan block merged, late visual-history distill, opens ONE `docs: land` PR. Never merges | After **you** merge a PR (Step 11) — typed standalone, or called by `/flow:retro` §3. Never auto-fires: its §1a gate refuses any PR that isn't already merged, and Claude can't merge (FB-0077) | BOTH | flow |
-| `/flow:retro` | The "merged — safe to archive?" close-out for **one PR or a group** (no argument = everything merged since the last retro): queue-safe merge confirm → **calls `/flow:land` once** → merge-gate feedback synthesis (user-scope memory + contribute queue) → per-PR branch cleanup (remote tip must equal the merged head; other worktrees skipped; squash-merged locals reported, never force-deleted) → one archive-safety verdict listing every PR. Never merges | After **you** merge PRs (Step 11) — typed, or run by the agent when you ask for a retro / report a merge. Its §2 gate refuses anything unmerged; never mid-loop | BOTH | flow |
+| `/flow:retro` | The "merged — safe to archive?" close-out for **one PR or a group** (no argument = everything merged since the last retro): queue-safe merge confirm → merge-gate feedback synthesis (user-scope memory + contribute queue) → per-PR branch cleanup (remote tip must equal the merged head; other worktrees skipped; squash-merged locals reported, never force-deleted) → one archive-safety verdict listing every PR. Never merges | After **you** merge PRs (Step 11) — typed, or run by the agent when you ask for a retro / report a merge. Its §2 gate refuses anything unmerged; never mid-loop | BOTH | flow |
 | project's `/link` (or equivalent) | Start the dev server, return URL | Whenever you need a live preview | — | project-specific (not flow) |
 
 ---
@@ -819,8 +792,8 @@ Listed in loop order. **Invocation:** AUTO (self-fires) / HUMAN (you type it; ca
 | `typecheckCmd` | unset → loud warning, never silent | `/flow:ship` (post-fix re-check) |
 | `preflightCmd` | unset → consumer must wire (project-shaped); typical convention `node tools/preflight/check.mjs` | preflight step 4 |
 | `historyPath` | `core-docs/history.md` (schema default) — **a directory is preferred**: `core-docs/history/` (consumers) / `dev-docs/history/` (flow's own repo), one file per entry | `/flow:ship` step 4 |
-| `planPath` | `core-docs/plan.md` (consumers) / `dev-docs/plan.md` (flow's own repo) | clarify, plan, `/flow:ship` steps 2 + 4 |
-| `roadmapPath` | `core-docs/roadmap.md` (consumers) / `dev-docs/roadmap.md` (flow's own repo) | `/flow:land`, the `exploration` rule-skill |
+| `planPath` | `core-docs/plan.md` (consumers) / `dev-docs/plan.md` (flow's own repo) | names the folder of feature records: `<planPath without .md>/<branch>.md`, resolved by `skills/flow/lib/record.py` for every skill that reads the plan |
+| `roadmapPath` | `core-docs/roadmap.md` (consumers) / `dev-docs/roadmap.md` (flow's own repo) | the `exploration` rule-skill, `/flow:orchestrate` |
 | `specPath` | `core-docs/spec.md` (consumers) / `dev-docs/spec.md` (flow's own repo) | clarify, `/flow:ship` step 4 |
 | `feedbackPath` | `core-docs/feedback.md` (schema default) — **a directory is preferred**: `core-docs/feedback/` (consumers) / `dev-docs/feedback/` (flow's own repo), one file per entry | clarify, `/flow:ship` step 3a |
 | `changelogPath` | `CHANGELOG.md` (schema default) — **a directory is preferred**: `changelog/`, one file per release note | `/flow:ship` step 5 + gate 5b |
@@ -829,7 +802,7 @@ Listed in loop order. **Invocation:** AUTO (self-fires) / HUMAN (you type it; ca
 | `verifyFindingsPath` | `.flow/verify-findings.json` | `/flow:verify-build` step 8 write; `/flow:ship` step 4a read |
 | `verifyBudgetCalls` | `60` | `/flow:verify-build` step 5 (tool-call cap before forced Unknown) |
 
-**With no `flow.config.json`, flow looks for a profile**: one page the user keeps outside the repo, found through a small skill named `flow-profile-<name>` in their own `~/.claude/skills/` whose `match:` fits the repo's `origin` remote. Four lines are fixed (`format`, `match`, `docs`, `commit`) and the rest is prose: steps, guides, extra passes, gates, and who merges. A page that doesn't say who merges means flow doesn't. With neither a config nor a profile, flow asks where docs go and writes nothing. `/flow:doctor setup` creates and checks the page; `lib/profile.py` does the lookup. *Known gap:* `/flow:ship`, `/flow:ship-spike`, `/flow:land` and the skills that read `planPath` directly don't follow a profile yet.
+**With no `flow.config.json`, flow looks for a profile**: one page the user keeps outside the repo, found through a small skill named `flow-profile-<name>` in their own `~/.claude/skills/` whose `match:` fits the repo's `origin` remote. Four lines are fixed (`format`, `match`, `docs`, `commit`) and the rest is prose: steps, guides, extra passes, gates, and who merges. A page that doesn't say who merges means flow doesn't. With neither a config nor a profile, flow asks where docs go and writes nothing. `/flow:doctor setup` creates and checks the page; `lib/profile.py` does the lookup. `/flow:ship` and the feature record follow the page too.
 
 Why two defaults: flow's *own* dev-tracking lives at `dev-docs/` (so `core-docs/` stays free as the name consumer-template scaffolding ships at). Consumer projects typically use `core-docs/`. The defaults bake that distinction in.
 
@@ -921,7 +894,7 @@ accepts and still acts on its argument, so deleting the feature turns the harnes
 - **Putting follow-ups only in the PR body.** They get lost when the PR merges. This PR's history entry is canonical.
 - **Merging.** Claude doesn't merge. Ever.
 - **Skipping Preflight before /simplify.** `/simplify` is judgment work; preflight is mechanical. Don't waste the former on the latter.
-- **Asking 12 questions in step 1 (Clarify).** Ask 2–4 high-leverage ones, or list assumptions with confidence.
+- **Asking 12 questions in step 1 (Clarify).** Ask only what you can't settle, one at a time, and write the rest down as assumptions with a confidence.
 - **Wrapping a bundled Claude Code skill in a `/flow:` namespace.** `/simplify`, `/batch`, `/debug`, `/loop`, `/claude-api` are native. Use them as-is.
 - **Blanket find-replace during a rebase renumber.** When a rebase forces renumbering a contract value (feedback id, version, slot count), never global-replace across the tree — the branch also holds upstream's lines carrying the same token, and the sweep rewrites the *other* PR's shipped identifiers. Scope every sweep to lines absent from the upstream version of the file (`git diff origin/<base> -- <file>` first).
 - **Resolving a reverse-chronological append-only doc by keeping conflict markers.** A single-file changelog, feedback or history doc prepends, so a marker resolution silently drops one side's entry (or merges two bodies under one heading). Rebuild the file as the upstream copy plus your one new entry at the top, then assert no base line went missing (`git diff origin/<base> -- <doc>` should show only additions).

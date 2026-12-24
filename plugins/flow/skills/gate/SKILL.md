@@ -103,17 +103,15 @@ So this step's output is the **classification and the recommendation**, which is
 
 ## 3. Log the classification
 
-Every call — approved or escalated — writes its `audit_line` into the current PR block in the project's plan doc. Resolve that path through the shared resolver, which handles a slot pointing at a directory and refuses to degrade silently:
+Every call — approved or escalated — writes its `audit_line` under `## Decisions` in the feature record of the branch it is about:
 
 ```sh
-R="${CLAUDE_PLUGIN_ROOT}/lib/resolve-doc-slot.sh"; [ -f "$R" ] || { [ -f plugins/flow/.claude-plugin/plugin.json ] && grep -q '"name": *"flow"' plugins/flow/.claude-plugin/plugin.json 2>/dev/null && R=plugins/flow/lib/resolve-doc-slot.sh; }
-[ -f "$R" ] && sh "$R" planPath dev-docs/plan.md \
-  || echo "⚠️ [resolve-doc-slot] not found — planPath was NOT resolved, so the gate decision has nowhere to be logged. Reinstall the flow plugin."
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/flow/lib/record.py" path || echo "⚠️ [gate] the record could not be resolved, so the gate decision has nowhere to be logged."
 ```
 
 That is the audit trail the rollout is earned with.
 
-**In the plan doc, not a new store.** State that is duplicated into a maintained ledger goes stale: a dispatch ledger with a status column was measured wrong within minutes of being written. The plan doc is already reviewed, already in git, and already the place decisions are recorded.
+**In the record, not a new store.** State that is duplicated into a maintained ledger goes stale: a dispatch ledger with a status column was measured wrong within minutes of being written. The record is already reviewed, already in git, and already the place decisions are recorded.
 
 ## 4. Format what escalates — and give the answer somewhere to go
 

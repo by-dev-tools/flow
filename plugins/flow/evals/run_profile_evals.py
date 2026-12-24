@@ -23,7 +23,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from eval_utils import commit, git, git_repo, installed_registry
+from eval_utils import commit, fenced_block, git, git_repo, installed_registry
 
 HERE = Path(__file__).resolve().parent
 PLUGIN = HERE.parent
@@ -394,8 +394,12 @@ def test_docs_line_means_one_thing():
         for label, line in (("none-in-the-repo", "none in the repo; use `%s`" % docs), ("quoted-space", "`%s`" % docs),
                             ("plain-words-after-a-comma", "%s, in plan and history folders" % w.base)):
             w.save("--page", w.page(re.sub(r"(?m)^docs: .*$", "docs: " + line, SAMPLE)))
-            want = w.base if "comma" in label else docs
+            want = (w.base if "comma" in label else docs) / "github.com/acme/app"
             check("docs-line/%s" % label, w.profile("docs-dir").stdout.strip() == str(want), w.profile("docs-dir"))
+        w.git("worktree", "add", "-q", "-b", "x", str(docs / "github.com/acme/app"))
+        w.save("--page", w.page(local_docs(SAMPLE, "`%s`" % docs)))
+        out = w.resolve("historyPath")
+        check("docs-line/the-repo's-own-folder-is-the-repo", "ASK:" in out and "inside the repo" in out, out)
         w.save("--page", w.page(re.sub(r"(?m)^docs: .*$", "docs: `%s`" % w.repo, SAMPLE)))
         w.git("worktree", "add", "-q", "--detach", str(w.base / "wt"))
         out = w.resolve("historyPath", cwd=w.base / "wt")
@@ -414,10 +418,162 @@ def test_record_owns_the_plan_name():
         docs.mkdir()
         w.save("--page", w.page(local_docs(SAMPLE, docs)))
         run = lambda: w.run("sh", plugin / "lib/resolve-doc-slot.sh", "planPath", "dev-docs/plan.md").stdout.splitlines()[-1]
-        check("record/names-the-file-before-it-exists", run().endswith("write it at %s/plan/stub.md)" % docs), run())
-        (docs / "plan").mkdir()
-        (docs / "plan/stub.md").write_text("plan\n")
-        check("record/reads-it-once-written", run() == "FILE %s/plan/stub.md (1 lines)" % docs, run())
+        check("record/names-the-file-before-it-exists", run().endswith("write it at %s/github.com/acme/app/plan/stub.md)" % docs), run())
+        (docs / "github.com/acme/app/plan").mkdir(parents=True)
+        (docs / "github.com/acme/app/plan/stub.md").write_text("plan\n")
+        check("record/reads-it-once-written", run() == "FILE %s/github.com/acme/app/plan/stub.md (1 lines)" % docs, run())
+
+
+RECORD = PLUGIN / "skills/flow/lib/record.py"
+FILLED = """# Search
+
+Branch: feat/search
+Deliverable: a PR
+Next: build
+
+## Approvals
+
+- plan revision 1: "yes", Sam, 2026-01-05
+
+## Plan (revision 1)
+
+**Mode:** feature
+
+### Done means
+
+- [ ] `app` prints search. *Verify:* run it
+
+### Assumptions
+
+- None.
+
+## Steps
+
+| step | pass | result | commit | evidence |
+|---|---|---|---|---|
+| plan | fresh read | pass | abc | ok |
+"""
+
+
+def finished(sha):
+    """FILLED, taken to the merge gate."""
+    rows = [("build", "tests"), ("verify", "behavior")] + [("review", p) for p in (
+        "correctness", "security", "accessibility", "design", "coverage", "plan match")]
+    return FILLED.replace("- [ ]", "- [x]") + "".join("| %s | %s | pass | %s | ok |\n" % (s, p, sha) for s, p in rows)
+
+
+def test_record_follows_the_profile():
+    """The real record.py and the real profile.py: every reader finds one record, and nobody guesses a place for it."""
+    def rec(w, *a, **kw):
+        r = w.run(sys.executable, RECORD, *a, **kw)
+        return r.returncode, r.stdout.strip(), r.stderr
+    ship = (PLUGIN / "skills/ship/SKILL.md").read_text(encoding="utf-8")
+    gate, triage = fenced_block(ship, "### 5b."), fenced_block(ship, "### 7a.5.")
+
+    def ship_gate(w):
+        w.git("update-ref", "refs/remotes/origin/main", "main")
+        r = w.run("bash", "-c", gate)
+        return r.returncode, r.stdout + r.stderr
+    with World() as w:                             # a folder
+        top = w.base / "company docs"
+        top.mkdir()
+        w.save("--page", w.page(local_docs(SAMPLE, "`%s`" % top)))
+        w.git("checkout", "-qb", "feat/search")
+        docs = top / "github.com/acme/app"
+        want = docs / "plan/feat-search.md"
+        rc, out, err = rec(w, "path")
+        check("both/the-record-and-the-resolver-agree", (rc, out) == (0, str(want)) and w.resolve("planPath").splitlines()[-1]
+              == "(no planPath doc yet - write it at %s)" % want, (out, err, w.resolve("planPath")))
+        want.parent.mkdir(parents=True)
+        want.write_text(FILLED)
+        check("both/check-reads-it", rec(w, "check", "--for", "build")[0] == 0, rec(w, "check", "--for", "build"))
+        check("both/list-shows-it", rec(w, "list")[1] == "feat-search · build · %s" % want, rec(w, "list"))
+        out = w.run(sys.executable, PLUGIN / "scripts/extract_session.py", "--mode", "plan").stdout
+        check("both/a-plan-review-reads-it", "prints search" in out, out)
+        commit(w.repo, {"app.py": "print('search')\n"}, "search")
+        rc, out = ship_gate(w)
+        check("both/ship-asks-for-the-entry", rc == 1 and "adds no history entry" in out, out)
+        (docs / "history").mkdir()
+        (docs / "history/2026-01-05-search.md").write_text("**Branch:** feat/search\n")
+        rc, out = ship_gate(w)
+        check("both/ship-finds-the-entry", rc == 0 and "PASS" in out and "2026-01-05-search.md" in out, out)
+        w.git("remote", "set-url", "origin", "git@github.com:acme/billing.git")     # same branch name, same docs folder
+        rc, out, err = rec(w, "check", "--for", "build")
+        check("both/another-repo-has-its-own-record", rc == 2 and str(top / "github.com/acme/billing/plan/feat-search.md") in err, (rc, out, err))
+        rc, out = ship_gate(w)
+        check("both/another-repo-has-its-own-history", rc == 1 and "adds no history entry" in out, out)
+        w.git("remote", "set-url", "origin", "https://gitlab.com/acme/app")
+        w.save("--page", w.page(local_docs(SAMPLE, "`%s`" % top).replace("github.com/acme/*", "*/acme/*")), match="*/acme/*")
+        rc, out, err = rec(w, "check", "--for", "build")
+        check("both/another-host-has-its-own-record", rc == 2 and str(top / "gitlab.com/acme/app/plan/feat-search.md") in err, (rc, out, err))
+        for odd in ("https://github.com/acme//app", "https://github.com/./acme/./app/.", "git@GitHub.com:acme/app.GIT/"):
+            w.git("remote", "set-url", "origin", odd)
+            check("both/an-odd-address-is-the-same-repo", rec(w, "path")[:2] == (0, str(want)), (odd, rec(w, "path")))
+        for up in ("https://github.com/acme/../../up.git", "https://github.com/acme/app/plan/...git"):
+            w.git("remote", "set-url", "origin", up)
+            check("both/an-address-can't-climb-out", rec(w, "path")[:2] == (2, "") and ".." not in w.profile("docs-dir").stdout, (up, rec(w, "path")))
+        w.git("remote", "set-url", "origin", "https://github.com/acme/app.git")
+        w.save("--page", w.page(re.sub(r"(?m)^commit: ", "commit: ASK: me first. ", local_docs(SAMPLE, "`%s`" % top))))
+        rc, out = ship_gate(w)
+        check("both/a-rule-that-says-ask-isn't-an-answer", rc == 0 and "ASK: me first" in w.resolve("historyPath"), out)
+        (w.repo / "flow.config.json").write_text("{}")
+        check("both/a-config-wins", rec(w, "path")[1] == "dev-docs/plan/feat-search.md", rec(w, "path"))
+        (w.repo / "flow.config.json").unlink()
+        check("both/nothing-lands-in-the-repo", w.git("status", "--porcelain", "--ignored") == "", w.git("status", "--porcelain"))
+    for name, page, says in (("a-page", SAMPLE, "https://notion.example/acme/flow"),
+                             ("no-docs", local_docs(SAMPLE, "none").replace(", one page per feature", ""), "stays in this conversation")):
+        with World() as w:
+            w.save("--page", w.page(page))
+            for cmd in (("path",), ("check", "--for", "build")):
+                rc, out, err = rec(w, *cmd)
+                check("both/%s-is-named-by-%s" % (name, cmd[0]), rc == 2 and out == "" and says in err, (rc, out, err))
+            w.git("checkout", "-qb", "feat/search")
+            check("both/%s-is-checked-as-text" % name, rec(w, "check", "-", "--for", "build", input=FILLED)[0] == 0, "")
+            rc, out = ship_gate(w)
+            check("both/%s-ship-says-it-can't-look" % name, rc == 0 and "not checked" in out and "PASS" not in out, (rc, out))
+            text = w.page(finished(w.git("rev-parse", "--short", "HEAD").strip()), "record.md")
+            for label, block, blocks in (("without-its-text", triage, True),
+                                         ("with-its-text", triage.replace('RECORD=""', "RECORD='%s'" % text), False)):
+                r = w.run("bash", "-c", block)
+                entries = [p for p in (w.repo / ".flow").glob("manifest-*.md") if "[record]" in p.read_text()]
+                check("both/%s-ship-%s" % (name, label), bool(entries) == blocks and ("ready to merge" in r.stdout) != blocks,
+                      (r.stdout, r.stderr, entries))
+            commit(w.repo, {"dev-docs/plan/feat-search.md": FILLED}, "a record of the branch's own")
+            for cmd in (("path",), ("check", "--for", "build")):
+                check("both/%s-beats-a-record-in-the-repo-%s" % (name, cmd[0]), rec(w, *cmd)[:2] == (2, ""), rec(w, *cmd))
+    with World() as w:                             # nobody has said
+        w.git("checkout", "-qb", "feat/search")
+        for cmd in (("path",), ("check", "--for", "build")):
+            rc, out, err = rec(w, *cmd)
+            check("both/ask-instead-of-a-guess-%s" % cmd[0], rc == 2 and out == "" and "nobody has said" in err
+                  and "/flow:doctor setup" in err, (rc, out, err))
+        rc, out = ship_gate(w)
+        check("both/ship-asks-too", rc == 1 and "Ask the person" in out, out)
+        commit(w.repo, {"dev-docs/plan/feat-search.md": FILLED}, "record")
+        for cmd in (("path",), ("check", "--for", "build"), ("list",)):
+            check("both/a-record-nobody-asked-for-is-not-read-%s" % cmd[0], rec(w, *cmd)[:2] == (2, ""), rec(w, *cmd))
+        commit(w.repo, {"dev-docs/history.md": "**Branch:** feat/search\n"}, "history")
+        rc, out = ship_gate(w)
+        check("both/ship-asks-even-with-docs-already-there", rc == 1 and "Ask the person" in out, out)
+        w.save("--page", w.page(SAMPLE))
+        w.save("--page", w.page(SAMPLE), name="other")
+        check("both/two-profiles-beat-a-record-in-the-repo", rec(w, "path")[:2] == (2, ""), rec(w, "path"))
+        err = rec(w, "path")[2]
+        check("both/two-profiles-is-the-reason-given", "2 profiles match" in err and "nobody has said" not in err
+              and "flow.config.json" not in err, err)
+    for label, page, why in (("folder", local_docs(SAMPLE, "/nonexistent/flow"), "not a folder"), ("page", None, "does not open")):
+        with World() as w:
+            w.save("--page", w.page(page or SAMPLE))
+            if not page:
+                (w.base / "page.md").unlink()
+            err = rec(w, "path")[2]
+            check("both/a-broken-%s-is-the-reason-given" % label, why in err and "nobody has said" not in err
+                  and "flow.config.json" not in err, err)
+    with World() as w:                             # the profile itself is a web page
+        w.save("--page", "https://notion.example/acme/profile")
+        rc, out, err = rec(w, "path")
+        check("both/a-linked-profile-isn't-the-place-for-the-record", rc == 2 and "only you can open this repo's profile, "
+              "https://notion.example/acme/profile" in err and "Read and write it there" not in err, (rc, out, err))
 
 
 def test_every_gap_has_a_default():
@@ -525,7 +681,7 @@ def test_no_commit_run():
         docs.mkdir()
         w.save("--page", w.page(local_docs(SAMPLE, "`%s`" % docs)))
         r = w.profile("docs-dir")
-        check("run/docs-dir", r.returncode == 0 and r.stdout.strip() == str(docs), r.stdout + r.stderr)
+        check("run/docs-dir", r.returncode == 0 and r.stdout.strip() == str(docs / "github.com/acme/app"), r.stdout + r.stderr)
         back = flow_run(w)
         diff = w.git("diff", "--name-only", "main", "HEAD").split()
         check("run/repo-diff-is-code-only", diff == ["app.py"] and w.git("status", "--porcelain", "--ignored") == "", diff)
@@ -534,7 +690,7 @@ def test_no_commit_run():
             check("run/%s-arrives-and-is-read-back" % slot, dest is not None and docs in dest.parents
                   and text == "%s for feat/search\n" % slot, back.get(slot))
         check("run/history-form-after-first-entry",
-              back["historyPath"][2].splitlines()[-1].startswith("DIR %s (1 entries" % (docs / "history")), back["historyPath"][2])
+              back["historyPath"][2].splitlines()[-1].startswith("DIR %s (1 entries" % (docs / "github.com/acme/app/history")), back["historyPath"][2])
         first = w.resolve("planPath").splitlines()[0]
         check("run/names-the-page-and-its-commit-rule", str(w.base / "page.md") in first
               and "Commit rule: code and tests only" in first, first)
@@ -566,7 +722,7 @@ def test_bootstrap_and_doctor():
         out = w.run("sh", "-c", line).stdout
         check("doctor/says-why-bootstrap-is-skipped", "[SKIP] bootstrap.sh" in out and "out of it" in out
               and "[PASS] profile acme" in out and "missing" not in out and "[FAIL]" not in out, out)
-        check("doctor/says-which-skills-to-avoid", all(n in out for n in ("/flow:ship,", "/flow:ship-spike", "/flow:land")), out)
+        check("doctor/no-longer-warns-off-ship", "/flow:ship" not in out, out)
         w.save("--page", "https://notion.example/acme/profile")
         out = w.run("sh", "-c", line).stdout
         check("doctor/an-unopened-page-is-unchecked", "[PASS] profile acme" in out and "[UNCHECKED] whether that page" in out, out)
@@ -633,10 +789,7 @@ def test_setup_is_wired():
 
 if __name__ == "__main__":
     # Each test owns its throwaway folder, so they run side by side.
-    tests = (test_lookup, test_ask, test_save_refuses, test_setup_check, test_docs_line_means_one_thing,
-             test_record_owns_the_plan_name, test_every_gap_has_a_default,
-             test_new_items_on_rerun, test_external_page, test_no_commit_run, test_bootstrap_and_doctor,
-             test_setup_is_wired)
+    tests = [fn for name, fn in list(globals().items()) if name.startswith("test_")]
     with ThreadPoolExecutor(4) as pool:
         for done in [pool.submit(fn) for fn in tests]:
             done.result()                          # a crash is a failure, not a shorter run

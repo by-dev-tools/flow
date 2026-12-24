@@ -134,7 +134,7 @@ with tempfile.TemporaryDirectory() as td:
     # includes UNCOMMITTED — a reader who grepped POST-PLAN could not reach the number.
     check("the summary line names the plan commit it compared against",
           "[audit-coverage] UNDECLARABLE (POST-PLAN + UNCOMMITTED) —" in out
-          and "AFTER the plan was last edited" in out, out)
+          and "AFTER the plan's criteria last changed" in out, out)
     check("the file the plan was edited to cover is NOT POST-PLAN (paired negative)",
           tier_of(out, "declared.py") in ("pre-plan", "SAME-COMMIT"),
           "a tier that always fires is not a tier — declared.py came back "
@@ -188,16 +188,7 @@ with tempfile.TemporaryDirectory() as td:
           "UNCOMMITTED" in row_tiers(out), out)
 
 with tempfile.TemporaryDirectory() as td:
-    # THE KNOWN LIMITATION, PINNED AS KNOWN — not left to read like a working tier.
-    # `plan_last` is the last commit touching the plan FILE, so when a single commit carries
-    # BOTH the plan and the code (which is /flow:ship's normal shape — Step 5 rewrites
-    # planPath in the ship commit) every hunk lands SAME-COMMIT, and the sharp POST-PLAN
-    # signal is lost exactly where the measured miss class lives. Two independent /simplify
-    # lenses found this on one run. It is honest (the tier reports it cannot tell) but it is
-    # a real ceiling, and an eval that merely stayed green here would let the next reader
-    # believe the tier fires on this repo's own ships. The deeper fix — tier off the active
-    # Spec-walk BLOCK's line range via `git log -L` — is on the roadmap, and when it lands
-    # THIS check must fail and be rewritten, which is the point of writing it down.
+    # Code and its criterion in one commit: git can't say which came first, and the tier says so.
     r = git_repo(Path(td) / "together", {
         "app.py": "def a():\n    return 1\n",
         "plan.md": "**Spec-walk:**\n- [x] a → verify: unit\n",
@@ -207,13 +198,37 @@ with tempfile.TemporaryDirectory() as td:
     commit(r, {"app.py": "def a():\n    return 1\n\n\ndef added():\n    return 2\n",
                "plan.md": "**Spec-walk:**\n- [x] a → verify: unit\n- [x] noted\n"}, "ship: plan+code")
     out = inv(r, ["app.py"], base="base-mark")
-    check("KNOWN CEILING: plan+code in ONE commit degrades to SAME-COMMIT, not POST-PLAN",
-          tier_of(out, "app.py") == "SAME-COMMIT",
-          "if this now says POST-PLAN the block-scoped fix landed — rewrite this check and "
-          "the roadmap entry rather than deleting it: " + out)
+    check("code and its criterion in ONE commit is SAME-COMMIT",
+          tier_of(out, "app.py") == "SAME-COMMIT", out)
     check("...and the summary does NOT claim POST-PLAN over it (no self-contradiction)",
           _SUMMARY_LABEL not in out,
           "a headline that disagrees with its own rows is worse than no headline: " + out)
+
+with tempfile.TemporaryDirectory() as td:
+    # A feature record is rewritten at every step. Only a changed criterion moves the plan's date:
+    # ticking a box, or writing a result beside the code it describes, does not.
+    r = git_repo(Path(td) / "record", {"app.py": "def a():\n    return 1\n"})
+    subprocess.run(["git", "branch", "-q", "base-mark"], cwd=r, capture_output=True)
+    commit(r, {"plan.md": "Next: build\n\n- [ ] a returns 1\n"}, "plan")
+    commit(r, {"app.py": "def a():\n    return 1\n\n\ndef added():\n    return 2\n",
+               "plan.md": "Next: review\n\n- [x] a returns 1\n"}, "code, with the record updated")
+    out = inv(r, ["app.py"], base="base-mark")
+    check("code committed with a record update that changes no criterion is POST-PLAN",
+          tier_of(out, "app.py") == "POST-PLAN", out)
+    commit(r, {"plan.md": "Next: review\n\n- [x] a returns 1\n- [x] added returns 2\n"}, "criterion")
+    commit(r, {"plan.md": "Next: merge\n\n- [x] a returns 1\n- [x] added returns 2\n"}, "record only")
+    out = inv(r, ["app.py"], base="base-mark")
+    check("...and a new criterion after it clears that (paired negative)", tier_of(out, "app.py") == "pre-plan", out)
+    commit(r, {"app.py": "def a():\n    return 1\n\n\ndef added():\n    return 3\n"}, "code")
+    commit(r, {"plan.md": "- [x] a returns 1\n- [x] added\n      returns 3\n"}, "a criterion's second line")
+    commit(r, {"app.py": "def a():\n    return 1\n\n\ndef added():\n    return 4\n"}, "code")
+    check("...and it stays POST-PLAN until a criterion says so", tier_of(inv(r, ["app.py"], base="base-mark"), "app.py") == "POST-PLAN", "")
+    commit(r, {"plan.md": "- [x] a returns 1\n- [x] added\n      returns 4\n"}, "only the wrapped line changes")
+    out = inv(r, ["app.py"], base="base-mark")
+    check("a change to the wrapped line of a criterion counts", tier_of(out, "app.py") == "pre-plan", out)
+    commit(r, {"plan.md": "Goal: b\n"}, "a tiny plan, no boxes")
+    out = inv(r, ["app.py"], base="base-mark")
+    check("a plan with no checkboxes is dated by its last edit", tier_of(out, "app.py") == "pre-plan", out)
 
 # ===========================================================================
 print("\n§2 — PLAN-PREDATES-BRANCH is its own tier, and it is the STRONGER signal")
@@ -339,6 +354,7 @@ GROUND_TRUTH_158 = {
 }
 SHIP_SHA = "c91b8c2"      # after /flow:staff-review, before the criteria were back-filled
 BASE_SHA = "5a2aaf3"      # origin/main at the time (#159)
+CRITERIA_SHA = "22fce0f"  # the last commit there that changed a criterion
 TARGET = "plugins/flow/skills/prototype/lib/prototype-gate.py"
 
 have_graph = subprocess.run(["git", "cat-file", "-e", SHIP_SHA + "^{commit}"],
@@ -372,23 +388,22 @@ else:
                   "a row containing all the others must not be counted alongside them, and "
                   "both denominators must be visible in the header: " + out)
 
-            # THE PROBE'S OWN NEGATIVE CONTROL, on real data rather than a fixture: at the
-            # branch TIP the last commit touching the plan is newer than the source commits,
-            # so the identical call must report nothing POST-PLAN. If it fires there too,
-            # §5's positive means nothing.
+            # THE PROBE'S OWN NEGATIVE CONTROL, on real data rather than a fixture: at CRITERIA_SHA
+            # the last change to the criteria is newer than every source commit, so the identical
+            # call must report nothing POST-PLAN. If it fires there too, §5's positive means nothing.
             tip = Path(td) / "wttip"
             subprocess.run(["git", "worktree", "add", "-f", "--detach", str(tip),
-                            "origin/conductor/track-b-d1-phase-2-prototype-gate"],
+                            CRITERIA_SHA],
                            cwd=str(REPO), capture_output=True)
             if tip.is_dir():
                 out_tip = inv(tip, [TARGET], base=BASE_SHA, plan="dev-docs/plan.md")
-                check("at #158's TIP (plan edited last) the same call reports no POST-PLAN",
+                check("where #158's criteria changed last, the same call reports no POST-PLAN",
                       _SUMMARY_LABEL not in out_tip, out_tip)
                 subprocess.run(["git", "worktree", "remove", "--force", str(tip)],
                                cwd=str(REPO), capture_output=True)
             else:
-                print("  SKIP  #158's tip is not in this clone; the real negative control "
-                      "did NOT run. This is not a pass.")
+                print("  SKIP  %s is not in this clone; the real negative control "
+                      "did NOT run. This is not a pass." % CRITERIA_SHA)
         finally:
             subprocess.run(["git", "worktree", "remove", "--force", str(wt)],
                            cwd=str(REPO), capture_output=True)

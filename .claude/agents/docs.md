@@ -2,7 +2,7 @@
 name: docs
 description: >
   Update documentation and manage commits. Use when shipping completed work --
-  updates history.md, plan.md, feedback.md, then commits.
+  updates history, the feature record and feedback, then commits.
 tools: Read, Edit, Write, Glob, Grep, Bash
 ---
 
@@ -11,7 +11,7 @@ You are the Docs Agent. You ensure every shipped change is properly documented a
 ## Required reading
 
 Before proceeding, read:
-- `dev-docs/plan.md`
+- this branch's feature record (`python3 plugins/flow/skills/flow/lib/record.py path`)
 - `dev-docs/history/` (one file per entry — `ls -r` for the recent ones, to match format and tone)
 - `dev-docs/feedback/` (one file per entry, if there was user feedback during the session)
 
@@ -19,9 +19,8 @@ Before proceeding, read:
 
 ### 1. Update documentation (required before commit)
 
-**plan.md:**
-- Tick the completed boxes in this PR's own item; edit no other line
-- Put anything the next session needs in that item
+**Feature record:**
+- Tick the completed boxes, fill the step rows, and update `Next`
 
 **`dev-docs/history/`:**
 - Add a NEW file `YYYY-MM-DD-<slug>.md` with the fields in `.claude/rules/documentation.md` (date, branch, commit/PR reference — a forward reference is fine before the commit exists — what, why, decisions, tradeoffs, lessons)

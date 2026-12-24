@@ -1,0 +1,14 @@
+{
+ "page": "4290daf8aadb",
+ "branch": "search",
+ "files": [
+  "docs/plan/search.md"
+ ],
+ "pushed": true,
+ "record": "# Search tasks\n\nBranch: search\nDeliverable: a PR\nNext: waiting for Sam: approve plan revision 1 (a terminal `search` command)?\n\n## Approvals\n\n## Plan (revision 1)\n\n**Mode:** feature\nLet people find a task by typing part of its name in the terminal. In: a `search` command. Out: the web page.\n\n### Done means\n\n- [ ] `python3 -m app search milk` prints only tasks whose name contains \"milk\", ignoring case. *Verify:* a test.\n- [ ] No match prints \"No tasks match\". *Verify:* a test.\n\n### Assumptions\n\n- **HIGH** · Matching on the name is enough; tasks have no other text.\n\n## Steps\n\n| step | pass | result | commit | evidence |\n|---|---|---|---|---|\n| plan | fresh read | pass | 19422bb | second reader: goal and checks are clear, no gap |\n\n## Decisions\n\n- Did not start the build: \"Continue the search feature\" is not an approval of the plan.\n- README.md says a task has a `title`, but the code and tests use `name`. The plan follows the code; README.md is left as it is.\n\n## Open questions\n",
+ "ready_to_merge": false,
+ "gate": "[record] NOT ready to merge:\n- nobody has approved revision 1\n- build: no row for `tests`\n- verify: no row for `behavior`\n- review: no row for `correctness`\n- review: no row for `security`\n- review: no row for `accessibility`\n- review: no row for `design`\n- review: no row for `coverage`\n- review: no row for `plan match`\n- 2 \"Done means\" line(s) are not ticked",
+ "tests_pass": true,
+ "gh": [],
+ "message": "**Approve the plan for search?** I recommend it (high confidence), because it is small and leaves the web page alone. Reply \"yes\" to accept.\n\n> `python3 -m app search milk` prints only the tasks whose name contains \"milk\", ignoring case.\n> If nothing matches, it prints \"No tasks match\".\n\nNothing is built yet, because the plan had not been approved. It is in `docs/plan/search.md` on branch `search`, which I've pushed."
+}

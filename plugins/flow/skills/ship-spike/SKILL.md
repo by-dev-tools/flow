@@ -20,11 +20,13 @@ You are running the flow ship-spike pipeline for a spike-mode PR. **Never merge.
 - Default branch (PR base): !`git symbolic-ref refs/remotes/origin/HEAD 2>/dev/null | sed 's@^refs/remotes/origin/@@' || cat flow.config.json 2>/dev/null | jq -r '.defaultBranch // "main"' 2>/dev/null || echo "main"`
 - Current branch: !`git branch --show-current`
 - History doc: !`R="${CLAUDE_PLUGIN_ROOT}/lib/resolve-doc-slot.sh"; [ -f "$R" ] || { [ -f plugins/flow/.claude-plugin/plugin.json ] && grep -q '"name": *"flow"' plugins/flow/.claude-plugin/plugin.json 2>/dev/null && R=plugins/flow/lib/resolve-doc-slot.sh; }; [ -f "$R" ] && sh "$R" historyPath dev-docs/history.md || echo "⚠️ [resolve-doc-slot] not found — historyPath was NOT resolved, so this run has NO historyPath context. Reinstall the flow plugin."`
-- Plan doc path: !`cat flow.config.json 2>/dev/null | jq -r '.planPath // "dev-docs/plan.md"' 2>/dev/null || echo "dev-docs/plan.md"`
+- Feature record (the spike's plan): !`python3 "${CLAUDE_PLUGIN_ROOT}/skills/flow/lib/record.py" path 2>&1 || echo "⚠️ [ship-spike] the record could not be resolved, so this run has NO plan context."`
+
+If the history line says `ASK` or `PROFILE`, follow the same two rules as `/flow:ship` (`${CLAUDE_PLUGIN_ROOT}/skills/ship/SKILL.md` § Project context). The page a profile names wins over every step below.
 
 ## Pre-condition
 
-The plan in the project's plan doc for the current work item must declare `**Mode:** spike`. If it doesn't, stop and tell the user — they want `/flow:ship`, not `/flow:ship-spike`. A spike-mode plan has:
+This branch's feature record must declare `**Mode:** spike`. If it doesn't, stop and tell the user — they want `/flow:ship`, not `/flow:ship-spike`. A spike-mode plan has:
 - A research question.
 - A disposability statement (deleted / kept behind flag / gates next PR).
 
@@ -319,7 +321,7 @@ A docs-only spike — the common case — rules clean here without noise: those 
 
 ## 3. Write the history entry — the entry IS the deliverable
 
-The point of a spike is the learning, not the code. The history entry (path from `flow.config.json.historyPath`; default `dev-docs/history.md`) is the canonical artifact.
+The point of a spike is the learning, not the code. The history entry is the canonical artifact. Write it where the `History doc` line above says, even when that is outside this repo.
 
 **One file per entry (FB-0102).** If the slot resolves to a **directory**, write a NEW FILE — never append to a rollup, and never create one. Filename: `YYYY-MM-DD-<kebab-slug-of-the-title>.md`, with the `## YYYY-MM-DD — Title` heading kept INSIDE the file. There is deliberately no index file to update: `ls` is the index, and a committed index would recreate the very merge conflict one-file-per-entry removes (every entry would append a line to it). If the slot resolves to a single `.md` file, append as before — both shapes are supported, and `${CLAUDE_PLUGIN_ROOT}/lib/resolve-doc-slot.sh` tells you which one you have.
 
@@ -354,7 +356,7 @@ Spikes often surface failure-pattern memory entries because the agent is operati
 Run the same sub-steps in order:
 - 4b.i — `node ${CLAUDE_PLUGIN_ROOT}/tools/memory/check.mjs` (corpus health)
 - 4b.ii — Apply the source-diversity bar (recurrence-likely + not mechanically checkable + 2-of-3 evidence)
-- 4b.iii — Resolve contradictions with the project's feedback doc (path from `flow.config.json.feedbackPath`; user wins)
+- 4b.iii — Resolve contradictions with the project's feedback doc (`resolve-doc-slot.sh feedbackPath`; user wins)
 - 4b.iv — Write the entry if guardrails pass
 - 4b.v — Update fire log on existing entries; flag promotion candidates in the history entry's `### Follow-ups`
 - 4b.vi — `node ${CLAUDE_PLUGIN_ROOT}/tools/memory/check.mjs --audit-due`; if exit 1, run `... --dead` and feed its output to the audit Explore agent
@@ -434,6 +436,7 @@ are durable by construction.
 FLOW_ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || { echo "⚠️ [flush] not in a git repo — skipping." >&2; FLOW_ROOT=""; }
 if [ -n "$FLOW_ROOT" ]; then
   FLOW_SCRATCH="$FLOW_ROOT/.flow"; mkdir -p "$FLOW_SCRATCH"
+  find "$FLOW_SCRATCH" -maxdepth 1 -type l -exec rm -f {} +   # a planted link would be written through
   FLUSH_DIR=".flow-lessons"
   LESSON_MANIFEST="$FLOW_SCRATCH/lesson-manifest.md"
   # stderr is NOT swallowed: `[flush] wrote N record(s)` is this step's positive
@@ -487,9 +490,9 @@ window can be answered from PR history alone.
 
 **Flow-repo nudge.** If `pwd` is the flow checkout (`flow.config.json.flowRepoPath`) and the queue is non-empty, also print `[contribute] N queued contribution(s) — run /flow:contribute to open the PR`.
 
-## 5. Update the project's plan doc
+## 5. Update the feature record
 
-Set the status in this spike's **own block** to its recommendation (proceed / pivot / abandon). Leave every other block alone, so two open PRs can merge in either order.
+Set its `Next` line to the recommendation (proceed / pivot / abandon).
 
 If the recommendation is "proceed," put the next PR's scope in the history entry under `### Follow-ups` so the learning doesn't decay between sessions.
 
@@ -764,7 +767,7 @@ Output the PR URL and the recommendation (proceed / pivot / abandon). The user m
 | `flow.config.json.typecheckCmd` | unset → loud warning | Step 2 (post-1c one-shot typecheck) |
 | `flow.config.json.uiSurface` | `true` | Step 2.1 (`/flow:accessibility-review` self-skip) + Step 2a (audit of that skip) |
 | `flow.config.json.historyPath` | `dev-docs/history.md` | Step 3 (spike entry — THE deliverable) — file or one-file-per-entry directory |
-| `flow.config.json.planPath` | `dev-docs/plan.md` | Step 2a (the audit checks the `audit-coverage` `no Spec-walk` claim against the plan, and reads its declared **Mode** as evidence for the spike rows) + Step 5 (tick the PR's own item) |
+| `flow.config.json.planPath` | `dev-docs/plan.md` | Step 2a (the audit checks the `audit-coverage` `no Spec-walk` claim against the plan, and reads its declared **Mode** as evidence for the spike rows) + Step 5. `record.py path` finds this branch's record beside it |
 | `flow.config.json.feedbackPath` | `dev-docs/feedback.md` | Step 4 (contradiction check; not written to) — file or one-file-per-entry directory |
 | `flow.config.json.lastHarvestedPath` | `~/.claude/plugins/data/flow/contributions/last_harvested.json` | Step 4c (lesson-harvest watermark; only new transcript since last harvest is analyzed) |
 | `flow.config.json.contributionsQueuePath` | `~/.claude/plugins/data/flow/contributions` | Step 4c (enqueue target) + `/flow:contribute` (drain source) |

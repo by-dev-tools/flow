@@ -6,15 +6,14 @@ description: >
   (`/flow:retro 151 153 154`), or with no argument EVERY PR merged into the default
   branch since the last retro. It runs the whole close-out once for the group:
   (1) confirms each PR is actually merged with a MERGE-QUEUE-SAFE gate (a queued PR
-  that hasn't landed yet is "not merged YET", not a failure); (2) reconciles the
-  forward docs by calling /flow:land ONCE for the whole group, which opens a single
-  `docs: land #N …` PR; (3) synthesizes the merge-gate feedback window /flow:ship
-  structurally can't see (your review→iterate→merge comments) into user-scope agent
-  memory + the /flow:contribute queue; (4) safe-deletes each merged branch (remote
-  only when its tip still equals what the PR merged; never a branch checked out in
-  another worktree); (5) prints a ✅ safe to archive / 🚫 not safe verdict listing
-  every PR. Never merges. Trigger phrases: "retro", "run the retro", "close out
-  what merged", "merged — safe to archive?", "workspace retro", "/flow:retro".
+  that hasn't landed yet is "not merged YET", not a failure); (2) synthesizes the
+  merge-gate feedback window /flow:ship structurally can't see (your
+  review→iterate→merge comments) into user-scope agent memory + the /flow:contribute
+  queue; (3) safe-deletes each merged branch (remote only when its tip still equals
+  what the PR merged; never a branch checked out in another worktree); (4) prints a
+  ✅ safe to archive / 🚫 not safe verdict listing every PR. Opens no PR and never
+  merges. Trigger phrases: "retro", "run the retro", "close out what merged",
+  "merged — safe to archive?", "workspace retro", "/flow:retro".
   AUTO-INVOCATION: you MAY invoke this yourself when the user asks for a retro or
   close-out in words, or when the user tells you PRs have merged — or you have just
   helped land a batch and the merge is evident in the conversation or from `gh`.
@@ -38,44 +37,20 @@ archive?" — and does the close-out work that question implies.
 when the PR opens* — but your richest design-taste feedback lands *after*: you review
 the PR + walkthrough at the merge gate, comment, the agent iterates, you merge. That
 merge-gate window is structurally outside ship's synthesis, and there's no next ship
-on the branch to catch it (FB-0072). `/flow:retro` captures it. It also folds in
-the doc-currency reconciliation (`/flow:land`), the stale-branch cleanup, and the
-archive-safety check you'd otherwise do by hand.
+on the branch to catch it (FB-0072). `/flow:retro` captures it, along with the
+stale-branch cleanup and the archive-safety check you'd otherwise do by hand.
 
-**Why it takes a group.** A batch of merged PRs is one event, not N. Run once per PR, the
-close-out costs a prompt and a `docs: land` PR per merge, and those PRs all edit the same
-roadmap/plan lines. So the steps split by what they actually are: **shared work runs once
-per group** (the doc-currency PR, the feedback synthesis, the verdict) and **per-PR work runs
-per PR** (the merge check and the branch cleanup).
+**It writes nothing to the repo.** Docs need no pass after a merge: each PR carries its own
+record, history entry and release note, and a roadmap item is done when a merged history entry
+says `**Closes:** <item>`.
 
-**Composition, not combination (from #79; settled by FB-0077).** This skill delegates the
-doc-currency step to `/flow:land` rather than reimplementing reconciliation. `/flow:land`
-stays a narrow, independently-invocable skill (you can still run it alone after a GitHub-web
-merge with no local workspace); `/flow:retro` is the orchestrator that does the feedback
-+ cleanup + verdict around it. **The delegation is a real `Skill("flow:land")` call** — see §3.
+**Why it takes a group.** A batch of merged PRs is one event, not N. Shared work runs once per
+group (the feedback synthesis, the verdict); the merge check and the branch cleanup run per PR.
 
-That call took two tries to get right, and the history is the point. #79 specified it, but
-`/flow:land` carried `disable-model-invocation: true`, so the call was rejected at runtime and
-§3 degraded to its fallback on **every** run. FB-0074 caught that and added
-`evals/skill-composition-lint.py`, which fails on any skill calling a model-disabled
-target — the right detector. But it then satisfied its own lint the wrong way, by deleting the
-call and rewriting §3 as "hand it to the human." That conceded the composition instead of
-fixing it, and reduced this skill to a reminder to run another command. FB-0077 cleared the
-flag on `/flow:land` instead: the flag was redundant with `/flow:land`'s own §1a gate (it
-refuses any PR that is not already merged, and Claude cannot merge). The lint still runs
-and still passes — now because the composition is legal, not because the call was removed.
-
-**Why this skill is model-invocable too (v1.69.0).** FB-0077 kept `disable-model-invocation:
-true` here as "the human gate above `/flow:land`". In practice it only blocked the person it
-was meant to serve: a user who said "run the retro" in chat got a refused `Skill("flow:retro")`
-and had to type the slash command themselves, once per PR. The flag was never the guard.
-The guard is the same one that made `/flow:land`'s flag redundant — **§2 refuses every PR
-that is not merged, `/flow:land` §1a re-checks it, and nothing here can merge.** What a
-mistaken invocation can reach is a `docs: land` PR, memory entries, and the deletion of branches
-that §5 has proven are what the PR merged. All of it is reversible, none of it ships code. The
-risk the flag was standing in for — firing mid-loop, before a merge — is a *when* question the
-frontmatter could not answer anyway, so the AUTO-INVOCATION clause above states it in prose
-and `run_skill_composition_evals.py` pins that clause alongside the flag.
+**Why the model may invoke it.** The guard is §2, which refuses every PR that is not merged, not a
+frontmatter flag: a flag only blocked the person who said "run the retro" in chat. What a mistaken
+run can reach is memory entries and branches that §4 has proven are what the PR merged. The
+AUTO-INVOCATION clause says *when*, and `run_skill_composition_evals.py` pins it.
 
 ## Project context (resolved at invocation)
 
@@ -147,7 +122,7 @@ else
   MARKER="$(jq -r '.lastHarvestedPath // empty' flow.config.json 2>/dev/null | sed "s#^~#$HOME#")"
   [ -z "$MARKER" ] && MARKER="${FLOW_CONTRIB_DIR:-$HOME/.claude/plugins/data/flow/contributions}/last_harvested.json"
   WM="$(dirname "$MARKER")/last_retro.json"
-  LISTJSON=$(gh pr list --state merged --base "$DEFAULT_BRANCH" --limit 100 --json number,title,mergedAt,headRefName,isCrossRepository 2>/dev/null)
+  LISTJSON=$(gh pr list --state merged --base "$DEFAULT_BRANCH" --limit 100 --json number,mergedAt 2>/dev/null)
   # `gh pr list` orders by CREATION, so a long-lived PR merged recently can sit outside a full
   # page. Say so rather than let the watermark advance silently past it.
   [ "$(printf '%s' "$LISTJSON" | jq 'length' 2>/dev/null)" = "100" ] && echo "⚠️ [retro] 100 merged PRs came back (the page limit) — an older-created PR merged recently may be missing from the default group. Pass its number explicitly if so." >&2
@@ -162,7 +137,7 @@ fi
 ```
 
 Carry the printed list forward as `NUMS` — it is the group for every later step — and carry
-whether it was **explicit** or **default**: only a default run moves the watermark (§6b).
+whether it was **explicit** or **default**: only a default run moves the watermark (§5b).
 
 ## 2. Merge-detect — the MERGE-QUEUE-SAFE gate (BLOCKING on terminal, patient on transient)
 
@@ -232,8 +207,8 @@ if [ -z "$MERGED" ]; then
 fi
 ```
 
-Carry **`MERGED`** forward as the working group for §3–§6. `CLOSED` and `STILL_OPEN` are not
-close-out inputs; they go straight to the §6 verdict as PRs that are **not** closed out. A group
+Carry **`MERGED`** forward as the working group for §3–§5. `CLOSED` and `STILL_OPEN` are not
+close-out inputs; they go straight to the §5 verdict as PRs that are **not** closed out. A group
 of one PR behaves exactly as the single-PR skill always did: closed → BLOCKER, still-open →
 graceful exit.
 
@@ -242,80 +217,7 @@ you can trust the poll on a queue repo. A non-queue repo merges instantly, so `c
 returns `merged` on the first pass and the loop never sleeps. `postMergeWaitSeconds: 0`
 makes an OPEN PR give up immediately (fail-fast) instead of polling.
 
-## 3. Doc-currency — call `/flow:land` ONCE for the group (composition; FB-0077)
-
-Now that the merges are confirmed, the forward docs need reconciling: removing each finished item from
-the roadmap, marking each PR's plan block "merged (#N)", and opening a small
-`docs: land …` PR. That is exactly `/flow:land`'s job, and it takes the **whole list in one call**,
-producing **one** PR for the group. **Call it — do not reimplement it here**, do not call it once
-per PR, and do not degrade it into a note asking the human to run it themselves. This step is
-the reason `/flow:retro` is an orchestrator.
-
-First, find which PRs already have a landing PR (idempotent re-run, or the human ran `/flow:land`
-by hand). Match on the **title naming that number** — a group's PR names all of them — and only
-land the rest. A *closed-unmerged* landing PR does not count (an abandoned docs PR must not
-satisfy doc-currency forever); an open or merged one does:
-
-```sh
-NUMS='<MERGED from §2, space-separated>'
-TODO=""
-if [ -n "${CLAUDE_PLUGIN_ROOT:-}" ]; then H="${CLAUDE_PLUGIN_ROOT}/skills/retro/lib/merge-status.py"; else H="plugins/flow/skills/retro/lib/merge-status.py"; fi
-[ -f "$H" ] || { echo "⚠️ BLOCKER: retro helper not found at $H — reinstall the flow plugin." >&2; exit 1; }
-DEFAULT_BRANCH=$(git symbolic-ref refs/remotes/origin/HEAD 2>/dev/null | sed 's@^refs/remotes/origin/@@'); [ -z "$DEFAULT_BRANCH" ] && DEFAULT_BRANCH=$(jq -r '.defaultBranch // "main"' flow.config.json 2>/dev/null); [ -z "$DEFAULT_BRANCH" ] && DEFAULT_BRANCH=main
-# `landing-prs` owns the definition of "a PR /flow:land could have opened": same repo (not a fork), based
-# on the default branch, on a `land-<N>` head, titled `docs: land #…`, not closed. A title alone is writable
-# by anyone who can open a PR — naming #151 in one would otherwise mark #151 "already landed", skip the real
-# reconciliation, and advance the watermark past it. Its output is PROJECTED (`#N STATE url covers: #a #b`):
-# titles are written by whoever opened the PR and are never printed into this run.
-LANDING=$(gh pr list --search "docs: land in:title" --state all --limit 100 --json number,state,url,title,headRefName,baseRefName,isCrossRepository 2>/dev/null | python3 "$H" landing-prs --default-branch "$DEFAULT_BRANCH")
-while read -r N; do
-  [ -n "$N" ] || continue
-  HIT=$(printf '%s\n' "$LANDING" | grep -E "covers:.*#${N}( |$)" | head -1 | cut -d' ' -f3)
-  if [ -n "$HIT" ]; then echo "[retro] #$N already has a landing PR: $HIT — doc-currency satisfied."; else TODO="$TODO $N"; fi
-done <<EOF
-$(printf '%s' "$NUMS" | tr -s ' ,\n' '\n')
-EOF
-echo "[retro] to land:${TODO:- (none)}"
-```
-
-If `TODO` is empty, skip the call. Otherwise invoke it **once, passing every number in `TODO` as
-the skill's argument** — the same thing the human types as `/flow:land <PR#> <PR#> …`:
-
-```
-Skill("flow:land")   # argument: the TODO numbers from above, space-separated — never invoke this bare
-```
-
-The argument is load-bearing. Started without a number, `/flow:land` falls into its own Argument
-fallback: it guesses the most recent merged PR and then *stops to confirm with the human* —
-putting a prompt back into the orchestration this step exists to remove, and risking a land
-against the wrong PR.
-
-`/flow:land` re-verifies **every** merge itself (§1a) and refuses a dirty tree (§1b) before editing
-anything, so a mistaken number or a mid-loop invocation fails loudly there rather than
-corrupting the forward docs or disturbing uncommitted work.
-
-**It also leaves you on its own `<prefix>land-…` branch — it never switches back.** That is why
-§5 resolves each merged branch from `gh`, not from `git branch --show-current`.
-
-**Handling the result:**
-
-- **Succeeded** — record the `docs: land …` PR URL. It is still the human's to merge, so §6
-  names it as the one remaining action, not a completed step.
-- **Errored** — surface the error verbatim, record `doc-currency: NOT reconciled —
-  run '/flow:land <the TODO numbers>'`, and **continue** to §4 and §5; they are independent of
-  doc reconciliation. §6 treats it as a **🚫 not safe to archive** input, because the forward docs
-  still point at unmerged work.
-- **Rejected at runtime** (the call comes back refused rather than erroring inside the skill) —
-  that means `/flow:land`'s `disable-model-invocation` flag has been re-set to `true`,
-  reintroducing the exact FB-0074/FB-0077 defect. Say so explicitly rather than quietly falling
-  back: name the flag as the cause and carry the outstanding items as in the errored case. That is
-  a flow bug, not a repo problem — it should have been caught by CI.
-
-`/flow:land` remains a narrow, independently-invocable skill — the human can still run it
-alone after a GitHub-web merge with no local workspace. Calling it here does not consume
-that; it just stops this close-out from asking the human to do what it can do itself.
-
-## 4. Merge-gate feedback synthesis (the delta window) — ONCE, USER-SCOPE STORES ONLY (v1)
+## 3. Merge-gate feedback synthesis (the delta window) — ONCE, USER-SCOPE STORES ONLY (v1)
 
 Capture the feedback from the window ship couldn't see — your merge-gate review → iterate
 → merge comments on **this group's branches** since the last ship. It runs **once for the
@@ -334,7 +236,7 @@ resolution is deferred to v1b. A group merged in a session that did not witness 
 conversations (an orchestrator closing out PRs its workers shipped) will usually pre-scan to
 "no signal" — that is the honest answer, not an error.
 
-**4a — agent failure-pattern memory** (mirror `/flow:ship` Step 4b): run the corpus health
+**3a — agent failure-pattern memory** (mirror `/flow:ship` Step 4b): run the corpus health
 check, apply the source-diversity bar, and write/refresh entries under
 `~/.claude/projects/<canonical>/memory/`, matching before writing (dedup, not duplicate):
 
@@ -342,7 +244,7 @@ check, apply the source-diversity bar, and write/refresh entries under
 node "${CLAUDE_PLUGIN_ROOT}/tools/memory/check.mjs" 2>/dev/null || true
 ```
 
-**4b — flow-generalizable lesson harvest** (mirror `/flow:ship` Step 4c): the same pre-scan
+**3b — flow-generalizable lesson harvest** (mirror `/flow:ship` Step 4c): the same pre-scan
 → enqueue → mark path into the cross-project `/flow:contribute` queue. The pre-scan makes a
 window with no merge-gate signal ~free.
 
@@ -364,13 +266,13 @@ signal — synthesis skipped` and advance the watermark anyway:
 python3 "$S/harvest_lesson.py" mark --marker-file "$MARKER"
 ```
 
-(That watermark is the **transcript** window — a different thing from the §1b/§6b PR watermark,
+(That watermark is the **transcript** window — a different thing from the §1b/§5b PR watermark,
 which lives in a sibling file. The two never share a key.)
 
 Emit one honest line either way (never silent): `[retro] merge-gate synthesis: M memory
 entr(ies), F queued contribution(s)` or the skipped line.
 
-## 5. Stale-branch cleanup — per PR (gated on the §2 merge confirmation)
+## 4. Stale-branch cleanup — per PR (gated on the §2 merge confirmation)
 
 For each PR in `MERGED`, decide with the helper and then act on its verdict. The helper
 **decides and never deletes**; this block executes only what it approved. Use the **safe** delete
@@ -393,11 +295,8 @@ Three facts shape this step, each learned from a real batch:
   verdicts are skipped and *named*, never touched. In a batch this is the common case: the
   orchestrator's own worktrees are exactly where the merged branches are still checked out.
 
-**Resolve each branch from the PR, NOT from `git branch --show-current` (FB-0077).** §3 really
-calls `/flow:land`, which checks out its own `<prefix>land-…` branch and does not switch back —
-so by now `--show-current` returns **land's** branch. Deleting that would delete the head branch
-of the `docs: land` PR §3 just opened, which makes GitHub **close that PR**. The helper takes the
-name from `gh`'s `headRefName`.
+**Resolve each branch from the PR, not from `git branch --show-current`:** the current branch is
+whatever this session happens to be on. The helper takes the name from `gh`'s `headRefName`.
 
 A merged PR's branch can also be the **base of another open PR** (a stacked PR whose parent just
 landed — see workflow.md § "Stacked PRs"). Deleting the head would retarget or close the child, so
@@ -500,63 +399,41 @@ EOF
 
 Note this often runs inside a **linked git worktree** — if the default branch is checked out in
 the primary worktree, a `current` verdict cannot be acted on and takes the "left in place" path
-(which is why §6's verdict must reflect what was actually deleted, not assume it).
+(which is why §5's verdict must reflect what was actually deleted, not assume it).
 
-## 6. Archive-safety verdict — the answer to "safe to archive?"
+## 5. Archive-safety verdict — the answer to "safe to archive?"
 
-The verdict is the whole point of the skill, so it must be honest about the **entire** close-out,
-not just git state, and it covers **every PR in the group** — including the ones §2 left out.
-**Do NOT print a blanket success string** — §3 (`/flow:land`) and §5 (cleanup) both have
-non-fatal failure paths that fall through to here (squash-merged branches that `-d` refuses
-especially — in a batch that is *most* of them), so a fixed "✅ … branches cleaned" can directly
-contradict a warning printed seconds earlier. Assemble the verdict from FOUR inputs you have in hand:
+The verdict covers **every PR in the group**, including the ones §2 left out. **Do NOT print a
+blanket success string**: §4 has failure paths that fall through to here (in a batch of squash
+merges, `-d` refuses *most* branches), so a fixed "✅ … branches cleaned" can contradict a warning
+printed seconds earlier. Assemble it from three inputs:
 
-1. **Git-state (deterministic, from the helper)** — any uncommitted / unpushed / stray-untracked
+1. **Git state (deterministic, from the helper)** — any uncommitted / unpushed / stray-untracked
    work archiving *this worktree* would lose. It names each reason and never deletes anything:
    ```sh
    if [ -n "${CLAUDE_PLUGIN_ROOT:-}" ]; then H="${CLAUDE_PLUGIN_ROOT}/skills/retro/lib/merge-status.py"; else H="plugins/flow/skills/retro/lib/merge-status.py"; fi
    [ -f "$H" ] || { echo "⚠️ BLOCKER: retro helper not found at $H — reinstall the flow plugin." >&2; exit 1; }
    python3 "$H" archive-check    # prints `safe` (exit 0) or `not-safe: <reason(s)>` (exit 1)
    ```
-2. **Branch cleanup (from §5, which you just ran)** — per PR, did §5 delete the local and remote
+2. **Branch cleanup (from §4, which you just ran)** — per PR, did §4 delete the local and remote
    branches, or leave them (squash-merge refusal, another worktree, moved remote, open dependent)?
-   A left branch means cleanup is still owed, and *which* branch and *why* is the actionable part.
-3. **Doc-currency (from §3)** — branch on what §3 actually did this run, then confirm it against
-   the repo rather than trusting the call's own report:
-   ```sh
-   if [ -n "${CLAUDE_PLUGIN_ROOT:-}" ]; then H="${CLAUDE_PLUGIN_ROOT}/skills/retro/lib/merge-status.py"; else H="plugins/flow/skills/retro/lib/merge-status.py"; fi
-   DEFAULT_BRANCH=$(git symbolic-ref refs/remotes/origin/HEAD 2>/dev/null | sed 's@^refs/remotes/origin/@@'); [ -z "$DEFAULT_BRANCH" ] && DEFAULT_BRANCH=main
-   gh pr list --search "docs: land in:title" --state all --json number,url,state,title,headRefName,baseRefName,isCrossRepository 2>/dev/null \
-     | python3 "$H" landing-prs --default-branch "$DEFAULT_BRANCH"
-   ```
-   Same helper subcommand as §3 (one definition of "landing PR"), and its output is **projected**: PR
-   titles are written by whoever opened the PR, so they are never printed raw into this run — only the
-   numbers they name. (A closed landing PR is not listed: it does not count as doc-currency.)
-   For each merged PR: a landing PR whose title names it exists ⇒ that PR is the human's **one
-   remaining merge** — name it with its URL (a group usually has exactly one). Merged already ⇒
-   doc-currency is fully satisfied for it. §3 errored or was rejected, and no such PR names it ⇒
-   docs were **never reconciled** for it and `/flow:land <PR#>` is still owed. A §3 that reported
-   success with no PR to show for it is a contradiction — report the contradiction, don't pick the
-   flattering side.
-4. **PRs not closed out (from §2)** — each `CLOSED` or still-open PR is a `🚫` item by itself: it
-   was left out of every step above. Likewise, if §1b's selection said `N more merged PR(s) beyond the
-   cap`, the group is not complete: that is a `🚫` item (`N more merged PRs waiting — re-run`), never a ✅.
+   Name *which* branch and *why*.
+3. **PRs not closed out (from §2)** — each `CLOSED` or still-open PR is a `🚫` item by itself.
+   Likewise, if §1b said `N more merged PR(s) beyond the cap`, the group is not complete: that is a
+   `🚫` item (`N more merged PRs waiting — re-run`), never a ✅.
 
-**Assemble:** print `✅ safe to archive` ONLY when ALL hold — git-state `safe`; §5 left no local
-branch behind for a PR in `MERGED`; every merged PR has a landing PR that is merged (or that you
-name as the human's one remaining merge); and §2 left nothing out. Otherwise print
-`🚫 not fully closed out —` and the SPECIFIC leftover(s), each naming its PR: the git-state
-reason(s); `local branch <name> (#N) left in place — <why>`; `doc-currency NOT reconciled for #N —
-run '/flow:land N'`; `docs: land PR #M still open — your merge`; `#N still open / closed unmerged`.
-**Never claim a step happened that didn't** — the ✅ line is the single most-read output; it must
-not lie on the path the design highlights.
+**Assemble:** print `✅ safe to archive` ONLY when ALL hold — git state `safe`; §4 left no local
+branch behind for a PR in `MERGED`; and §2 left nothing out. Otherwise print
+`🚫 not fully closed out —` and each SPECIFIC leftover with its PR: the git-state reason(s);
+`local branch <name> (#N) left in place — <why>`; `#N still open / closed unmerged`.
+**Never claim a step happened that didn't.**
 
-### 6b. Advance the retro watermark (default-group runs only)
+### 5b. Advance the retro watermark (default-group runs only)
 
 Move the per-repo watermark past this group so the next bare `/flow:retro` starts after it —
-**only** when this run's group was the **default** one (not an explicit list) **and** every PR in
-`MERGED` is doc-currency-satisfied **and** §2 left nothing out **and** §1b did not warn that the page of merged PRs was full (a full page can omit an older-created PR, and advancing would drop it for good). Advancing past a PR whose docs were
-never reconciled would drop it from the next default group; not advancing costs only a harmless,
+**only** when this run's group was the **default** one (not an explicit list) **and** §2 left
+nothing out **and** §1b did not warn that the page of merged PRs was full (a full page can omit an
+older-created PR, and advancing would drop it for good). Not advancing costs only a harmless,
 idempotent re-pick. An explicit-list run never moves it: a hand-picked subset says nothing about
 the PRs it skipped. Skip this block otherwise.
 
@@ -576,34 +453,23 @@ EOF
 [ -n "$REPO" ] && printf '%s' "$CLOSED_JSON" | jq -s '.' | python3 "$H" advance --watermark-file "$WM" --repo "$REPO"
 ```
 
-## 7. Hand off
+## 6. Hand off
 
 **Lead with the verdict.** The reader's question at this moment is one question — "am I done?" —
 so answer it on the first line, before any detail: `✅ #151 #153 #154 closed out — nothing left.`
-or `🚫 9 merged — 2 things left: merge docs PR #M <url>; 3 local branches left behind`. The 🚫
-list names **actions the human must take**, not steps that ran.
+or `🚫 9 merged — 3 local branches left behind: <names>`. The 🚫 list names **actions the human
+must take**, not steps that ran.
 
 Then the detail block — **one line per PR** where the answer differs by PR (merge status, branch
-outcome), **one line** where the step ran once for the group (the doc-currency PR URL, the
-feedback-synthesis line, the git-state reasoning), each reflecting what ACTUALLY happened this run.
-`run /flow:land <PR#>` is an explicit next action when §3 errored or was rejected — never imply
-either happened when it didn't. **Do not merge anything** — `/flow:land`'s docs PR is the
-human's to merge.
+outcome), **one line** where the step ran once for the group (the feedback synthesis, the git
+state), each reflecting what ACTUALLY happened this run. **Do not merge anything.**
 
 ## Gotchas
 
 - **Merge queue = wait, not fail.** The single most important behavior: a queued-but-unlanded
   PR is `open` → poll, never `terminal`. Only a `CLOSED`-unmerged PR fails loud — and in a group it
   fails *that PR*, not the run.
-- **One run, one group.** Never loop the whole skill per PR. The doc-currency PR, the synthesis and
-  the verdict are group-level; running them per PR is the chore this skill was changed to remove, and
-  N `docs: land` PRs edit the same lines and conflict with each other.
-- **Composition is a real `Skill()` call (FB-0077).** Delegate doc reconciliation to
-  `/flow:land`; never reimplement it here (FB-0010 fan-out + the compose-not-combine decision),
-  and never downgrade it to "ask the human to run it" — that is what made this skill a reminder
-  instead of an orchestrator. `/flow:land` is model-invocable *because* its own §1a merged-PR
-  gate is the real guard; `evals/skill-composition-lint.py` keeps the call legal, and
-  `run_skill_composition_evals.py` fails if the flag comes back.
+- **One run, one group.** Never loop the whole skill per PR.
 - **This skill is model-invocable; the AUTO-INVOCATION clause is the only thing saying when.**
   The merge gate bounds *what* it can touch (merged PRs only), but nothing mechanical stops a
   premature call — only the clause does. Do not fire it at the end of `/flow:ship` (the PR is open)
@@ -618,15 +484,14 @@ human's to merge.
 - **v1 writes user-scope only.** No `feedbackPath` repo-doc write; content-match dedup makes an
   overlapping window safe without a transcript watermark (both the transcript watermark + repo-doc
   FB-inbox are v1b).
-- **Idempotent.** A re-run after a partial close-out is safe: §3 detects an existing `docs: land`
-  PR for each number instead of re-asking for one, dedup absorbs re-synthesis, and a branch delete
-  is skipped if already gone.
+- **Idempotent.** A re-run after a partial close-out is safe: dedup absorbs re-synthesis, and a
+  branch delete is skipped if already gone.
 
 ## Config slots used
 
 | Slot | Default | Used in |
 |---|---|---|
 | `flow.config.json.postMergeWaitSeconds` | `150` (`0` = fail-fast) | §2 merge-detect poll cap (one cap for the whole group) |
-| `flow.config.json.defaultBranch` | `git symbolic-ref` → `main` | §1b default group, §5 cleanup target |
-| `flow.config.json.contributionsQueuePath` | `~/.claude/plugins/data/flow/contributions` | §1b/§4b/§6b directory for the markers |
-| `flow.config.json.lastHarvestedPath` | `…/contributions/last_harvested.json` | §4b harvest watermark; §1b/§6b put `last_retro.json` beside it |
+| `flow.config.json.defaultBranch` | `git symbolic-ref` → `main` | §1b default group, §4 cleanup target |
+| `flow.config.json.contributionsQueuePath` | `~/.claude/plugins/data/flow/contributions` | §1b/§3b/§5b directory for the markers |
+| `flow.config.json.lastHarvestedPath` | `…/contributions/last_harvested.json` | §3b harvest watermark; §1b/§5b put `last_retro.json` beside it |

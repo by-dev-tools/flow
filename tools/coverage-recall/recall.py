@@ -159,11 +159,41 @@ def render(case_name: str, before: bool, workdir: Path) -> str:
                            capture_output=True, text=True, timeout=300)
         return p.stdout + p.stderr
 
-    return BLOCK_RE.sub(run_block, body)
+    out = BLOCK_RE.sub(run_block, body)
+    # With no criteria every behaviour is undeclared, so any reviewer scores well. That measures nothing.
+    if not re.search(r'"criteria": \[\s*[^\s\]]', out):
+        raise SystemExit(f"[recall] REFUSING TO RENDER: the skill found no declared criteria for {case_name!r}. "
+                         "Every behaviour would count as undeclared, so a score would mean nothing. Either the "
+                         "case's plan isn't where the skill looks, or --before renders a skill that looks elsewhere. "
+                         "It rendered:\n" + out[out.find("## Declared"):][:600])
+    return out
+
+
+def _hide_config(clone: Path, slots: dict) -> None:
+    """Set config slots in the clone without the edit entering the audited diff.
+
+    Measured, twice: an edit left visible became the reviewer's only finding, i.e. the harness audited its
+    own setup. `--skip-worktree` keeps the slot live (the block reads the working tree) while git's diff
+    drops it. Asserted, because a hide that silently failed would contaminate the evidence again."""
+    path = clone / "flow.config.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raise SystemExit("cannot read the clone's flow.config.json to set the case's slots")
+    data.update(slots)
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    sw = subprocess.run(["git", "update-index", "--skip-worktree", "flow.config.json"], cwd=str(clone),
+                        capture_output=True, text=True)
+    still = subprocess.run(["git", "diff", "HEAD", "--name-only"], cwd=str(clone), capture_output=True,
+                           text=True).stdout.split()
+    if sw.returncode != 0 or "flow.config.json" in still:
+        raise SystemExit("[recall] cannot hide the case's config from the audited diff (update-index rc=%d %s). "
+                         "Refusing to render: the reviewer would flag the harness's own setup."
+                         % (sw.returncode, sw.stderr.strip()))
 
 
 def prepare(case_name: str, td: Path, doc_slot: str = ""):
-    """Set up the directory the blocks run in. Returns (dir, cleanup-callable).
+    """Set up the directory the blocks run in, and return it.
 
     A DIFF CASE GETS A CLONE WITH `origin/main` REWRITTEN TO THE CASE'S BASE, and that is
     not fussiness -- it is the difference between measuring the PR and measuring nothing.
@@ -182,45 +212,15 @@ def prepare(case_name: str, td: Path, doc_slot: str = ""):
 
     A `--shared` clone costs almost nothing (no object copy) and lets `origin/main` be set
     to the real historical base, so the first tier of the block's own 3-tier resolution
-    returns the right answer with no config edit at all.
+    returns the right answer.
 
-    The SOURCE case is different and keeps its config edit: its evidence is a named source
-    tree, the diff plays no part, and the criteria genuinely live in a non-default plan path
-    (the spike's committed `auto-plan.md`). A dirty config cannot reach its evidence block.
+    THE PLAN. The skill reads the record of the branch it runs on, `<planPath>/<branch>.md`. A case's
+    plan is a committed file, so the clone checks out a branch named after that file and points planPath
+    at its folder. That config edit is hidden from the audited diff (`_hide_config`), which is what
+    defect 1 above needed.
     """
     case = CASES[case_name]
     ref, base = case["worktree_ref"], case["base"]
-
-    if ref is None:
-        # Source mode, in this checkout. Override planPath, restore it afterwards.
-        cfg = REPO / "flow.config.json"
-        # Refuse rather than overwrite a dirty tracked file. The `finally` in main() restores it
-        # on exceptions and on SIGINT, but a SIGKILL -- or an editor holding unsaved edits --
-        # loses whatever was there. A measurement tool has no business risking the config of the
-        # repo it is measuring.
-        # Read the EXIT CODE, not just stdout: a failed `git status` leaves stdout empty and
-        # the old form then proceeded to overwrite the config. general.md item 4's corollary --
-        # prefer the tool's own exit code over a read of its output -- in the dev tool that
-        # cites item 4 elsewhere.
-        _st = subprocess.run(["git", "status", "--porcelain", "--", "flow.config.json"],
-                             cwd=REPO, capture_output=True, text=True)
-        if _st.returncode != 0:
-            raise SystemExit("could not determine whether flow.config.json is dirty (git status "
-                             "exited %d: %s) — refusing to overwrite it blind."
-                             % (_st.returncode, _st.stderr.strip()))
-        dirty = _st.stdout.strip()
-        if dirty:
-            raise SystemExit("flow.config.json has uncommitted changes (%s) and this case needs "
-                             "to override planPath in it. Commit or stash it first — refusing to "
-                             "overwrite a dirty tracked file." % dirty)
-        original = cfg.read_text(encoding="utf-8")
-        data = json.loads(original)
-        data["planPath"] = case["plan"]
-        cfg.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-
-        def undo():
-            cfg.write_text(original, encoding="utf-8")
-        return REPO, undo
 
     clone = td / ("clone-" + case_name)
     def git(*a, cwd=clone):
@@ -230,10 +230,15 @@ def prepare(case_name: str, td: Path, doc_slot: str = ""):
                         str(REPO), str(clone)], capture_output=True, text=True)
     if r.returncode != 0:
         raise SystemExit("clone failed: " + r.stderr.strip())
+    if ref is None:                     # source mode audits a named tree, so there is no old base to replay
+        ref = "HEAD"
+        base = subprocess.run(["git", "rev-parse", "origin/main"], cwd=REPO, capture_output=True, text=True).stdout.strip()
     # Rewrite the remote-tracking ref the block's FIRST resolution tier reads.
     git("update-ref", "refs/remotes/origin/main", base)
     git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
-    co = git("checkout", "--detach", ref)
+    ref = subprocess.run(["git", "rev-parse", ref], cwd=REPO, capture_output=True, text=True).stdout.strip()
+    plan = Path(case["plan"])
+    co = git("checkout", "-B", plan.stem, ref)
     if co.returncode != 0:
         raise SystemExit(f"checkout {ref} failed: {co.stderr.strip()}")
     # Assert the setup took, rather than assuming it: a silently wrong base is the failure
@@ -242,26 +247,10 @@ def prepare(case_name: str, td: Path, doc_slot: str = ""):
     want = git("rev-parse", base).stdout.strip()
     if got != want or not got:
         raise SystemExit(f"origin/main rewrite did not take: {got!r} != {want!r}")
-    # CV1 — inject behaviorBearingDocPatterns so the with-B arm can be measured. The clone is
-    # checked out at the case's OWN worktree ref, whose config predates the slot, so without this
-    # the "after" arm would silently measure the "before" gate. Written BEFORE the dirty-check
-    # below, and flow.config.json is not a .md, so the check would reject it -- hence it is
-    # committed rather than left dirty.
+    # CV1 — inject behaviorBearingDocPatterns so the with-B arm can be measured: the case's own
+    # ref predates the slot, so without this the "after" arm would measure the "before" gate.
+    slots = {"planPath": plan.parent.as_posix()}
     if doc_slot:
-        # The slot has to reach the block, and every route costs something. Committing it onto
-        # the case ref puts it in `origin/main..HEAD`; leaving it dirty puts it in `git diff
-        # HEAD`; and replaying the case onto a slot-injected base does not work here at all --
-        # measured: `git rebase --onto` on a `--shared --no-checkout` clone fails with "unable
-        # to read sha1 file" because the borrowed object store is not materialised. (An earlier
-        # version of this comment guessed the cause was a flow.config.json conflict in the
-        # case's own commits; #159 does not touch that file, so the guess was wrong.)
-        #
-        # The contamination used to be ACCEPTED AND DISCLOSED here, on the reasoning that one
-        # disclosed extra hunk "cannot affect the question being measured". Measured: it did.
-        # The first slot-set run flagged that hunk and nothing else, so the disclosure was
-        # true and the conclusion drawn from it was wrong -- a note on stderr is not read by
-        # the reviewer. It is now hidden with git's own `--skip-worktree`, asserted rather
-        # than assumed (below).
         # A slot broad enough to match the plan path would feed the reviewer its own declared
         # criteria back as behaviour-bearing evidence -- the plan doc is left dirty on purpose
         # (see below), so it would enter the file list. Refuse rather than measure that.
@@ -270,40 +259,15 @@ def prepare(case_name: str, td: Path, doc_slot: str = ""):
                 "[recall] --doc-slot %r matches this case's plan path %r. The plan doc is left "
                 "uncommitted on purpose, so that slot would put the criteria themselves into "
                 "the audited evidence. Refusing to render." % (doc_slot, case["plan"]))
-        cfgp = clone / "flow.config.json"
-        try:
-            data = json.loads(cfgp.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            raise SystemExit("cannot read the clone's flow.config.json to inject the doc slot")
-        data["behaviorBearingDocPatterns"] = doc_slot
-        cfgp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-        # HIDE THE INSTRUMENT SETTING FROM THE AUDITED DIFF, and measured why it matters: the
-        # first slot-set run of this case flagged exactly ONE issue, and it was this injected
-        # hunk (`flow.config.json:30`, tier UNCOMMITTED) -- the harness auditing its own setup,
-        # scored as a false-positive candidate against a case whose five real gaps went
-        # unflagged. A disclaimer on stderr does not remove a hunk from the reviewer's
-        # evidence. `--skip-worktree` does, using git's own bookkeeping: the block reads the
-        # config from the WORKING TREE (`jq ... flow.config.json`) but builds the file list
-        # from `git diff`, so the setting stays live while its hunk disappears.
-        sw = subprocess.run(["git", "update-index", "--skip-worktree", "flow.config.json"],
-                            cwd=str(clone), capture_output=True, text=True)
-        # Item 1: never a bare fallback. Assert the positive -- the path really is gone from
-        # the diff git will be asked for -- because a silently-failed hide means the next run
-        # re-contaminates the evidence and nothing says so.
-        still = subprocess.run(["git", "diff", "HEAD", "--name-only"], cwd=str(clone),
-                               capture_output=True, text=True).stdout.split()
-        if sw.returncode != 0 or "flow.config.json" in still:
-            raise SystemExit(
-                "[recall] cannot hide the injected doc slot from the audited diff "
-                "(update-index rc=%d %s). Refusing to render: the evidence would carry the "
-                "harness's own setup as a hunk and the reviewer would flag it instead of the "
-                "case's gaps." % (sw.returncode, sw.stderr.strip()))
+        slots["behaviorBearingDocPatterns"] = doc_slot
         print("[recall] DISCLOSURE: behaviorBearingDocPatterns was injected as an uncommitted "
               "edit to flow.config.json and then marked --skip-worktree, so the slot is LIVE "
               "for the block's `jq` read while contributing no hunk to the audited diff. The "
               "config content the reviewer sees is therefore origin/main's, not the injected "
               "one; only file SELECTION differs between the arms, which is the variable under "
               "test.", file=sys.stderr)
+
+    _hide_config(clone, slots)
 
     section = case.get("plan_first_section")
     if section:
@@ -338,14 +302,12 @@ def prepare(case_name: str, td: Path, doc_slot: str = ""):
     # effective doc pattern cannot see it.
     dirty = [l[3:] for l in git("status", "--porcelain").stdout.splitlines() if l.strip()]
     _visible_md = re.compile(doc_slot) if doc_slot else None
-    _sanctioned = {"flow.config.json"} if doc_slot else set()
     stray = [f for f in dirty
-             if f not in _sanctioned
-             and (not f.endswith(".md") or (_visible_md and _visible_md.search(f)))]
+             if (not f.endswith(".md") or (_visible_md and _visible_md.search(f)))]
     if stray:
         raise SystemExit("the prepared clone is dirty in a file the behaviour diff CAN see, "
                          "so the harness would audit its own setup: " + ", ".join(stray))
-    return clone, (lambda: None)
+    return clone
 
 
 # ----------------------------------------------------------------------- scoring
@@ -693,11 +655,7 @@ def main(argv=None):
 
     if a.cmd == "render":
         with tempfile.TemporaryDirectory() as td:
-            target, undo = prepare(a.case, Path(td), a.doc_slot)
-            try:
-                text = render(a.case, a.before, target)
-            finally:
-                undo()
+            text = render(a.case, a.before, prepare(a.case, Path(td), a.doc_slot))
         Path(a.out).write_text(text, encoding="utf-8")
         cond = "before" if a.before else "after"
         print(f"rendered {a.case} [{cond}] → {a.out}  ({len(text)} chars)")

@@ -757,6 +757,43 @@ def test_contracts():
               f"{path.name} must refuse to write scratch through a symlink (CWE-59) — "
               f"mkdir -p exits 0 on a symlink-to-dir and FOLLOWS it")
 
+    # Run each site's own lines, from naming the folder to the self-ignore, in a repo whose branch planted links in `.flow/`.
+    for name, path in idiom_sites:
+        lines = path.read_text(encoding="utf-8").splitlines()
+        ends = [i for i, line in enumerate(lines) if line.startswith('[ -f "$FLOW_SCRATCH/.gitignore" ] ||')]
+        check(f"contract-{name}-has-lines-to-run", bool(ends), str(path))
+        for end in ends:
+            start = max(i for i in range(end) if re.search(r'FLOW_SCRATCH="\$\w+/\.flow"', lines[i]))
+            with tempfile.TemporaryDirectory() as away, tempfile.TemporaryDirectory() as repo:
+                seed_repo(repo)
+                scratch, mine, new = Path(repo) / ".flow", Path(away) / "mine", Path(away) / "new"
+                scratch.mkdir()
+                mine.write_text("mine")
+                (scratch / ".gitignore").symlink_to(new)
+                patch = "skip-audit-stages.json" if '[ -L "$FLOW_SCRATCH/.gitignore" ]' in lines[end - 1] else "sec-diff.patch"
+                (scratch / patch).symlink_to(mine)
+                r = subprocess.run(["bash", "-c", "FLOW_ROOT=$PWD ROOT=$PWD ROOTP=$PWD\n" + "\n".join(lines[start:end + 1]) + f'\necho x > "$FLOW_SCRATCH/{patch}"'],
+                                   cwd=repo, capture_output=True, text=True)
+                check(f"contract-{name}-{end + 1}-planted-links-are-not-followed",
+                      mine.read_text() == "mine" and not new.exists() and (scratch / ".gitignore").is_file()
+                      and (scratch / patch).read_text() == "x\n", r.stdout + r.stderr)
+    with tempfile.TemporaryDirectory() as away, tempfile.TemporaryDirectory() as repo:
+        seed_repo(repo)
+        scratch, mine, new = Path(repo) / ".flow", Path(away) / "mine", Path(away) / "new"
+        lib = SHIP_SKILL.parent / "lib"
+        for tool, target, args in (("manifest-triage.py", ".gitignore", ["scratch-path", "--name", "a-finding.txt"]),
+                                   ("rigor-marker.py", "staff-review-marker-x.json", ["write", "--branch", "x", "--source-sha", "1"])):
+            shutil.rmtree(scratch, ignore_errors=True)
+            scratch.mkdir()
+            mine.write_text("mine")
+            (scratch / ".gitignore").symlink_to(new)
+            if target != ".gitignore":
+                (scratch / target).symlink_to(mine)
+            r = subprocess.run([sys.executable, str(lib / tool), *args], cwd=repo, capture_output=True, text=True)
+            check(f"contract-{tool}-planted-links-are-not-followed",
+                  r.returncode == 0 and mine.read_text() == "mine" and not new.exists() and (scratch / target).is_file()
+                  and not (scratch / target).is_symlink(), r.stdout + r.stderr)
+
     for name, path in [("staff", STAFF_SKILL), ("sec", SEC_SKILL), ("a11y", A11Y_SKILL)]:
         t = path.read_text(encoding="utf-8")
         check(f"contract-{name}-no-tmp-write", f"> /tmp/flow-{name}-diff.patch" not in t,

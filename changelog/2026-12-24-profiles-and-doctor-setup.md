@@ -11,9 +11,6 @@ You can now use flow in a repo where its files don't belong, such as one at work
   `~/.claude/skills/`. A repo's own `flow.config.json` still wins.
 - **With no config and no page, flow asks where docs go** instead of assuming `dev-docs/`.
 
-**Not ready yet:** `/flow:ship`, `/flow:ship-spike` and `/flow:land` don't follow the page, and may commit docs to the
-repo. Don't run them there.
-
 **Breaking changes:**
 
 - A repo with no `flow.config.json` used to get docs under `dev-docs/`. Flow now asks first. To keep the old

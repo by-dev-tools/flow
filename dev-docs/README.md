@@ -10,7 +10,8 @@ This file exists because point-in-time docs get buried by default: `CLAUDE.md`'s
 
 | Doc | Purpose |
 |---|---|
-| [`plan.md`](plan.md) | Current focus, active work items, handoff notes |
+| [`plan/`](plan/) | **Feature records, one per branch:** the plan, approvals, results, decisions, and what happens next. `python3 plugins/flow/skills/flow/lib/record.py list` shows what is in flight |
+| [`plan.md`](plan.md) | Archive of plans up to December 2026. Nothing reads it |
 | [`roadmap.md`](roadmap.md) | Now / Next / Later / § Exploration |
 | [`history/`](history/) | Per-PR decision log — what, why, tradeoffs. **One file per entry** (`YYYY-MM-DD-<slug>.md`), v1.40.0. `ls -r` for newest-first; there is no rollup and no index by design — `ls` is the index |
 | [`feedback/`](feedback/) | Synthesized user corrections. **One file per entry** (`YYYY-MM-DD-<slug>.md`), cited by filename. Entries up to `FB-0148` keep their numbered names |

@@ -5,14 +5,12 @@ This reads the write table out of `/flow:ship` Step 5 (`<!-- flow:doc-writes -->
 it in a real git repo, and merges both orders. Changing a rule in the table changes what is played,
 so the table is what is tested. It cannot test that an agent obeys the table.
 
-Known gap, on purpose: two branches that each ADD a plan block at the same spot still conflict. The
-fixture gives both PRs a block that is already on main, which is the only case Step 5 writes.
-
 Deletion criterion (FB-0088): delete with the write table, when a project's docs move to a sink that
 is not files in the repo.
 """
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -39,6 +37,7 @@ def check(name, ok, detail=""):
 
 PATHS = {"historyPath": "docs/history", "feedbackPath": "docs/feedback", "changelogPath": "changelog",
          "planPath": "docs/plan.md", "specPath": "docs/spec.md", "roadmapPath": "docs/roadmap.md"}
+RECORD = FLOW / "skills/flow/lib/record.py"
 FAR = "\n".join(f"unrelated line {i}" for i in range(12))
 
 
@@ -46,7 +45,8 @@ def base_files():
     owned = "\n\n".join(f"### {w}\n- [ ] {w} works\nStatus: open\n\n{FAR}" for w in ("alpha", "beta"))
     return {"docs/history/README.md": "h\n", "docs/feedback/README.md": "f\n",
             "changelog/README.md": "c\n", "docs/plan.md": f"# Plan\n\n{owned}\n",
-            "docs/spec.md": f"# Spec\n\n{owned}\n", "docs/roadmap.md": f"# Roadmap\n\n## Now\n\n{FAR}\n"}
+            "docs/spec.md": f"# Spec\n\n{owned}\n", "docs/roadmap.md": f"# Roadmap\n\n## Now\n\n{FAR}\n",
+            "flow.config.json": json.dumps({"defaultBranch": "main", **PATHS})}
 
 
 def write_table():
@@ -63,6 +63,11 @@ def play(root, who, rules):
         if rule == "new-file":
             out[f"{path}/2026-01-02-{who}.md"] = f"## 2026-01-02 — {who}\n"
             continue
+        if rule == "own-file":                  # the script picks the name, from the branch
+            rel = subprocess.run([sys.executable, str(RECORD), "path"], cwd=root, capture_output=True,
+                                 text=True).stdout.strip()
+            out[rel] = f"# {who}\n\nBranch: {who}\nNext: shipped by {who}\n"
+            continue
         text = (root / path).read_text() if (root / path).is_file() else ""
         if rule == "own-lines":
             out[path] = text.replace(f"- [ ] {who} works\nStatus: open",
@@ -70,6 +75,8 @@ def play(root, who, rules):
             assert out[path] != text, (slot, who)
         elif rule == "prepend-headline":        # what Step 5a used to do to the roadmap
             out[path] = text.replace("## Now\n\n", f"## Now\n\n**Just shipped:** {who}\n\n")
+        elif rule == "new-block":               # what planning in one shared file used to do
+            out[path] = text.replace("# Plan\n\n", f"# Plan\n\n### {who}'s new work\n- [ ] it works\n\n")
         elif rule == "next-number":             # what Step 4a used to do for feedback
             out[f"{path}/FB-0147.md"] = f"### FB-0147: {who}\n"
         elif rule != "untouched":
@@ -104,14 +111,16 @@ def test_two_prs_merge_in_either_order():
         check(f"no-conflict-{order[0]}-first", not conflicted, f"rules {rules}")
         new = {f"{PATHS[s]}/2026-01-02-{w}.md" for s, r in rules.items() if r == "new-file" for w in order}
         check(f"both-entries-survive-{order[0]}-first", len(new) == 6 and new <= set(files), sorted(files))
-        for slot in ("planPath", "specPath"):
-            check(f"both-edits-survive-{slot}-{order[0]}-first",
-                  all(f"shipped by {w}" in files[PATHS[slot]] for w in order), files[PATHS[slot]])
+        check(f"both-edits-survive-spec-{order[0]}-first",
+              all(f"shipped by {w}" in files[PATHS["specPath"]] for w in order), files[PATHS["specPath"]])
+        check(f"both-records-survive-{order[0]}-first",
+              all(f"shipped by {w}" in files.get(f"docs/plan/{w}.md", "") for w in order), sorted(files))
 
 
 def test_the_retired_rules_do_conflict():
     """The known positive. Without it, a merge harness that can never conflict looks the same."""
-    for slot, rule in (("roadmapPath", "prepend-headline"), ("feedbackPath", "next-number")):
+    for slot, rule in (("roadmapPath", "prepend-headline"), ("feedbackPath", "next-number"),
+                       ("planPath", "new-block")):
         for order, conflicted, _ in merge_both_orders({**write_table(), slot: rule}):
             check(f"{rule}-conflicts-{order[0]}-first", conflicted, "expected a conflict")
 
@@ -146,12 +155,25 @@ GATE_CASES = [
     ("accented-names", {"docs/history/2026-01-02-café.md": "h\n", "changelog/2026-01-02-é.md": "n\n"},
      {}, 0, "café"),
     ("no-changelog-slot", {HIST: "## h\n"}, {"changelogPath": None}, 0, "N/A"),
-    ("changelog-slot-points-nowhere", {HIST: "## h\n"}, {"changelogPath": "nope"}, 0, "nope does not exist"),
+    ("changelog-slot-points-nowhere", {HIST: "## h\n"}, {"changelogPath": "nope"}, 0, 'changelogPath to "nope"'),
     ("single-file-docs", {"H.md": "old\nnew\n", "C.md": "old\nnew\n"},
      {"historyPath": "H.md", "changelogPath": "C.md"}, 0, "history: H.md"),
     ("single-file-history-untouched", {"C.md": "old\nnew\n"},
      {"historyPath": "H.md", "changelogPath": "C.md"}, 1, "no history entry"),
 ]
+
+
+def work_clone(t, up):
+    root = Path(t) / "clone"
+    git(t, "clone", "-q", str(up), str(root))
+    git(root, "checkout", "-qb", "work")
+    return root
+
+
+def doc_gate(root):
+    p = subprocess.run(["bash", "-c", fenced_block(SHIP, "### 5b.")], cwd=root, capture_output=True, text=True,
+                       env={**os.environ, "CLAUDE_PLUGIN_ROOT": str(FLOW)})
+    return p.returncode, p.stdout + p.stderr
 
 
 def run_gate(case, *, committed, origin=True, renames="true"):
@@ -160,11 +182,7 @@ def run_gate(case, *, committed, origin=True, renames="true"):
         config = {k: v for k, v in {"defaultBranch": "main", **PATHS, **cfg}.items() if v}
         up = git_repo(Path(t) / "up", {**base_files(), "docs/history/old.md": "old\n", "H.md": "old\n",
                                        "C.md": "old\n", "flow.config.json": json.dumps(config)})
-        root = up
-        if origin:
-            root = Path(t) / "clone"
-            git(t, "clone", "-q", str(up), str(root))
-            git(root, "checkout", "-qb", "work")
+        root = work_clone(t, up) if origin else up
         git(root, "config", "diff.renames", renames)
         if committed:
             commit(root, files, "work")
@@ -173,10 +191,9 @@ def run_gate(case, *, committed, origin=True, renames="true"):
                 (root / rel).parent.mkdir(parents=True, exist_ok=True)
                 (root / rel).unlink() if body is None else (root / rel).write_bytes(body.encode())
         before = git(root, "status", "--porcelain")
-        p = subprocess.run(["bash", "-c", fenced_block(SHIP, "### 5b.")], cwd=root,
-                           capture_output=True, text=True)
+        result = doc_gate(root)
         check(f"gate-leaves-staging-alone-{case[0]}", git(root, "status", "--porcelain") == before, before)
-        return p.returncode, p.stdout + p.stderr
+        return result
 
 
 def test_doc_gate():
@@ -194,6 +211,57 @@ def test_doc_gate():
         check(f"gate-rename-is-not-an-entry-{committed}", rc == 1 and case[4] in out, f"rc={rc} {out!r}")
     rc, out = run_gate(GATE_CASES[0], committed=True, origin=False)
     check("gate-no-merge-base-blocks", rc == 1 and "merge base" in out, f"rc={rc} {out!r}")
+
+
+def test_doc_gate_says_when_the_config_is_broken():
+    with tempfile.TemporaryDirectory() as t:
+        root = work_clone(t, git_repo(Path(t) / "up", {"dev-docs/history.md": "old\n", "flow.config.json": "{nope"}))
+        commit(root, {"dev-docs/history.md": "old\nnew\n"}, "work")
+        rc, out = doc_gate(root)
+        check("gate-broken-config-is-not-no-changelog", rc == 0 and "not checked" in out and "N/A" not in out, (rc, out))
+
+
+def test_doc_gate_refuses_a_folder_that_reads_as_an_option():
+    """`find -delete` deletes the folder it runs in, so a config value like that must stop before any command sees it."""
+    for slot in ("historyPath", "changelogPath"):
+        with tempfile.TemporaryDirectory() as t:
+            root = git_repo(Path(t) / "up", {"-delete/old.md": "old\n", "keep.md": "k\n", "flow.config.json":
+                                             json.dumps({"defaultBranch": "main", **PATHS, slot: "-delete"})})
+            root = work_clone(t, root)
+            commit(root, {"-delete/new.md": "**Branch:** work\n"}, "work")
+            rc, out = doc_gate(root)
+            check(f"gate-refuses-an-option-{slot}", rc == 1 and f"{slot} starts with '-'" in out, (rc, out))
+            check(f"gate-refusal-deletes-nothing-{slot}", git(root, "status", "--porcelain") == "", git(root, "status", "--porcelain"))
+
+
+def test_doc_gate_with_docs_outside_the_repo():
+    """Docs can live in a folder outside the repo. The gate has to find this branch's entry there, and
+    neither it nor the paths it is given may put a doc file in the repo."""
+    for name, line, want in (("this-branch", "**Branch:** `work`", 0), ("another-branch", "**Branch:** other", 1),
+                             ("with-more-on-the-line", "**Branch:** work · **SHA:** `abc1234`", 0), ("plain-label", "Branch: work", 0), ("with-a-comma", "**Branch:** `work`, PR 9", 0),
+                             ("colon-outside", "- **Branch**: work", 0), ("named-in-prose", "The branch: work", 1),
+                             ("longer-name", "**Branch:** work-2", 1), ("no-entry", None, 1)):
+        with tempfile.TemporaryDirectory() as t:
+            docs = Path(t).resolve() / "my docs"
+            for d in ("history", "changelog"):
+                (docs / d).mkdir(parents=True)
+                (docs / d / "README.md").write_text("x\n")
+            if line:
+                (docs / "history/2026-01-02-x.md").write_text(f"## 2026-01-02 — x\n\n{line}\n")
+            cfg = {"defaultBranch": "main", "historyPath": f"{docs}/history", "changelogPath": f"{docs}/changelog"}
+            root = work_clone(t, git_repo(Path(t) / "up", {"src.txt": "a\n", "flow.config.json": json.dumps(cfg)}))
+            commit(root, {"src.txt": "b\n"}, "work")
+            rc, out = doc_gate(root)
+            check(f"outside-docs-{name}", rc == want and ("PASS" if want == 0 else "no history entry") in out,
+                  f"rc={rc} {out!r}")
+            if want:
+                check(f"outside-docs-names-the-line-it-needs-{name}", "'**Branch:** work'" in out, out)
+            touched = git(root, "status", "--porcelain") + git(root, "diff", "--name-only", "origin/main", "--")
+            check(f"outside-docs-leave-the-repo-alone-{name}", touched == "src.txt", touched)
+            git(root, "checkout", "-q", "--detach")
+            if name == "no-entry":
+                (docs / "history/2026-01-02-x.md").write_text("**Branch:**\n")
+                check("outside-docs-an-empty-branch-matches-nothing", doc_gate(root)[0] == 1, doc_gate(root))
 
 
 # ------------------------------------------------------------- what agents are told
@@ -242,7 +310,7 @@ def test_no_number_claims():
         check(f"detects: {old[:40]}", bool(CLAIMS.search(old)), "the detector misses it")
     # And the replacement has to be there: deleting the instruction outright would also be "clean".
     for rel in ("plugins/flow/skills/ship/SKILL.md", "plugins/flow/skills/documentation/SKILL.md", "plugins/flow/skills/spawn/SKILL.md",
-                "plugins/flow/agents/docs.md", "dev-docs/feedback/README.md", "changelog/README.md",
+                "dev-docs/feedback/README.md", "changelog/README.md",
                 "template/base/core-docs/feedback/README.md", "template/base/changelog/README.md",
                 ".claude/agents/docs.md", "CLAUDE.md"):
         check(f"dated-name-instructed-{rel}",
@@ -277,7 +345,7 @@ def test_no_shared_status_sweep():
                 'The "Recently Completed" section is `/flow:ship`-owned.'):
         check(f"sweep-detects: {old[:40]}", bool(sweep.search(old)), "the detector misses it")
     ship = (FLOW / "skills/ship/SKILL.md").read_text(encoding="utf-8")
-    check("plan-row-is-own-lines", "| Plan | `planPath` | own-lines |" in ship, "ship no longer updates the plan")
+    check("each-branch-has-its-own-record", "| Feature record | `planPath` | own-file |" in ship, "ship no longer updates the record")
 
 
 def test_nothing_routes_to_the_roadmap():
@@ -311,15 +379,21 @@ def test_deferred_items_can_be_found_again():
                   and "no trigger" not in out, repr(out))
 
 
-def test_land_reads_what_ship_writes():
-    land = (FLOW / "skills/land/SKILL.md").read_text(encoding="utf-8")
-    token = "**Closes:** <item title>"
-    check("ship-writes-closes", token in SHIP, "missing")
-    row = re.search(r"- \*\*`\$ROADMAP`:\*\*(.*?)\n- \*\*`", land, re.S)
-    text = " ".join(row.group(1).split()) if row else ""
-    check("land-removes-the-item-it-names", token in text and "remove the item this PR finished" in text, text)
-    check("land-trims-a-partly-finished-item", "only finished part of an item, edit the item" in text, text)
-    check("land-keeps-other-items", "only the status of the item this PR shipped" in " ".join(land.split()), "missing")
+def test_finished_roadmap_items_can_be_found():
+    """Nobody edits the roadmap when a PR merges; the history entry's `Closes` line marks the item done."""
+    check("ship-writes-closes", "**Closes:** <item title>" in SHIP, "missing")
+    skill = (FLOW / "skills/orchestrate/SKILL.md").read_text(encoding="utf-8")
+    m = re.search(r"`(grep [^`]*Closes:[^`]*)`", skill)
+    check("orchestrate-has-a-command", m, "no grep in the skill")
+    with tempfile.TemporaryDirectory() as t:
+        (Path(t) / "h").mkdir()
+        (Path(t) / "h/2026-01-01-a.md").write_text("## x\n\n**Closes:** Faster search\n")
+        (Path(t) / "h/2026-01-02-b.md").write_text("## y\n\nCloses nothing.\n")
+        (Path(t) / "h.md").write_text("## x\n\n**Closes:** Faster search\n\n## y\n\nCloses nothing.\n")
+        for hist in ("h", "h.md"):
+            cmd = m.group(1).replace("<historyPath>", hist) if m else "false"
+            out = subprocess.run(["bash", "-c", cmd], cwd=t, capture_output=True, text=True).stdout
+            check(f"closed-items-are-found-{hist}", out.strip() == "**Closes:** Faster search", (cmd, out))
 
 
 def test_doctor_names_retired_slots():

@@ -209,9 +209,52 @@ def check_always_injected() -> list[str]:
     return problems
 
 
+def check_open_questions() -> list[str]:
+    """The report says what the work went ahead on, and says so when nobody recorded it."""
+    ask = lambda **q: {**FRAMELESS_BUFFER, "open_questions": [{"question": "Round or square?", **q}]}
+    cases = [("answered", ask(routing="this-iteration", recommended_default="Round"), "Went ahead with:</b> Round", "No default recorded"),
+             ("no-default", ask(routing="this-iteration"), "No default recorded", "Went ahead with:</b>"),
+             ("later", ask(routing="future-planning"), "future planning</span>", "No default recorded")]
+    problems = []
+    with tempfile.TemporaryDirectory() as tmp:
+        for name, buffer, want, never in cases:
+            bp = Path(tmp) / f"{name}.json"
+            bp.write_text(json.dumps(buffer), encoding="utf-8")
+            html = render(bp)
+            if want not in html or never in html:
+                problems.append(f"open question ({name}): want {want!r} and not {never!r}")
+    return problems
+
+
+def contrast(a: str, b: str) -> float:
+    def light(c):
+        part = [int(c[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+        r, g, b = (v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4 for v in part)
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    hi, lo = sorted((light(a), light(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def check_warnings_are_readable() -> list[str]:
+    """Warning text on a card meets WCAG AA (4.5:1) in the light and the dark theme."""
+    css = SCRIPT.read_text(encoding="utf-8")
+    day, night = css.split("@media (prefers-color-scheme: dark)", 1)
+    problems = [] if contrast("#b3261e", "#1f1f22") < 4.5 else ["the check can't see the failure it was written for"]
+    for theme, part, card in (("light", day, "#ffffff"), ("dark", night, "#1f1f22")):
+        for cls in ("missing", "fi-fails"):
+            m = re.search(rf"\.{cls}\b[^{{}}]*{{[^}}]*?\bcolor: (#[0-9a-f]{{6}})", part)
+            if not m or contrast(m.group(1), card) < 4.5:
+                problems.append(f".{cls} on a card, {theme}: {m and round(contrast(m.group(1), card), 2)}")
+    return problems
+
+
+EXTRA = (("layer-contract", check_layer_contract), ("always-injected", check_always_injected),
+         ("open-questions", check_open_questions), ("warnings-are-readable", check_warnings_are_readable))
+
+
 def main() -> int:
     fails = 0
-    for cid, extra in (("layer-contract", check_layer_contract), ("always-injected", check_always_injected)):
+    for cid, extra in EXTRA:
         problems = extra()
         if problems:
             fails += 1
@@ -238,7 +281,7 @@ def main() -> int:
                 print(f"        unexpected: {s!r}")
         else:
             print(f"PASS  [{cid}]")
-    total = len(CASES) + 2  # + layer-contract + always-injected
+    total = len(CASES) + len(EXTRA)
     print(f"\n{total - fails} passed, {fails} failed")
     return 1 if fails else 0
 

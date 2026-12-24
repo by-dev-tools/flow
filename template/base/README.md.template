@@ -36,7 +36,7 @@ See `CLAUDE.md` for the project's quality bar + doc index. Run `/flow:workflow-h
 ## Docs
 
 - [`core-docs/spec.md`](core-docs/spec.md) — what we're building + why
-- [`core-docs/plan.md`](core-docs/plan.md) — current focus
+- [`core-docs/plan/`](core-docs/plan/) — one record per feature in flight
 - [`core-docs/roadmap.md`](core-docs/roadmap.md) — what's next
 - [`core-docs/history.md`](core-docs/history.md) — per-PR decision log
 

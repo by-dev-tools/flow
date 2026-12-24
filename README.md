@@ -14,16 +14,16 @@ The workflow is a progression of skills held together by two human gates — one
 
 | Step | What it does |
 |---|---|
-| **Clarify & plan** | Claude reads your source-of-truth docs, asks 2–4 questions, and writes a plan: a checkbox per requirement, a confidence rating per assumption. |
+| **Clarify & plan** | Claude reads your source-of-truth docs, asks only what it can't settle itself, one question at a time, and writes a plan: a checkbox per requirement, a confidence rating per assumption. |
 | ↳ `/flow:prototype` | **UI work only.** Rather than approve a *description* of a look, you get an HTML prototype with click-to-pin comments. **Replaces** gate 1 below — it does not add one. Small changes skip it. |
 | ↳ `/flow:review-brief` | Reviews that brief *before* anything is built — assumptions, scope drift, and whether the ambition is high enough — and returns questions you can answer, not a document to read. The same pass runs again later, over the technical plan, from `/flow:autoplan`. |
-| ↳ `/flow:critique-plan` | Checks the plan for scope drift, spec violations, and internal incoherence against your request and reference docs. A deterministic pinning lint also flags any Spec-walk checkbox that names no test or verification artifact. Pass a path (`/flow:critique-plan path/to/plan.md`) to review a queued plan **document** instead of the session's most recent plan. |
+| ↳ `/flow:critique-plan` | Checks the plan for scope drift, spec violations, and internal incoherence against your request and reference docs. A deterministic pinning lint also flags any Spec-walk checkbox that names no test or verification artifact. Reads this branch's feature record; pass a path to review another document. |
 | ↳ `/flow:audit-plan` | Checks the plan for unverified assumptions and recall ("we ruled this out" with no fresh read). Takes the same optional plan-file path argument. |
 | **Gate 1 · you approve the plan — or the prototype** | Nothing is built until you do. On UI work the thing you approve is the **prototype**, and the technical plan is written afterward against the design you signed off. Exactly one gate here either way. A low-confidence assumption forces a question first. |
 | **Execute** | Claude builds against the checkboxes, runs preflight (typecheck / build / test), and commits per phase. Pauses only if preflight is red. |
 | ↳ `/simplify` | Cold-reads the diff for duplication, dead code, and footguns; fixes in place. *(Built into Claude Code.)* |
 | ↳ `/flow:staff-review` | Four reviewers in parallel — engineer, UX, design-engineer, and a "push further" lens — triage findings and fix what's cheap. |
-| **Present** | Claude confirms the work is genuinely done, then advances to ship or stops and explains why. Your feedback here loops back through the sequence. |
+| **Present** | Claude confirms the work is genuinely done, fixes what isn't, and goes on to ship. It stops only for the [five reasons on the loop page](plugins/flow/skills/flow/SKILL.md). Your feedback loops back through the sequence. |
 | ↳ `/flow:audit-completion` | Vets "done / fixed / ready" claims for false-verification — a passing build is not a verified behavior. |
 | ↳ `/flow:ship` | Opens the PR after a final pass; updates the project docs; commits and pushes. **Never merges.** Runs its final-pass checks first: |
 | ↳ `/flow:security-review` | XSS, secrets, unsafe URLs, path traversal, dependency and persistence risk. Skips doc-only diffs. |
@@ -33,7 +33,7 @@ The workflow is a progression of skills held together by two human gates — one
 | ↳ `/flow:audit-skips` | Audits every stage skip for legitimacy — on the spike path too, which produces the most skips — a skip is trusted only if the diff/config backs it, and a "ran" claim only if its output artifact exists for HEAD. A self-certified short-circuit becomes a decision you answer at hand-off. |
 | **Gate 2 · you merge the PR** | Claude never runs `gh pr merge`. |
 
-So the autonomous path narrows to two touchpoints: **approve the plan (or the prototype) → merge the PR.** The skills fire automatically *within a driven loop*, not from a cold "build me X" — see [automation boundaries](docs/automation-boundaries.md) for exactly what runs on its own.
+So the autonomous path narrows to two touchpoints: **approve the plan (or the prototype) → merge the PR.** The skills fire on their own once the loop is running; `/flow:flow <what you want>` starts it for certain — see [automation boundaries](docs/automation-boundaries.md) for exactly what runs on its own.
 
 ## What the reviewers catch
 
@@ -76,9 +76,12 @@ bash /path/to/flow-checkout/template/base/bootstrap.sh --stack web   # or swift 
 
 # 3. Fill the {{PLACEHOLDER}}s in CLAUDE.md / README.md / .claude/rules/safety.md, then verify:
 /flow:doctor
+
+# 4. Say what you want back: a prototype, a plan, or a finished PR.
+/flow:flow add search to the task list
 ```
 
-**At work, or anywhere flow's files don't belong in the repo:** skip steps 2 and 3 and run `/flow:doctor setup`. You keep one page (a file, or a page in your team's doc system) that says where docs go, what may be committed, who merges, and which review, testing and PR guides to follow. Flow finds it from the repo's remote, checks that every link and skill on it works, asks about the gaps one at a time, and writes nothing in the repo. *Not ready yet:* `/flow:ship`, `/flow:ship-spike` and `/flow:land` don't follow that page and may commit docs to the repo, so don't run them there.
+**At work, or anywhere flow's files don't belong in the repo:** skip steps 2 and 3 and run `/flow:doctor setup`. You keep one page (a file, or a page in your team's doc system) that says where docs go, what may be committed, who merges, and which review, testing and PR guides to follow. Flow finds it from the repo's remote, checks that every link and skill on it works, asks about the gaps one at a time, and writes nothing in the repo.
 
 `/flow:doctor` runs a PASS / WARN / FAIL / SKIP / UNCHECKED punch-list and ends in a `[READY]` verdict carrying an inline `(N unchecked)` count, with a fix command for anything it flags. `[UNCHECKED]` means the check could not see rather than that it found nothing, and each such line names what would make it checkable. `/flow:workflow-help` prints the loop and your resolved config — the onboarding front door.
 
@@ -90,7 +93,7 @@ Adoption guides: [new project](docs/bootstrap.md) · [existing project](docs/mig
 
 ## Under the hood
 
-- **2 review agents** (`auditor`, `plan-critic`) + **4 staff-review lenses** (engineer, UX, design-engineer, push-further) + the **D1 `lens-experience` agent** (experience/ambition + push-further-on-quality, reached via `/flow:review-brief`) + 2 context-isolation helpers (`planner`, `docs`).
+- **2 review agents** (`auditor`, `plan-critic`) + **4 staff-review lenses** (engineer, UX, design-engineer, push-further) + the **D1 `lens-experience` agent** (experience/ambition + push-further-on-quality, reached via `/flow:review-brief`).
 - **4 rule-skills** Claude loads by judgment from their descriptions — workflow discipline, plan requirements, doc format, exploration triggers. Model-invoked, not path-activated: a plugin cannot ship `.claude/rules/*.md`, so these raise the floor rather than acting as a gate.
 - **A 39-slot `flow.config.json`** ([schema](plugins/flow/schema/flow.config.schema.json)) so every doc path, command, and branch name is configurable, never hardcoded.
 - **A template directory** (`template/`) with per-stack overlays for web, Swift, and Tauri/Rust/TS — the scaffolding `bootstrap.sh` copies in.
@@ -102,10 +105,11 @@ The canonical reference — every step with its rationale, gate semantics, spike
 
 | Skill | When |
 |---|---|
+| `/flow:flow` | Ask for what you want: a prototype, a plan, a build from your design, or a finished PR. The loop starts where your input stops, keeps one record per branch, and any agent can continue it |
 | `/flow:workflow-help` | "What's the workflow?" — prints the loop + your config |
 | `/flow:doctor` | After bootstrap, or when something feels off |
 | `/flow:ship-spike` | Throwaway exploratory PRs — skips the craft reviews (`/simplify`, staff-review), keeps security, accessibility, the behavioral check, and the skip audit |
-| `/flow:retro` | After you merge — "anything left, or safe to archive?" Takes one PR, a list (`/flow:retro 151 153 154`), or nothing (everything merged since the last retro) and closes the group out in one run: confirms each merge (queue-safe), reconciles the docs in one PR, captures your merge-gate feedback, cleans up each branch, gives one safe-to-archive verdict. Type it, or just ask for a retro |
+| `/flow:retro` | After you merge — "anything left, or safe to archive?" Takes one PR, a list (`/flow:retro 151 153 154`), or nothing (everything merged since the last retro) and closes the group out in one run: confirms each merge (queue-safe), captures your merge-gate feedback, cleans up each branch, gives one safe-to-archive verdict. Type it, or just ask for a retro |
 | `/flow:log-disagreement` | Fires on its own when you dispute a finding |
 | `/flow:review-brief` | One review pass over a queued document — a design brief before a prototype (D1 Phase 1), or a technical plan before Execute (D1 Phase 3): one extraction fanned to `auditor` + `plan-critic` + `lens-experience`, one triaged verdict. The caller names the artifact and the next step. Wired into the loop at both points |
 | `/flow:autoplan` | D1 Phase 3 — after prototype approval, writes the technical plan against the approved prototype and gates it by **machine**: criterion quality (deterministic), completeness (coverage union, never passes on silence), conformance + experience. Clean proceeds to Execute; anything unresolved pauses and escalates an answerable question. Prototype-first path only |

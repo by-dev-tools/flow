@@ -111,6 +111,10 @@ Two possibilities:
 /flow:doctor
 ```
 
+### Reviews say there is no plan after an upgrade (December 2026)
+
+Plans moved from one shared file to one record per branch: `core-docs/plan.md` becomes `core-docs/plan/<branch>.md`. Flow warns and says where it looked. For each open branch, check it out and tell Claude: "Move this branch's plan from core-docs/plan.md into its feature record, using the layout in /flow:flow. Quote the approval I gave it." In the file name, a `/` in the branch becomes `-`. If you can't find your earlier approval, give it again. Keep the old file as an archive or delete it; nothing reads it. The `planner` and `docs` agents are gone too: Claude writes the record itself. `/flow:land` is gone: nothing needs doing to the docs after a merge.
+
 ### Upgrade brought a breaking change you didn't expect
 
 **Want the one-file-per-entry doc shape?** It is optional and there is no deadline — single-file docs stay supported and the schema defaults are still files. See [`migration.md` § "Optional — fragmenting an append-only doc"](migration.md#optional--fragmenting-an-append-only-doc-into-one-file-per-entry) for the method and the two gotchas.

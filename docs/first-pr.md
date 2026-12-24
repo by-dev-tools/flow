@@ -12,41 +12,39 @@ Once you've walked the loop once, you have the muscle memory for any subsequent 
 
 ## Step 1 — Clarify
 
-In your project's Claude Code session, tell Claude:
+In your project's Claude Code session, tell Claude (or type `/flow:flow` and what you want, which starts the loop for certain):
 
 > "I want to add a sentence to `core-docs/spec.md` under Vision: '_<your-actual-vision-text>_'. Walk me through the flow loop on it."
 
-Claude reads `core-docs/spec.md` (and likely `core-docs/plan.md` + `core-docs/feedback.md`) to understand context. Claude may pull in the `general` and `documentation` rule-skills here — it decides from their descriptions, so this is a nudge, not a guarantee. Your own `.claude/rules/*.md` are the ones that fire deterministically on a path match.
+Claude reads `core-docs/spec.md` (and likely the entries under `core-docs/feedback/`) to understand context. Claude may pull in the `general` and `documentation` rule-skills here — it decides from their descriptions, so this is a nudge, not a guarantee. Your own `.claude/rules/*.md` are the ones that fire deterministically on a path match.
 
-**What you should see:** Claude reads the source-of-truth docs and either asks 2-4 clarifying questions OR (if autonomous) lists assumptions to confirm.
+**What you should see:** Claude reads the source-of-truth docs and asks only what it can't settle itself, one question at a time. Everything else it decides and writes down.
 
 ---
 
 ## Step 2 — Plan (load-bearing human gate)
 
-Claude writes a plan into `core-docs/plan.md` under "Active Work Items". The `plan-discipline` rule-skill carries the required-fields contract — mode, goal, scope in/out, spec-walk checkboxes, confidence verdict per load-bearing assumption — and Claude loads it by judgment when it recognizes it is writing a plan. If the plan comes back missing those fields, say "use plan-discipline" and it will.
+Claude writes a plan into this branch's feature record, `core-docs/plan/<branch>.md`. The `plan-discipline` rule-skill carries the required-fields contract — mode, goal, scope in/out, spec-walk checkboxes, confidence verdict per load-bearing assumption — and Claude loads it by judgment when it recognizes it is writing a plan. If the plan comes back missing those fields, say "use plan-discipline" and it will.
 
 For a one-sentence-to-spec change the plan is small but the SHAPE is the same:
 
 ```markdown
-### Add vision sentence to spec.md
+## Plan (revision 1)
 
-**Mode:** feature (could argue tiny — see § Confidence verdicts)
+**Mode:** feature (could argue tiny — see Assumptions)
 **Goal:** Sharpen spec.md § Vision with one concrete sentence about <X>.
 **Scope (in):** Single sentence added to core-docs/spec.md § Vision.
 **Scope (out):** Anything that changes feature table, open questions, principles.
 
-**Spec-walk:**
+### Done means
+
 - [ ] sentence added to spec.md § Vision
 - [ ] no other content modified
 - [ ] /flow:critique-plan returns APPROVED before execution
 
-**Confidence verdicts:**
+### Assumptions
 
-**Assumption:** Sentence text is the user's stated intent verbatim, not a paraphrase.
-**Confidence:** HIGH
-**Why:** Quoted directly from user message.
-**If it flips:** Revise to user's preferred wording. Single-commit edit.
+- **HIGH** · The sentence is the user's own wording, quoted from their message. If it flips: reword it, one line.
 
 **Risks:** none material.
 
@@ -156,21 +154,23 @@ Claude returns:
 - Reviewer notes (findings, what was fixed, what was deferred + where)
 - Dev URL via `/link` if UI changed (not applicable here)
 - Branch + commit state
-- Any MEDIUM-confidence assumptions from the plan that turned out to matter — redirect window
+- Any MEDIUM-confidence assumptions from the plan that turned out to matter
 
-**No PR exists yet.** That's `/flow:ship`'s job in Step 10.
+It doesn't wait for you here: you approved the plan, so it goes on to `/flow:ship` and opens the PR.
 
 ---
 
 ## Step 9 — Iterate
 
-You read the reviewer notes + Claude's summary. If you want changes (different wording, different anchor location), say so. Mini-loop: each iteration is a request → clarify → re-execute → re-preflight → re-commit → re-simplify (if non-trivial change) → re-review.
+Claude doesn't wait here either: this step runs when you ask for a change, which you can do now or after reading the PR. If you want one (different wording, different anchor location), say so. Mini-loop: each iteration is a request → clarify → re-execute → re-preflight → re-commit → re-simplify (if non-trivial change) → re-review.
 
 For this one-sentence example, probably no iteration needed.
 
 ---
 
 ## Step 10 — `/flow:ship`
+
+Claude runs this itself. Type it only if it stopped before opening the PR.
 
 ```
 /flow:ship
@@ -186,7 +186,7 @@ This is the final-pass pipeline. It will:
 6. **Step 3** — List any FOLLOW-UPs in this PR's history entry.
 7. **Step 4a** — Synthesize user-feedback entries to `core-docs/feedback/` (one dated file each). For this example, you probably have no new user-direction entries to capture — skill skips gracefully.
 8. **Step 4b** — Failure-pattern memory entry to `~/.claude/projects/<canonical>/memory/feedback_*.md` (if source-diversity bar holds — usually NOT on a trivial change).
-9. **Step 5** — Write the history entry as a new file, add a release note if users would notice the change, and tick this PR's own boxes in `core-docs/plan.md`. The roadmap isn't touched.
+9. **Step 5** — Write the history entry as a new file, add a release note if users would notice the change, and bring this branch's feature record up to date. The roadmap isn't touched.
 10. **Step 6** — Commit doc updates.
 11. **Step 7** — Push with `-u` if branch not tracking; open PR via `gh pr create --base <defaultBranch>` (with `flow.config.json.branchPrefix` honored). Never merges.
 

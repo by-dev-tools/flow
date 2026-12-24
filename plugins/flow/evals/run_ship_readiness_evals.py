@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Eval harness for the Step 8 ship-readiness predicate + CI gate (FB-0131, FB-0137).
+"""Eval harness for the CI gate (FB-0131, FB-0137).
 
 Pins `skills/ship/lib/ship-readiness.py` and the three `ci-*` manifest kinds that
 carry its verdict to the human.
@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import re
 import subprocess
 import sys
@@ -411,152 +412,9 @@ check("test_timeout_names_the_budget",
 print("\n[#176 regression — the known-positive that validates this harness]")
 
 eng = _engine()
-with tempfile.TemporaryDirectory() as d:
-    d = Path(d)
-    # Every ARTIFACT-side condition is deliberately green, exactly as it was on
-    # #176: the plan fully checked, verify-build PASS, no open questions. The
-    # ONLY red signal is CI. If the checker reports ready here, it has reproduced
-    # the shipped defect.
-    plan = d / "plan.md"
-    plan.write_text(
-        "# Plan\n\n### Spec-walk\n\n"
-        "- [x] **A thing.** *Verify:* an eval. *Pinned by:* `run_x_evals.py::test_a`.\n"
-        "- [x] **Another thing.** *Verify:* a grep. *Pinned by:* `run_x_evals.py::test_b`.\n\n"
-        "**Confidence: HIGH.**\n"
-    )
-    findings = d / "verify-findings.json"
-    findings.write_text(json.dumps({"overall_verdict": "PASS", "open_questions": []}))
-    blockers = d / "blockers.json"
-    blockers.write_text(json.dumps({"open_blockers": []}))
-
-    out = subprocess.run(
-        [sys.executable, str(ENGINE), "check", "--plan", str(plan), "--findings", str(findings),
-         "--blockers-file", str(blockers), "--ci-blob", str(FIX / "ci-failing-pr176.json")],
-        capture_output=True, text=True,
-    )
-    res = json.loads(out.stdout)
-    check("test_pr176_regression",
-          res["ready"] is False and res["failed"] == ["ci"],
-          json.dumps({"ready": res["ready"], "failed": res["failed"], "undeclared": res["undeclared"]}))
-    check("test_pr176_regression_names_evals",
-          any("evals" in c["reason"] for c in res["conditions"] if c["id"] == "ci"),
-          json.dumps([c for c in res["conditions"] if c["id"] == "ci"]))
-    # The paired positive: the SAME artifacts with a green CI blob must be ready.
-    # Without this arm, a checker hardwired to NOT-READY would pass the test above.
-    out2 = subprocess.run(
-        [sys.executable, str(ENGINE), "check", "--plan", str(plan), "--findings", str(findings),
-         "--blockers-file", str(blockers), "--ci-blob", str(FIX / "ci-passing.json")],
-        capture_output=True, text=True,
-    )
-    res2 = json.loads(out2.stdout)
-    check("test_pr176_pair_green_ci_is_ready",
-          res2["ready"] is True and not res2["failed"] and not res2["undeclared"],
-          json.dumps({"ready": res2["ready"], "failed": res2["failed"],
-                      "undeclared": res2["undeclared"]}))
-
-    # =====================================================================
-    # 8. UNDECLARED never passes, and says something different from a failure.
-    # =====================================================================
-    print("\n[UNDECLARED is not a pass]")
-
-    out3 = subprocess.run(
-        [sys.executable, str(ENGINE), "check", "--plan", str(plan),
-         "--findings", str(d / "absent.json"), "--blockers-file", str(blockers),
-         "--ci-blob", str(FIX / "ci-passing.json")],
-        capture_output=True, text=True,
-    )
-    res3 = json.loads(out3.stdout)
-    vb = [c for c in res3["conditions"] if c["id"] == "verify-build"][0]
-    check("test_undeclared_is_not_a_pass",
-          res3["ready"] is False and "verify-build" in res3["undeclared"]
-          and vb["verdict"] == "UNDECLARED",
-          json.dumps(res3["undeclared"]))
-    # The wording matters: a reader told "the build failed" debugs code that never
-    # ran. FB-0121's distinction has to survive into the prose, not just the enum.
-    check("test_missing_buffer_is_not_worded_as_a_failure",
-          "NOT a failing build" in vb["reason"] and "nothing was exercised" in vb["reason"],
-          vb["reason"])
-
-    # Condition 2 is UNDECLARED BY CONSTRUCTION with no artifact, and it must name
-    # the gap rather than shrug. This is R1's predicted finding, pinned so a future
-    # edit cannot silently turn it into a pass.
-    out4 = subprocess.run(
-        [sys.executable, str(ENGINE), "check", "--plan", str(plan), "--findings", str(findings),
-         "--ci-blob", str(FIX / "ci-passing.json")],
-        capture_output=True, text=True,
-    )
-    res4 = json.loads(out4.stdout)
-    nb = [c for c in res4["conditions"] if c["id"] == "no-blocker"][0]
-    check("test_no_blocker_is_undeclared_by_construction",
-          nb["verdict"] == "UNDECLARED" and res4["ready"] is False
-          and "rigor-marker" in nb["reason"] and "not assumed clean" in nb["reason"],
-          nb["reason"])
-
-    # An unchecked Spec-walk box is a FAIL (a declared criterion nobody satisfied),
-    # distinct from UNDECLARED (no criteria to read at all).
-    plan2 = d / "plan2.md"
-    plan2.write_text(
-        "# Plan\n\n### Spec-walk\n\n"
-        "- [x] **Done.** *Verify:* an eval. *Pinned by:* `run_x_evals.py::test_a`.\n"
-        "- [ ] **Not done.** *Verify:* an eval. *Pinned by:* `run_x_evals.py::test_b`.\n"
-    )
-    out5 = subprocess.run(
-        [sys.executable, str(ENGINE), "check", "--plan", str(plan2), "--findings", str(findings),
-         "--blockers-file", str(blockers), "--ci-blob", str(FIX / "ci-passing.json")],
-        capture_output=True, text=True,
-    )
-    res5 = json.loads(out5.stdout)
-    sw = [c for c in res5["conditions"] if c["id"] == "spec-walk"][0]
-    check("test_unchecked_criterion_fails_not_undeclared",
-          sw["verdict"] == "FAIL" and "Not done" in sw["reason"],
-          json.dumps(sw))
-
-    # =====================================================================
-    # 9. The verdict names which condition failed, and only that one.
-    # =====================================================================
-    print("\n[the verdict names the failing condition]")
-
-    check("test_verdict_names_the_failing_condition",
-          res["failed"] == ["ci"]
-          and sorted(c["id"] for c in res["conditions"]) == sorted(eng.CONDITION_ORDER)
-          and all(c["verdict"] == "PASS" for c in res["conditions"] if c["id"] != "ci"),
-          json.dumps([(c["id"], c["verdict"]) for c in res["conditions"]]))
-    check("test_all_six_conditions_are_always_reported",
-          len(res["conditions"]) == 6 and len(eng.CONDITION_ORDER) == 6,
-          str([c["id"] for c in res["conditions"]]))
-
-    rendered = subprocess.run(
-        [sys.executable, str(ENGINE), "check", "--plan", str(plan), "--findings", str(findings),
-         "--blockers-file", str(blockers), "--ci-blob", str(FIX / "ci-failing-pr176.json"),
-         "--render"], capture_output=True, text=True).stdout
-    check("test_render_states_not_ready_and_the_reason",
-          "NOT READY" in rendered and "evals" in rendered, rendered[:200])
-
-# A no-PR run must be UNDECLARED on ci, not PASS: flow's CI fires on
-# pull_request, so "no checks exist yet" is the normal pre-PR state.
-no_pr = subprocess.run([sys.executable, str(ENGINE), "check"], capture_output=True, text=True)
-res6 = json.loads(no_pr.stdout)
-check("test_no_pr_yet_is_undeclared_not_ready",
-      res6["ready"] is False and "ci" in res6["undeclared"],
-      json.dumps(res6["undeclared"]))
-
-# =========================================================================
-# 10. combine()'s rule: every arm must PASS, not merely "not FAIL".
-# =========================================================================
-print("\n[combine — a missing arm is not a pass]")
-
-check("test_combine_requires_every_arm_to_have_run",
-      eng.combine([{"id": "spec-walk", "verdict": "PASS", "reason": "x"}])["ready"] is False,
-      "a single-condition input was called ready")
-check("test_combine_all_pass_is_ready",
-      eng.combine([{"id": c, "verdict": "PASS", "reason": "x"} for c in eng.CONDITION_ORDER])["ready"]
-      is True,
-      "an all-PASS input was not called ready")
-check("test_combine_undeclared_blocks",
-      eng.combine(
-          [{"id": c, "verdict": "PASS" if c != "ci" else "UNDECLARED", "reason": "x"}
-           for c in eng.CONDITION_ORDER])["ready"] is False,
-      "an UNDECLARED arm did not block")
+red, green = ci_fixture("ci-failing-pr176.json"), ci_fixture("ci-passing.json")
+check("test_pr176_regression", red["verdict"] == "FAIL" and "evals" in red["reason"], json.dumps(red))
+check("test_pr176_pair_green_ci_passes", green["verdict"] == "PASS", json.dumps(green))
 
 # =========================================================================
 # 11. The three manifest kinds, and the CHECK_ONLY property.
@@ -659,6 +517,20 @@ check("test_ci_wait_slot_is_read_from_the_repo_root",
 check("test_ci_wait_slot_is_read_with_a_default",
       ".ciWaitSeconds // 600" in GATE_SRC,
       "ciWaitSeconds is not read with a documented default")
+with tempfile.TemporaryDirectory() as _t:
+    # No PR here, so the gate stops right after reading the setting: that part is all this runs.
+    _repo, _bin = Path(_t) / "r", Path(_t) / "bin"
+    _repo.mkdir(), _bin.mkdir()
+    subprocess.run(["git", "init", "-q", str(_repo)], check=True)
+    (_bin / "gh").write_text("#!/bin/sh\nexit 1\n")
+    (_bin / "gh").chmod(0o755)
+    _said = lambda: subprocess.run(["bash", "-c", '. "$1"; flow_ci_status', "_", str(PLUGIN / "skills/ship/lib/ci-gate.sh")], cwd=str(_repo),
+                                   env=dict(os.environ, PATH=str(_bin) + os.pathsep + os.environ["PATH"],
+                                            CLAUDE_PLUGIN_ROOT=str(PLUGIN), FLOW_CI_SETTLE_SECONDS="0"),
+                                   capture_output=True, text=True).stderr
+    _none = _said()
+    (_repo / "flow.config.json").write_text('{"ciWaitSeconds": "soon"}')
+    check("test_no_config_is_not_a_bad_setting", "ciWaitSeconds" not in _none and "('soon')" in _said(), _none)
 check("test_settle_seconds_has_one_definition",
       GATE_SRC.count("FLOW_CI_SETTLE_SECONDS:=20") == 1
       and "sleep 20" not in SHIP_SRC and "sleep 20" not in SPIKE_SRC,
@@ -773,31 +645,18 @@ check("test_ship_discloses_the_post_create_window",
       "7a.7 does not disclose the post-create window")
 
 # =========================================================================
-# 12b. The prose predicate and the engine predicate must not drift apart.
+# 12b. Step 8 and the rule skill point at one definition of ready, and keep no copy.
 # =========================================================================
-print("\n[predicate join — prose vs engine]")
+print("\n[one definition of ready]")
 
-GENERAL = PLUGIN / "skills" / "general" / "SKILL.md"
-WORKFLOW = PLUGIN / "docs" / "workflow.md"
-_gen = GENERAL.read_text()
-_wf = WORKFLOW.read_text()
-# The engine ships six conditions. Both prose surfaces that state the auto-advance rule
-# must mention CI, or an agent reads a five-condition predicate while the engine (and the
-# changelog) claim six — the fan-out contradiction class, which this repo tracks as its
-# most expensive recurring bug.
-check("test_rule_skill_predicate_includes_ci",
-      "CI checks observed green" in _gen,
-      "general/SKILL.md's auto-advance predicate omits the CI condition the engine ships")
-check("test_workflow_predicate_includes_ci",
-      "CI checks are green" in _wf and "pending" in _wf,
-      "workflow.md § Ship-readiness predicate omits the CI condition")
-check("test_workflow_invokes_the_engine",
-      "ship-readiness.py" in _wf and 'check --plan' in _wf,
-      "workflow.md states the predicate but never invokes the engine that evaluates it — "
-      "~250 shipped lines with no caller (the FB-0074 unwired-composition shape)")
-check("test_engine_still_declares_six_conditions",
-      len(eng.CONDITION_ORDER) == 6 and "ci" in eng.CONDITION_ORDER,
-      f"CONDITION_ORDER = {eng.CONDITION_ORDER}")
+_gen = (PLUGIN / "skills" / "general" / "SKILL.md").read_text()
+_wf = (PLUGIN / "docs" / "workflow.md").read_text()
+_s8 = _wf.partition("## 8. Present")[2].partition("\n## 9.")[0]
+check("test_rule_skill_points_at_the_stop_list_and_keeps_no_copy",
+      "skills/flow/SKILL.md" in _gen and "CI checks" not in _gen,
+      "general/SKILL.md must name the loop page and not restate the readiness conditions")
+check("test_step_8_asks_the_record", "check --for merge" in _s8 and "record.py" in _s8, _s8[:200])
+check("test_step_8_says_pending_ci_is_not_passing", "still running" in _s8, _s8[:200])
 
 # =========================================================================
 # 13. Schema: the slot exists, with the documented default and the swept count.

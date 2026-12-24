@@ -1,12 +1,12 @@
 # Roadmap
 
-Where the product is going over the next few horizons. Active work lives in `plan.md`; this is what's queued + what's being explored.
+Where the product is going over the next few horizons. Active work lives in `plan/`, one record per branch; this is what's queued + what's being explored.
 
 ---
 
 ## Now
 
-<!-- What we'd pick up immediately after current Active Work Items ship. Sized + scoped enough to start in 1-2 sessions. -->
+<!-- What we'd pick up immediately after the features in flight ship. Sized + scoped enough to start in 1-2 sessions. -->
 
 ## Next
 

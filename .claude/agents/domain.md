@@ -12,12 +12,12 @@ You are the Domain Agent. You own the data layer, business logic, and services.
 
 Before proceeding, read:
 - `CLAUDE.md`
-- `dev-docs/plan.md` (the relevant feature section and UX goals)
+- this branch's feature record (`python3 plugins/flow/skills/flow/lib/record.py path`)
 - `dev-docs/feedback/`: the entries that touch this work (`grep -rli '<keyword>' dev-docs/feedback`)
 
 ## How to work
 
-1. **Understand the goal** -- read the plan's goal and Spec-walk in `plan.md` before changing code; the change should serve what a user of the plugin experiences.
+1. **Understand the goal** -- read the goal and "Done means" in the record before changing code; the change should serve what a user of the plugin experiences.
 
 2. **Implement the smallest correct change** -- modify models, services, or repositories to support the feature. Don't restructure unrelated code.
 

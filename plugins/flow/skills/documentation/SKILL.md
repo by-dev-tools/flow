@@ -1,15 +1,15 @@
 ---
 name: documentation
 description: >-
-  Flow's entry formats for a project's narrative docs — history, feedback, plan, roadmap, spec — including one-file-per-entry naming. Use when adding a history entry, turning a user correction into a feedback entry, or updating the roadmap or spec.
+  Flow's entry formats for a project's narrative docs — history, feedback, feature record, roadmap, spec — including one-file-per-entry naming. Use when adding a history entry, turning a user correction into a feedback entry, or updating the roadmap or spec.
 when_to_use: >-
-  Trigger terms: "history entry", "feedback entry", "record the decision", "the user corrected me", "land the PR docs". Load before creating or editing any narrative doc, not after — including one-file-per-entry layouts, where a fragmented doc is `history/<date>-<slug>.md`.
+  Trigger terms: "history entry", "feedback entry", "record the decision", "the user corrected me". Load before creating or editing any narrative doc, not after — including one-file-per-entry layouts, where a fragmented doc is `history/<date>-<slug>.md`.
 user-invocable: false
 ---
 
 # Documentation Format Rules (flow plugin)
 
-These rules ensure consistent formatting across the project's narrative docs (history, feedback, plan, roadmap, spec), wherever the project keeps them (`flow.config.json.{history,feedback,plan,roadmap,spec}Path`; defaults `dev-docs/<name>.md`; consumer projects typically `core-docs/<name>.md`). Both single-file and one-file-per-entry layouts are supported — a fragmented doc is `history/2026-09-06-<slug>.md`.
+These rules ensure consistent formatting across the project's narrative docs (history, feedback, roadmap, spec), wherever the project keeps them (`flow.config.json.{history,feedback,roadmap,spec}Path`; defaults `dev-docs/<name>.md`; consumer projects typically `core-docs/<name>.md`). Both single-file and one-file-per-entry layouts are supported — a fragmented doc is `history/2026-09-06-<slug>.md`.
 
 **Relationship to `.claude/rules/documentation.md` (this repo's own dev-side copy, FB-0085 / Phase 00 / 00c):** the history.md/feedback.md format sections below are mirrored there, scoped to this repo's own `dev-docs/` paths. Keep both in sync.
 
@@ -17,7 +17,7 @@ These rules ensure consistent formatting across the project's narrative docs (hi
 
 Every entry must include:
 - **Date** (YYYY-MM-DD)
-- **Branch** (the branch the work shipped from)
+- **Branch** as `**Branch:** <name>` (the branch the work shipped from). `/flow:ship`'s doc gate reads this line when the docs live outside the repo
 - **Commit / PR reference** when available. `/flow:ship` writes the entry before committing, so this field can be a forward reference ("[this commit]" or "[range pending push]") at write time; `git log` and the PR link recover the SHAs later. Don't block on the SHA — branch + entry content are the load-bearing parts.
 - **What was done** in user-facing terms
 - **Why** — the problem or goal
@@ -42,25 +42,13 @@ Every entry must include:
 - **Synthesized rule** — the actionable takeaway
 - **Applies to** — which areas of the project this affects
 
-## plan.md maintenance
+## Feature record
 
-- Each PR edits only its own block, so two open PRs can merge in either order. Never add a shared status line ("current version", "recently shipped", "next up") — what shipped is `ls` over the history.
-- "Handoff Notes" belong in the PR's own block; clear them when the next session picks them up
-- Never delete planned items without documenting why in history.md
+Each branch's plan, approvals, step results and decisions live in one record (`${CLAUDE_PLUGIN_ROOT}/skills/flow/lib/record.py path`). Its layout is on the loop page (`${CLAUDE_PLUGIN_ROOT}/skills/flow/SKILL.md` § 3), and the plan's fields are in `plan-discipline`. Edit only your own branch's record. Never add a shared status line ("current version", "recently shipped", "next up") to any doc: what shipped is `ls` over the history.
 
-## plan.md work-item format
+## Finished roadmap items
 
-Every entry under "Active Work Items" must include the fields from `${CLAUDE_PLUGIN_ROOT}/skills/plan-discipline/SKILL.md`:
-
-- **Mode** — `feature` (default), `spike`, or `tiny`
-- **Goal** — 1–3 sentences in user terms
-- **Scope (in)** / **Scope (out)**
-- **Spec-walk checkboxes** — every numbered/bulleted requirement → checkbox bound to a test/verification (skipped in `tiny` mode; replaced with "Research question" in `spike` mode)
-- **Confidence verdict per load-bearing assumption** — HIGH/MEDIUM/LOW with `Why:` and `If it flips:` (skipped in `tiny` mode; replaced with "Disposability" in `spike` mode)
-- **Risks / open questions**
-- **Files touched** — anticipated paths
-
-See `plan-discipline` for the full spec and the LOW = automatic-human-gate behavior.
+A PR never edits the roadmap to say something shipped, because that is the line PRs collide on. Its history entry says `**Closes:** <item title>`, word for word, and that marks the item done. List them with `grep -rhF '**Closes:**' <historyPath>`; delete finished items when you next regroom the roadmap.
 
 ## memory entry format (failure-pattern memory)
 

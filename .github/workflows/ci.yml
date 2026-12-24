@@ -55,7 +55,8 @@ jobs:
       - run: python3 plugins/flow/evals/run_frame_integrity_evals.py
       - run: python3 plugins/flow/evals/run_rigor_marker_evals.py
       - run: python3 plugins/flow/evals/run_contribution_evals.py
-      - run: python3 plugins/flow/evals/run_land_evals.py
+      - run: python3 plugins/flow/evals/run_loop_evals.py
+      - run: python3 plugins/flow/evals/run_record_evals.py
       - run: python3 plugins/flow/evals/run_doc_slot_resolution_evals.py
       - run: python3 plugins/flow/evals/run_merge_status_evals.py
       - run: python3 plugins/flow/evals/run_visual_significance_evals.py

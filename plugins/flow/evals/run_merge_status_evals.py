@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Eval harness for /flow:retro's deterministic core + skill contract (FB-0072).
 
-The skill orchestration (merge-detect → land → feedback-synth → cleanup → archive-verdict)
+The skill orchestration (merge-detect → feedback-synth → cleanup → archive-verdict)
 is prose the agent drives, but its LOAD-BEARING core is deterministic and pinned here:
 
   classify     — the three-state merge gate: MERGED / CLOSED-unmerged / OPEN. The whole
@@ -13,15 +13,12 @@ is prose the agent drives, but its LOAD-BEARING core is deterministic and pinned
   archive-check— the "safe to archive?" verdict over real git state in a temp repo.
   group        — (v1.69.0) a batch of merged PRs closes out in ONE run: `parse-prs`
                  normalizes the argument, `select` picks "merged since the last retro"
-                 from a per-repo watermark (excluding the `docs: land` PRs a previous retro
-                 produced), `advance` moves that watermark monotonically, and `branch-plan`
+                 from a per-repo watermark, `advance` moves that watermark monotonically, and `branch-plan`
                  decides per-PR cleanup against REAL git state in a temp repo (remote tip must
                  equal the PR's headRefOid; forks and other-worktree checkouts are never touched).
   contract     — the SKILL wires the pieces the way the plan committed: MODEL-invocable with an
-                 AUTO-INVOCATION clause (v1.69.0; was human-only), and CALLS /flow:land for doc-currency
-                 (FB-0077: land's flag was cleared, so the Skill() call executes —
-                 composition, not reimplementation and not a hand-off), uses `branch -d`
-                 never `-D`, and writes NO feedbackPath repo doc in v1 (user-scope only).
+                 AUTO-INVOCATION clause (v1.69.0; was human-only), opens no docs PR, uses
+                 `branch -d` never `-D`, and writes NO feedbackPath repo doc in v1.
   schema       — the postMergeWaitSeconds slot exists and the slot count is 39 (a "N slots"
                  fan-out is the most-recurring bug class this repo tracks — FB-0010).
 
@@ -208,21 +205,13 @@ def main() -> int:
     ts = lambda days: (now - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")  # noqa: E731
     prs = [
         {"number": 10, "title": "feat: a", "mergedAt": ts(1)},
-        {"number": 11, "title": "docs: land #10 — post-merge currency", "mergedAt": ts(0.9)},
         {"number": 12, "title": "feat: b", "mergedAt": ts(0.5)},
         {"number": 5, "title": "feat: old", "mergedAt": ts(30)},
-        {"number": 13, "title": "docs: landing page copy", "mergedAt": ts(0.4)},
+        {"number": 13, "title": "docs: page copy", "mergedAt": ts(0.4)},
     ]
-    # a land-shaped TITLE alone is attacker-writable; with a known head ref the exclusion needs both.
-    spoof = prs + [{"number": 14, "title": "docs: land #99 — x", "mergedAt": ts(0.3), "headRefName": "feature/x"},
-                   {"number": 15, "title": "docs: land #98 — post-merge currency", "mergedAt": ts(0.2),
-                    "headRefName": "claude/land-98"}]
-    rc, got = select(spoof)
-    check("select-land-title-needs-a-land-head-when-known", got == ["10", "12", "13", "14"], f"{got}")
     rc, got = select(prs)
-    # first run in a repo: last 7 days only (NOT the whole history), docs: land excluded, oldest first
-    # 13 is "docs: landing page copy": a real PR whose title merely starts like a land PR — must stay in.
-    check("select-first-run-bounded-and-excludes-land", got == ["10", "12", "13"], f"{got}")
+    # first run in a repo: last 7 days only (NOT the whole history), oldest first
+    check("select-first-run-is-bounded", got == ["10", "12", "13"], f"{got}")
     rc, got = select(prs, wm={"since": ts(0.95), "done": []})
     check("select-after-watermark", got == ["12", "13"], f"{got}")
     # boundary: a PR AT the watermark instant is excluded iff it is in `done`
@@ -273,27 +262,6 @@ def main() -> int:
         check("advance-keeps-other-repos", set(whole) == {"o/r", "x/y"}, f"{sorted(whole)}")
         rc, out = run(["advance", "--watermark-file", str(wmf), "--repo", "o/r"], stdin="[]")
         check("advance-empty-is-no-change", rc == 0 and out == "no-change", f"{out!r}")
-
-    # landing-prs: the ONE predicate. Every negative is paired with a positive that still matches.
-    base = {"baseRefName": "main", "isCrossRepository": False}
-    lp = [
-        {"number": 1, "state": "OPEN", "url": "u1", "title": "docs: land #151 #154 — x", "headRefName": "claude/land-151-154", **base},
-        {"number": 2, "state": "MERGED", "url": "u2", "title": "docs: land #7", "headRefName": "land-7", **base},
-        {"number": 3, "state": "OPEN", "url": "u3", "title": "docs: land #151", "headRefName": "feature/x", **base},      # title only
-        {"number": 4, "state": "OPEN", "url": "u4", "title": "docs: land #151", "headRefName": "land-151", "baseRefName": "main", "isCrossRepository": True},  # fork
-        {"number": 5, "state": "OPEN", "url": "u5", "title": "docs: land #151", "headRefName": "land-151", "baseRefName": "develop", "isCrossRepository": False},  # wrong base
-        {"number": 6, "state": "CLOSED", "url": "u6", "title": "docs: land #151", "headRefName": "land-151", **base},    # abandoned
-        {"number": 8, "state": "OPEN", "url": "u8", "title": "docs: landing page", "headRefName": "land-9", **base},
-        {"number": 10, "state": "OPEN", "url": "u10", "title": "docs: land #12", "headRefName": "bot-land-12", **base},  # branchPrefix without a slash
-        {"number": 9, "state": "OPEN", "url": "u9", "title": "docs: land #9"},   # fields not fetched: the strict form must not guess
-    ]
-    rc, out = run(["landing-prs", "--default-branch", "main"], stdin=json.dumps(lp))
-    check("landing-prs-keeps-the-real-ones-and-projects-titles",
-          rc == 0 and out.splitlines() == ["#1 OPEN u1 covers: #151 #154", "#2 MERGED u2 covers: #7", "#10 OPEN u10 covers: #12"], f"{out!r}")
-    for n, why in ((3, "title-only"), (4, "fork"), (5, "wrong-base"), (6, "closed"), (8, "title-not-land"), (9, "unfetched-fields")):
-        check(f"landing-prs-excludes-{why}", f"u{n} " not in out, f"{out!r}")
-    rc, _ = run(["landing-prs", "--default-branch", "main"], stdin="not json")
-    check("landing-prs-garbage-input-is-an-error", rc == 2, f"rc={rc}")
 
     # branch-plan against REAL git state: bare origin + clone + linked worktree
     with tempfile.TemporaryDirectory() as d:
@@ -374,12 +342,8 @@ def main() -> int:
     # the SKILL's prose quotes `disable-model-invocation: true` while narrating the FB-0077
     # history, so the string survives even after the flag itself is flipped. Verified by
     # mutation — the bare form did not catch the flip.
-    # v1.69.0 INVERTED this check. FB-0077 pinned retro as the human gate above /flow:land; in
-    # practice the flag only blocked the user it was meant to serve (a chat "run the retro" got a
-    # refused Skill() call, once per PR). The guard was never the flag — it is §2's merged-PR gate.
-    # The flag is now `false`, DECLARED (an absent flag also parses invocable, so a deletion would
-    # lose the recorded decision), and the WHEN is pinned as an AUTO-INVOCATION clause, because
-    # nothing mechanical bounds timing and the clause is the only thing that does.
+    # v1.69.0: the guard is §2's merged-PR gate, not this flag, which only blocked the user it was
+    # meant to serve. Declared explicitly, because an absent flag also parses as invocable.
     fm = _lint()._frontmatter(skill)
     check("skill-model-invocable-declared",
           bool(re.search(r"^disable-model-invocation:\s*false\s*$", fm, re.M)),
@@ -399,29 +363,12 @@ def main() -> int:
     check("skill-merge-gate-still-refuses-closed",
           "CLOSED without merging" in skill and 'closed) CLOSED=' in skill,
           "§2 must still classify and refuse closed-unmerged PRs — it is the guard the flag used to stand in for")
-    # This check has now been inverted TWICE, and the history is why it is worth reading.
-    # v1.21.0 asserted post-merge (now /flow:retro) CALLS Skill("flow:land") — but land was
-    # disable-model-invocation: true, so the call was rejected on every run and §3 silently
-    # degraded to its fallback; the check was pinning a bug. FB-0074 inverted it to assert the
-    # call is ABSENT, which pinned the *concession* — §3 rewritten as "ask the human" — and made
-    # /flow:retro a reminder to run another command. FB-0077 cleared land's flag (its §1a
-    # merged-PR gate is the real never-auto-fire guard) and restored the call, so the assertion
-    # returns to its original polarity, now against a callee that can actually be invoked.
-    #
-    # Only a FENCED call counts: the SKILL discusses `Skill("flow:land")` in prose while
-    # narrating this history, so a whole-file substring test would pass on that narration
-    # alone — the same bare-substring trap that let the FB-0074 concession sail through
-    # run_land_evals' flag check. Fence detection comes from the lint's own scan(), which
-    # handles ``` and ~~~ and tracks the opening delimiter; a local boolean toggle (what
-    # this harness used to carry) silently misses a call inside a ~~~ block.
-    _calls = _lint().scan(SKILLDIR.parent)["calls"]
-    check("skill-CALLS-land",
-          any(c["caller"] == "retro" and _lint()._bare(c["target"]) == "land"
-              for c in _calls),
-          "§3 must emit an executable Skill(\"flow:land\") call (FB-0077) — delegation downgraded "
-          "to a hand-off is the defect, not the fix; land is model-invocable so this executes")
-    check("skill-still-delegates-to-land", "/flow:land" in skill,
-          "must DELEGATE doc-currency to /flow:land, not reimplement it")
+    # Retro no longer opens a docs PR: each PR carries its own record. Paired, so gutting the skill
+    # can't pass: what it still has to do is confirm the merge, clean branches and give the verdict.
+    check("skill-opens-no-docs-pr", "docs: land" not in skill and "gh pr create" not in skill, "retro must open no PR")
+    check("skill-still-does-the-close-out",
+          all(w in skill for w in ("## 2. Merge-detect", "## 3. Merge-gate feedback", "## 4. Stale-branch cleanup",
+                                   "## 5. Archive-safety verdict")), "a close-out step is gone")
     check("skill-uses-helper", "merge-status.py" in skill, "must drive the deterministic helper")
     check("skill-safe-branch-delete", "branch -d" in skill and "branch -D" not in skill,
           "cleanup must use `git branch -d` (safe), never `-D`")
@@ -433,9 +380,6 @@ def main() -> int:
           "a bare /flow:retro must resolve the default group without a confirmation prompt")
     check("skill-default-group-uses-watermark", " select --watermark-file " in skill and "last_retro.json" in skill,
           "the default group must come from the per-repo watermark helper")
-    check("skill-land-called-once-with-the-group",
-          "ONCE for the group" in skill and "passing every number in `TODO`" in skill,
-          "the land call must carry the whole group (one docs PR), not run per PR")
     check("skill-cleanup-uses-branch-plan", " branch-plan --default-branch " in skill,
           "per-PR cleanup must go through the deterministic branch-plan decision")
     check("skill-remote-delete-is-verified-against-headRefOid",
@@ -446,26 +390,23 @@ def main() -> int:
           "a branch `-d` refuses must be REPORTED as left behind, not force-deleted")
     check("skill-skips-other-worktrees", "checked out in another worktree" in skill and "worktree:*" in skill,
           "branches checked out in other worktrees must be skipped and named")
-    check("skill-landing-pr-match-goes-through-the-one-helper-predicate",
-          skill.count(" landing-prs --default-branch ") == 2 and "select(.headRefName" not in skill,
-          "§3 and §6 must both use `landing-prs` — one definition of a landing PR, not a jq copy per site")
     check("skill-repo-match-is-exact-not-substring", "ORIGIN_SLUG" in skill and "grep -qF" not in skill,
           "origin must equal the gh-resolved owner/name exactly — a substring lets me/repo-fork pass as me/repo")
     check("skill-remote-delete-is-leased-and-protected-checked",
           "--force-with-lease=" in skill and ".protected" in skill and "does not match the repo gh resolved" in skill
           and "git push origin --delete" not in "\n".join(re.findall(r"```sh\n(.*?)```", skill, re.S)),
           "remote delete must be fully-qualified, leased on headRefOid, fail-closed on protection + repo match")
-    # §6 / §6b are PROSE rules the agent executes — pinned here as text, which is weaker than a
+    # §5 / §5b are PROSE rules the agent executes — pinned here as text, which is weaker than a
     # behavioral test (stated in the PR body), but a deletion of any condition now fails CI.
     _flat = " ".join(skill.split())   # the prose is hard-wrapped; compare on whitespace-normalized text
-    check("skill-verdict-requires-all-four-inputs",
-          "ONLY when ALL hold" in _flat and "§5 left no local branch behind" in _flat
+    check("skill-verdict-requires-all-three-inputs",
+          "ONLY when ALL hold" in _flat and "§4 left no local branch behind" in _flat
           and "§2 left nothing out" in _flat and "never a ✅" in _flat and "🚫 not fully closed out" in _flat,
-          "the ✅ line must stay conditional on git-state, branch cleanup, landing PRs AND PRs left out of §2")
+          "the ✅ line must stay conditional on git-state, branch cleanup AND PRs left out of §2")
     check("skill-watermark-advance-conditions-are-all-named",
-          "**default**" in _flat and "doc-currency-satisfied" in _flat and "§2 left nothing out" in _flat
+          "**default**" in _flat and "§2 left nothing out" in _flat
           and "page of merged PRs was full" in _flat and "An explicit-list run never moves it" in _flat,
-          "§6b must keep every advance condition: default group, all reconciled, nothing left out, page not full, never explicit")
+          "§5b must keep every advance condition: default group, nothing left out, page not full, never explicit")
     check("skill-keeps-fork-guard", "skip-fork" in skill and "fork PR" in skill,
           "fork PRs must never have their head branch deleted from origin")
     # Fenced blocks only: the prose NAMES the forbidden form while explaining it.
@@ -480,7 +421,7 @@ def main() -> int:
     check("skill-queue-safe-wording", "postMergeWaitSeconds" in skill and "queue" in skill.lower(),
           "must document the queue-safe poll + the slot")
 
-    # ---- registration fan-out + CI wiring (FB-0010 — mirror run_land_evals.py's reg/ci guards) ----
+    # ---- registration fan-out + CI wiring (FB-0010) ----
     ROOT = HERE.parent.parent.parent  # repo root (HERE = plugins/flow/evals)
     def has(rel, needle):
         p = ROOT / rel
@@ -509,8 +450,8 @@ def main() -> int:
         # fan-out (docs/workflow.md, template/base/CLAUDE.md.template).
         # 30 -> 32 at v1.26.0 (visualFilePatterns + a11yFilePatterns, FB-0079).
         # 32 -> 33 at D1 Phase 0 (role slot, FB-0081).
-        # 33 -> 34 at FB-0102 (changelogPath). That slot had been READ by
-        # /flow:land for several releases while absent from the schema, so
+        # 33 -> 34 at FB-0102 (changelogPath). That slot had been READ
+        # for several releases while absent from the schema, so
         # consumers could not discover it and it silently fell back forever --
         # indistinguishable from having chosen the default. Declaring it was a
         # precondition for repointing it at a one-file-per-release directory.

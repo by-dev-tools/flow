@@ -46,6 +46,7 @@ if [ -L "$FLOW_SCRATCH" ]; then
   exit 1
 fi
 mkdir -p "$FLOW_SCRATCH"
+find "$FLOW_SCRATCH" -maxdepth 1 -type l -exec rm -f {} +   # a cloned branch can plant links here, and writes follow them
 [ -f "$FLOW_SCRATCH/.gitignore" ] || printf '# Created by flow. Ephemeral scratch; never committed.\n*\n' > "$FLOW_SCRATCH/.gitignore"
 SLUG=$(git branch --show-current 2>/dev/null | tr '/' '-' | tr -cd 'A-Za-z0-9._-'); [ -n "$SLUG" ] || SLUG="detached"
 PROTO_DIR="$FLOW_SCRATCH/prototypes/$SLUG"
@@ -247,7 +248,7 @@ python3 ${CLAUDE_PLUGIN_ROOT}/skills/prototype/lib/prototype-gate.py approve \
 
 The quote arrives **only as a file path**. There is deliberately no `--quote` string flag: untrusted text does not belong on a command line (FB-0108), and this is the first new interface since that rule landed.
 
-`approve` prints **both** committed lines; paste them into the plan doc (`flow.config.json.planPath`) verbatim, **above the active `**Spec-walk:**` block** — `gate-execute` requires both, and it reads them only from the header region above that heading. That scoping is what stops a *retained* (merged) PR's approval digest lower in the same file from satisfying this PR's gate — a real bypass in a plan doc that keeps shipped blocks, which is the convention this repo and most flow consumers use:
+`approve` prints **both** committed lines; paste them verbatim under `## Approvals` in this branch's feature record (`skills/flow/lib/record.py path`), which sits **above its criteria list** — `gate-execute` requires both, and it reads them only from the header region above that heading. That scoping stops an older approval lower in the same file from satisfying this PR's gate:
 
 ```markdown
 **Pre-execution gate:** prototype

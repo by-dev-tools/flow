@@ -34,14 +34,16 @@ These files are published when the plugin is installed.
 | `plugins/flow/skills/verify-build/lib/visual-significance.py` | Shared visual-significance predicate, reused by verify-build + ship (FB-0062) |
 | `plugins/flow/skills/ship/lib/plugin-provenance.py` | Which copy of flow actually ran this pipeline: four labelled `## Flow run` rows, reused by ship/ship-spike (FB-0107). Identifies a copy by commit and compares by content, because the marketplace clone holds one commit |
 | `plugins/flow/skills/ship/lib/artifact-handoff.py` | The PR-body hand-offs for flow's two visual artifacts, reused by ship/ship-spike/prototype: the honest line for an **uncommitted local** file (names where it can and cannot be opened; names **no client**, because which clients open a session-produced HTML file is unmeasured), and the `## Before / after` embed, which is a projection of the **commit** — inline images only for a confirmed-public repo (measured: unauthenticated raw fetch of a private blob = 404), `/blob/` links otherwise, and a stated reason when there is nothing committed to show (D7) |
-| `plugins/flow/skills/ship/lib/pr-coherence.py` | Deterministic PR body↔draft coherence + read-back engine, reused by ship/doctor/land (FB-0067) |
-| `plugins/flow/skills/ship/lib/ship-readiness.py` | The Step 8 predicate as a script rather than a memory — six conditions, three-valued (`PASS`/`FAIL`/**`UNDECLARED`**), reused by ship/ship-spike. Two of the six have no artifact to read and say so; `UNDECLARED` is never a pass. Its CI arm is the one live external call in the readiness path, and it is tri-state on purpose: **`pending` is not `passing`**. `gh pr checks`' exit code is deliberately NOT the instrument — measured, exit 1 means a failing check, *or* no checks reported, *or* no such PR (FB-0131/FB-0137) |
+| `plugins/flow/skills/ship/lib/pr-coherence.py` | Deterministic PR body↔draft coherence + read-back engine, reused by ship/doctor (FB-0067) |
+| `plugins/flow/skills/ship/lib/ship-readiness.py` | What CI says about a PR, three-valued on purpose: **`pending` is not `passing`**, and "could not read" is neither. Used by ship/ship-spike. `gh pr checks`' exit code is deliberately NOT the instrument — measured, exit 1 means a failing check, *or* no checks reported, *or* no such PR (FB-0131/FB-0137). Whether the rest of the work is ready is `record.py check --for merge` |
 | `plugins/flow/skills/ship/lib/md_safe.py` | The markdown-safety policy for text the pipeline pastes into a PR body but does not author — one definition, two readers (`render-test-plan.py`, `artifact-handoff.py`). They did not merely duplicate it: the second copy passed `<`, the HTML-comment opener, so one body carried two escaping policies |
 | `plugins/flow/skills/ship/lib/manifest_contract.py` | Shared NOT-READY manifest markers — one definition for the emitter (manifest-triage) and the detector (pr-coherence) |
 | `plugins/flow/skills/ship/lib/manifest-triage.py` | Deterministic draft-manifest triage: classifies each blocker auto/ask/blocked, renders the plain-language NOT-READY block + the Step 8 decision list (FB-0075) |
 | `plugins/flow/skills/ship/lib/serve-preview.sh` | Sourced helper: stage one artifact into the shared `.flow/preview/` dir, serve it, and compose `<url>/<file>`, setting `PREVIEW_URL` **only** when every step succeeded. SOURCED, not executed — shell state does not cross Bash tool calls, so a URL produced in one call cannot be read in the next; sourcing puts the sequence in the caller's own fence by construction rather than by an instruction three skills must remember |
 | `plugins/flow/skills/ship/lib/verify-pr-body.sh` | Sourced gh read-back helper: re-fetches a PR after any body/draft write + asserts it took (FB-0067) |
 | `plugins/flow/skills/ship/lib/ci-gate.sh` | Sourced CI-status acquisition, shared by ship/ship-spike — the blocking `--watch` wait, the `ciWaitSeconds` read, and the settle re-read. SOURCED for the usual reason (shell state does not cross Bash calls), and it **writes no files**: an earlier cut staged the status through `.flow/` and paid for it with a mkdir, a self-ignore write and three CWE-59 unlinks defending a file nothing read. The two copies of this logic had already drifted inside the PR that introduced them, which is why acquisition is shared while the draft **policy** stays per-skill |
+| `plugins/flow/skills/flow/SKILL.md` | `/flow:flow` — the loop on one page: deliverables and where to enter, the feature record and its row contract, the five things that stop the work |
+| `plugins/flow/skills/flow/lib/record.py` | The one place that knows where a feature record is (`path`), whether it holds up (`check`, from a file or text), and which are in flight (`list`) |
 | `plugins/flow/skills/ship/SKILL.md` | `/flow:ship` final-pass pipeline (Step 4c harvests flow-generalizable lessons) |
 | `plugins/flow/skills/prototype/SKILL.md` | `/flow:prototype` — D1's prototype phase + **human gate 1**; the pre-execution gate MOVES here for UI work (FB-0081/FB-0113/FB-0114) |
 | `plugins/flow/skills/prototype/lib/prototype-gate.py` | The D1 trigger, the §9.4 feasibility contract, gate-1 approval capture, and the "a plan always exists" assertion — one engine, committed-state-only where it matters |
@@ -53,6 +55,8 @@ These files are published when the plugin is installed.
 | `plugins/flow/skills/spawn/lib/admission.py` | The cap of 3 workers, and the file-overlap check against open PRs. Refuses, or says "not verified" when it can't look |
 | `plugins/flow/skills/gate/SKILL.md` | `/flow:gate` — four-axis plan/merge gate classification (§4.8). **Classifies only; never merges** |
 | `plugins/flow/lib/sensitive_paths.py` | Shared stakes/routing-floor predicate — one definition, two readers (`gate-classify.py`, `/flow:spawn`) |
+| `plugins/flow/lib/profile.py` | Finds the user's profile for a repo, says where its docs go, and checks the page for setup. `record.py` and `resolve-doc-slot.sh` both ask it when a repo has no `flow.config.json` |
+| `plugins/flow/skills/doctor/setup.md` | The `/flow:doctor setup` conversation |
 | `plugins/flow/lib/doc_patterns.py` | Which doc-shaped paths carry deployed **behaviour** — one definition, two readers (`/flow:audit-coverage`'s shell literal and `/flow:ship`'s rigor fingerprint). `sourceFilePatterns` matches no `.md` at all by design, so "is it source?" and "does it carry behaviour?" are different questions (CV1 follow-up) |
 | `plugins/flow/lib/arg_placeholders.py` | Where the host substitutes a slash-command argument, and where that is safe — the host's own regexes transcribed, plus a faithful render emulation (FB-0116) |
 | `plugins/flow/skills/gate/lib/gate-classify.py` | The §4.8 combination rule as a truth table; every undeclared axis escalates |
@@ -77,7 +81,7 @@ Flow tracks its own development in `dev-docs/` (NOT `core-docs/` — that name i
 
 | Path | Purpose |
 |------|---------|
-| `dev-docs/plan.md` | Current focus + active work items + handoff notes |
+| `dev-docs/plan/` | Feature records, **one file per branch**: plan, approvals, results, decisions, next step. `record.py list` shows what is in flight. (`dev-docs/plan.md` is the archive) |
 | `dev-docs/history/` | Per-PR decision log: what + why + tradeoffs + SHA. **One file per entry** (`YYYY-MM-DD-<slug>.md`); no rollup, no index |
 | `dev-docs/feedback/` | Synthesized user corrections. **One file per entry** (`YYYY-MM-DD-<slug>.md`), cited by filename; entries up to `FB-0148` keep their names |
 | `dev-docs/spec.md` | Plugin scope + features + categories (legacy: audit-only scope; broadening to full flow identity is a queued hygiene PR) |
@@ -137,7 +141,7 @@ All living project knowledge lives in `dev-docs/`. Read before acting; update be
 | Document | Path | Purpose |
 |----------|------|---------|
 | **Index** | `dev-docs/README.md` | **Map of all dev-docs, incl. `research/` + `handoffs/` with status** |
-| Plan | `dev-docs/plan.md` | Current focus, active work items, handoff notes |
+| Feature records | `dev-docs/plan/` | One per branch: plan, approvals, results, decisions, next step |
 | Roadmap | `dev-docs/roadmap.md` | Now / Next / Later / § Exploration |
 | History | `dev-docs/history/` | Per-PR decision log — **one file per entry** (`YYYY-MM-DD-<slug>.md`). `ls -r` for newest-first |
 | Feedback | `dev-docs/feedback/` | Synthesized user corrections — **one file per entry** (`YYYY-MM-DD-<slug>.md`). No rollup, no index: `ls` is the index. Never pick a number |
@@ -155,16 +159,16 @@ Project-dev agents live in `.claude/agents/`. Invoke via `claude --agent <name>`
 
 | Agent | Role | When to use |
 |-------|------|-------------|
-| `planner` | Scope features, write goals, update plan.md | Starting or refining work |
+| `planner` | Scope features, write goals, write the feature record | Starting or refining work |
 | `domain` | Python scripts, prompt changes, eval logic | Any code or prompt change |
 | `testing` | Evals, fixtures, regression cases | After domain changes |
-| `docs` | history.md, plan.md, commit | Shipping completed work |
+| `docs` | History entry, feature record, commit | Shipping completed work |
 
 Dev-side slash command: `/preship` (standards review before shipping flow itself). Flow's own PRs ship through `/flow:ship`. Don't confuse these with the plugin's own `/flow:ship`, `/flow:audit-plan`, etc. — those are user-facing commands published by this plugin.
 
 ## How to Work
 
-1. **Read before writing.** Check `dev-docs/plan.md` for current focus and `dev-docs/feedback/` for past corrections.
+1. **Read before writing.** Check this branch's feature record (`python3 plugins/flow/skills/flow/lib/record.py path`) and `dev-docs/feedback/` for past corrections.
 2. **Respect the three-surface boundary.** Changes to plugin artifacts (`plugins/flow/*`, `.claude-plugin/marketplace.json`, `README.md`) change user-visible behavior. Changes under `dev-docs/` are dev-tracking only. Changes under `.claude/` or `tools/` are project-dev infra. Never mix.
 3. **Dogfooding does NOT run this working tree — check the provenance rows (FB-0107).** When you
    invoke `/flow:ship` here, Claude Code resolves the skill from the **installed** marketplace plugin,

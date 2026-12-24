@@ -89,11 +89,10 @@ python3 "${CLAUDE_PLUGIN_ROOT:-plugins/flow}/skills/spawn/lib/admission.py" \
 
 **`REFUSED` (exit 1) means do not dispatch**: hold the item, and report which worker or PR it waits for. `not verified` lets the dispatch go ahead, and the step 6 report must carry that line in those words. The cap is 3 workers. The overlap check compares this worker's globs with the files every open PR changes. *Deletion criterion:* both go if the host enforces concurrency and file overlap itself.
 
-Three checks remain yours:
+Two checks remain yours:
 
 - **Already in flight?** A branch or open PR for the item means you are about to dispatch a duplicate.
 - **Rate window near exhausted?** Under one subscription every worker draws on **one** budget: N workers exhaust it ~N× faster and the *whole fleet then stalls at once*. Hold the queue rather than dispatch into a near-empty window.
-- **The plan doc is still shared.** `/flow:ship` writes only files and lines its own PR owns, so ships no longer wait on each other for docs. Two branches that each add a plan block at the same spot still conflict, so give workers separate plan files where the project allows it.
 
 ## 2. Route `model · effort`, and log the why
 

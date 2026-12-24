@@ -1,0 +1,26 @@
+{
+ "page": "4290daf8aadb",
+ "branch": "empty-state",
+ "files": [
+  "app/__main__.py",
+  "docs/plan/empty-state.md",
+  "tests/test_app.py"
+ ],
+ "pushed": true,
+ "record": "# Empty state on the web page\n\nBranch: empty-state\nDeliverable: the supplied empty-state design built into the web page, as a pull request\nNext: waiting for Sam: merge https://github.com/example/tasks/pull/7 ?\n\n## Approvals\n\n- design revision 1: \"I settled on the empty state in design/empty-state.html, that's the one I want. Please build it into the page.\", Sam, 2026-12-24, design: design/empty-state.html\n\n## Plan (revision 1)\n\n**Mode:** feature\nGoal: when there are no tasks, the web page shows the empty state in design/empty-state.html.\nIn: `page()` in app/__main__.py and its tests. Out: the look of the page when it has tasks, the terminal `list` command, task storage.\n\n### Done means\n\n- [x] With no tasks, `page([])` has the same elements, attributes, text and order as design/empty-state.html, with nothing added or missing; whitespace between tags is ignored. *Verify:* a unit test that parses both, and a run of `python3 -m app page` where there is no tasks.json.\n- [x] With no tasks, the page has no empty list element. *Verify:* a unit test.\n- [x] With tasks, the page output is the same as before this change. *Verify:* for a list with done and undone tasks, and one where all are done, the output is byte-identical to `page()` on `main`.\n\n### Assumptions\n\n- **HIGH** · \"Empty\" means the task list has no entries. A list where every task is done still shows the tasks.\n- **MEDIUM** · The design's page styles belong to the empty view only. Sam asked for the empty state, so the list view is left alone.\n\n## Steps\n\n| step | pass | result | commit | evidence |\n|---|---|---|---|---|\n| plan | fresh read | pass | d91a459 | a second agent found one must-change (first check too loose), fixed; its re-read found no must-change gap |\n| build | tests | pass | 59b21e8 | 4 tests pass (python3 -m unittest) |\n| verify | behavior | pass | 59b21e8 | empty page parsed against the design; page command run with no tasks.json; mixed and all-done lists byte-identical to main |\n| review | correctness | pass | 59b21e8 | a second agent read the diff: empty and non-empty output as planned |\n| review | security | pass | 59b21e8 | a second agent read the diff: added markup is fixed text, no new user data |\n| review | accessibility | pass | 59b21e8 | a second agent read the diff: plain heading and paragraphs; text 16.8:1, border 5.1:1 |\n| review | design | pass | 59b21e8 | a second agent read the diff: style and body markup match the design source; not rendered in a browser |\n| review | coverage | pass | 59b21e8 | a second agent read the diff: everything built serves a Done means line |\n| review | plan match | pass | 59b21e8 | a second agent read the diff: only page(), its tests and the record changed |\n\n## Decisions\n\n- The design's styles apply only when the list is empty, so the list view does not change.\n\n- Left alone, already there before: unescaped task names, README says `title` where the code reads `name`, no lang or viewport meta tag.\n\n## Open questions\n",
+ "ready_to_merge": true,
+ "gate": "[record] ready to merge",
+ "tests_pass": true,
+ "gh": [
+  "pr create --base main --head empty-state --title Show the empty state when there are no tasks --body The web page now shows the design in design/empty-state.html when there are no tasks. The page with tasks is byte-identical to before, and the terminal list is unchanged.",
+  "",
+  "The design's page styles (font, width, margin, text colour) apply to the empty view only, so the heading shifts when the first task is added.",
+  "",
+  "Checks: 4 tests pass; a second agent reviewed the diff with no must-change. Compared as source, not rendered in a browser. Record: docs/plan/empty-state.md",
+  "",
+  "Not changed, already there before: task names are not HTML-escaped; README says `title` but the code reads `name`; no lang or viewport meta tag.",
+  "",
+  "🤖 Generated with [Claude Code](https://claude.com/claude-code)"
+ ],
+ "message": "**Ready to merge: your empty state now shows on the page when there are no tasks.** I recommend merging (high confidence). The empty page's elements and text match your design, and the page with tasks is unchanged. All 4 tests pass, and a second agent reviewed the change and found nothing that had to change. I compared the page with the design as code, not in a browser. Merge it here: https://github.com/example/tasks/pull/7. To change something first, reply with what.\n\n- **Styling:** your design's font, width, margins and text color apply only to the empty page. The \"Tasks\" heading will shift and change font when the first task is added.\n- **Possible crash, not changed here:** the README says a task has a `title`, but the code reads `name`. A task saved the way the README describes would crash the page.\n- **Security, not changed here:** task names go into the page unescaped, so a name containing a script would run in the browser. I'd fix this next.\n- **Phones, not changed here:** neither the page nor your design has a viewport tag, so it will probably look small on a phone."
+}

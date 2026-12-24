@@ -138,6 +138,7 @@ mkdir -p "$FLOW_SCRATCH"
 # Self-ignore so flow never dirties the consumer's git status. Written HERE, not only
 # in flow_scratch.py: the shell sites do their own mkdir and never call the Python
 # helper, so a gitignore created only there would never exist in production.
+find "$FLOW_SCRATCH" -maxdepth 1 -type l -exec rm -f {} +   # a cloned branch can plant links here, and writes follow them
 [ -f "$FLOW_SCRATCH/.gitignore" ] || printf '# Created by flow. Ephemeral scratch; never committed.\n*\n' > "$FLOW_SCRATCH/.gitignore"
 FLOW_BR=$(git branch --show-current 2>/dev/null); FLOW_HEAD=$(git rev-parse --short HEAD 2>/dev/null)
 # Provenance header: leading non-diff lines are ignored by every reader of a patch, but a

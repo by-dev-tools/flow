@@ -2,7 +2,7 @@
 """
 Extract acceptance criteria from the current PR's plan.
 
-Reads a plan file (default: dev-docs/plan.md) and emits one criterion per
+Reads a plan file (a feature record) and emits one criterion per
 `- [ ]` checkbox under the **active** `**Spec-walk:**` heading. Used by
 `/flow:verify-build` Step 3 to feed criteria to bundled `/verify`, and by
 `/flow:audit-coverage` to read the declared-criteria set.

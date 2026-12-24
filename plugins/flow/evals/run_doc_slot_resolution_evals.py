@@ -155,8 +155,6 @@ EXPECTED = [
     ("staff-review", "designLanguagePath"),
     ("staff-review", "feedbackPath"),
     ("staff-review", "historyPath"),
-    ("verify-build", "planPath"),
-    ("land", "historyPath"),
     ("ship-spike", "historyPath"),
 ]
 

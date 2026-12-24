@@ -129,7 +129,7 @@ h2 { font-size: 20px; margin: 30px 0 8px; }
 .oq .q h3::before { counter-increment: oq; content: counter(oq) ". "; color: #6b6b70; }
 .oq .meta-row { font-size: 13px; margin: 3px 0; }
 .oq .meta-row b { color: #46464b; }
-.routing { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 6px; }
+.routing { display: inline-block; white-space: nowrap; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 6px; }
 .routing.this-iteration { background: #fde7c7; color: #7a4d00; }
 .routing.future-planning { background: #e4e4e7; color: #46464b; }
 table.nt { width: 100%; border-collapse: collapse; font-size: 13.5px; }
@@ -141,6 +141,7 @@ footer { margin-top: 40px; font-size: 12.5px; color: #6b6b70; border-top: 1px so
   .card, .vcard, .obs, .oq .q { background: #1f1f22; border-color: #34343a; }
   .grounding { background: #232327; }
   .lede, .vcard blockquote, .fi-edges, .oq .meta-row b { color: #b7b7bd; }
+  .missing, .fi-fails { color: #f3b0a6; }
   .pill { background: #2b2b30; color: #e6e6ea; }
   .routing.this-iteration { background: #4a3a1a; color: #f0d9a8; }
   .routing.future-planning { background: #2b2b30; color: #b7b7bd; }
@@ -425,7 +426,7 @@ def render_open_questions(questions):
     if not questions:
         return ('<section><h2>Open questions for you</h2>'
                 '<p class="lede">None raised — the agent had no subjective/taste calls needing your input this run.</p></section>')
-    # Blocking (this-iteration) questions first — those are what the human must act on to proceed.
+    # Questions about this change first: the work already went ahead on an answer to each.
     questions = sorted(questions, key=lambda q: 0 if q.get("routing") == "this-iteration" else 1)
     blocks = []
     for q in questions:
@@ -433,8 +434,12 @@ def render_open_questions(questions):
         rows = []
         if q.get("rationale"):
             rows.append(f'<div class="meta-row"><b>Our view:</b> {esc(q["rationale"])}</div>')
+        now = routing == "this-iteration"
         if q.get("recommended_default"):
-            rows.append(f'<div class="meta-row"><b>Recommended default:</b> {esc(q["recommended_default"])}</div>')
+            label = "Went ahead with:" if now else "Recommended default:"
+            rows.append(f'<div class="meta-row"><b>{label}</b> {esc(q["recommended_default"])}</div>')
+        elif now:
+            rows.append('<div class="missing">No default recorded, so this report can\'t say what was built.</div>')
         if q.get("user_need_lens"):
             rows.append(f'<div class="meta-row"><b>User-need lens:</b> {esc(q["user_need_lens"])}</div>')
         blocks.append(
@@ -442,8 +447,8 @@ def render_open_questions(questions):
             f'<span class="routing {esc(routing)}">{esc(ROUTING_LABEL.get(routing, routing))}</span></h3>'
             f'{"".join(rows)}</div>'
         )
-    note = ('<p class="lede">A <b>this iteration</b> question blocks auto-advance until you answer — '
-            'a "this is wrong" sends the work back through Execute. <b>Future planning</b> routes to the roadmap.</p>')
+    note = ('<p class="lede">Where a <b>this iteration</b> question shows an answer, the work went ahead on it. '
+            'If one is wrong, say so and it gets changed. <b>Future planning</b> is a follow-up for later.</p>')
     return f'<section class="oq"><h2>Open questions for you</h2>{note}{"".join(blocks)}</section>'
 
 

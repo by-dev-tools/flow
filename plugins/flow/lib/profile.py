@@ -8,7 +8,8 @@ through a user-scope skill, `<claude config>/skills/flow-profile-<name>/SKILL.md
 which setup questions were asked. Nothing here writes to the repo.
 
   find                   CONFIG <path> | PROFILE <name> ... (exit 0), or ASK <why> (exit 3)
-  docs-dir               the profile's docs folder (exit 0); 10 when it keeps docs elsewhere, 3 to ask
+  docs-dir               this repo's part of the profile's docs folder (exit 0); 10 when it keeps docs
+                         elsewhere, 3 to ask
   slot <name>            what resolve-doc-slot.sh prints when a repo has no flow.config.json. For docs on
                          an external page the last line is `PAGE <link> (...)`
   doctor                 /flow:doctor's lines about the config, the profile and in-repo scaffolding
@@ -41,7 +42,7 @@ PASSES = ("fresh read", "tests", "behavior", "correctness", "security", "accessi
 # fixed lines. Add an item here and nowhere else: setup asks it, and a re-run marks it new.
 CHECKLIST = (
     ("docs", "Where do plans, history and feedback go?",
-     "docs: `~/flow-docs/<org>`, in plan, history and feedback folders"),
+     "docs: `~/flow-docs`, in plan, history and feedback folders"),
     ("commit", "What may be committed to the repo?",
      "commit: code and tests only. No plans, notes, config, or mention of flow or AI tools in the repo, "
      "commits (including co-author lines) or PR."),
@@ -103,8 +104,10 @@ def normalize_remote(url, also=""):
          or re.match(r"^(?:[^/@:]+@)?([^/:@]+):(?!//)/*(.+)$", url.strip()))
     if not m:
         return ""
-    out = re.sub(r"\.git$", "", "%s/%s" % (m.group(1), m.group(2).strip("/"))).lower()
-    return out if re.fullmatch(r"[a-z0-9._~%%+/%s-]+" % also, out) else ""
+    parts = [p for p in re.sub(r"\.git/*$", "", ("%s/%s" % m.groups()).lower()).split("/") if p not in ("", ".")]
+    out = "/".join(parts)
+    # `..` would climb out of the docs folder, where each repo's folder is named after its address.
+    return out if re.fullmatch(r"[a-z0-9._~%%+/%s-]+" % also, out) and ".." not in parts else ""
 
 
 def pattern_of(match):
@@ -236,11 +239,20 @@ def docs_place(line):
                                              "creating it)" % folders[0])
 
 
-def docs_of(profile):
-    """docs_place for a whole profile. ('page', its own link) when only the agent can open the profile."""
+def docs_of(profile, remote):
+    """docs_place for a whole profile. ('page', its own link) when only the agent can open the profile.
+
+    One profile can cover many repos, so each gets its own folder, named after its address:
+    `<docs folder>/github.com/acme/app`. Without it, two repos with the same branch name would share a record, and one
+    repo's approval would open the other's gate."""
     if profile.broken_page:
         return "unusable", "its page, %s, does not open" % profile.page
-    return ("page", profile.page) if profile.text is None else docs_place(profile.fields.get("docs", ""))
+    kind, place = ("page", profile.page) if profile.text is None else docs_place(profile.fields.get("docs", ""))
+    if kind == "folder":
+        place = place / remote
+        if in_repo(place):
+            return "unusable", "%s is inside the repo, and a profile keeps docs out of it" % place
+    return kind, place
 
 
 def record_path(folder):
@@ -269,18 +281,22 @@ def cmd_find(_):
 
 
 def cmd_docs_dir(_):
-    state, value, _remote = find()
+    state, value, remote = find()
     if state != "profile":
         print("ASK %s" % value if state == "ask" else "CONFIG %s" % value, file=sys.stderr)
         return 3
-    kind, place = docs_of(value)
+    kind, place = docs_of(value, remote)
+    if kind == "unusable":
+        place = "ASK profile %s can't be used yet: %s" % (value.name, place)
+    elif kind == "page" and value.text is None:    # the link is the profile, not the place for docs
+        place = "PROFILE %s" % place
     print(place, file=sys.stdout if kind == "folder" else sys.stderr)
     return {"folder": 0, "unusable": 3}.get(kind, 10)
 
 
 def cmd_slot(a):
     """Exit 0: the last line is a path to resolve. 10: the text is the whole answer. 3: ask. 4: config."""
-    state, value, _remote = find()
+    state, value, remote = find()
     if state == "config":
         return 4
     if state == "ask":
@@ -292,7 +308,7 @@ def cmd_slot(a):
     head = "PROFILE %s: read %s before you start; it says how this repo works. Write no flow file in this " \
            "repo.%s" % (value.name, value.where, " Commit rule: " + value.fields["commit"]
                         if value.fields.get("commit") else "")
-    where, place = docs_of(value)
+    where, place = docs_of(value, remote)
     if where == "unusable":
         print("ASK: profile %s can't be used yet: %s. Do not create or write a %s doc until that is fixed."
               % (value.name, place, a.name))
@@ -321,7 +337,7 @@ def cmd_doctor(_):
     root = repo_root()
     boot = "bash <flow-checkout>/template/base/bootstrap.sh --stack <web|swift|tauri-rust-ts>"
     if state == "profile":
-        where, place = docs_of(value)
+        where, place = docs_of(value, remote)
         if where == "unusable":
             print("[FAIL] profile %s: %s" % (value.name, place))
             print("       Fix: correct or restore %s, or run /flow:doctor setup and give the page's new address."
@@ -330,8 +346,6 @@ def cmd_doctor(_):
             print("[PASS] profile %s covers %s (page: %s)" % (value.name, remote, value.where))
             if value.text is None:
                 print("[UNCHECKED] whether that page opens. /flow:doctor setup opens it and checks it.")
-        print("[WARN] /flow:ship, /flow:ship-spike and /flow:land don't follow a profile yet and may commit docs to "
-              "the repo.\n       Fix: don't run them here. Open the PR yourself for now.")
         print("[SKIP] bootstrap.sh, and the files it copies: it adds files to the repo, and this profile "
               "keeps flow's files out of it.")
         return 0
