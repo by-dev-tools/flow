@@ -17,6 +17,7 @@
 #   4. Prints a "next steps" punch list — fill placeholders, then run /flow:doctor.
 #
 # What this does NOT do:
+#   - Run in a repo covered by a flow profile (/flow:doctor setup): it copies nothing and exits 3.
 #   - Auto-fill placeholders ({{PROJECT_NAME}}, {{ONE_LINE_DESCRIPTION}}, {{SAFETY_PATH_*}},
 #     etc.). Those are judgment calls the adopter makes by editing CLAUDE.md / README.md /
 #     .claude/rules/safety.md directly. Filling them by hand is part of the onboarding moment.
@@ -116,6 +117,23 @@ if [ -n "$MISSING" ]; then
   exit 2
 fi
 
+# --- a profile covers this repo: nothing may be copied in -------------------
+# The user keeps this repo's settings on their own page and wants no flow files here.
+# Unless the lookup clearly says "none covers it", stop.
+if ls -d "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/skills/flow-profile-* >/dev/null 2>&1; then
+  FOUND="$(python3 "$FLOW_DIR/plugins/flow/lib/profile.py" find 2>/dev/null || true)"
+  case "$FOUND" in
+    CONFIG*|"ASK no "*) WHY="" ;;
+    PROFILE*) WHY="Your flow profile covers this repo and keeps flow's files out of it: ${FOUND#PROFILE }" ;;
+    "ASK "*)  WHY="${FOUND#ASK }, then run this again." ;;
+    *)        WHY="You have flow profiles, but flow could not check whether one covers this repo. Is python3 on PATH?" ;;
+  esac
+  if [ -n "$WHY" ]; then
+    echo "$TAG skipped: nothing was copied. $WHY" >&2
+    exit 3
+  fi
+fi
+
 # --- begin scaffold ----------------------------------------------------------
 PROJECT_ROOT="$(pwd)"
 echo "$TAG bootstrapping flow scaffold:"
@@ -193,7 +211,7 @@ else
   # Count the keys rather than hardcode: a literal here is a fan-out site that goes
   # stale on every slot change and nothing checks it (it read "28 slots" for a config
   # carrying 22). Note this counts the GENERATED CONFIG's keys, which is a different
-  # number from the schema's slot count that /flow:doctor Check 2.5 enforces.
+  # number from the schema's slot count.
   echo "         · created:       flow.config.json (clean JSON, $(jq 'keys|length' "$PROJECT_ROOT/flow.config.json") slots)"
   copied=$((copied+1))
 fi

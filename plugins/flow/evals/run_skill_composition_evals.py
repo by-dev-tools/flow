@@ -33,7 +33,7 @@ import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).parent
-SCRIPT = HERE.parent / "skills" / "doctor" / "lib" / "skill-composition-lint.py"
+SCRIPT = HERE / "skill-composition-lint.py"
 FLOW_SKILLS = HERE.parent / "skills"
 
 _failures: list[str] = []

@@ -40,14 +40,14 @@ import tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from eval_utils import fenced_block
+from slot_count_scan import scan_paths
+
 
 HERE = Path(__file__).parent
 SKILLDIR = HERE.parent / "skills" / "retro"
 HELPER = SKILLDIR / "lib" / "merge-status.py"
 SKILL = SKILLDIR / "SKILL.md"
 SCHEMA = HERE.parent / "schema" / "flow.config.schema.json"
-SKILL_DOCTOR = HERE.parent / "skills" / "doctor" / "SKILL.md"
 
 
 def run(argv: list[str], stdin: str | None = None, cwd=None) -> tuple[int, str]:
@@ -78,27 +78,10 @@ def _lint():
     if _LINT is None:
         spec = importlib.util.spec_from_file_location(
             "skill_composition_lint",
-            HERE.parent / "skills" / "doctor" / "lib" / "skill-composition-lint.py")
+            HERE / "skill-composition-lint.py")
         _LINT = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(_LINT)
     return _LINT
-
-
-_SLOT_SCAN = None
-SLOT_SCAN_PATH = HERE.parent / "skills" / "doctor" / "lib" / "slot_count_scan.py"
-
-
-def _slot_scan():
-    """Load slot_count_scan.py by path — the module `/flow:doctor` Check 2.5 also
-    invokes (as a subprocess, since Check 2.5 runs from a shell block), so this
-    harness and the consumer-facing check run the identical predicate rather than
-    two implementations that can silently drift (the exact FB-0079 class)."""
-    global _SLOT_SCAN
-    if _SLOT_SCAN is None:
-        spec = importlib.util.spec_from_file_location("slot_count_scan", SLOT_SCAN_PATH)
-        _SLOT_SCAN = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(_SLOT_SCAN)
-    return _SLOT_SCAN
 
 
 
@@ -543,10 +526,9 @@ def main() -> int:
         # PR's first sweep was `all 30\n  slots` wrapped inside doctor/SKILL.md's
         # frontmatter — invisible to a line-oriented `grep -n '30 slots'`. Grepping the
         # old VALUE also misses the class; this greps the SHAPE. The predicate itself
-        # now lives in slot_count_scan.py, shared with /flow:doctor Check 2.5 — see
-        # the shell-parity check below for why that sharing is the point.
+        # lives in slot_count_scan.py.
         root = Path(__file__).resolve().parents[3]
-        stale, scanned = _slot_scan().scan_paths(
+        stale, scanned = scan_paths(
             # README.md is a SHIPPED surface (CLAUDE.md's artifact table lists it) and this
             # sweep never read it -- which is exactly why "A 24-slot flow.config.json" sat in
             # the most-read file in the repo against a 37-slot schema while this check stayed
@@ -563,15 +545,13 @@ def main() -> int:
         check("no-stale-slot-count-in-shipped-surfaces", not stale,
               "shipped surfaces contradict the schema count: " + "; ".join(stale))
 
-        # ---- the hoisted predicate itself: prove the wrap-tolerant case, and prove
-        # doctor's Check 2.5 shell block actually delegates to it rather than having
-        # regrown its own line-oriented grep (the exact regression this PR closes) ----
+        # ---- the predicate itself: prove the wrap-tolerant case ----
         with tempfile.TemporaryDirectory() as scratch:
             wrapped = Path(scratch) / "WRAPPED.md"
             # The literal FB-0079 shape: the number and "slots" separated by a newline
             # inside what would be YAML frontmatter — invisible to `grep -n`.
             wrapped.write_text("---\nname: x\ndescription: all 30\n  slots\n---\n")
-            lib_stale, lib_scanned = _slot_scan().scan_paths([wrapped], expected=len(props))
+            lib_stale, lib_scanned = scan_paths([wrapped], expected=len(props))
             check("slot-count-scan-catches-wrapped-fixture",
                   lib_scanned == 1 and any("30" in s for s in lib_stale),
                   f"scan_paths() did not catch a newline-wrapped '30\\n  slots' "
@@ -584,7 +564,7 @@ def main() -> int:
             # everything -- both were real false positives on the first, looser fix.
             hyph = Path(scratch) / "HYPH.md"
             hyph.write_text("- **A 30-slot `flow.config.json`** ships today.\n")
-            h_stale, h_scanned = _slot_scan().scan_paths([hyph], expected=len(props))
+            h_stale, h_scanned = scan_paths([hyph], expected=len(props))
             check("slot-count-scan-catches-hyphenated-fixture",
                   h_scanned == 1 and any("30-slot" in s for s in h_stale),
                   f"scan_paths() did not catch 'A 30-slot' (scanned={h_scanned}, "
@@ -592,7 +572,7 @@ def main() -> int:
             quiet = Path(scratch) / "QUIET.md"
             quiet.write_text("(FB-0058 boolean-slot footgun) and the Step 4 config-slot "
                              "consumers are not counts.\n")
-            q_stale, q_scanned = _slot_scan().scan_paths([quiet], expected=len(props))
+            q_stale, q_scanned = scan_paths([quiet], expected=len(props))
             # PAIRED NEGATIVE for the hyphen support, and it is the one that was missing: the
             # positive above ("30-slot" against 37) passed even while the comparison was broken,
             # because a broken comparison flags EVERY hyphenated form whatever its number. Only
@@ -600,7 +580,7 @@ def main() -> int:
             # validate the instrument on the case where it must stay quiet, too).
             okhyph = Path(scratch) / "OKHYPH.md"
             okhyph.write_text(f"- **A {len(props)}-slot `flow.config.json`** ships today.\n")
-            ok_stale, ok_scanned = _slot_scan().scan_paths([okhyph], expected=len(props))
+            ok_stale, ok_scanned = scan_paths([okhyph], expected=len(props))
             check("slot-count-scan-does-not-flag-a CORRECT hyphenated count",
                   ok_scanned == 1 and not ok_stale,
                   f"a hyphenated count that MATCHES the schema was reported stale: {ok_stale} "
@@ -609,50 +589,6 @@ def main() -> int:
                   q_scanned == 1 and not q_stale,
                   "an issue number followed by a hyphenated compound adjective is not a "
                   f"slot count; flagging it is how a scanner stops being read: {q_stale}")
-
-            doctor_skill_text = SKILL_DOCTOR.read_text(encoding="utf-8") if SKILL_DOCTOR.exists() else ""
-            check("doctor-check-2.5-invokes-shared-scan",
-                  "slot_count_scan.py" in doctor_skill_text,
-                  "Check 2.5 must invoke the shared slot_count_scan.py predicate, not "
-                  "a private grep — otherwise the consumer-facing check can silently "
-                  "regrow the exact line-oriented gap FB-0079 fixed internally")
-            block = fenced_block(doctor_skill_text, "Check 2.5 —")
-            check("doctor-check-2.5-block-extractable", block is not None,
-                  "could not extract Check 2.5's executable shell block")
-            if block is not None:
-                # Run the REAL shell block (not a grep of its text) against the same
-                # wrapped fixture, from a temp cwd, pointed at this checkout's plugin
-                # root via CLAUDE_PLUGIN_ROOT so SCHEMA + LIB resolve without touching
-                # the real repo's own CLAUDE.md. This is the parity guarantee: if
-                # Check 2.5 ever regrows a private line-oriented grep, this check goes
-                # red on the exact fixture the library-only check above already passes.
-                (Path(scratch) / "CLAUDE.md").write_text("all 30\n  slots\n")
-                plugin_root = HERE.parent  # plugins/flow
-                env = dict(os.environ, CLAUDE_PLUGIN_ROOT=str(plugin_root))
-                proc = subprocess.run(["sh", "-c", block], cwd=scratch, env=env,
-                                       capture_output=True, text=True, timeout=10)
-                out = proc.stdout
-                check("doctor-check-2.5-shell-catches-wrapped-fixture",
-                      "[WARN]" in out and "30" in out,
-                      f"Check 2.5's real shell block did not flag a newline-wrapped "
-                      f"'30\\n  slots' in CLAUDE.md (stdout={out!r})")
-
-                # PASS-path regression case (staff-review altitude lens): the WARN case
-                # above never exercises RC=0's SCANNED_COUNT= extraction, so a future
-                # rewording of slot_count_scan.py's human-readable line could silently
-                # blank that field and nothing here would catch it. Separate scratch
-                # dir — a clean, matching count, not the wrapped-stale fixture above.
-                with tempfile.TemporaryDirectory() as clean_scratch:
-                    (Path(clean_scratch) / "CLAUDE.md").write_text(
-                        f"this project uses {len(props)} slots\n")
-                    proc_pass = subprocess.run(["sh", "-c", block], cwd=clean_scratch, env=env,
-                                                capture_output=True, text=True, timeout=10)
-                    out_pass = proc_pass.stdout
-                    check("doctor-check-2.5-shell-pass-path-renders-scanned-count",
-                          "[PASS]" in out_pass and "scanned 1 file(s)" in out_pass,
-                          f"Check 2.5's real shell block did not render a real scanned "
-                          f"count on a clean, matching doc (stdout={out_pass!r}) — the "
-                          f"SCANNED_COUNT= extraction may have silently gone blank")
     else:
         check("schema-exists", False, "flow.config.schema.json missing")
 

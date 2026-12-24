@@ -55,7 +55,7 @@ SCHEMA = PLUGIN_ROOT / "schema" / "flow.config.schema.json"
 DOCTOR_SKILL = PLUGIN_ROOT / "skills" / "doctor" / "SKILL.md"
 TEMPLATE = REPO_ROOT / "template" / "base" / "core-docs" / "design-language.md"
 BOOTSTRAP = REPO_ROOT / "template" / "base" / "bootstrap.sh"
-LINT_SCRIPT = PLUGIN_ROOT / "skills" / "doctor" / "lib" / "skill-composition-lint.py"
+LINT_SCRIPT = PLUGIN_ROOT / "evals" / "skill-composition-lint.py"
 
 _LINT_MODULE = None
 
@@ -215,6 +215,24 @@ def main():
             check(f"exec-2-pass-present-{slot}",
                   f"[PASS] {slot}:" in out,
                   f"expected a PASS for {slot} with dev-docs/ scaffolded; got:\n{out}")
+
+    with tempfile.TemporaryDirectory() as td:
+        # No plan yet is correct where the docs folder exists. A folder that isn't there is a typo.
+        (Path(td) / "docs").mkdir()
+        out = run_block(block, td, {"uiSurface": True, "planPath": "docs/plan.md"})
+        check("exec-2a-planPath-none-yet-passes",
+              "[PASS] planPath: no plan yet; the first one creates docs/plan/" in out, f"got:\n{out}")
+        out = run_block(block, td, {"uiSurface": True, "planPath": "typo/plan.md"})
+        check("exec-2a-planPath-wrong-folder-warns",
+              "[WARN] planPath: typo/plan.md does not exist yet" in out, f"got:\n{out}")
+        # An empty stub at docs/plan.md hides every plan in docs/plan/, so no hint may suggest one.
+        check("exec-2a-planPath-hint-corrects-the-slot", "correct planPath in flow.config.json" in out
+              and "touch" not in out + run_block(block, td, {"uiSurface": True}), f"got:\n{out}")
+        (Path(td) / "docs/plan").mkdir()
+        (Path(td) / "docs/plan/feat.md").write_text("x\n")
+        out = run_block(block, td, {"uiSurface": True, "planPath": "docs/plan.md"})
+        check("exec-2b-planPath-folder-passes",
+              "[PASS] planPath: docs/plan (1 entries" in out, f"got:\n{out}")
 
     # Resolver unreachable — Check 2.4 must say so LOUDLY, not silently report clean.
     # run_block()'s docstring says this case is "asserted separately below"; this is

@@ -2,6 +2,144 @@
 
 ## Current Focus
 
+**▶ IN PROGRESS (branch `conductor/phase-2b-profile-doctor-setup-model-era-refresh`): Phase 2b of the
+model-era refresh. The profile, and `/flow:doctor setup`.** Program:
+[`handoffs/2026-12-22-model-era-workflow-refresh.md`](handoffs/2026-12-22-model-era-workflow-refresh.md)
+("Decisions on review placement and setup", item 2). Design:
+[`research/2026-12-profiles-and-portability.md`](research/2026-12-profiles-and-portability.md) §2–§4, §6,
+§10, §11. Approved by machine (Ben, 2026-12-22, decision 2).
+
+**Mode:** feature · **Surface:** non-visual · **Pre-execution gate:** plan (machine)
+
+**Goal.** Ben installs the public plugin on a work account, keeps one company page, and flow finds it,
+fills its gaps with him, and adds nothing to the work repo.
+
+**In scope**
+1. *Lookup.* New `plugins/flow/lib/profile.py`. Order: the repo's `flow.config.json`; else the one
+   user-scope skill `~/.claude/skills/flow-profile-<name>/SKILL.md` whose `match:` fits the `origin` remote;
+   else ask. The skill file is a pointer (`match:`, `page:`) or the profile itself. Either way it carries one
+   line of flow's own bookkeeping, `asked:`, so the profile page keeps to its four fixed lines. A repo's own
+   `.claude/skills/` never counts as a profile. Two matches is a question, not a guess. `save` writes the
+   pointer and refuses a target inside the repo.
+2. *No config, no profile.* `lib/resolve-doc-slot.sh`'s "no flow.config.json" arm asks the lookup. With a
+   profile it names the profile's destination: a local folder resolves to
+   `<docs>/plan/`, `<docs>/history/`, `<docs>/feedback/`, and is read from there; an external page is named for the agent
+   to open with its own tools. That arm is tested before the `jq` one, so a host without `jq` asks too. With neither, it says to ask and not to write; an existing default doc is still read.
+   The record's file name comes from 2a's `record.py path`; until that is on `main`, plans resolve to the folder only.
+3. *`/flow:doctor setup`.* A neutral `skills/doctor/setup.md` that the agent follows, and
+   `profile.py check`, which verifies what the agent found. The agent quotes the page line that answers each
+   checklist item. The script refuses a quote that isn't on the page, finds every pointer in the
+   whole line itself, and resolves each one. A URL counts only with a note of what opened. A review, ship or
+   test guideline must name the step it plugs into. The ten checklist
+   items (docs, commit, review, ship, test, design references, extra passes, gates, who merges, hand-off agent) and their
+   suggested defaults live in that script and nowhere else. `asked:` records which items were asked, so a re-run marks items a
+   newer flow added.
+4. *Bootstrap.* `template/base/bootstrap.sh` stops, saying why, when a profile matches. Doctor prints a skip
+   with the reason, and doesn't suggest scaffolding for that repo.
+5. *Doctor shrinks.* Its in-repo scaffolding checks (2.1, 3.1, 5.1–5.3) move into the lookup script, which knows
+   whether they apply. Check 1.3 (optional) goes. Checks 1.4 and 2.5 go, as the approved inventory says; their two scripts move to `evals/`, where flow's own CI still runs them.
+6. *Reviewers.* `staff-review`, `security-review` and `accessibility-review` send follow-ups to the
+   history doc the resolver names, not to `historyPath`.
+7. *Fixture.* One sample company page: design-system pass added to review, company test guide replacing the
+   default, docs on an external page, merging left to a company system.
+
+**Out of scope:** the loop skill, the feature record, plan-path sites, `/flow:land`, and every skill folder 2a
+or a later phase owns (`ship`, `ship-spike`, `prototype`, `autoplan`, `verify-build`, `audit-coverage`, `land`);
+any Notion or Figma integration; a profile schema beyond the four fixed lines (`format`, `match`, `docs`,
+`commit`); cutting `flow.config.json` to nine settings. **Known gap, raised with the orchestrator:** this PR
+makes the resolver safe, not every writer. `ship` Step 5b reads `historyPath` inline and blocks a branch with no
+`dev-docs/history.md` entry, Step 4a names `dev-docs/feedback.md`, and `planPath` is read inline at 2a's sites. So
+under a profile, don't run `/flow:ship`, `/flow:ship-spike` or `/flow:land` until those sites are converted.
+
+### Spec-walk
+
+- [x] **A profile at user scope is found for a matching repo and nothing is written into that repo.** *Pinned
+      by:* `run_profile_evals.py`: save a pointer, look it up from a fixture repo over https, ssh and
+      credentialed remotes, read the store back, `git status` empty. Paired: another org's repo doesn't match.
+- [x] **When docs live on an external page, the resolver names that page and no path in the repo.** *Pinned by:* `run_profile_evals.py`, over the sample page, for plan, history and feedback.
+- [x] **No config and no profile means ask, never write.** *Pinned by:* `run_profile_evals.py`, running the shipped resolver: it
+      says ASK and names no write path, with and without `jq`. Two matching profiles, and a profile planted in the repo's own
+      `.claude/skills/`, also end in ASK.
+- [x] **Setup reports one covered, one missing and one broken item correctly, and a full page reports no
+      gaps.** *Pinned by:* `run_profile_evals.py`, over the sample page. Broken covers: an uninstalled skill, a URL nobody
+      opened, a missing file, an uninstalled plugin, an unfilled `<placeholder>`, a guideline with no step, a quote that isn't on the page.
+- [x] **Setup asks who merges, and a page that doesn't say gets "flow never merges" as the default.** *Pinned by:*
+      `run_profile_evals.py`: the sample page names a company system and is covered; without that line it's missing.
+      (Added by Ben, 2026-12-24.)
+- [x] **A line that names a guide but not where it is counts as broken, and the resolver points to the profile page
+      and its commit rule.** *Pinned by:* `run_profile_evals.py`. (Found by the first live runs.)
+- [x] **A pointer the agent leaves out of its answer is still checked.** *Pinned by:* `run_profile_evals.py`: the quote
+      omits the link, and the item is still broken.
+- [x] **Setup asks one gap at a time with a suggested default, and writes answers to the page, never the
+      repo.** *Pinned by:* `run_profile_evals.py`: every missing item prints a default, and accepting them
+      all leaves no gaps. *Verify:* a fresh agent follows
+      `setup.md` on the sample page in a throwaway repo; page gains the answers, `git status` stays empty.
+- [x] **On re-run, an item added since the last setup is marked new.** *Pinned by:* `run_profile_evals.py`, for both
+      shapes of skill file, with one item not yet asked; paired with a current file that marks none.
+- [x] **Under a profile, `bootstrap.sh` copies nothing and doctor says why.** *Pinned by:* `run_profile_evals.py`, running the shipped script and
+      doctor's shipped line; paired with a repo with no profile, where bootstrap still scaffolds.
+- [x] **Under a no-commit profile, writes routed through the resolver leave the repo diff code-only, and every
+      plan, history and feedback write arrives at the profile's folder and is read back from it.** *Pinned by:* `run_profile_evals.py`: a run that writes wherever the shipped resolver says. Both halves asserted; with the profile
+      removed, the run writes nothing at all. *Verify:* a fresh agent does a small feature under the profile.
+- [x] **A `docs:` line that could mean two things is a question, and every reader agrees.** *Pinned by:*
+      `run_profile_evals.py`: seven `docs:` lines, each read by the resolver, `docs-dir`, doctor and setup's check. (Found by staff review.)
+- [x] **`bootstrap.sh` also copies nothing when two profiles match or the lookup fails.** *Pinned by:*
+      `run_profile_evals.py`; paired with a profile for another org, where it still scaffolds. (Found by staff review.)
+- [x] **Saving the pointer keeps the user's own lines, refuses a file it can't read or a page in any worktree of the
+      repo, and says when the match misses this repo.** *Pinned by:* `run_profile_evals.py`.
+- [x] **Under a profile, doctor warns off `/flow:ship`, `/flow:ship-spike` and `/flow:land`, and marks a linked page
+      it can't open as unchecked.** *Pinned by:* `run_profile_evals.py`.
+- [x] **Under a profile, a spec or design doc the repo already has is still read, and none is created.** *Pinned
+      by:* `run_profile_evals.py`; paired with `planPath`, whose in-repo file is never read. (Found by the coverage audit.)
+- [x] **Doctor passes a `planPath` with no plan yet, and warns when its docs folder doesn't exist.** *Pinned by:*
+      `run_design_language_scaffold_evals.py`, both cases. (Found by the coverage audit.)
+- [x] **A page that tries to remove your plan approval is called broken, and setup suggests a line to replace it.** *Pinned by:* `run_profile_evals.py` (the rule is in
+      `setup.md`). *Verify:* a fresh agent follows `setup.md` on a page that says to skip it. (Found by the coverage audit.)
+- [x] **A `planPath` whose file is absent resolves to the folder of the same name, for every reader.** *Pinned by:*
+      `run_design_language_scaffold_evals.py`, through doctor's shipped block and the shipped resolver.
+- [x] **A repo's own `flow.config.json` beats a matching profile, from the root and from a subfolder.** *Pinned by:*
+      `run_profile_evals.py`, `lookup/repo-config-wins*`. (Found by the second coverage audit.)
+- [x] **In a repo with a config, doctor still reports the safety rule, preflight script, CI workflow and run skill as
+      present or missing.** *Pinned by:* `run_profile_evals.py`, both ways for each. (Found by the second coverage audit.)
+- [x] **A hostile `origin` address is never printed, and never reaches a command.** *Pinned by:* `run_profile_evals.py`,
+      `lookup/hostile-remote-*` and `save/refuses-the-match-*`. (Found by the security review.)
+- [x] **Checks 1.4 and 2.5 still guard flow's own skills in CI.** *Pinned by:* `run_skill_composition_evals.py` and
+      `run_merge_status_evals.py`, loading the moved scripts. Assertions about the deleted fences go with them.
+- [x] **Shipped lines go down.** *Verify:* `git ls-files plugins/flow | grep -v /evals/ | xargs cat | wc -l`, before
+      and after, in the PR body.
+
+### Visual-walk — N/A
+
+No UI. Skill text, one Python helper, shell, docs.
+
+### Confidence verdicts
+
+- **HIGH**: user-scope skills are the right store. It is the approved design (§3), and Claude Code loads
+  `~/.claude/skills/` on a laptop. Not tested: whether the cloud image keeps a profile there.
+- **HIGH**: the resolver can change alone. 2a confirmed it won't touch it, and every caller tolerates a leading
+  notice (its documented contract).
+- **MEDIUM**: a quoted line is enough evidence. The script can't tell whether a line really answers an item, so setup shows Ben
+  the quote beside each "covered". *If it flips:* add a second read of the page by a fresh agent.
+- **MEDIUM**: nobody relied on doctor checking their own `.claude/skills/` for blocked skill calls (1.4). *If it
+  flips:* restore one fence; the script still exists.
+- **MEDIUM**: 2a's `record.py path` will accept a docs folder. *If it flips:* one call changes.
+
+### Risks
+
+- **A wrong "covered" is silent.** Every pointer kind has a case that must go red, and the script looks for pointers
+  in the whole line, not in what the agent quoted.
+- **The resolver feeds ten skills.** Repos with a `flow.config.json` take the same path as before; the existing resolver assertions stay as they are.
+
+### Files touched
+
+`plugins/flow/lib/{profile.py,resolve-doc-slot.sh}`, `plugins/flow/skills/doctor/**`,
+`plugins/flow/skills/retro/SKILL.md` (two path mentions), three reviewer skills (two lines each),
+`plugins/flow/evals/**` (seven harnesses load a moved script or a deleted fence), `.github/workflows/ci.yml`,
+`template/base/bootstrap.sh`, `README.md`, `docs/{bootstrap,upgrade}.md`, `plugins/flow/docs/workflow.md` (one paragraph),
+`changelog/`, `dev-docs/`.
+
+---
+
 **▶ IN PROGRESS (branch `conductor/phase-1-stop-prs-colliding-model-era-refresh`): Phase 1 of the
 model-era refresh. Stop PRs colliding, mostly by deletion.** Program:
 [`handoffs/2026-12-22-model-era-workflow-refresh.md`](handoffs/2026-12-22-model-era-workflow-refresh.md),

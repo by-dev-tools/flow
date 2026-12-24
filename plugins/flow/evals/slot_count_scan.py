@@ -4,16 +4,9 @@ slot count (FB-0010 fan-out class; FB-0079's wrap-tolerant hardening; roadmap
 "`/flow:doctor` Check 2.5 is the line-oriented twin of a guard we just made
 wrap-tolerant").
 
-Before this module existed, flow ran the SAME predicate in two places that could
-silently drift: `run_merge_status_evals.py`'s internal sweep over `plugins/` +
-`template/` (regex, wrap-tolerant, scanning `.md`/`.json`/`.sh`/`.template`), and
-`/flow:doctor` Check 2.5's consumer-facing sweep over a project's own docs
-(`grep -rEn`, line-oriented, `.md`-ish paths only). FB-0079 hardened the first
-after `all 30\n  slots` — wrapped across a newline inside YAML frontmatter — slipped
-a line-oriented grep; Check 2.5 still had every property that produced that miss.
-Hoisting the regex here and having both callers invoke it collapses the two
-implementations to one, so a fixture proving the wrap-tolerant case is verified
-against the SAME code both runtimes run, not a private copy of it.
+Flow's own CI runs it over the shipped docs (`run_merge_status_evals.py`,
+`run_ship_readiness_evals.py`). `/flow:doctor` used to run it over a consumer's docs too
+(Check 2.5, removed 2026-12-24: it counted slots in flow's own terms, which no consumer needs).
 
 Scanning is deliberately restricted to text-ish extensions where "N slots" prose
 plausibly appears (`.md`, `.json`, `.sh`, `.template`) — the same restriction the
@@ -27,19 +20,13 @@ count"). Widening this module's API to a configurable noun is that roadmap item'
 job, not this hoist's — this PR fixes the wrap-tolerance/line-orientation/scan-target
 gap the roadmap named, not a second, larger scope change.
 
-Exit codes: 0 clean (scanned > 0, no stale survivors), 1 stale survivor(s) found,
-2 a vacuous scan (scanned == 0 — nothing was measured, so a PASS verdict here would
-be false; the FB-0010 silent-skip class applied to this check itself), 3 a usage
-error (bad flags, missing --expected — kept distinct from 2 so a caller can't
-misread "the arguments were wrong" as "the scan found nothing to check").
+A caller must check `scanned > 0`: a scan that read nothing proves nothing.
 Stdlib only. Python 3.7+.
 """
 
 from __future__ import annotations
 
-import argparse
 import re
-import sys
 from pathlib import Path
 
 # Wrap-tolerant by construction: matched over each file's FULL text (not per-line),
@@ -71,8 +58,6 @@ SLOT_RE = re.compile(r"(\d+[\s-]+(?:[A-Za-z-]+\s+){0,2}slots?)\b")
 # Extensions worth scanning for "N slots" prose. Kept narrow deliberately (see
 # module docstring) rather than scanning every file a directory walk turns up.
 SCAN_SUFFIXES = (".md", ".json", ".sh", ".template")
-
-PREFIX = "[slot-count-scan]"
 
 
 def _iter_candidate_files(paths):
@@ -143,37 +128,3 @@ def scan_paths(paths, expected, exclude_substrings=(), root=None):
                 display = f.relative_to(root) if root is not None else f
                 stale.append(f"{display}:{line_no}: {words}")
     return stale, scanned
-
-
-def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(prog="slot_count_scan.py")
-    ap.add_argument("--expected", required=True, type=int,
-                     help="the schema's actual slot count")
-    ap.add_argument("--exclude", action="append", default=[],
-                     help="substring to exclude from the scan (repeatable)")
-    ap.add_argument("paths", nargs="+", help="files or directories to scan")
-    # argparse's own SystemExit(2) on a bad-args error is remapped to 3 below, so a
-    # caller can tell "you asked me something I couldn't parse" apart from "I parsed
-    # your request and scanned nothing" — argparse itself only ever hands us "2".
-    try:
-        args = ap.parse_args(argv)
-    except SystemExit as e:
-        raise SystemExit(3 if e.code not in (0, None) else e.code) from None
-
-    stale, scanned = scan_paths(args.paths, args.expected, exclude_substrings=args.exclude)
-
-    # Machine-parseable trailer, not just prose: a caller shelling out to this CLI
-    # (doctor's Check 2.5) needs the scanned-file count without coupling to word
-    # position in a human sentence that could be reworded later (staff-review NIT).
-    print(f"{PREFIX} SCANNED {scanned} file(s) across {len(args.paths)} path(s)")
-    print(f"{PREFIX} SCANNED_COUNT={scanned}")
-    for line in stale:
-        print(f"{PREFIX} STALE {line}")
-
-    if scanned == 0:
-        return 2
-    return 1 if stale else 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

@@ -92,6 +92,7 @@ jobs:
       - run: python3 plugins/flow/evals/run_push_further_evals.py
       - run: python3 plugins/flow/evals/run_two_pr_evals.py
       - run: python3 plugins/flow/evals/run_spawn_admission_evals.py
+      - run: python3 plugins/flow/evals/run_profile_evals.py
 
   dev-docs:
     name: dev-docs index

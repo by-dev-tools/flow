@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Lint skill-to-skill composition against `disable-model-invocation` (FB-0074).
 
-A skill can instruct the agent to invoke another skill — `Skill("flow:land")` — and
+A skill can instruct the agent to invoke another skill — `Skill("flow:ship")` — and
 that is flow's documented "composition, not reimplementation" idiom. But Claude Code's
 `disable-model-invocation: true` frontmatter flag *blocks programmatic invocation*: the
 skill is removed from the model's context entirely, so a `Skill()` call naming it is
@@ -17,10 +17,10 @@ and report any call whose target is model-invocation-disabled.
 
 Scoping notes (deliberate, to keep false positives at zero):
   - Only `Skill("...")` / `Skill('...')` call forms count. Prose mentions of a skill
-    (`/flow:land`, "run land") are NOT calls and are ignored — a skill telling a HUMAN
+    (`/flow:ship`, "run ship") are NOT calls and are ignored — a skill telling a HUMAN
     to run a disabled skill is correct usage, not a violation.
   - Targets are matched on the bare skill name, with or without a namespace prefix
-    (`flow:land` and `land` both resolve to the `land` skill), since the prefix depends
+    (`flow:ship` and `ship` both resolve to the `ship` skill), since the prefix depends
     on install context.
   - A call naming a skill that is not in the scanned directory is UNKNOWN, not a
     violation — a consumer may legitimately call a skill from another plugin. Reported

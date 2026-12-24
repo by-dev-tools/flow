@@ -33,6 +33,7 @@ The source of truth is the workspace diff vs the project's default branch, **not
 - Spec doc: !`R="${CLAUDE_PLUGIN_ROOT}/lib/resolve-doc-slot.sh"; [ -f "$R" ] || { [ -f plugins/flow/.claude-plugin/plugin.json ] && grep -q '"name": *"flow"' plugins/flow/.claude-plugin/plugin.json 2>/dev/null && R=plugins/flow/lib/resolve-doc-slot.sh; }; [ -f "$R" ] && sh "$R" specPath dev-docs/spec.md || echo "⚠️ [resolve-doc-slot] not found — specPath was NOT resolved, so this run has NO specPath context. Reinstall the flow plugin."`
 - Design-language doc: !`R="${CLAUDE_PLUGIN_ROOT}/lib/resolve-doc-slot.sh"; [ -f "$R" ] || { [ -f plugins/flow/.claude-plugin/plugin.json ] && grep -q '"name": *"flow"' plugins/flow/.claude-plugin/plugin.json 2>/dev/null && R=plugins/flow/lib/resolve-doc-slot.sh; }; [ -f "$R" ] && sh "$R" designLanguagePath dev-docs/design-language.md || echo "⚠️ [resolve-doc-slot] not found — designLanguagePath was NOT resolved, so this run has NO designLanguagePath context. Reinstall the flow plugin."`
 - Feedback doc: !`R="${CLAUDE_PLUGIN_ROOT}/lib/resolve-doc-slot.sh"; [ -f "$R" ] || { [ -f plugins/flow/.claude-plugin/plugin.json ] && grep -q '"name": *"flow"' plugins/flow/.claude-plugin/plugin.json 2>/dev/null && R=plugins/flow/lib/resolve-doc-slot.sh; }; [ -f "$R" ] && sh "$R" feedbackPath dev-docs/feedback.md || echo "⚠️ [resolve-doc-slot] not found — feedbackPath was NOT resolved, so this run has NO feedbackPath context. Reinstall the flow plugin."`
+- History doc (this PR's entry goes here): !`R="${CLAUDE_PLUGIN_ROOT}/lib/resolve-doc-slot.sh"; [ -f "$R" ] || { [ -f plugins/flow/.claude-plugin/plugin.json ] && grep -q '"name": *"flow"' plugins/flow/.claude-plugin/plugin.json 2>/dev/null && R=plugins/flow/lib/resolve-doc-slot.sh; }; [ -f "$R" ] && sh "$R" historyPath dev-docs/history.md || echo "⚠️ [resolve-doc-slot] not found — historyPath was NOT resolved, so this run has NO historyPath context. Reinstall the flow plugin."`
 
 ## When to invoke
 
@@ -226,7 +227,7 @@ actual source change after this point does, which correctly re-flags for re-revi
 
 ## 6. Capture follow-ups + exploration findings so they aren't lost
 
-**Never only in the PR body.** Write them into **this PR's own history entry** (`flow.config.json.historyPath`) under a `### Follow-ups` heading, one bullet each. Create the entry now if it doesn't exist (`YYYY-MM-DD-<slug>.md` in a directory-shaped history); `/flow:ship` completes the same file.
+**Never only in the PR body.** Write them into **this PR's own history entry** (the History doc under Project context) under a `### Follow-ups` heading, one bullet each. Create the entry now if it doesn't exist (`YYYY-MM-DD-<slug>.md` in a directory-shaped history); `/flow:ship` completes the same file.
 
 - **FOLLOW-UP / roadmap-concrete** → what, why it was deferred, and its rough cost.
 - **future-exploration** → the same, ending in `Surfaces when: <paths or area>` so the `exploration` rule-skill finds it during later work there.

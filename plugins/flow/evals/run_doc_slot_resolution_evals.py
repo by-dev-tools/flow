@@ -60,6 +60,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from slot_count_scan import scan_paths
+
 ROOT = Path(__file__).resolve().parents[3]
 PLUGIN = ROOT / "plugins" / "flow"
 RESOLVER = PLUGIN / "lib" / "resolve-doc-slot.sh"
@@ -145,11 +147,14 @@ check("neg 2", not quiet,
 EXPECTED = [
     ("security-review", "specPath"),
     ("security-review", "feedbackPath"),
+    ("security-review", "historyPath"),
     ("accessibility-review", "designLanguagePath"),
     ("accessibility-review", "feedbackPath"),
+    ("accessibility-review", "historyPath"),
     ("staff-review", "specPath"),
     ("staff-review", "designLanguagePath"),
     ("staff-review", "feedbackPath"),
+    ("staff-review", "historyPath"),
     ("verify-build", "planPath"),
     ("land", "historyPath"),
     ("ship-spike", "historyPath"),
@@ -396,19 +401,16 @@ check("cov doctor-changelogPath", 'DOC_SLOTS="planPath specPath roadmapPath hist
 
 # slot_count_scan must tolerate interposed words. A stale "33 schema slots" survived the
 # previous `(\d+)\s+slots?` regex through this very release.
-import subprocess as _sp, tempfile as _tf
-with _tf.TemporaryDirectory() as _d:
+with tempfile.TemporaryDirectory() as _d:
     _f = Path(_d) / "x.md"
     _f.write_text("doc claims all 33 schema slots exist\n", encoding="utf-8")
-    _r = _sp.run([sys.executable, str(PLUGIN / "skills" / "doctor" / "lib" / "slot_count_scan.py"),
-                  "--expected", "34", str(_f)], capture_output=True, text=True)
-    check("cov slot-scan-word-tolerant", _r.returncode == 1 and "33 schema slots" in _r.stdout,
-          f"a stale count with an interposed word must be caught (rc={_r.returncode}): {_r.stdout!r}")
+    _stale, _n = scan_paths([_f], expected=34)
+    check("cov slot-scan-word-tolerant", _n == 1 and "33 schema slots" in "".join(_stale),
+          f"a stale count with an interposed word must be caught: {_stale!r}")
     _f.write_text("doc claims all 34 schema slots exist\n", encoding="utf-8")
-    _r = _sp.run([sys.executable, str(PLUGIN / "skills" / "doctor" / "lib" / "slot_count_scan.py"),
-                  "--expected", "34", str(_f)], capture_output=True, text=True)
-    check("cov slot-scan-no-false-positive", _r.returncode == 0,
-          f"a CORRECT count with an interposed word must not be flagged: {_r.stdout!r}")
+    _stale, _n = scan_paths([_f], expected=34)
+    check("cov slot-scan-no-false-positive", _n == 1 and not _stale,
+          f"a CORRECT count with an interposed word must not be flagged: {_stale!r}")
 
 # The directory skip list is exactly {history, handoffs, research}. ref 2 only covered
 # history; handoffs/ and research/ are point-in-time docs that must never enter the

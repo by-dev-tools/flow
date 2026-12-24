@@ -60,8 +60,6 @@ After running the ritual, **always** run `/flow:doctor`. The final-line verdict 
 - A trailing `(N unchecked)` on any verdict line counts `[UNCHECKED]` items — checks that **could not see**, as opposed to checks that passed. They are outside the verdict arithmetic (nothing you can fix), but each one names the mechanism that would make it checkable. Rule-skill *activation* is one: it is a model-judgment event inside a session, so no shell can observe it.
 - `[NOT READY] N FAIL(s) block flow from working correctly.` — read each FAIL's "Fix:" line. If `Section 1 (install)` failed, the marketplace registration broke; try the troubleshooting steps below.
 
-Per the FB-0010 consistency discipline, Check 2.5 (slot count vs schema source-of-truth) is the first sentinel for "your installed plugin and your project docs disagree." A `[WARN]` there usually means an upgrade you didn't realize you needed.
-
 ## Troubleshooting
 
 ### `/plugin marketplace update flow` errors with "marketplace not found"

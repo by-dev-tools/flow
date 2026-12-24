@@ -1128,7 +1128,7 @@ def test_schema_declares_the_slots():
           "screenshot" in props["captureBackend"]["properties"])
     # The slot-count fan-out is DELIBERATELY NOT RE-CHECKED HERE. It is a real contract,
     # and it is already owned by `run_merge_status_evals.py`, which runs the shared
-    # `doctor/lib/slot_count_scan.py` over `plugins/` + `template/` + `README.md` — a
+    # `evals/slot_count_scan.py` over `plugins/` + `template/` + `README.md` — a
     # strict superset of anything this harness would scan. The private `r"(\d+) slots"`
     # regex that used to sit here was a FOURTH copy of a shape that module's own header
     # documents escaping three ways (a newline wrap, an interposed adjective, a hyphen:
