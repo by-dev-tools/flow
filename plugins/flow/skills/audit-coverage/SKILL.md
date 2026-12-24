@@ -21,7 +21,7 @@ description: >
   INPUT-DEPENDENT (measured both ways; see the body), so ship Step 2 stays one pass.
 disable-model-invocation: false
 context: fork
-agent: auditor
+agent: flow:auditor
 ---
 
 # Task: Audit this work for under-declared behavior changes

@@ -3,7 +3,7 @@ name: critique-plan
 description: Critique the plan in this branch's feature record (or, with no record, the session's most recent plan) for scope drift, spec violation, and internal incoherence against the user's stated request and reference documents. Use after Claude produces a plan, before accepting or executing it. Optionally pass a plan-file path argument (e.g. /flow:critique-plan path/to/plan.md) to critique another plan document.
 disable-model-invocation: false
 context: fork
-agent: plan-critic
+agent: flow:plan-critic
 ---
 
 # Task: Critique this plan
