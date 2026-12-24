@@ -316,6 +316,44 @@ with tempfile.TemporaryDirectory() as d:
           f"unset slot + absent default should stay quiet: {out!r}")
 
 # --------------------------------------------------------------------------
+# SAFETY — a path beginning with '-' must be REFUSED before any find/ls/grep.
+#
+# A directory named '-delete' would cause `find "$P" -maxdepth 1 ...` to
+# interpret -delete as the find(1) delete-action primary (using '.' as the
+# default start path), potentially deleting files in the working directory.
+# The same value in the printed `ls -r $P` and `grep -rl ... $P` suggestions
+# would be equally dangerous if the model ran them. Ship refuses such values
+# at its doc-gate for historyPath and changelogPath (lines 973-976 of
+# ship/SKILL.md), but only from flow.config.json -- profile-derived paths are
+# not covered by that guard. Refusing here covers all callers and all sources.
+#
+# sec 3  (negative)  — resolver output must contain '⚠️ UNSAFE PATH'
+# sec 4  (positive paired) — the -delete directory's files must still exist after
+#         resolution (find must not have run on it). Without the fix, find may
+#         delete matching files in the working dir; with it, find is never called.
+# Mutation: remove the `case "$P" in -*)` block from resolve-doc-slot.sh —
+#   sec 3 fails because the output starts with 'DIR' or '⚠️ EMPTY', not 'UNSAFE'.
+# --------------------------------------------------------------------------
+with tempfile.TemporaryDirectory() as _d2:
+    _w2 = Path(_d2)
+    (_w2 / "flow.config.json").write_text(json.dumps({"historyPath": "-delete"}))
+    _danger = _w2 / "-delete"
+    _danger.mkdir()
+    (_danger / "sentinel.md").write_text("# sentinel\n")
+    # canary.md is at depth 1 from _w2 (the cwd during resolution), so it IS in
+    # the attack zone: without the fix, `find -delete -maxdepth 1 -type f -name '*.md'`
+    # would delete it. The sentinel inside _danger/ is depth 2 and therefore out of
+    # maxdepth 1 reach — not a useful witness. The canary is.
+    (_w2 / "canary.md").write_text("# canary\n")
+    _out2 = run_resolver(_w2, "historyPath", "docs/history.md")
+    check("sec 3",
+          "⚠️" in _out2 and "UNSAFE" in _out2 and not _out2.startswith("DIR "),
+          f"a leading-'-' path must be refused before find/ls/grep, not resolved: {_out2!r}")
+    check("sec 4",
+          (_w2 / "canary.md").is_file(),
+          "canary.md at depth 1 (the find attack zone) must survive resolution")
+
+# --------------------------------------------------------------------------
 # POSITIVE — the functional (argv-construction) readers are loud
 # --------------------------------------------------------------------------
 FUNCTIONAL = [
