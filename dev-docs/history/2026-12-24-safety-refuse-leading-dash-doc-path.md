@@ -43,6 +43,12 @@ No other shell file in `plugins/flow` uses `find`, `ls`, or `grep -r` with a con
 
 Security review APPROVED. One NIT applied: `sec 4` originally placed its sentinel file inside `_w2 / "-delete" / "sentinel.md"` (depth 2 from the cwd), which `find -maxdepth 1` cannot reach — the test passed vacuously whether or not the fix existed. Fixed by adding a `canary.md` directly in `_w2` (depth 1 = the actual attack zone), and the check now asserts `_w2 / "canary.md"` survives. Without the fix, `find -delete -maxdepth 1 -type f -name '*.md'` would delete it.
 
+### Pre-existing NITs (not fixed by this PR)
+
+Security review surfaced two pre-existing style issues that the SAFETY fix did not introduce and are non-blocking:
+1. `resolve-doc-slot.sh`: `jq` filter uses `--argjson`/inline slot name rather than `--arg` injection — cosmetic, not a security gap.
+2. `resolve-doc-slot.sh`: `BROWSE="ls -r $P"` — unquoted `$P`; safe here because the leading-`-` exit fires before this line, but a future change that re-orders the guards should quote it.
+
 ### Follow-ups
 
 - None for this fix. Ship's doc-gate guard (lines 973-976) covers only `flow.config.json`-set values, not profile-derived ones; this resolver fix closes that gap. If a future change adds another caller that bypasses the resolver, it should add its own guard or call the resolver.
