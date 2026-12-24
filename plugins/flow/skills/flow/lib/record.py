@@ -363,14 +363,19 @@ def check(text, gate, skip=()):
     return problems
 
 
-def cmd_check(args):
-    cfg = config()
+def doc_places(cfg, docs_dir=None):
+    """Where docs live. A change there never makes a review old."""
     skip = {record_dir(cfg)} | {posixpath.normpath(str(cfg.get(s) or default)) for s, default in DOC_SLOTS.items()}
     # The screenshots ship commits after its reviews sit beside the visual history page.
     pictures = posixpath.dirname(posixpath.normpath(str(cfg.get("visualHistoryPath") or DOC_SLOTS["visualHistoryPath"])))
     skip |= {posixpath.join(pictures, d) for d in ("visual-history-assets", "pr-frames")}
-    if args.docs_dir:
-        skip.add(os.path.relpath(os.path.realpath(args.docs_dir), str(root())))
+    if docs_dir:
+        skip.add(os.path.relpath(os.path.realpath(docs_dir), str(root())))
+    return skip
+
+
+def cmd_check(args):
+    skip = doc_places(config(), args.docs_dir)
     name = args.file or record_path(args)
     if name is None:
         return 2
