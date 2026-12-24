@@ -65,7 +65,7 @@ two setup-script lines, now in `CONTRIBUTING.md`. An organization admin has to p
 repo the line under it says CI will fail the PR instead of "nothing here blocks this merge".
 *Kept:* the currency hook still never runs code from the checkout.
 
-**Verified.** Each check's evals include the case it must catch, and 68 mutations across the three, each breaking one condition, cap or exemption, were all caught.
+**Verified.** Each check's evals include the case it must catch, and 70 mutations across the three, each breaking one condition, cap or exemption, were all caught.
 An earlier count of 52 was partly empty: the copies the hook's mutations ran in lacked a file, so its evals failed with or without one. Every run now starts with an unchanged copy that must pass.
 Reverting either reader's fix turns its fixture red. The deny rules were also tried live here, in bypass-permissions mode against a throwaway remote: `push --force`, `push origin +main`, `reset --hard` and a
 `.env` read were refused; `--force-with-lease` wasn't. `claude plugin details` lists the hook, and `claude auto-mode config` shows the new rule beside the 72 built-in ones.

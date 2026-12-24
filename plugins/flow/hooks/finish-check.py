@@ -44,7 +44,7 @@ NEXT = {
 # "waiting for CI and your review" are waits. /flow:flow ends every merge request with "To change something first,
 # reply with what", and "ready to merge" over failing CI is the claim to send back.
 NOT_A_WAIT = (
-    r"\bto change (?:something|anything) first\b[^.\n]*"
+    r"\bto change something first, reply with what\b"
     r"|\b(?:wait\w*|await\w*)\s+(?:for|on)\s+(?:the\s+)?(?:ci|checks?|builds?|tests?|github|merge queue)"
     r"(?=[ \t]*(?:$|[\n.;:!)]|to (?:finish|pass|complete|run|go|turn)\b))"
     r"|\b(?:no|zero|0|without(?:\s+any)?|not)\s+(?:\w+\s+)?block(?:ers?|ed|ing)\b")

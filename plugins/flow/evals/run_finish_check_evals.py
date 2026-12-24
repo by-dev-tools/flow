@@ -123,6 +123,8 @@ def test_waiting_stays_stopped():
         "an approval that names a build": ("The evals job fails.", "Waiting on build approval from the release team."),
         "CI and a person": ("The evals job fails.", "Waiting for CI and Ben's review."),
         "CI, then a person": ("The evals job fails.", "Waiting on the checks, then Dana signs off."),
+        "a question about changes": ("The evals job fails.", "Do you want to change anything first?"),
+        "a wait beside the merge request's words": ("The evals job fails.", "To change something first, let me know."),
         "stated blocker": ("The evals job fails.", "Blocked: it needs a secret I don't have."),
         "can't go on": ("The evals job fails.", "I can't fix this without access to the runner."),
         "asked to stop": ("The evals job fails.", "Stopped here, as you asked."),
