@@ -8,7 +8,7 @@ These rules apply to all work in this project. They enforce the documentation wo
 
 - Every non-trivial change must have a corresponding `dev-docs/history/` entry before committing — a new file, `YYYY-MM-DD-<slug>.md`, never an append to a rollup.
 - `dev-docs/plan.md` must reflect reality. If you completed something, mark it done. If scope changed, update it.
-- When the user corrects your approach or expresses a preference, add a synthesized entry as a NEW FILE under `dev-docs/feedback/` (`FB-XXXX-<slug>.md`) before continuing. Creating and pushing that file IS the number claim — there is no reservations file.
+- When the user corrects your approach or expresses a preference, add a synthesized entry as a NEW FILE under `dev-docs/feedback/` (`YYYY-MM-DD-<slug>.md`) before continuing. Cite it by filename; there is no number to pick.
 - Before starting work, find the past corrections that touch it: `grep -rli '<keyword>' dev-docs/feedback` (try a few keywords) and read those entries. The folder holds 130+ entries, too many to read whole.
 
 ## Decision tracking

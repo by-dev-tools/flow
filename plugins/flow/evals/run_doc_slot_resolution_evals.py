@@ -97,9 +97,9 @@ def executable_lines(f: Path):
         yield n, line
 
 
-def run_resolver(cwd: Path, slot: str, default: str, glob: str = "*.md"):
+def run_resolver(cwd: Path, slot: str, default: str):
     r = subprocess.run(
-        ["sh", str(RESOLVER), slot, default, glob],
+        ["sh", str(RESOLVER), slot, default],
         capture_output=True, text=True, cwd=cwd,
     )
     return r.stdout.strip()
@@ -152,16 +152,11 @@ EXPECTED = [
     ("staff-review", "feedbackPath"),
     ("verify-build", "planPath"),
     ("land", "historyPath"),
-    ("land", "changelogPath"),
     ("ship-spike", "historyPath"),
 ]
 
-# Captures (slot, default). The optional trailing group is the resolver's third
-# argument, an entry glob -- /flow:land passes 'v*.md' for changelogPath so the read
-# hint offers `ls -v` rather than a lexical sort that puts v1.10.0 before v1.9.0.
-# Without the optional group the glob was captured AS the default and join 1 failed,
-# which is the join doing its job on a real change of shape.
-PRELUDE_RX = re.compile(r"""!`[^`\n]*sh "\$R" (\w+) (\S+?)(?: '[^']*')? \|\|""")
+# Captures (slot, default).
+PRELUDE_RX = re.compile(r"""!`[^`\n]*sh "\$R" (\w+) (\S+) \|\|""")
 
 
 def on_disk_preludes():
@@ -432,7 +427,7 @@ for _dir in ("history", "handoffs", "research"):
 # --------------------------------------------------------------------------
 schema = json.loads((PLUGIN / "schema" / "flow.config.schema.json").read_text(encoding="utf-8"))
 check("slot 1", "changelogPath" in schema["properties"],
-      "changelogPath is read by /flow:land; a slot consumers cannot discover from "
+      "changelogPath is read by /flow:ship; a slot consumers cannot discover from "
       "the schema silently falls back forever")
 
 print()

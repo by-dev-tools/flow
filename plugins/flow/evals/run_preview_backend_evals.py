@@ -376,8 +376,8 @@ def test_no_vendor_token_in_plugin():
     # inventory still names this lib.
     n_libs = len(list((FLOW / "lib").glob("*.py")))
     check("vendor/sweep-count-matches-the-directory",
-          ("scanned == %d" % (6 + n_libs)) in sweep,
-          "the sweep scans 4 SKILL.md + 2 skill libs + every plugins/flow/lib/*.py (now "
+          ("scanned == %d" % (7 + n_libs)) in sweep,
+          "the sweep scans 4 SKILL.md + 3 skill libs + every plugins/flow/lib/*.py (now "
           "%d); its exact count must track the directory or it silently stops covering "
           "part of it" % n_libs)
     check("vendor/sweep-inventory-still-names-this-lib",

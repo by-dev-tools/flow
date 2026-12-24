@@ -31,7 +31,7 @@ When any narrative entry (history, roadmap, plan) records that an alternative wa
 ## feedback.md format
 
 Every entry must include:
-- **Sequential ID** (FB-XXXX)
+- **Filename** `YYYY-MM-DD-<slug>.md`, cited by that name. There is no number to pick; older `FB-<number>-…` files keep theirs.
 - **Date** (YYYY-MM-DD)
 - **Source type** (user correction, user preference, user direction, review feedback)
 - **What was said** -- factual summary, not raw quote
@@ -40,7 +40,6 @@ Every entry must include:
 
 ## plan.md maintenance
 
-- "Current focus" must reflect reality at all times
-- "Handoff Notes" should be populated at the end of each session and cleared when the next session picks them up
-- Completed items move to "Recently Completed" (keep last 3-5), then to history.md
+- Each PR edits only its own block, so two open PRs can merge in either order. Never add a shared status line ("current version", "recently shipped", "next up") -- what shipped is `ls` over the history.
+- "Handoff Notes" belong in the PR's own block; clear them when the next session picks them up
 - Never delete planned items without documenting why in history.md

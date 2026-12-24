@@ -7,11 +7,9 @@ description: >
   flow.config.json present + parses + matches the v1.2+ schema, no skill composes
   with a `disable-model-invocation` skill (a call the runtime rejects), the
   required, doc-path, and dependent slots have sensible values and their paths
-  exist on disk (not all 36 of the schema's slots — see Check 2.3/2.4/2.7/2.8/2.9/2.11
+  exist on disk (not all of the schema's slots — see Check 2.3/2.4/2.8/2.11
   for exactly which; ephemeral paths created on first write and non-path config
-  are intentionally excluded), any declared `statusDocs` status surfaces exist + are
-  fenced, any undeclared `statusSurfaceCandidates` that carry status content are
-  flagged for opt-in, any open PR for HEAD is body↔draft coherent (no stale
+  are intentionally excluded), no retired slot is still set, any open PR for HEAD is body↔draft coherent (no stale
   `NOT READY TO MERGE` manifest on a ready PR), the rule layer (project-side
   auto-load rules present; plugin-side rule-skills registered and correctly
   shaped -- their ACTIVATION is model-judged and reported [UNCHECKED], never
@@ -274,9 +272,9 @@ Existence-checks the doc-path slots a fresh project is expected to scaffold: `pl
 
 The unset-slot fallback below builds `dev-docs/<slot>.md` — matching `flow.config.schema.json`'s own declared `default` for every doc-path slot, and the convention every *other* call site in the plugin already uses (16 sites across `ship`, `ship-spike`, `land`, `verify-build`, `staff-review`, `security-review`, `accessibility-review`, `audit-coverage`, `audit-skips`, `planner`, `docs` — all `dev-docs/`). Before FB-0098 this line was the *only* `core-docs/` outlier against that convention (FB-0098's own root cause, caught mid-fix: setting flow's own `flow.config.json` slots explicitly would have masked the symptom on this one dogfood repo while leaving the same false-WARN live for every other consumer with an unset slot — the fix belongs in the default, not the config).
 
-**This loop is deliberately not exhaustive over all 41 schema slots** — see the frontmatter for the honest scope claim. Not existence-checked here, on purpose:
+**This loop is deliberately not exhaustive over all 39 schema slots** — see the frontmatter for the honest scope claim. Not existence-checked here, on purpose:
 - `verifyFindingsPath`, `verifyReportPath`, `visualHistoryPath`, `lastHarvestedPath` — ephemeral or CREATED ON FIRST WRITE by design (not scaffolded by `bootstrap.sh`); a missing file is the correct steady state.
-- `statusDocs`, `statusSurfaceCandidates` (Check 2.7/2.9), `flowRepoPath`, `contributionsQueuePath` (Check 2.8) — path-shaped but already existence/coherence-checked by a different check (arrays or dev-tooling paths, not scalar doc paths).
+- `flowRepoPath`, `contributionsQueuePath` (Check 2.8) — path-shaped but already existence/coherence-checked by a different check (dev-tooling paths, not scalar doc paths).
 - `ciWaitSeconds`, `postMergeWaitSeconds` — integers, not paths. There is no file to existence-check; an out-of-range value is the schema's job, and both have documented defaults that apply when unset.
 - `referenceGlob` — a glob, not a single path; a zero-match glob isn't inherently wrong.
 - `rustWorkspaceDir` — directory path, Tauri/Rust-only, conditional on the optional `platform` hint; known gap, not fixed here — see `roadmap.md` § Exploration.
@@ -394,7 +392,7 @@ elif [ -f "plugins/flow/schema/flow.config.schema.json" ]; then
   SCHEMA="plugins/flow/schema/flow.config.schema.json"
 fi
 
-# Resolve the shared scan predicate the same way (mirrors Check 1.4/2.7's resolution).
+# Resolve the shared scan predicate the same way (mirrors Check 1.4's resolution).
 # This is the SAME module `run_merge_status_evals.py` imports for flow's own internal
 # sweep (FB-0079) — one wrap-tolerant regex, not two implementations that can drift.
 LIB=""
@@ -468,85 +466,17 @@ else
 fi
 ```
 
-**Check 2.6 — roadmap/plan "current version" matches the manifest (doc-currency; SECONDARY to the ship gate)**
+**Check 2.7 — no retired slot is still set**
 
-A manual mirror of the **automatic** doc-currency gate `/flow:ship` runs at Step 5b on every ship. The ship gate is the enforcement; this check only lets a human spot drift *between* ships — you do not rely on running doctor for currency. A FAIL means the forward-looking docs went stale.
-
-```sh
-VSRC=""
-for cand in plugins/flow/.claude-plugin/plugin.json .claude-plugin/plugin.json package.json; do
-  [ -f "$cand" ] && { VSRC="$cand"; break; }
-done
-if [ -z "$VSRC" ]; then
-  echo "[Check 2.6] N/A — no versioned manifest in this project (doc-currency is version-agnostic here)."
-else
-  VER=$(jq -r '.version // empty' "$VSRC" 2>/dev/null)
-  if [ -z "$VER" ]; then
-    echo "[Check 2.6] N/A — could not read .version from $VSRC (jq missing, or no version field)."
-  else
-    ROADMAP=$(jq -r '.roadmapPath // "dev-docs/roadmap.md"' flow.config.json 2>/dev/null); [ -z "$ROADMAP" ] && ROADMAP=dev-docs/roadmap.md
-    PLAN=$(jq -r '.planPath // "dev-docs/plan.md"' flow.config.json 2>/dev/null); [ -z "$PLAN" ] && PLAN=dev-docs/plan.md
-    # ${1}/${2} for shell positionals, $(0) for the awk field (awk has no brace form; ${0} is a
-    # syntax error) — FB-0117, mirror of ship Step 5b. The full reasoning lives there.
-    sect() { awk -v H="${1}" 'index($(0),H){f=1;next} f&&/^## /{exit} f' "${2}"; }
-    # Anchor on the "**Plugin at vX**" headline (mirror of ship Step 5b) so the Recently-shipped
-    # enumeration can't mask a stale headline; fall back to the section when no such line exists.
-    has_ver() { line=$(printf '%s\n' "${1}" | grep -E '^\*\*Plugin at '); if [ -n "$line" ]; then printf '%s' "$line" | grep -qF "$VER"; else printf '%s' "${1}" | grep -qF "$VER"; fi; }
-    FAIL=""
-    s=$(sect "## Now" "$ROADMAP"); [ -z "$s" ] && s=$(head -40 "$ROADMAP" 2>/dev/null); has_ver "$s" || FAIL="$FAIL roadmap(Now)"
-    s=$(sect "## Current Focus" "$PLAN"); [ -z "$s" ] && s=$(head -40 "$PLAN" 2>/dev/null); has_ver "$s" || FAIL="$FAIL plan(CurrentFocus)"
-    if [ -n "$FAIL" ]; then echo "[Check 2.6] FAIL — current version $VER ($VSRC) not on the 'Plugin at vX' line in:$FAIL. Fix: reconcile per /flow:ship Step 5a."; else echo "[Check 2.6] PASS — docs reference current version $VER."; fi
-  fi
-fi
-```
-
-**Fix on FAIL:** reconcile the docs (Step 5a). Normally this never fails standalone, because the ship gate (5b) blocks any ship that would leave them stale — doctor just surfaces drift early if it somehow occurred (e.g. a hand-edit outside the pipeline).
-
-**Check 2.7 — declared status surfaces (`statusDocs`) exist and are fenced**
-
-If the project declares `flow.config.json.statusDocs` (extra forward-looking status surfaces — e.g. a `CLAUDE.md` / `README.md` status line — reconciled every ship by `/flow:ship` Step 5a/5b), each declared path must exist and contain its marker fence pair `<!-- {marker} -->` … `<!-- /{marker} -->`. A declared-but-unfenced or missing surface is caught here at setup instead of as a hard BLOCKER at the next ship's Step 5b. This is a **bespoke** check — `statusDocs` is an array of `{path, marker}` objects, NOT a scalar path slot, so it is not part of the Check 2.4 path-existence loop.
+`statusDocs` and `statusSurfaceCandidates` were retired: `/flow:ship` no longer copies status into shared docs, because those copies are what concurrent PRs collided on. A project that still sets one believes flow is keeping that region current, and it isn't.
 
 ```sh
-# Resolve the shared helper (plugin-shipped under CLAUDE_PLUGIN_ROOT, or local in the flow repo).
-SDHELP=""
-if [ -n "${CLAUDE_PLUGIN_ROOT:-}" ] && [ -f "${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/status-docs.py" ]; then
-  SDHELP="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/status-docs.py"
-elif [ -f "plugins/flow/skills/ship/lib/status-docs.py" ]; then
-  SDHELP="plugins/flow/skills/ship/lib/status-docs.py"
-fi
-
-if [ ! -f flow.config.json ] || ! jq -e . flow.config.json >/dev/null 2>&1; then
-  : # Checks 2.1/2.2 already reported the missing/malformed config; nothing to add here.
-elif [ -z "$SDHELP" ]; then
-  echo "[SKIP] statusDocs check — status-docs.py helper not reachable (install the flow plugin or run from the flow repo root)"
-else
-  # `entries` exits non-zero + prints to stderr on a malformed statusDocs array.
-  SD_ENTRIES=$(python3 "$SDHELP" entries flow.config.json 2>/tmp/flow-doctor-sd-err)
-  if [ $? -ne 0 ]; then
-    echo "[FAIL] statusDocs is malformed in flow.config.json"
-    echo "       $(cat /tmp/flow-doctor-sd-err 2>/dev/null)"
-    echo "       Fix: each statusDocs entry needs a string 'path' (and optional 'marker', default flow:status)."
-  elif [ -z "$SD_ENTRIES" ]; then
-    echo "[PASS] statusDocs: none declared (optional — plan/roadmap currency still enforced by the ship gate)"
-  else
-    # `check` prints one line per entry and exits 1 if any file is missing or unfenced.
-    SD_OUT=$(python3 "$SDHELP" check flow.config.json 2>&1)
-    if [ $? -eq 0 ]; then
-      echo "[PASS] statusDocs: all declared surfaces exist and are fenced"
-      printf '%s\n' "$SD_OUT" | sed 's/^/         /'
-    else
-      echo "[FAIL] statusDocs: a declared status surface is missing or unfenced"
-      printf '%s\n' "$SD_OUT" | sed 's/^/         /'
-      echo "       Fix: wrap the file's status region in the marker fences, e.g.:"
-      echo "           <!-- flow:status -->"
-      echo "           Phase 2 — HealthKit integration in progress."
-      echo "           <!-- /flow:status -->"
-      echo "       (Keep your existing status text between the fences — flow edits only that region.)"
-      echo "       OR remove the entry from flow.config.json.statusDocs."
-      echo "       (An unfenced declared surface is a hard BLOCKER at /flow:ship Step 5b.)"
-    fi
+if [ -f flow.config.json ]; then
+  RETIRED=$(jq -r '[keys[] | select(. == "statusDocs" or . == "statusSurfaceCandidates")] | join(", ")' flow.config.json 2>/dev/null)
+  if [ -n "$RETIRED" ]; then
+    echo "[WARN] flow.config.json sets $RETIRED, which flow no longer reads. Nothing updates those status regions now."
+    echo "       Fix: delete the setting. If statusDocs lists files, also delete the text between its marker comments in each, or keep it current by hand."
   fi
-  rm -f /tmp/flow-doctor-sd-err
 fi
 ```
 
@@ -584,61 +514,6 @@ else
   if [ -n "$TH" ] && ! awk -v th="$TH" 'BEGIN{exit !(th>=0 && th<=1)}' 2>/dev/null; then
     echo "[FAIL] contributionThreshold: $TH out of range (must be 0–1). Fix: set a value like 0.6."
   fi
-fi
-```
-
-**Check 2.9 — undeclared status surfaces (`statusSurfaceCandidates`) that carry status content (setup-time opt-in nudge)**
-
-The `statusDocs` gate (Check 2.7 + `/flow:ship` Step 5a/5b) only sees surfaces a project **declared**. But the orientation doc a fresh agent reads first (`CLAUDE.md`, `AGENTS.md`, `README.md`, …) commonly carries a forward-looking status line **nobody declared** — so it silently rots after a merge, invisible to the pipeline. `/flow:ship` Step 5a.5 catches drift at ship time via best-effort LLM judgment; this check catches the durable case **once, at setup**, so a project opts into Tier 2 auto-reconcile before the next ship's Step 5a.5 keeps nagging. **Warn-only** (consistent with doctor's other soft checks) — an undeclared candidate carrying status content is a suggestion, not a failure; the drift judgment lives in the ship pipeline, not here.
-
-```sh
-SSCAN=""
-if [ -n "${CLAUDE_PLUGIN_ROOT:-}" ] && [ -f "${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/status-surface-scan.py" ]; then
-  SSCAN="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/status-surface-scan.py"
-elif [ -f "plugins/flow/skills/ship/lib/status-surface-scan.py" ]; then
-  SSCAN="plugins/flow/skills/ship/lib/status-surface-scan.py"
-fi
-
-if [ ! -f flow.config.json ] || ! jq -e . flow.config.json >/dev/null 2>&1; then
-  : # 2.1/2.2 already reported config problems.
-elif [ -z "$SSCAN" ]; then
-  echo "[SKIP] statusSurfaceCandidates check — status-surface-scan.py helper not reachable (install the flow plugin or run from the flow repo root)"
-else
-  # `candidates` prints undeclared candidate files that EXIST (exit 1 loud on a malformed config).
-  CANDS=$(python3 "$SSCAN" candidates flow.config.json 2>/tmp/flow-doctor-sss-err)
-  if [ $? -ne 0 ]; then
-    echo "[FAIL] statusSurfaceCandidates is malformed in flow.config.json"
-    echo "       $(cat /tmp/flow-doctor-sss-err 2>/dev/null)"
-    echo "       Fix: statusSurfaceCandidates must be an array of non-empty path strings (or omit it for the default list)."
-  elif [ -z "$CANDS" ]; then
-    echo "[PASS] statusSurfaceCandidates: no undeclared orientation docs present (or all are already declared in statusDocs)"
-  else
-    # Of the undeclared candidates present, flag those whose slice is non-empty (carry status-looking content).
-    # while-read (NOT `for c in $CANDS`): zsh does not word-split an unquoted var, so the `for` form
-    # silently iterates once over the whole blob under zsh — the exact FB-0010 silent-skip class.
-    WITH_STATUS=""
-    while IFS= read -r c; do
-      [ -z "$c" ] && continue
-      if [ -n "$(python3 "$SSCAN" slice "$c" 2>/dev/null)" ]; then
-        WITH_STATUS="$WITH_STATUS $c"
-      fi
-    done <<EOF
-$CANDS
-EOF
-    if [ -z "$WITH_STATUS" ]; then
-      echo "[PASS] statusSurfaceCandidates: undeclared docs present ($(printf '%s' "$CANDS" | tr '\n' ' ')) but none carry status-looking content"
-    else
-      echo "[WARN] undeclared orientation doc(s) carry status content:$WITH_STATUS"
-      echo "       These auto-load into every session and will go stale after a merge (Step 5a.5 nags on drift, but only reconciles DECLARED surfaces)."
-      echo "       Fix (opt into Tier 2 auto-reconcile): wrap the status region in the marker fences and declare the file, e.g.:"
-      echo "           <!-- flow:status -->"
-      echo "           Phase 2 — HealthKit integration in progress. ▶ Next: notifications."
-      echo "           <!-- /flow:status -->"
-      echo "       then add {\"path\":\"<file>\",\"marker\":\"flow:status\"} to flow.config.json.statusDocs."
-      echo "       (Warn-only — leaving it undeclared is fine; Step 5a.5 still catches drift and routes it to a draft.)"
-    fi
-  fi
-  rm -f /tmp/flow-doctor-sss-err
 fi
 ```
 
@@ -1172,5 +1047,5 @@ So a missing tool, a stale install, or an unset env var is a `[WARN]` — the co
 
 If doctor's output doesn't match what you observe (e.g., it says PASS but `/flow:staff-review` is broken):
 - Check `dev-docs/feedback/` in the flow repo for known issues.
-- File a follow-up flow PR with the discrepancy under FB-XXXX format.
+- File a follow-up flow PR with the discrepancy in flow's feedback entry format.
 - Run `claude plugin validate <flow-checkout>` to confirm the manifest is intact.

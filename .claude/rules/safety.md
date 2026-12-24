@@ -27,12 +27,12 @@ Safety-critical surfaces in this plugin:
 - **`plugins/flow/skills/audit-plan/SKILL.md`**, **`plugins/flow/skills/audit-completion/SKILL.md`**, **`plugins/flow/skills/critique-plan/SKILL.md`** -- slash command dispatch. Shell substitution is used to inject preprocessed context; no size guards today.
 - **`plugins/flow/skills/ship/SKILL.md`** -- the workflow ship pipeline. Changes here affect what every project's `/flow:ship` invocation does.
 - **`.claude-plugin/marketplace.json`** and **`plugins/flow/.claude-plugin/plugin.json`** -- install surface. Breaking these breaks installation for every user. The `description` fields are **rendered in the `/plugin` terminal UI**. Claude Code's own [plugin-marketplace reference](https://code.claude.com/docs/en/plugin-marketplaces) (the plugin-entry field table) calls this a "Brief plugin description" and the marketplace-level one a "Brief marketplace description" -- one or two sentences on what the plugin does for the user. Two things must never go in them:
-  - **a release blurb** -- per-version notes go in `changelog/vX.Y.Z.md` (one file per release); a version bump edits the `version` fields only;
+  - **a release blurb** -- release notes go in `changelog/YYYY-MM-DD-<slug>.md` (one file each). Neither manifest declares a `version`: Claude Code then uses the commit, and a version is a line every open PR would have to claim;
   - **a catalog of the skills** -- Claude Code generates the component inventory from disk and renders it in the Discover tab's "Will install" section and the Installed tab's detail view (also `claude plugin details`), so a hand-maintained copy is redundant and goes stale.
 
   Registering a new skill means three catalog sites — `README.md`, `plugins/flow/docs/workflow.md` (the consumer-facing one, not `dev-docs/workflow.md`) and `plugins/flow/skills/workflow-help/SKILL.md` — never the manifests.
 
-  `plugins/flow/evals/run_plugin_desc_evals.py` enforces the caps, the no-version-token rule, the no-skill-catalog rule, and plugin.json↔marketplace parity — over every description field in both manifests, plus the same version-token rule over every skill's frontmatter `description:` (FB-0078).
+  `plugins/flow/evals/run_plugin_desc_evals.py` enforces the caps, the no-version-token rule, the no-skill-catalog rule, plugin.json↔marketplace description parity, and that no version is declared — over every description field in both manifests, plus the same version-token rule over every skill's frontmatter `description:` (FB-0078).
 - **`plugins/flow/evals/run_evals.py`** and **`plugins/flow/evals/ground_truth.yaml`** -- the only regression signal we have. If evals break silently, we lose the ability to detect reviewer behavior drift.
 
 ## Before modifying safety-critical code

@@ -20,17 +20,15 @@ Before proceeding, read:
 ### 1. Update documentation (required before commit)
 
 **plan.md:**
-- Mark completed items
-- Update "Current focus" if priorities changed
-- Move finished items to "Recently Completed"
-- Add "Handoff Notes" if relevant for the next session
+- Tick the completed boxes in this PR's own item; edit no other line
+- Put anything the next session needs in that item
 
 **`dev-docs/history/`:**
 - Add a NEW file `YYYY-MM-DD-<slug>.md` with the fields in `.claude/rules/documentation.md` (date, branch, commit/PR reference — a forward reference is fine before the commit exists — what, why, decisions, tradeoffs, lessons)
 - Include `SAFETY` marker for any changes to error handling, persistence, or fallback behavior
 
 **`dev-docs/feedback/`:**
-- If the user corrected the approach or expressed a preference during this session, add a NEW file `FB-XXXX-<slug>.md`
+- If the user corrected the approach or expressed a preference during this session, add a NEW file `YYYY-MM-DD-<slug>.md`
 
 ### 2. Commit
 

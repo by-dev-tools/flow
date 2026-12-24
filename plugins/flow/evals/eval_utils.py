@@ -21,6 +21,7 @@ Stdlib only.
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 
@@ -57,6 +58,21 @@ def bang_blocks(text):
     return re.findall(r"^!`\n(.*?)^`$", text, re.MULTILINE | re.DOTALL)
 
 
+def git(cwd, *args, check=True):
+    """Run git in `cwd`, isolated from the machine's git config. Returns stdout, and RAISES on
+    failure: a scaffold that half-built its repo makes the assertions about it meaningless.
+    `check=False` returns the CompletedProcess instead, for a test whose subject is the exit code."""
+    p = subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false",
+         "-c", "init.defaultBranch=main", "-C", str(cwd), *args], capture_output=True, text=True,
+        env={**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull})
+    if not check:
+        return p
+    if p.returncode:
+        raise RuntimeError(f"git {args}: {p.stderr}")
+    return p.stdout.strip()
+
+
 def git_repo(path, files, branch="main"):
     """A throwaway git repo with one commit. Returns `path`."""
     path.mkdir(parents=True, exist_ok=True)
@@ -65,7 +81,7 @@ def git_repo(path, files, branch="main"):
 
 
 def commit(path, files, message):
-    """Write `files` into `path` and commit them. Returns `path`.
+    """Write `files` into `path` and commit them; a body of None deletes the file. Returns `path`.
 
     Separate from `git_repo` because a single-commit repo cannot exercise anything that
     depends on commit ORDER -- and the ordering of plan edits against source edits is
@@ -76,7 +92,10 @@ def commit(path, files, message):
     for rel, body in files.items():
         f = path / rel
         f.parent.mkdir(parents=True, exist_ok=True)
-        f.write_text(body, encoding="utf-8")
+        if body is None:
+            f.unlink()
+        else:
+            f.write_text(body, encoding="utf-8")
     subprocess.run(["git", "add", "-A"], cwd=path, capture_output=True)
     subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t",
                     "commit", "-qm", message], cwd=path, capture_output=True)

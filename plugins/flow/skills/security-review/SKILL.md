@@ -192,7 +192,7 @@ When invoked standalone (not via `/flow:ship` — which handles triage itself):
 - **BLOCKER `[auto-fixable]`** — fix in workspace. Re-run the project's typecheck (`flow.config.json.typecheckCmd` via `sh -c "$TYPECHECK"` with the standard loud-warning fallback if unset).
 - **BLOCKER `[decision-required]`** — do **not** best-effort a fix. Surface it to the user with the candidate fixes + the human action needed. (When invoked via `/flow:ship`, this routes to the draft-PR manifest — accumulated at Step 2, triaged at Step 7a.5, and, if still unresolved, carried into the Step 8 decision list; ship never silently proceeds past it and never hard-halts the loop.)
 - **NIT** — fix if cheap (single-file, <5 min).
-- **FOLLOW-UP** — capture to the project's roadmap or plan (via `flow.config.json.{roadmapPath,planPath}` slots; defaults `dev-docs/roadmap.md` / `dev-docs/plan.md` for flow's own repo; consumer projects typically `core-docs/*`). **Never only in the PR body** — the doc entry is canonical.
+- **FOLLOW-UP** — capture in this PR's own history entry (`flow.config.json.historyPath`) under `### Follow-ups`. **Never only in the PR body** — the history entry is canonical.
 
 ## 5. Report
 
@@ -215,5 +215,4 @@ When invoked standalone (not via `/flow:ship` — which handles triage itself):
 | `flow.config.json.typecheckCmd` | unset → loud warning | Step 4 (post-fix re-check) |
 | `flow.config.json.specPath` | `dev-docs/spec.md` | Project context section |
 | `flow.config.json.feedbackPath` | `dev-docs/feedback.md` | Project context section — file or one-file-per-entry directory |
-| `flow.config.json.roadmapPath` | `dev-docs/roadmap.md` | Step 4 (FOLLOW-UP routing) |
-| `flow.config.json.planPath` | `dev-docs/plan.md` | Step 4 (FOLLOW-UP routing) |
+| `flow.config.json.historyPath` | `dev-docs/history.md` | Step 4 (FOLLOW-UP routing) |

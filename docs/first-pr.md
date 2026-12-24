@@ -145,7 +145,7 @@ For docs-only diffs: the lens agents recognize the surface and either run substa
 
 **Don't skip a lens** because "scope is tight" or "it's just docs." Document the skip-with-reason if a lens truly doesn't apply, OR run it and let it return empty cleanly.
 
-Apply BLOCKER + cheap NIT fixes in-tree. Route FOLLOW-UPs to `core-docs/plan.md` or `core-docs/roadmap.md`.
+Apply BLOCKER + cheap NIT fixes in-tree. Put FOLLOW-UPs in this PR's history entry, under `### Follow-ups`.
 
 ---
 
@@ -183,10 +183,10 @@ This is the final-pass pipeline. It will:
 3. **Step 1a** — Stale-base check. Will exit 1 BLOCKER if branch is behind `origin/<defaultBranch>`. **Fix: `git fetch origin && git rebase origin/<defaultBranch>`.**
 4. **Step 1b** — Confirm there's something to ship; classify PR-OPEN vs LOCAL-ONLY.
 5. **Step 2** — Sequentially invoke `Skill('flow:security-review')` then `Skill('flow:accessibility-review')`. Both will early-exit cleanly on docs-only (the per-diff source/UI file detection from FB-0006 + FB-0007).
-6. **Step 3** — Route any FOLLOW-UPs to plan.md / roadmap.md.
-7. **Step 4a** — Synthesize user-feedback entries to `core-docs/feedback.md` (FB-XXXX format). For this example, you probably have no new user-direction entries to capture — skill skips gracefully.
+6. **Step 3** — List any FOLLOW-UPs in this PR's history entry.
+7. **Step 4a** — Synthesize user-feedback entries to `core-docs/feedback/` (one dated file each). For this example, you probably have no new user-direction entries to capture — skill skips gracefully.
 8. **Step 4b** — Failure-pattern memory entry to `~/.claude/projects/<canonical>/memory/feedback_*.md` (if source-diversity bar holds — usually NOT on a trivial change).
-9. **Step 5** — Update `core-docs/{history,plan,roadmap,spec}.md` (history gets a new entry; plan's "Current Focus" + "Recently Completed" sweep).
+9. **Step 5** — Write the history entry as a new file, add a release note if users would notice the change, and tick this PR's own boxes in `core-docs/plan.md`. The roadmap isn't touched.
 10. **Step 6** — Commit doc updates.
 11. **Step 7** — Push with `-u` if branch not tracking; open PR via `gh pr create --base <defaultBranch>` (with `flow.config.json.branchPrefix` honored). Never merges.
 

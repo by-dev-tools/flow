@@ -60,7 +60,7 @@ Every finding carries one severity level:
 
 - **BLOCKER** — the plan cannot achieve the user's stated goal, or violates a documented constraint. Must be addressed before the plan proceeds.
 - **REDIRECT** — the plan rests on a load-bearing premise that needs explicit user confirmation. A reasonable person could disagree and that disagreement would change the work.
-- **FOLLOW-UP** — real issue but does not prevent the plan from achieving its stated goal. Capture to `plan.md` or `roadmap.md`; do not block.
+- **FOLLOW-UP** — real issue but does not prevent the plan from achieving its stated goal. Capture in the plan under review; do not block.
 
 Default mappings: scope drift and spec violation are BLOCKER unless the drift is minor and clearly aligned with the user's intent. Internal incoherence is BLOCKER if it changes the outcome, REDIRECT if the resolution is ambiguous, FOLLOW-UP if it is a minor sequencing issue.
 

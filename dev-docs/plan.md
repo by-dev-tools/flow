@@ -2,6 +2,136 @@
 
 ## Current Focus
 
+**▶ IN PROGRESS (branch `conductor/phase-1-stop-prs-colliding-model-era-refresh`): Phase 1 of the
+model-era refresh. Stop PRs colliding, mostly by deletion.** Program:
+[`handoffs/2026-12-22-model-era-workflow-refresh.md`](handoffs/2026-12-22-model-era-workflow-refresh.md),
+as re-scoped by [`research/2026-12-flow-inventory.md`](research/2026-12-flow-inventory.md) §5. Approved by
+machine (Ben, 2026-12-22, decision 2).
+
+**Mode:** feature · **Surface:** non-visual · **Pre-execution gate:** plan (machine)
+
+**Goal.** Two PRs opened from the same `main` merge in either order with no hand edit to the docs ship
+writes, to a version, or to a feedback number. Flow ends the phase smaller than it started.
+
+**In scope**
+1. *No plugin version.* Remove `version` from `plugin.json` and both places in `marketplace.json`.
+   Release notes become `changelog/YYYY-MM-DD-<slug>.md`; existing files stay. `plugin-provenance.py`
+   compares the plugin's content on disk and names commits; git history is used only to count, because
+   the marketplace clone holds one commit (measured). Delete `dev-docs/check-version-provenance.py` and
+   its CI job: it checks "vX (#N)" claims, and no new ones can be made. Delete `/flow:land` §4 with
+   `land-helpers.py`, which looks for a version-named release note, and doctor Check 2.6, which looks for
+   the version in the roadmap and plan. Both also ran for projects with a versioned `package.json`; that
+   loss goes in the release note.
+2. *No feedback numbers.* New entries are `YYYY-MM-DD-<slug>.md`, cited by filename. Existing `FB-####`
+   files and citations stay. Every instruction to claim or increment a number changes.
+3. *No status copied into shared docs.* Delete the roadmap's per-PR headline paragraphs,
+   `status-docs.py`, `status-surface-scan.py`, ship Steps 5a.5 and the old 5b, doctor Checks 2.7 and 2.9,
+   the `statusDocs` and `statusSurfaceCandidates` settings, and their evals. Step 5a's other
+   shared writes go too: "Recently shipped", "▶ Next up" and "Current Focus". Nothing replaces them at
+   ship; `/flow:land` still tidies after merge until Phase 2 removes it. Ship's new 5b fails when the
+   branch adds no history entry, or adds no changelog entry and the history entry doesn't say
+   `**Changelog:** none — <reason>`. Doctor prints one warning if a project still sets a retired setting.
+4. *Follow-ups go in the PR's own history entry*, not at a shared spot in the roadmap or plan. Same for
+   exploration items; `/flow:exploration` greps both places for `Surfaces when:`. Every skill that routes follow-ups changes:
+   ship, ship-spike, staff-review, security-review, accessibility-review, workflow-help.
+5. *Deleted-file check* in this repo's CI (`dev-docs/check-doc-deletions.py`, not shipped). It runs
+   in the `security` job, which the ruleset requires and which re-runs quickly after a body edit. It reads
+   the live PR body, and skips `merge_group` runs because the PR run already decided.
+6. *`/flow:spawn` admission script*: at most 3 workers, no file overlap with an open PR. The
+   caller passes the live-worker count from `listWorkers`; with no count, the cap reads "not verified".
+
+**Out of scope:** one plan file per branch, `/flow:land`'s removal and the doc resolver (Phase 2); the
+one-line provenance row and the staleness CI gate (Phase 4). **Known gap until Phase 2:** two branches that
+both insert a plan block at the top of `dev-docs/plan.md` still conflict there. Ship's doc step no longer
+adds to that, but the plan step does.
+
+### Spec-walk
+
+- [x] **No version is declared, and installs still update.** *Pinned by:* `run_plugin_desc_evals.py`
+      check `no-version-declared` (paired: both manifests still parse and name flow). *Verify:* in a
+      throwaway config, install flow from this branch, commit, update; the recorded commit moves.
+- [x] **Provenance compares commits.** An install missing N released plugin commits reads as stale and
+      says N; a docs-only commit does not; a branch that changes flow reads as expected, not stale; an
+      unknown commit reads as "cannot compare", never as a match. With a one-commit marketplace clone that
+      lacks the installed commit, a docs-only difference still reads as current. *Pinned by:*
+      `run_plugin_provenance_evals.py` over real temporary git repos.
+- [x] **Ship's doc gate fails with no history entry, fails with no changelog entry and no stated reason,
+      and passes otherwise**, for both a directory and a single file, with no version anywhere. *Pinned by:* `run_two_pr_evals.py`, running the shipped
+      fence.
+- [x] **No live instruction tells an agent to claim, increment or reserve a feedback number.** *Pinned
+      by:* `run_two_pr_evals.py` check `no-number-claims`, paired with the positive: each site names the dated filename.
+- [x] **No live instruction sends a follow-up or exploration item to a shared spot in the roadmap or
+      plan.** *Pinned by:* `run_two_pr_evals.py` check `follow-ups-own-file`, paired: each routing skill
+      names the history entry, and none but ship's own table reads `roadmapPath`.
+- [x] **Two PRs from the same `main` merge in either order with zero conflicts.** *Pinned by:*
+      `run_two_pr_evals.py`: two fixture branches apply the write rules parsed from ship's own table, then
+      merge both ways. The old headline rule, run through the same harness, must conflict.
+- [x] **A PR that deletes a changelog, history or feedback file goes red unless its body names the file.**
+      *Pinned by:* `dev-docs/check-doc-deletions.py --selftest`, whose fixtures replay the v1.65.0 and
+      v1.66.0 commits' shape, plus a rename, a named deletion and an unrelated deletion.
+- [x] **`/flow:spawn` refuses a 4th worker and a file overlap, and admits a clean item. The cap and the
+      overlap check each print "not verified" on their own when they can't look.** *Pinned by:*
+      `run_spawn_admission_evals.py`, with a stub `gh` and with no worker count passed.
+- [x] **Both new checks state when to delete them, as the program plan says.** *Pinned by:*
+      `run_spawn_admission_evals.py` and `check-doc-deletions.py --selftest`.
+- [x] **Doctor warns once when a project still sets `statusDocs` or `statusSurfaceCandidates`**, and is
+      silent otherwise. *Pinned by:* `run_two_pr_evals.py`, running the shipped fence both ways.
+- [x] **No live reference to a deleted script, setting or step remains.** *Verify:* `git grep` over the
+      deleted names, first run against `main` where it must hit. Exempt: doctor's retired-settings warning,
+      and records of past work (changelog, history, feedback, research, handoffs, plan, roadmap).
+- [x] **`/flow:land` removes the roadmap item named by the history entry's Closes line, trims an item that
+      is only partly finished, and leaves other items alone.** *Pinned by:* `run_two_pr_evals.py`
+      `test_land_reads_what_ship_writes`. It checks the instructions, not how an agent follows them.
+- [x] **A worker whose file pattern covers a sensitive file is treated as sensitive, including patterns that
+      end in a file extension; a pattern covering only ordinary files is not. A pattern the check can't read
+      counts as sensitive.** *Pinned by:* `run_handoff_brief_evals.py` §6a, through the command
+      `/flow:spawn` runs.
+- [x] **A deferred item saved in a history entry is found by the exploration rule's own search command,
+      whether history is a folder or a single file.** *Pinned by:* `run_two_pr_evals.py`
+      `test_deferred_items_can_be_found_again`.
+- [x] **After an update without a restart, the report names the flow copy this session loaded and says the
+      update is not applied yet; when it cannot tell which copy was loaded, it says so.** *Pinned by:*
+      `run_plugin_provenance_evals.py` `test_session_marker_beats_the_registry`, with simulated sessions.
+      Naming the loaded copy was also seen in a real session; the waiting-for-restart case was not.
+- [x] **Shipped lines go down.** *Verify:* `git ls-files plugins/flow | grep -v /evals/ | xargs cat | wc -l`: non-eval lines under `plugins/flow/`, before and after, in the
+      PR body; evals reported separately.
+
+### Visual-walk — N/A
+
+No UI. Skill text, Python helpers, CI, docs.
+
+### Confidence verdicts
+
+- **HIGH**: a versionless plugin updates on every commit, and the registry records the full commit.
+  Measured twice (Phase 0; again on this branch: `gitCommitSha` full, `version` its first 12 characters).
+- **HIGH**: removing the `version provenance` job doesn't block merges. The ruleset requires only
+  `evals` and `security`.
+- **HIGH**: content comparison works on any machine. The installed tree and the marketplace clone's tree
+  are both on disk. Counting needs history, so only a flow checkout gets a number.
+- **MEDIUM**: projects with a versioned `package.json` don't miss the three version checks (ship 5b, doctor
+  2.6, land §4). *If it flips:* they are three small checks to restore from this commit.
+- **MEDIUM**: follow-ups in history entries get read. They leave the roadmap, which people scan. *If it
+  flips:* Phase 2's feature record becomes their home, and nothing is lost meanwhile.
+- **MEDIUM**: consumers who set `statusDocs` lose that reconcile step. Doctor names the retired settings,
+  and the release note says so.
+
+### Risks
+
+- **Provenance or the ship gate fails silently.** Every new check has a case that must go red.
+- **The first ship after this merges runs the old installed ship**, which blocks on a missing version.
+  This PR's own ship hits it too: the installed Step 5b wants a version on the headline. It is recorded in
+  the PR, not worked around in the docs.
+
+### Files touched
+
+`plugins/flow/{.claude-plugin,agents,docs,schema,lib}`, `skills/{ship,ship-spike,land,doctor,spawn,
+staff-review,security-review,accessibility-review,workflow-help,exploration,documentation,contribute,
+retro}`, evals; `.claude-plugin/marketplace.json`,
+`.github/workflows/ci.yml`, `.claude/{rules,skills,agents,hooks}` where they describe the change,
+`template/base/`, `docs/`, `README.md`, `CLAUDE.md`, `changelog/`, `dev-docs/`.
+
+---
+
 **▶ EXECUTED, shipping (this branch `florence-v6`, **v1.70.0**, FB-0145): push-further never
 blocks, and the marketplace lists deep-dives.** Plan approved by Ben in conversation, shaped across
 four corrections (all in FB-0145): uncommon care is two things, an unattended review lens and a

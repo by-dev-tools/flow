@@ -99,7 +99,7 @@ You should see BOTH `/staff-review` (your local) AND `/flow:staff-review` (plugi
 
 ### Smoke test
 
-Invoke `/flow:staff-review` on this PR's own diff (the install + config + CLAUDE.md edit). All 4 lenses should spawn; output should match the documented BLOCKER/NIT/FOLLOW-UP/EXPLORATION shape. Any rough edges: capture in **flow's** `dev-docs/feedback/` (a new `FB-XXXX-<slug>.md`) via a follow-up PR in flow's repo — NOT in your project's feedback.md (plugin feedback belongs to plugin's dev-tracking).
+Invoke `/flow:staff-review` on this PR's own diff (the install + config + CLAUDE.md edit). All 4 lenses should spawn; output should match the documented BLOCKER/NIT/FOLLOW-UP/EXPLORATION shape. Any rough edges: capture in **flow's** `dev-docs/feedback/` (a new `YYYY-MM-DD-<slug>.md`) via a follow-up PR in flow's repo — NOT in your project's feedback.md (plugin feedback belongs to plugin's dev-tracking).
 
 Open the Stage 1 PR against `main`. Don't merge — let the user merge.
 
@@ -127,7 +127,7 @@ Open the Stage 1 PR against `main`. Don't merge — let the user merge.
   7. `/flow:staff-review` — all 4 lenses must spawn + produce findings + triage.
   8. Present.
   9. Iterate.
-  10. `/flow:ship` — runs `/flow:security-review` + `/flow:accessibility-review` + `/flow:verify-build` (the runtime gate; wraps bundled `/verify`), synthesizes feedback into both layers (user FB-XXXX in `core-docs/feedback.md` AND agent memory at `~/.claude/projects/<canonical>/memory/feedback_*.md`), updates `core-docs/*.md`, commits, pushes, opens PR.
+  10. `/flow:ship` — runs `/flow:security-review` + `/flow:accessibility-review` + `/flow:verify-build` (the runtime gate; wraps bundled `/verify`), synthesizes feedback into both layers (user feedback in `core-docs/feedback/` AND agent memory at `~/.claude/projects/<canonical>/memory/feedback_*.md`), updates `core-docs/*.md`, commits, pushes, opens PR.
 
   **Note for verify-build:** run `/run-skill-generator` once before this stage if you haven't (one-time per-project setup that scaffolds `.claude/skills/run-<name>/`). Without it, `/flow:verify-build` falls back to heuristic launch and may return Unknown verdicts, which BLOCK ship per FB-0011. `/flow:doctor` Check 5.3 surfaces this prerequisite.
   11. STOP.
@@ -243,7 +243,7 @@ ls .claude/agents
 
 ### Retire migration tracking
 
-In `core-docs/plan.md`: move any "Flow migration" Active Work Item to Recently Completed → eventually to `history.md`. From this point forward, plugin-related work happens in `by-dev-tools/flow/dev-docs/`, not in your project.
+In `core-docs/plan.md`: move any "Flow migration" Active Work Item to a history entry. From this point forward, plugin-related work happens in `by-dev-tools/flow/dev-docs/`, not in your project.
 
 ### Keeping flow up to date
 
@@ -273,7 +273,7 @@ eventually happens). You do not need it. What you need is the discipline, which 
 short enough to restate:
 
 1. **Split at the entry heading level** — whatever your doc uses (`## vX.Y.Z`,
-   `### FB-XXXX`, `## YYYY-MM-DD — Title`). Keep that heading *inside* the fragment.
+   `### FB-0001`, `## YYYY-MM-DD — Title`). Keep that heading *inside* the fragment.
 2. **Write verbatim slices, un-normalised.** Do not tidy trailing newlines on the way
    out. Normalising makes the next step impossible to state honestly.
 3. **Prove it with an independent reader.** Concatenate the fragments back *from disk*

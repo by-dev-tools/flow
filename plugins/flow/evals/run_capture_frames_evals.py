@@ -1097,8 +1097,8 @@ def test_no_vendor_token_in_plugin():
     sweep = (HERE / "run_dispatch_backend_evals.py").read_text(encoding="utf-8")
     n_libs = len(list((FLOW / "lib").glob("*.py")))
     check("vendor/shared-lib-sweep-count-bumped",
-          ("scanned == %d" % (6 + n_libs)) in sweep,
-          "run_dispatch_backend_evals.py § 7 scans 4 SKILL.md + 2 skill libs + every "
+          ("scanned == %d" % (7 + n_libs)) in sweep,
+          "run_dispatch_backend_evals.py § 7 scans 4 SKILL.md + 3 skill libs + every "
           "plugins/flow/lib/*.py (now %d). Its exact count must be bumped with the new "
           "lib, or the sweep silently stops covering the directory." % n_libs)
     # POSITIVE 1: the schema documents a GENERIC example, so the rule above is not

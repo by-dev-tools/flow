@@ -9,9 +9,8 @@ description: >
   Works on any branch with changes vs the project's default branch,
   whether or not a PR exists. Triages findings into BLOCKER, NIT,
   FOLLOW-UP, and EXPLORATION; fixes blockers and cheap nits in the
-  same workspace; captures follow-ups to the project's roadmap/plan
-  (via flow.config.json slots) and exploration directions to roadmap §
-  Exploration (not just the PR body); updates the PR body with
+  same workspace; captures follow-ups and exploration directions
+  in this PR's own history entry (not just the PR body); updates the PR body with
   reviewer notes when a PR exists; never merges. Use whenever a
   workstream is implementation-complete, when the user asks for a
   "staff" or "multi-perspective" review, or before opening a PR.
@@ -185,7 +184,7 @@ A finding from any lens is:
 - **BLOCKER** — user-visible regression, crash, data loss, accessibility violation, contract break, broken build. **Fix in this workspace.**
 - **NIT** / **inline-cheap** — real improvement, cheap (single-file, no architectural change, no new tests). **Fix in this workspace.**
 - **FOLLOW-UP** / **roadmap-concrete** — real issue or scoped extension; expanding scope here is wrong. **Capture, don't fix.**
-- **future-exploration** — open-ended direction without a clear shape yet. **Capture to roadmap § Exploration.**
+- **future-exploration** — open-ended direction without a clear shape yet. **Capture with a `Surfaces when:` trigger (§6).**
 
 Spot-check high-impact findings against the actual code before fixing — reviewers can be confidently wrong.
 
@@ -227,13 +226,14 @@ actual source change after this point does, which correctly re-flags for re-revi
 
 ## 6. Capture follow-ups + exploration findings so they aren't lost
 
-**Never only in the PR body.** Route them via `flow.config.json` slots:
+**Never only in the PR body.** Write them into **this PR's own history entry** (`flow.config.json.historyPath`) under a `### Follow-ups` heading, one bullet each. Create the entry now if it doesn't exist (`YYYY-MM-DD-<slug>.md` in a directory-shaped history); `/flow:ship` completes the same file.
 
-- **FOLLOW-UP** belongs to active work → `flow.config.json.planPath` (default `dev-docs/plan.md`; consumer projects typically `core-docs/plan.md`). Under the current work item.
-- **FOLLOW-UP / roadmap-concrete** larger / future work → `flow.config.json.roadmapPath` (default `dev-docs/roadmap.md`; consumer projects typically `core-docs/roadmap.md`). Under the relevant horizon.
-- **future-exploration** → `flow.config.json.roadmapPath` § Exploration, with a `Surfaces when:` trigger that names the file paths or area that should re-surface the item later (so the `exploration` rule-skill, or a reader, can find it during future work in that area).
+- **FOLLOW-UP / roadmap-concrete** → what, why it was deferred, and its rough cost.
+- **future-exploration** → the same, ending in `Surfaces when: <paths or area>` so the `exploration` rule-skill finds it during later work there.
 
-Can also mention in the PR body for reviewer awareness, but the doc entry is canonical.
+Don't add them to the roadmap or plan: two open PRs would write at the same spot and collide.
+
+Can also mention in the PR body for reviewer awareness, but the history entry is canonical.
 
 ## 7. Communicate reviewer notes
 
@@ -247,15 +247,15 @@ Fill every lens with a real summary, OR with the explicit null-finding shape ("N
 ```markdown
 ## Reviewer notes
 
-Four parallel reviews ran before this opened for human review. The first three (engineer / UX designer / design engineer) asked "is this good?"; the fourth (push-further) asked "could this go further?" and routes its findings to inline fixes, scoped roadmap items, or roadmap § Exploration.
+Four parallel reviews ran before this opened for human review. The first three (engineer / UX designer / design engineer) asked "is this good?"; the fourth (push-further) asked "could this go further?" and routes its findings to inline fixes, or follow-ups in the history entry.
 
-**Staff engineer.** _Findings:_ [one-line summary, or "Nothing of consequence"]. _Acted on:_ [what was fixed, or "—"]. _Deferred:_ [follow-ups → roadmap/plan location, or "—"].
+**Staff engineer.** _Findings:_ [one-line summary, or "Nothing of consequence"]. _Acted on:_ [what was fixed, or "—"]. _Deferred:_ [follow-ups → history entry, or "—"].
 
 **Staff UX designer.** _Findings:_ [...]. _Acted on:_ [...]. _Deferred:_ [...].
 
 **Staff design engineer.** _Findings:_ [...]. _Acted on:_ [...]. _Deferred:_ [...].
 
-**Push-further (uncommon-care).** _Findings:_ [N inline-cheap / N roadmap-concrete / N future-exploration — or "Nothing to push — surface at ceiling for its scope"]. _Acted on:_ [what was applied inline, or "—"]. _Deferred:_ [roadmap-concrete → roadmap horizon, future-exploration → roadmap § Exploration, or "—"].
+**Push-further (uncommon-care).** _Findings:_ [N inline-cheap / N roadmap-concrete / N future-exploration — or "Nothing to push — surface at ceiling for its scope"]. _Acted on:_ [what was applied inline, or "—"]. _Deferred:_ [follow-ups → history entry, or "—"].
 
 Typecheck (`flow.config.json.typecheckCmd`) re-run after fixes: [pass/fail/skipped].
 Dev URL for in-browser check: [link from /link-style skill, if running].
@@ -289,11 +289,10 @@ Do not `gh pr merge`. Do not approve. Tell the user the work is ready for their 
 | `flow.config.json.specPath` | `dev-docs/spec.md` | Project context |
 | `flow.config.json.designLanguagePath` | `dev-docs/design-language.md` | Project context (lens grounding) |
 | `flow.config.json.feedbackPath` | `dev-docs/feedback.md` | Project context — file or one-file-per-entry directory |
-| `flow.config.json.planPath` | `dev-docs/plan.md` | Step 6 (FOLLOW-UP routing) |
-| `flow.config.json.roadmapPath` | `dev-docs/roadmap.md` | Step 6 (FOLLOW-UP / EXPLORATION routing) |
+| `flow.config.json.historyPath` | `dev-docs/history.md` | Step 6 (follow-ups go in this PR's entry) |
 
 ## After this skill
 
-Once `/flow:staff-review` reports + you've applied the cheap BLOCKER + NIT fixes inline, the **canonical next step is `/flow:ship`** (or `/flow:ship-spike` for spike-mode PRs). Don't `gh pr create` directly — that bypasses `/flow:ship`'s Step 2 pipeline, which spawns `/flow:security-review` + `/flow:accessibility-review`, synthesizes feedback into both layers (user FB-XXXX + agent memory), updates `core-docs/*.md`, then opens the PR.
+Once `/flow:staff-review` reports + you've applied the cheap BLOCKER + NIT fixes inline, the **canonical next step is `/flow:ship`** (or `/flow:ship-spike` for spike-mode PRs). Don't `gh pr create` directly — that bypasses `/flow:ship`'s Step 2 pipeline, which spawns `/flow:security-review` + `/flow:accessibility-review`, synthesizes feedback into both layers (feedback entries + agent memory), updates `core-docs/*.md`, then opens the PR.
 
 Even when the diff is docs-only and you're convinced `/flow:security-review` + `/flow:accessibility-review` would just early-exit, **run `/flow:ship` anyway** — the per-diff gates emit explicit `STATUS: SKIPPED` log lines that show up in the session transcript as evidence the discipline ran. Always invoke `/flow:ship`; never `gh pr create` directly. See `plugins/flow/docs/workflow.md` § "Never bypass `/flow:ship`" for the discipline statement.

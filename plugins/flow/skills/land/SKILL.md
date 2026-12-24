@@ -7,12 +7,10 @@ description: >
   single docs PR. Reachable two ways: the human types it, or /flow:retro §3 calls
   it. It must NEVER auto-fire at the end of a loop; §0 states that precondition and
   §1a enforces it mechanically by refusing any PR that is not already merged. It
-  flips each merged PR's item to "merged (#N)" across roadmap / plan / history and
-  moves it to "Recently shipped", then opens ONE small `docs: land #N` PR — never
-  merges. Also
+  removes each merged PR's finished item from the roadmap, marks its plan block
+  "merged (#N)", then opens ONE small `docs: land #N` PR — never merges. Also
   re-runs the visual-history distill if a visual pass was blocked at ship and has
-  since completed, clears any feedback-ID reservations the PR claimed, and checks
-  CHANGELOG currency. Closes the "at PR → merged never reconciles" gap. Trigger:
+  since completed. Closes the "at PR → merged never reconciles" gap. Trigger:
   "/flow:land <PR#>", "land #N", "reconcile docs after merging #N".
 disable-model-invocation: false
 allowed-tools: Read, Edit, Write, Glob, Grep, Bash
@@ -24,10 +22,9 @@ ONE small reconciliation PR the human merges. A group is reconciled in a single 
 a single PR on purpose: N sequential `docs: land` PRs each edit the same roadmap/plan/
 history lines, so merging them in a row is N rebases of the same hunks.
 
-This skill exists because `/flow:ship` reconciles forward docs at **PR-open** time
-(Step 5a), but nothing flips the item to "merged (#N)" once the human merges — so
-`main` sits stale until someone hand-writes a "docs: post-merge currency" PR
-(FLOW-1, a recurring manual patch). `/flow:land <PR#>` is the one command that
+This skill exists because `/flow:ship` writes only files and lines its own PR owns, so
+two open PRs never collide. Clearing a finished item out of the shared roadmap waits until
+after the merge, when one PR can do it for the whole group. `/flow:land <PR#>` is the one command that
 replaces that hand-edit.
 
 ## 0. Invocation precondition (enforced mechanically by §1a + §1b)
@@ -65,7 +62,6 @@ lives in those two gates, not in this paragraph.
 - Current branch: !`git branch --show-current`
 - Roadmap / plan paths: !`cat flow.config.json 2>/dev/null | jq -r '"roadmap=" + (.roadmapPath // "dev-docs/roadmap.md") + " plan=" + (.planPath // "dev-docs/plan.md")' 2>/dev/null || echo "roadmap=dev-docs/roadmap.md plan=dev-docs/plan.md"`
 - History doc: !`R="${CLAUDE_PLUGIN_ROOT}/lib/resolve-doc-slot.sh"; [ -f "$R" ] || { [ -f plugins/flow/.claude-plugin/plugin.json ] && grep -q '"name": *"flow"' plugins/flow/.claude-plugin/plugin.json 2>/dev/null && R=plugins/flow/lib/resolve-doc-slot.sh; }; [ -f "$R" ] && sh "$R" historyPath dev-docs/history.md || echo "⚠️ [resolve-doc-slot] not found — historyPath was NOT resolved, so this run has NO historyPath context. Reinstall the flow plugin."`
-- Changelog: !`R="${CLAUDE_PLUGIN_ROOT}/lib/resolve-doc-slot.sh"; [ -f "$R" ] || { [ -f plugins/flow/.claude-plugin/plugin.json ] && grep -q '"name": *"flow"' plugins/flow/.claude-plugin/plugin.json 2>/dev/null && R=plugins/flow/lib/resolve-doc-slot.sh; }; [ -f "$R" ] && sh "$R" changelogPath CHANGELOG.md 'v*.md' || echo "⚠️ [resolve-doc-slot] not found — changelogPath was NOT resolved, so this run has NO changelogPath context. Reinstall the flow plugin."`
 
 ## Argument
 
@@ -230,9 +226,8 @@ N="$LO"   # used by the messages below
 #    on one is a false positive — and a damaging one, because the message says "commit or
 #    stash" while plain `git stash` does not remove untracked files, so the user re-runs into
 #    a byte-identical error with no idea why.
-#  - Already on "$BR": that is land's OWN in-progress work from a partial run. §4 explicitly
-#    tells the user to add a missing CHANGELOG entry and re-run, and the Gotchas promise a
-#    re-run after a partial land is safe. Blocking here would break both.
+#  - Already on "$BR": that is land's OWN in-progress work from a partial run. The Gotchas
+#    promise a re-run after a partial land is safe; blocking here would break that.
 if [ "$(git branch --show-current)" != "$BR" ] && [ -n "$(git status --porcelain --untracked-files=no 2>/dev/null)" ]; then
   echo "⚠️ BLOCKER: /flow:land switches branches, and the working tree has uncommitted changes." >&2
   echo "   Nothing was touched. Commit or stash them, then re-run '/flow:land $NUMS'." >&2
@@ -303,29 +298,27 @@ MATCHES=$(grep -rnE "$PAT" "$ROADMAP" "$PLAN" "$HISTORY" 2>/dev/null)
 if [ -n "$MATCHES" ]; then
   printf '%s\n' "$MATCHES"
 else
-  echo "[land] WARN: no active-slot reference to any of: $NUMS (or their branches) in $ROADMAP / $PLAN / $HISTORY — reconciling CHANGELOG + version currency only; flip the item by hand if it lives under a non-standard heading." >&2
+  echo "[land] WARN: no active-slot reference to any of: $NUMS (or their branches) in $ROADMAP / $PLAN / $HISTORY — nothing to flip there; update the item by hand if it lives under a non-standard heading." >&2
 fi
 ```
 
 - **Match found** (`$MATCHES` non-empty) → those lines are your reconciliation
   targets (Step 3).
-- **No match** → the loud `[land] WARN` above fired. Continue (Steps 4–7) with the
-  CHANGELOG + version reconciliation, and flip the narrative item by hand. **Never
+- **No match** → the loud `[land] WARN` above fired. Continue (Steps 5–7), and update
+  the narrative item by hand. **Never
   a silent no-op** — the WARN tells the human the narrative flip didn't happen
   (FB-0010 silent-skip defense).
 
 ## 3. Reconcile the forward docs (narrative — your judgment)
 
-This is prose reconciliation, the same shape as `/flow:ship` Step 5a (free-form
-text, no mechanical marker — so you read each matched line and rewrite it sensibly,
+This is prose reconciliation (free-form text, no mechanical marker — so you read each matched line and rewrite it sensibly,
 the agent owns the wording):
 
-- **`$ROADMAP` "Now":** flip the item's status from its at-PR phrasing — `at PR
-  (#N, ready)`, `in flight`, `(#N) (ready)`, etc. — to **`merged (#N)`**, and move
-  it into the **"Recently shipped"** line (trim the oldest if the list exceeds ~5).
-  Refresh the **▶ Next up** pointer if this PR was it.
-- **`$PLAN`:** move the item from "Active Work Items" / "Current Focus" → "Recently
-  Completed" (keep the last 3–5); clear any "Handoff Notes" that referenced #N.
+- **`$ROADMAP`:** remove the item this PR finished. Its history entry names it on a
+  `**Closes:** <item title>` line. If the PR only finished part of an item, edit the item to
+  say what's left. Don't add a "recently shipped" line or a version headline: what shipped is
+  `ls` over the history and release notes.
+- **`$PLAN`:** mark this PR's own block `merged (#N)`.
 - **`$HISTORY`:** if this PR's entry recorded a placeholder/branch commit ref (e.g.
   `[pending]` or `<branch> (final SHA in the PR)`), update it to `merged #N @
   <mergeCommit short>`.
@@ -333,42 +326,8 @@ the agent owns the wording):
 Do **not** rewrite narrative you can't ground in the merge — only the status of the
 item this PR shipped.
 
-**A group is one pass, not N.** Do the flips for every number in `NUMS` together: the
-"Recently shipped" line gets all of them at once (still trimmed to ~5 — a batch larger
-than that keeps the newest), and "▶ Next up" is refreshed once, after every item is
-flipped, not once per PR. Several PRs often touch one stacked item (a parent and its
+**A group is one pass, not N.** Do the edits for every number in `NUMS` together. Several PRs often touch one stacked item (a parent and its
 children): flip each PR's own line, don't merge two PRs' narratives into one claim.
-
-## 4. CHANGELOG currency check
-
-The merged version should already carry a `## v<version>` entry (written at ship).
-For a group this checks the manifest's *current* version (the newest merge); an
-intermediate PR's version entry is not asserted separately. Assert it; a missing entry is the FLOW-1 currency gap (it shipped uncaught once):
-
-```sh
-CHANGELOG=$(jq -r '.changelogPath // "CHANGELOG.md"' flow.config.json 2>/dev/null); [ -z "$CHANGELOG" ] && CHANGELOG=CHANGELOG.md
-# Resolve the shipped version from the manifest the merge updated.
-VSRC=""; for c in plugins/flow/.claude-plugin/plugin.json .claude-plugin/plugin.json package.json; do [ -f "$c" ] && { VSRC="$c"; break; }; done
-VER=$(jq -r '.version // empty' "$VSRC" 2>/dev/null)
-# NOT `[ -f "$CHANGELOG" ]` (FB-0102). `changelogPath` may point at a DIRECTORY --
-# flow's own does, and one-file-per-release is the recommended shape -- and `-f` is
-# FALSE on a directory, which made this entire block a SILENT no-op: the currency
-# check never ran and never said so. `-e` covers both; the helper itself resolves
-# file-or-directory. If the slot resolves to neither, say so loudly rather than
-# skipping quietly -- a skipped currency check that prints nothing is
-# indistinguishable from a passing one.
-if [ -z "$VER" ]; then
-  echo "[land] ⚠️ could not resolve a version from any manifest — CHANGELOG currency NOT checked." >&2
-elif [ -e "$CHANGELOG" ]; then
-  python3 "${CLAUDE_PLUGIN_ROOT}/skills/land/lib/land-helpers.py" changelog-check "$CHANGELOG" --version "$VER" || \
-    echo "[land] (add the missing changelog entry in this reconciliation PR, then re-run if needed)"
-else
-  echo "[land] ⚠️ changelogPath resolves to '$CHANGELOG', which is neither a file nor a directory — CHANGELOG currency NOT checked. Fix the slot; do not read this as 'the changelog is current'." >&2
-fi
-```
-
-The helper exits 0 (present), 1 (absent → WARN, you add the entry here), or 2
-(no CHANGELOG → N/A). On a WARN, write the missing entry in this reconciliation PR.
 
 ## 5. Late visual-history distill (FLOW-5b) — only when a blocked pass has since completed
 
@@ -411,8 +370,8 @@ Stage the doc changes (+ any visual-history assets from Step 5). Commit `why`, n
 ```
 docs: land #<N> — post-merge currency
 
-Reconcile forward docs to the merged reality of #<N>: <item> → merged (#<N>),
-moved to Recently shipped; <CHANGELOG / visual-history / reservations notes>.
+Reconcile forward docs to the merged reality of #<N>: <item> → merged (#<N>);
+<visual-history notes>.
 
 Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>
 ```
@@ -451,7 +410,7 @@ Output the reconciliation PR URL + a one-line summary (`landed #N: <item> → me
 - **The merged-state gate is load-bearing.** Never edit a doc before Step 1a
   confirms `state == MERGED`. Landing an open PR writes a lie into `main`.
 - **No-match is a WARN, not a stop.** If discovery (Step 2) finds no active-slot
-  line, still do the CHANGELOG + version + reservation reconciliation, and tell the
+  line, still run Step 5, and tell the
   human to flip the narrative item by hand. Silent no-op is the FB-0010 failure.
 - **Reuse §5c — don't fork the distill.** The late visual-history entry must come
   from `insert-visual-history.py` via the §5c steps, so there is one record format.
@@ -462,7 +421,7 @@ Output the reconciliation PR URL + a one-line summary (`landed #N: <item> → me
   rather than landing the merged ones: the caller (`/flow:retro`) has already filtered to
   merged PRs, so a refusal here means the list is wrong, not that the group is partly done.
 - **Idempotent by design.** Re-running `/flow:land #N` after a partial run must not
-  error: already-flipped lines stay flipped, already-cleared numbers are no-ops, an
+  error: already-flipped lines stay flipped, an
   already-distilled visual decision is skipped.
 
 ## Config slots used
@@ -474,7 +433,6 @@ Output the reconciliation PR URL + a one-line summary (`landed #N: <item> → me
 | `flow.config.json.roadmapPath` | `dev-docs/roadmap.md` | Steps 2, 3 |
 | `flow.config.json.planPath` | `dev-docs/plan.md` | Steps 2, 3 |
 | `flow.config.json.historyPath` | `dev-docs/history.md` | Steps 2, 3 (accepts a file OR a one-file-per-entry directory) |
-| `flow.config.json.changelogPath` | `CHANGELOG.md` | Step 4 (accepts a file OR a one-file-per-release directory) |
 | `flow.config.json.uiSurface` | `true` | Step 5 (§5c gate) |
 | `flow.config.json.visualHistoryPath` | `core-docs/visual-history.html` | Step 5 (late distill) |
 | `flow.config.json.verifyFindingsPath` | `.flow/verify-findings.json` | Step 5 (distill source) |

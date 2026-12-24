@@ -49,7 +49,7 @@ Flow is a managed-autonomy loop: the agent does the work it can do well; you sta
                      clarity, efficiency; fix in-tree; re-run preflight
  7. /flow:staff-review four lenses in parallel (engineer / UX / design-eng /
                      push-further); BLOCKER + cheap NIT in-tree;
-                     FOLLOW-UP → roadmap/plan
+                     FOLLOW-UP → this PR's history entry
  8. Present          reviewer notes + dev URL + branch state; flag MEDIUM-
                      confidence assumptions for user redirect
  9. Iterate          apply user feedback (sub-loop of 1–7)
@@ -78,7 +78,7 @@ Below are the project's flow.config.json values (with built-in defaults shown fo
 | `roadmapPath` | _(see Project context)_ | `dev-docs/roadmap.md` | `/flow:ship`, `/flow:staff-review` |
 | `specPath` | _(see Project context)_ | `dev-docs/spec.md` | `/flow:ship`, `/flow:security-review`, planner agent |
 | `feedbackPath` | _(see Project context)_ | `dev-docs/feedback.md` — file or one-file-per-entry directory | `/flow:ship`, every reviewer (context) |
-| `changelogPath` | _(see Project context)_ | `CHANGELOG.md` — file or one-file-per-release directory | `/flow:land` step 4 |
+| `changelogPath` | _(see Project context)_ | `CHANGELOG.md` — file or one-file-per-release directory | `/flow:ship` |
 | `designLanguagePath` | _(see Project context)_ | `dev-docs/design-language.md` | `/flow:staff-review`, `/flow:accessibility-review` |
 | `referenceGlob` | _(see Project context)_ | `core-docs/*.md` (or override per project) | `/flow:critique-plan` |
 | `uiSurface` | _(see Project context)_ | `true` | `/flow:accessibility-review` (skip-early if false) |

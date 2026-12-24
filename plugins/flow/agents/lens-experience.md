@@ -87,7 +87,7 @@ Like `lens-push-further`, this lens **never blocks**, and a missing quality the 
 
 - **artifact-revision** — cheap enough to fold into the artifact right now: a sharpened constraint, a named edge state, an explicit exclusion, a sentence on feel. Does not expand what the brief promises to build.
 - **prototype-target** — not an artifact edit, but a craft bar worth aiming for once the prototype phase starts (motion quality, a specific interaction detail, a materiality choice).
-- **future-exploration** — open-ended, no clear shape yet, would expand scope if pursued now. Route to the project's roadmap § Exploration with a `Surfaces when:` trigger; do not fold into the brief.
+- **future-exploration** — open-ended, no clear shape yet, would expand scope if pursued now. Route to this PR's history entry, under `### Follow-ups`, with a `Surfaces when:` trigger; do not fold into the brief.
 
 ### Output shape (Lens B)
 

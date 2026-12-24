@@ -184,7 +184,7 @@ Skill("flow:accessibility-review")
 - `/flow:security-review` self-skips on a doc-only or trivially-safe diff.
 - `/flow:accessibility-review` self-skips on `flow.config.json.uiSurface: false` or a diff with no UI in it.
 
-Route findings the same way `/flow:ship` Step 2 does, minus the manifest (spike PRs have none): fix `[auto-fixable]` BLOCKERs and cheap NITs in-tree; a `[decision-required]` BLOCKER is **not** best-effort'd — pause and hand the choice to the user (§2a.3's decision-required path), and record whatever they decide in the Step 3 history entry. FOLLOW-UPs go to the roadmap at Step 5.
+Route findings the same way `/flow:ship` Step 2 does, minus the manifest (spike PRs have none): fix `[auto-fixable]` BLOCKERs and cheap NITs in-tree; a `[decision-required]` BLOCKER is **not** best-effort'd — pause and hand the choice to the user (§2a.3's decision-required path), and record whatever they decide in the Step 3 history entry. FOLLOW-UPs go in the Step 3 history entry under `### Follow-ups`.
 
 **`/flow:audit-coverage` is NOT invoked in spike mode**, and that is a considered exclusion rather than an oversight. Its premise is *"is the declared criteria set complete?"* — and a spike declares a research question, not a `**Spec-walk:**` block, while spike-mode verify-build runs a fixed 3-check rubric instead of plan-derived criteria. There is no declared set for it to find incomplete. Report it in the Step 2a handoff as `skipped` / `no Spec-walk`; that claim is **mechanically verified against the plan file** by the audit engine, which is a stronger guarantee than the reviewer's own self-skip would give. It is also self-correcting: if the spike's plan *does* carry an active Spec-walk block, the engine returns `SHOULD-RE-RUN · auto-resolvable` and you invoke `Skill("flow:audit-coverage")` then.
 
@@ -356,7 +356,7 @@ Run the same sub-steps in order:
 - 4b.ii — Apply the source-diversity bar (recurrence-likely + not mechanically checkable + 2-of-3 evidence)
 - 4b.iii — Resolve contradictions with the project's feedback doc (path from `flow.config.json.feedbackPath`; user wins)
 - 4b.iv — Write the entry if guardrails pass
-- 4b.v — Update fire log on existing entries; flag promotion candidates to the project's roadmap
+- 4b.v — Update fire log on existing entries; flag promotion candidates in the history entry's `### Follow-ups`
 - 4b.vi — `node ${CLAUDE_PLUGIN_ROOT}/tools/memory/check.mjs --audit-due`; if exit 1, run `... --dead` and feed its output to the audit Explore agent
 
 The bar is identical. Spike mode is **lighter on review** (skips /simplify + /flow:staff-review) but **not lighter on learning capture** — if anything, spikes are higher-yield for memory entries because the exploration surfaces failure modes feature work doesn't.
@@ -489,9 +489,9 @@ window can be answered from PR history alone.
 
 ## 5. Update the project's plan doc
 
-Move the spike from "Active Work Items" to "Recently Completed" with a one-line summary including the recommendation (proceed / pivot / abandon).
+Set the status in this spike's **own block** to its recommendation (proceed / pivot / abandon). Leave every other block alone, so two open PRs can merge in either order.
 
-If the recommendation is "proceed," **add the next-PR scope to "Active Work Items" or the project's roadmap doc** so the learning doesn't decay between sessions.
+If the recommendation is "proceed," put the next PR's scope in the history entry under `### Follow-ups` so the learning doesn't decay between sessions.
 
 ## 6. Commit
 
@@ -751,7 +751,7 @@ Output the PR URL and the recommendation (proceed / pivot / abandon). The user m
 ## Gotchas
 
 - **Spike PRs that grew into features.** If during execution you realize the work is no longer answering a question but building a feature, **stop and rewrite the plan as `mode: feature`**. Do not try to ship a feature through this skill — the heavy reviews exist for a reason. The user can redirect.
-- **Spike code that's being kept** (behind a flag, gating next PR): the disposability statement matters. "Kept behind a flag" means the next PR has to either polish it or remove it — file a roadmap entry naming which.
+- **Spike code that's being kept** (behind a flag, gating next PR): the disposability statement matters. "Kept behind a flag" means the next PR has to either polish it or remove it — add a `### Follow-ups` bullet naming which.
 - **Don't write to the feedback doc.** That's `/flow:ship` (feature mode). Spikes are too sparse on user direction to distill reliably.
 
 ## Config slots used
@@ -764,9 +764,8 @@ Output the PR URL and the recommendation (proceed / pivot / abandon). The user m
 | `flow.config.json.typecheckCmd` | unset → loud warning | Step 2 (post-1c one-shot typecheck) |
 | `flow.config.json.uiSurface` | `true` | Step 2.1 (`/flow:accessibility-review` self-skip) + Step 2a (audit of that skip) |
 | `flow.config.json.historyPath` | `dev-docs/history.md` | Step 3 (spike entry — THE deliverable) — file or one-file-per-entry directory |
-| `flow.config.json.planPath` | `dev-docs/plan.md` | Step 2a (the audit checks the `audit-coverage` `no Spec-walk` claim against the plan, and reads its declared **Mode** as evidence for the spike rows) + Step 5 (move to Recently Completed) |
+| `flow.config.json.planPath` | `dev-docs/plan.md` | Step 2a (the audit checks the `audit-coverage` `no Spec-walk` claim against the plan, and reads its declared **Mode** as evidence for the spike rows) + Step 5 (tick the PR's own item) |
 | `flow.config.json.feedbackPath` | `dev-docs/feedback.md` | Step 4 (contradiction check; not written to) — file or one-file-per-entry directory |
-| `flow.config.json.roadmapPath` | `dev-docs/roadmap.md` | Step 5 (next-PR scope if proceed) |
 | `flow.config.json.lastHarvestedPath` | `~/.claude/plugins/data/flow/contributions/last_harvested.json` | Step 4c (lesson-harvest watermark; only new transcript since last harvest is analyzed) |
 | `flow.config.json.contributionsQueuePath` | `~/.claude/plugins/data/flow/contributions` | Step 4c (enqueue target) + `/flow:contribute` (drain source) |
 | `flow.config.json.flowRepoPath` | unset → `/flow:contribute` disabled | Step 4c (flow-repo nudge) + `/flow:contribute` (run-from guard + PR target) |

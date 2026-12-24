@@ -239,7 +239,7 @@ one PR and are independent.
 
 - **Measured throughput: ~1.25 PRs/day** (20 merged 2026-08-26 → 2026-09-10).
 - **The binding constraint is the shared five-hour rate window plus the human merge gate —
-  not agent throughput.** 3–4 concurrent workers is the useful maximum; beyond that the fleet
+  not agent throughput.** 3 concurrent workers is the limit (`/flow:spawn` refuses a fourth); beyond that the fleet
   stalls together (§1 requirement 6, [F23]).
 - **Notion surface constraint:** the token is a GitHub Actions repo secret `NOTION_TOKEN` and
   is **never** pasted into chat or into any file. The repo's secret-blocking hook is

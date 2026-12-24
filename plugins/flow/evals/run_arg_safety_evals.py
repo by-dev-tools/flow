@@ -269,23 +269,29 @@ def test_brace_positionals() -> None:
     # every session to read before trusting a green pipeline. Asserted behaviourally
     # -- the function is extracted from the live skill and RUN, both bare and under a
     # 3-token argument, and the two results must agree.
-    for skill in ("ship", "doctor"):   # both grep for sect(); no second value to carry
-        md = (SKILLS / skill / "SKILL.md").read_text(encoding="utf-8")
-        line = next((l for l in md.splitlines() if l.strip().startswith("sect()")), None)
-        if not check(f"{skill}: sect() still present", line is not None,
-                     "the function this test protects is gone -- deletion is not a fix"):
-            continue
-        with tempfile.TemporaryDirectory() as td:
-            doc = Path(td) / "d.md"
-            doc.write_text("## Flow run\nrow-one\n## Next\nother\n")
-            script = line.strip() + f'\nsect "## Flow run" {doc}\n'
-            bare = subprocess.run(["sh", "-c", script], capture_output=True, text=True)
-            rendered = AP.render(script, "alpha beta gamma")
-            witharg = subprocess.run(["sh", "-c", rendered], capture_output=True, text=True)
-            check(f"{skill}: sect() output identical bare vs 3-token argument",
-                  bare.stdout == witharg.stdout and "row-one" in bare.stdout,
-                  f"bare={bare.stdout!r} with-arg={witharg.stdout!r} -- a $N or $0 in this "
-                  "function is being rewritten by the host. Spell positionals ${N}.")
+    # `written()` is ship's doc gate: rewritten, it would diff the wrong path and pass or block
+    # on nothing.
+    md = (SKILLS / "ship" / "SKILL.md").read_text(encoding="utf-8")
+    m = re.search(r"^IDX=.*?^written\(\) \{\n.*?^\}\n", md, re.M | re.S)
+    if not check("ship: written() still present", m is not None,
+                 "the function this test protects is gone -- deletion is not a fix"):
+        return
+    with tempfile.TemporaryDirectory() as td:
+        for args in (["init", "-q"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q",
+                                      "--allow-empty", "-m", "x"]):
+            subprocess.run(["git", *args], cwd=td, check=True, capture_output=True)
+        (Path(td) / "docs").mkdir()
+        (Path(td) / "docs" / "entry.md").write_text("e\n")
+        script = "MB=HEAD HIST=docs CLOG=\n" + m.group(0) + 'written docs\n'
+        run = lambda s: subprocess.run(["bash", "-c", s], cwd=td, capture_output=True,  # noqa: E731
+                                       text=True).stdout
+        bare, witharg = run(script), run(AP.render(script, "alpha beta gamma"))
+        check("ship: written() output identical bare vs 3-token argument",
+              bare == witharg == "docs/entry.md\n",
+              f"bare={bare!r} with-arg={witharg!r} -- a $N in this function is being rewritten by "
+              "the host. Spell positionals ${N}.")
+        broken = run(AP.render(script.replace("${1}", "$1"), "alpha beta gamma"))
+        check("the comparison detects a bare $1", broken != bare, "the instrument cannot fail")
 
 
 # ======================================================= 5. THE PROSE CHANNEL IS SAFE
@@ -323,7 +329,7 @@ def test_idiom_documented() -> None:
           "Consistency item 2).")
     # The section has to actually carry the rule, not just the heading -- a heading alone would
     # satisfy the check above while documenting nothing.
-    for required in ("## Argument", "Tier 1", "Tier 2", "${1}", "$(0)", "run_arg_safety_evals.py"):
+    for required in ("## Argument", "| Tier | Mechanism |", "Tier 2", "${1}", "$(0)", "run_arg_safety_evals.py"):
         check(f"idiom section states {required!r}", required in body)
     # THE SECTION MUST SPELL ITS OWN SUBJECT. Five dollar-less `\\ARGUMENTS` typos shipped past
     # the checks above, because "the section exists and states its rules" is satisfiable by a
