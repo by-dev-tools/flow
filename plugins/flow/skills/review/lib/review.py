@@ -128,6 +128,9 @@ class Change:
         if not path:
             args = argparse.Namespace(docs_dir=docs_dir)
             path = RECORD.record_path(args)
+            if path is None and flow_profile.find()[0] == "profile":     # it exists, and only an agent can open it
+                raise CantTell("what the plan says: this repo's profile keeps it outside the repo. Save its text to a file and "
+                               "pass --record <file>")
         try:
             return str(path), Path(path).read_text(encoding="utf-8")
         except (OSError, TypeError, UnicodeDecodeError):
@@ -250,7 +253,7 @@ class Report:
         for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
             f, s, k = FINDING.match(line.strip()), STATE.match(line.strip()), FIELD.match(line.strip())
             if f:
-                self.found.append((f.group(1), one_line(f.group(2), 120), one_line(f.group(3), 1200)))
+                self.found.append((f.group(1), one_line(f.group(2), 300), one_line(f.group(3), 1200)))
             elif s:
                 self.states.append((s.group(1), s.group(2).lower(), (s.group(3) or "").strip()))
             elif k:
@@ -281,7 +284,8 @@ class Report:
         if not self.states:
             return "it lists no state it looked at"
         for name, verdict, note in self.states:
-            raised = [f for f in self.found if f[1].lower() == name.lower()]
+            named = re.compile(rf"(?<![\w./-]){re.escape(one_line(name, 300))}(?![\w./-])", re.I)     # `error`, not `error.html`
+            raised = [f for f in self.found if named.search(f[1])]                               # one finding may name several
             if verdict not in STATES:
                 return f"state \"{one_line(name, 60)}\" is marked \"{one_line(verdict, 40)}\"; use one of: {', '.join(STATES)}"
             if verdict == "drift" and not raised:
@@ -436,7 +440,10 @@ def ask_profile(args, stage):
 
 def doc_paths(ch):
     slots = {"designLanguagePath": "dev-docs/design-language.md", "specPath": "dev-docs/spec.md",
-             "feedbackPath": "dev-docs/feedback"}
+             "feedbackPath": "dev-docs/feedback.md"}
+    for s in slots:
+        if ch.cfg.get(s) and not (RECORD.root() / str(ch.cfg[s])).exists():
+            ch.notes.append(one_line(f"flow.config.json's {s} is {ch.cfg[s]}, which isn't there, so nobody reads it"))
     out = [str(ch.cfg.get(s) or d) for s, d in slots.items()] + ["CLAUDE.md", "AGENTS.md"]
     return [p for p in out if (RECORD.root() / p).exists()]
 

@@ -431,11 +431,7 @@ def test_ship_sections_key_impure_steps_classified_impure(_tmp: Path) -> None:
     check("Step 6 (Commit) is IMPURE", by_heading.get("6. Commit") == "IMPURE", by_heading.get("6. Commit"))
     check("Step 7 (Push and PR) is IMPURE", by_heading.get("7. Push and PR") == "IMPURE", by_heading.get("7. Push and PR"))
     check("Step 8 (Hand off) is IMPURE", by_heading.get("8. Hand off") == "IMPURE", by_heading.get("8. Hand off"))
-    check(
-        "Step 2 (Final-pass reviews) is PURE",
-        by_heading.get("2. Final-pass reviews") == "PURE",
-        by_heading.get("2. Final-pass reviews"),
-    )
+    check("Step 2 (Review) is AMBIGUOUS", by_heading.get("2. Review") == "AMBIGUOUS", by_heading.get("2. Review"))
 
 
 def test_ship_sections_classification_table_has_no_orphaned_keys(_tmp: Path) -> None:

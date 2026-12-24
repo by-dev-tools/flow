@@ -589,7 +589,7 @@ check("test_spike_drafts_only_on_failing",
 check("test_spike_three_state_action_table",
       all(k in spike_src for k in ("ci-failing", "ci-pending", "ci-unknown"))
       and "report it, do not draft" in spike_src
-      and "halt-and-adjudicate" in spike_src
+      and "halt-and-ask" in spike_src
       # NEGATIVE half: spike must not import the draft manifest it does not have.
       and "add-entry" not in spike_src.split("### CI gate")[1].split("The PR title MUST")[0],
       "ship-spike's CI policy does not name all three states with their distinct actions, "

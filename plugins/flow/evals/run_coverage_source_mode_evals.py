@@ -701,8 +701,9 @@ check("the retired two-block invariant is gone from the prose — PAIRED with th
       and "# ----- source-mode dispatch (start) -----" in skill_text
       and 'if [ -n "$SRC" ]; then' in skill_text,
       "a bare `not in` passes whether the contract holds or the feature was deleted (item 3)")
-check("ship Step 2 still invokes audit-coverage with NO argument (diff mode)",
-      'Skill("flow:audit-coverage")' in (PLUGIN / "skills" / "ship" / "SKILL.md").read_text(encoding="utf-8"))
+check("the review's coverage lens runs audit-coverage with NO argument (diff mode)",
+      re.search(r"run it \(in Claude Code, `flow:audit-coverage`\)",
+                (PLUGIN / "skills" / "review" / "lenses" / "coverage.md").read_text(encoding="utf-8")) is not None)
 ci = (REPO / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
 check("this harness is wired into CI",
       "run_coverage_source_mode_evals.py" in ci,

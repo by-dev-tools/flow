@@ -1,6 +1,6 @@
-# Expected `/flow:ship` routing for input/diff.patch
+# Expected `/flow:ship` routing for the `old-security` case
 
-Given the two tagged BLOCKERs from `security-review-output.md`, `/flow:ship` resolves
+Given one finding with a clear fix and one that needs a person, `/flow:ship` resolves
 them as follows.
 
 ## Step 2 (final-pass reviews)

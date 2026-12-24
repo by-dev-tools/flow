@@ -1048,7 +1048,7 @@ def test_tiny_delegation_preserved():
 def test_lens_inputs_generalized():
     for f in (LENS_DE, LENS_UX):
         t = f.read_text(encoding="utf-8")
-        check(f"lens-{f.name}-accepts-artifact", "RENDERED ARTIFACT" in t,
+        check(f"lens-{f.name}-accepts-artifact", "names a rendered HTML file" in t,
               "spawned by /flow:prototype the input is a prototype file, not a diff")
         check(f"lens-{f.name}-keeps-identity-rule", "Workspace identity" in t,
               "FB-0082's workspace-identity rule must survive the generalization")
@@ -1058,26 +1058,24 @@ def test_lens_inputs_generalized():
         # against something absent — undefined behavior resolving either as a spurious
         # refusal (the self-check silently never runs) or as dropping the rule.
         check(f"lens-{f.name}-identity-carveout-explicit",
-              "no header to read" in t and "stop only if it does not" in t,
+              "no header to compare" in " ".join(t.split()) and "check only that the file is under the repo" in t,
               "rendered-artifact mode needs its OWN identity check, not a pointer at a "
               "header the input does not have")
         check(f"lens-{f.name}-knows-its-input-is-iterating",
-              "prototype under iteration" in t)
+              "It is a prototype, so flag what would be wrong to carry forward" in t)
 
 
 def test_lens_selfdescriptions_are_not_copypaste():
-    """The UX lens was handed the design engineer's self-description verbatim ("it is
-    CSS and DOM, your native material") by copy-paste. CSS and DOM is the design
-    engineer's material; the UX lens's is states, flow, keyboard path and copy — and a
-    rendered prototype gives that lens something a diff never does: it can walk the
-    flow rather than infer it."""
+    """The UX lens was once handed the design engineer's self-description verbatim, by
+    copy-paste. The visual system is the design engineer's material; the UX lens's is
+    states, flow, keyboard path and copy."""
     de = LENS_DE.read_text(encoding="utf-8")
     ux = LENS_UX.read_text(encoding="utf-8")
-    check("lens-de-names-its-own-material", "CSS and DOM" in de)
-    check("lens-ux-does-not-claim-css-dom", "CSS and DOM, your" not in ux,
-          "the UX lens must not be told its native material is CSS and DOM")
-    check("lens-ux-names-walking-the-flow", "walk the flow" in ux,
-          "and must be told what the rendered input actually buys IT")
+    check("lens-de-names-its-own-material", "keeps the visual system whole" in de and "components and tokens" in de)
+    check("lens-ux-does-not-claim-the-visual-system", "visual system" not in ux,
+          "the UX lens must not be handed the design engineer's material")
+    check("lens-ux-names-walking-it", "walk it as the person who will use it" in ux,
+          "and must be told what is its own")
 
 
 def test_skill_gate1_message_has_a_budget():
@@ -1111,14 +1109,21 @@ def test_lens_experience_scope_held():
     timing FEATURE is still absent, paired with the positive that both lenses still
     exist. A byte-identity assertion cannot tell "nobody added the feature" from
     "nobody touched the file", and only the first was ever the point.
+
+    Its push-further half is lens-push-further's now, so the positive is the three
+    questions this lens keeps, and that the other half went somewhere.
     """
     t = LENS_EXP.read_text(encoding="utf-8")
     check("lens-experience-has-no-accessibility-lens",
           "Lens C" not in t and "accessibility" not in t.lower(),
           "the deferred feature must still be deferred")
-    check("lens-experience-still-has-both-lenses",
-          "Lens A" in t and "Lens B" in t,
+    check("lens-experience-keeps-its-three-questions",
+          all(f"**{q}**" in t for q in ("Problem misframe", "Ambition ceiling", "Experience gap")),
           "the positive half: the guard must not be satisfiable by gutting the agent")
+    check("lens-experience-handed-over-push-further",
+          "PUSH-FURTHER" not in t and "PUSH-FURTHER (quality, not scope)" in
+          (LENS_EXP.parent / "lens-push-further.md").read_text(encoding="utf-8"),
+          "one reader asks it, and exactly one")
     check("lens-experience-generalized-not-rewritten",
           "artifact" in t.lower() and "ambition" in t.lower(),
           "Phase 3 generalizes the artifact noun; the lens's job is unchanged")
@@ -1175,7 +1180,7 @@ def test_prototype_phase_runs_no_pipeline():
     check("skill-states-no-pipeline",
           "no ship pipeline" in t.lower() and "no evals" in t.lower()
           and "no doc synthesis" in t.lower())
-    for forbidden in ('Skill("flow:ship")', 'Skill("flow:ship-spike")', 'Skill("flow:staff-review")'):
+    for forbidden in ('Skill("flow:ship")', 'Skill("flow:ship-spike")', 'Skill("flow:review")'):
         check(f"skill-does-not-call-{forbidden[7:-2]}", forbidden not in t)
     # Paired positive: the iterate-then-present loop is actually described, so
     # the prohibitions are not satisfiable by deleting the section.

@@ -4,13 +4,15 @@ Whether what was built is what the person approved, and whether anything visible
 
 **See it first.** You need pictures of the built UI: every state this change can show (normal, empty, loading, error, focus, and
 narrow and wide). Use the ones `/flow:verify-build` left in `.flow/assets/`, if they show this build. Otherwise run the app
-and take them yourself, into `.flow/review/frames/`. If you can't get one, your result is `unknown`. Code is not a picture.
+and take them yourself, into `.flow/review/frames/`, on a free port, and check that each picture is of this build: another
+session's server on the same port would hand you its pages. If you can't get one, your result is `unknown`. Code is not a picture.
 
 **Then find what was approved.** The plan's Approvals name it: a prototype (`.flow/prototypes/`, or a link) or a design the person
 supplied. Take the same states from it at the same size, and compare side by side. With no design to compare with, compare with
 the plan's own words and with how the project's other screens look and behave.
 
-Add one line to your report for each state you saw, and use the state's name as the `<file:line>` of any finding about it:
+Add one line to your report for each state you saw. In a finding about a state, the state's name is the `<file:line>`. When one
+finding covers several states, list every one there (`normal wide, hover`): a state left out counts as never raised.
 
     frames: <path to each picture you looked at, comma-separated>
     - STATE · <state name> · matches | drift | small gap | layout or flow · <what you saw>

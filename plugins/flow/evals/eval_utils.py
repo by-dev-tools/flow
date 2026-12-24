@@ -40,6 +40,13 @@ def fenced_block(text, heading_substr):
     return m.group(1) if m else None
 
 
+def record_block(ship):
+    """/flow:ship Step 7a.5's second shell block, the one that asks the feature record. The first asks the review
+    stage, and run_review_evals.py runs both."""
+    rest = rest_from(ship, "### 7a.5.")
+    return next(b for b in re.findall(r"```sh\n(.*?)\n```", rest, re.DOTALL) if "record.py" in b)
+
+
 # The host's BANG-span shape (`!` + backtick ... backtick), as distinct from a ```sh fence.
 # Five harnesses had independently spelled this; four agreed and one (added by CV1) did not --
 # a looser non-greedy form that needed a content filter where the anchored form indexes

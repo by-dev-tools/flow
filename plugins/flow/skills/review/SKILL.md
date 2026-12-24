@@ -22,8 +22,7 @@ If lenses are named above, the person wants those looked at now: add `--also <le
 Commit your work first, so every report is about a commit. Then:
 
 ```sh
-RV="${CLAUDE_PLUGIN_ROOT}/skills/review/lib/review.py"; [ -f "$RV" ] || RV="plugins/flow/skills/review/lib/review.py"
-python3 "$RV" pick
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/review/lib/review.py" pick
 ```
 
 It prints one line per lens: `RUN`, `current` (already read, and nothing it cares about changed since) or `not needed`, with the
@@ -48,8 +47,7 @@ record as `unknown`, whatever the verdict prints.
 ## 3. Verdict
 
 ```sh
-RV="${CLAUDE_PLUGIN_ROOT}/skills/review/lib/review.py"; [ -f "$RV" ] || RV="plugins/flow/skills/review/lib/review.py"
-python3 "$RV" verdict
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/review/lib/review.py" verdict
 ```
 
 Exit 0 means nothing is open. Exit 3 lists what is. Any other exit means it could not tell, which is not a pass.

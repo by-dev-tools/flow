@@ -52,7 +52,8 @@ Flow is a managed-autonomy loop: the agent does the work it can do well; you sta
  7. /flow:review     a script picks the lenses from the diff (tests, bugs,
                      security, accessibility, design, behavior, coverage,
                      plan match, your profile's own); fresh readers run
-                     them side by side; one verdict, at most 5 nits
+                     them side by side; one verdict, at most 5 nits;
+                     FOLLOW-UP → this PR's history entry
  8. Present          is it ready? Fix what the record says is missing, then
                      go on. Only the five stops in /flow:flow pause the work
  9. Iterate          apply user feedback (sub-loop of 1–7)

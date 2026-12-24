@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Eval harness for the docs-only N/A verdict (verify-build S 1.2 + audit-skips).
+"""Eval harness for the docs-only N/A verdict (verify-build S 1.2 + the review stage).
 
 THE BUG IT PINS
 ---------------
 On a docs-only PR from a toolchain-less host, flow produced a pull request that could not
 be merged through any sanctioned path. Measured on health-tracker#118, which was stuck
-there: `verify-build` could not build, so it emitted a toolchain skip; `/flow:audit-skips`
+there: `verify-build` could not build, so it emitted a toolchain skip; the skip audit
 filed a `toolchain` manifest entry; `manifest-triage.CHECK_ONLY` makes that kind never
 waivable-to-ready and never subtracted from the residual -- and the entry's own re-check
 could never pass, because a docs-only diff contains no behaviour for any build to
@@ -133,7 +133,7 @@ WEB = {"platform": "web", "defaultBranch": "main"}
 
 
 def main() -> int:
-    print("Docs-only N/A verdict evals (verify-build S 1.2 + audit-skips)")
+    print("Docs-only N/A verdict evals (verify-build S 1.2 + the review stage)")
     rc = 0
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
@@ -242,46 +242,16 @@ def main() -> int:
         check("the allowlist is not configurable (a slot would let a project widen back in)",
               "Deliberately NOT configurable" in DS.read_text(encoding="utf-8"))
 
-        print("\n2. THE PREDICATE AGREES WITH THE ENGINE THAT VALIDATES ITS CLAIM")
-        # The producer's verdict and the consumer's `touches_*` union are two readers of one
-        # boundary. Pinning them SEPARATELY is what let three divergences ship, so they are
-        # compared here per shape -- general.md item 4's corollary, pointed at this PR's own
-        # "the two predicates agree by construction" claim.
-        sys.path.insert(0, str(SKILLS / "audit-skips" / "lib"))
-        import importlib.util, re as _re
-        spec = importlib.util.spec_from_file_location(
-            "sac", str(SKILLS / "audit-skips" / "lib" / "skip-audit-checks.py"))
-        sac = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(sac)
-        import diff_scope as ds
-        import file_patterns as fp
-
-        # The ONE genuine duplication between the two readers is the source default; the UI
-        # rulers already come from the same `file_patterns.compile_for` on both sides. Assert
-        # the duplicate is byte-identical rather than trusting it was copied correctly.
-        check("the source-pattern default is byte-identical in producer and engine",
-              ds.DEFAULT_SOURCE_PATTERN == sac.DEFAULT_SOURCE_PATTERN,
-              "the two readers would classify a config-only diff differently:\n"
-              f"          producer={ds.DEFAULT_SOURCE_PATTERN!r}\n"
-              f"          engine  ={sac.DEFAULT_SOURCE_PATTERN!r}")
-        check("both readers take their UI rulers from file_patterns.compile_for",
-              "compile_for" in (SKILLS / "audit-skips" / "lib" / "skip-audit-checks.py")
-              .read_text(encoding="utf-8")
-              and "file_patterns.compile_for" in DS.read_text(encoding="utf-8"),
-              "a local jq/regex read instead of the shared resolver is how the css-only "
-              "divergence shipped")
-
-        def engine_touches(cfg, files):
-            src = _re.compile(cfg.get("sourceFilePatterns") or sac.DEFAULT_SOURCE_PATTERN)
-            vis, _, _ = sac.compile_for(cfg, sac.VISUAL)
-            a11y, _, _ = sac.compile_for(cfg, sac.A11Y)
-            return any(src.search(f) or vis.search(f) or a11y.search(f) for f in files)
-
-        def producer_touches(cfg, files):
-            src = ds._compile(cfg.get("sourceFilePatterns") or ds.DEFAULT_SOURCE_PATTERN, "s", [])
-            vis, _, _ = fp.compile_for(cfg, fp.VISUAL)
-            a11y, _, _ = fp.compile_for(cfg, fp.A11Y)
-            return any(src.search(f) or vis.search(f) or a11y.search(f) for f in files)
+        print("\n2. THE PREDICATE AGREES WITH THE STAGE THAT ACTS ON IT")
+        # /flow:verify-build's verdict and /flow:review's list of lenses are two readers of one boundary. Pinning them
+        # SEPARATELY is what let three divergences ship, so one repo per shape is put through both.
+        def stage_wants_a_build(repo):
+            env = dict(os.environ, FLOW_EVAL_WHICH=str(tmp / "which"), CLAUDE_CONFIG_DIR=str(tmp / "no-profile"))
+            (tmp / "which").write_text("xcodebuild\nxcrun\n", encoding="utf-8")
+            out = subprocess.run([sys.executable, str(SKILLS / "review" / "lib" / "review.py"), "pick"], cwd=str(repo),
+                                 env=env, capture_output=True, text=True)
+            said = re.search(r"^  behavior +(.*)$", out.stdout, re.M)
+            return ("no answer: " + out.stderr) if not said else said.group(1).startswith("RUN")
 
         for label, cfg, files in [
             ("md-only",       IOS, ["docs/g.md"]),
@@ -291,9 +261,11 @@ def main() -> int:
             ("json",          IOS, ["flags.json"]),
             ("py",            IOS, ["app.py"]),
         ]:
-            pt, et = producer_touches(cfg, files), engine_touches(cfg, files)
-            check(f"agreement[{label}]: producer and engine classify identically",
-                  pt == et, f"producer touches={pt} engine touches={et} for {files} cfg={cfg}")
+            repo = repo_with(tmp, f"agree-{label}", cfg, {f: "x\n" for f in files})
+            rc_, said = ds_verdict(repo)
+            wants = stage_wants_a_build(repo)
+            check(f"agreement[{label}]: verify-build and the review stage classify identically",
+                  wants == (rc_ != 0), f"diff_scope exit {rc_} ({said[:120]}), stage wants a build: {wants}")
 
         print("\n2b. THE SHELL ACTUALLY TAKES THE EXIT (composed layer, not just the predicate)")
         # Mutation-found gap: every other section tests the PREDICATE or greps the skill TEXT,
@@ -400,54 +372,11 @@ def main() -> int:
         # Membership, not the literal source line: reordering the frozenset or adding a
         # legitimate third kind would redden CI over a green contract. §3 already proves the
         # behaviour; this pins the SET so a silent removal of "toolchain" is still caught.
-        m_ck = _re.search(r"CHECK_ONLY\s*=\s*frozenset\(\{([^}]*)\}\)", mt)
-        members = set(_re.findall(r'"([^"]+)"', m_ck.group(1))) if m_ck else set()
+        m_ck = re.search(r"CHECK_ONLY\s*=\s*frozenset\(\{([^}]*)\}\)", mt)
+        members = set(re.findall(r'"([^"]+)"', m_ck.group(1))) if m_ck else set()
         check("CHECK_ONLY still holds both verify-build and toolchain",
               {"verify-build", "toolchain"} <= members,
               f"members={sorted(members)} — the fix must not widen what can reach READY")
-
-        print("\n5. THE STALE PREMISE IS GONE -- and its replacement names a reversal condition")
-        sac = (SKILLS / "audit-skips" / "lib" / "skip-audit-checks.py").read_text(encoding="utf-8")
-        # Negative...
-        check("the false 'No diff condition here, deliberately' premise is deleted",
-              "No diff condition here, deliberately" not in sac)
-        # ...paired with the positives, because deleting a comment is not fixing a premise.
-        check("a diff condition is actually enforced for the toolchain arm",
-              'not (diff["touches_source"] or diff["touches_visual"]' in sac,
-              "the comment changed but the code did not")
-        check("the replacement names the condition that would REVERSE the decision",
-              "CONDITION THAT WOULD REVERSE THIS" in sac and "sourceFilePatterns" in sac,
-              "a justification for an omitted check must name the premise that reinstates it")
-        check("and records why grep cannot catch this class",
-              "cannot find a premise that has merely become false" in sac)
-
-    # THE RIGOR GATE'S THIRD STATE (v1.56.0). `ok` is the INITIALIZED value, so before this a
-    # diff touching no sourceFilePatterns file left the gate silent and $RIGOR=ok -- a prose-only
-    # PR got a green from a check that never ran. The new `not-applicable` state says so. Its
-    # own comment claims to be "verdict-neutral", and THAT is the claim worth pinning: the
-    # downstream instruction excludes it only via a qualifier ("on a source-touching ... ship"),
-    # so this asserts the exclusion is stated outright AND that all three states are named.
-    # Flagged as undeclared by /flow:audit-coverage at v1.56.0's merge gate (round five).
-    ship = (SKILLS / "ship" / "SKILL.md").read_text(encoding="utf-8")
-    check("rigor gate: the not-applicable state exists in the shipped shell",
-          "RIGOR=not-applicable" in ship and "[rigor-gate] NOT APPLICABLE" in ship,
-          "a prose-only diff would leave $RIGOR at its initialized `ok` with nothing printed")
-    check("rigor gate: and it is stated NOT to escalate",
-          "`not-applicable` must NOT escalate" in ship,
-          "the exclusion lives only in the qualifier of the escalation sentence, which a reader "
-          "has to notice -- state it outright")
-    check("rigor gate: all three states are named where the escalation is decided",
-          all(s in ship for s in ("`ok` (a fresh marker matched)", "`not-applicable` (the diff "
-              "touches no", "which is the escalating case")),
-          "the three-value contract is not spelled out, so `not-applicable` can be read as "
-          "'not ok' and routed to the draft manifest")
-    # PAIRED POSITIVE: the escalating case is still escalating -- the fix must not have turned
-    # the gate off for the diffs it DOES cover.
-    check("rigor gate: a source-touching non-ok result still escalates (paired positive)",
-          "If `$RIGOR` was not `ok` on a source-touching" in ship
-          and "add to the draft manifest" in ship,
-          "the escalation path is gone, which would satisfy the check above by deleting the gate")
-
 
     print()
     if _failures:

@@ -63,7 +63,6 @@ PLATFORM_TOOLCHAIN = {
 # verify-build prints it, and the review stage matches its prefix to tell "this machine has no
 # tools for it" from every other reason a build check has no result.
 SKIP_REASON_PREFIX = "toolchain absent:"
-REASON_NEEDLES = ("toolchain", "simulator")
 
 
 def required(platform):

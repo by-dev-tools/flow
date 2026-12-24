@@ -8,7 +8,8 @@ reaching a page, a shell, a query, a file path or a URL; sensitive data stored o
 
 Report these too, which that reviewer tends to leave out:
 
-- **A flaw it dropped only because nothing calls the code yet.** A NIT, or a BLOCKER if this change also wires it up.
+- **A flaw it dropped only because nothing calls the code yet.** A BLOCKER if this change wires it up or the plan says people's
+  input will reach it, otherwise a NIT.
 - **A secret in the change,** in any file, fixtures included. Always a QUESTION with `needs: secret rotation`: deleting the
   line does not take it back.
 - **A new dependency** that is unpinned, little used or recently changed hands. A QUESTION with `needs: dep vetting`.

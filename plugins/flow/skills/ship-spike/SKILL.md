@@ -101,8 +101,7 @@ git checkout -b "${PREFIX}spike/<short-name>"
 Same contract as `/flow:ship` Step 1c: throwaway code still goes through the project's own typecheck, lint and tests, and the loop fires only on their exit code. A spike whose preflight is red answers its question on a broken state; say so in the history entry rather than burying it.
 
 ```sh
-RV="${CLAUDE_PLUGIN_ROOT}/skills/review/lib/review.py"; [ -f "$RV" ] || RV="plugins/flow/skills/review/lib/review.py"
-python3 "$RV" tests
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/review/lib/review.py" tests
 ```
 
 It passes `preflightCmd`'s exit code through, warns when the slot is unset, and runs nothing when only documentation changed.
@@ -138,8 +137,8 @@ The stage reads the plan's `**Mode:** spike` and leaves out one lens, the read f
 Then ask for the answer yourself:
 
 ```sh
-RV="${CLAUDE_PLUGIN_ROOT}/skills/review/lib/review.py"; [ -f "$RV" ] || RV="plugins/flow/skills/review/lib/review.py"
-python3 "$RV" verdict; RC=$?   # add --record <file> when the plan lives on a page
+RECORD=""   # stays empty unless the record is a page or in this conversation: then, the file you copied its text into
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/review/lib/review.py" verdict ${RECORD:+--record "$RECORD"}; RC=$?
 [ "$RC" -eq 0 ] || echo "⚠️ [ship-spike] the review is not clean (exit $RC). Stop here and ask before going on." >&2
 ```
 
@@ -272,8 +271,11 @@ are durable by construction.
 # same cross-step idiom $FLOW_SCRATCH/triage.json uses.
 FLOW_ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || { echo "⚠️ [flush] not in a git repo — skipping." >&2; FLOW_ROOT=""; }
 if [ -n "$FLOW_ROOT" ]; then
-  FLOW_SCRATCH="$FLOW_ROOT/.flow"; mkdir -p "$FLOW_SCRATCH"
+  FLOW_SCRATCH="$FLOW_ROOT/.flow"
+  if [ -L "$FLOW_SCRATCH" ]; then echo "⚠️ BLOCKER: $FLOW_SCRATCH is a symlink — refusing to write flow scratch through it (CWE-59)." >&2; exit 1; fi
+  mkdir -p "$FLOW_SCRATCH"
   find "$FLOW_SCRATCH" -maxdepth 1 -type l -exec rm -f {} +   # a planted link would be written through
+  [ -f "$FLOW_SCRATCH/.gitignore" ] || printf '# Created by flow. Ephemeral scratch; never committed.\n*\n' > "$FLOW_SCRATCH/.gitignore"
   FLUSH_DIR=".flow-lessons"
   LESSON_MANIFEST="$FLOW_SCRATCH/lesson-manifest.md"
   # stderr is NOT swallowed: `[flush] wrote N record(s)` is this step's positive

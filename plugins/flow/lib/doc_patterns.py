@@ -14,7 +14,7 @@ contract spelled in two places where a change touches one):
   - `/flow:audit-coverage`'s evidence block, which unions doc matches back into the file list
     after the source filter so behaviour-bearing prose reaches the reviewer (CV1, v1.55.0).
     That reader is a shell block and keeps its own `DOC_BUILTIN=` literal, with
-    `evals/run_coverage_inventory_evals.py` asserting the two are byte-identical. **The reason is
+    `evals/run_coverage_docblind_evals.py` asserting the two are byte-identical. **The reason is
     fail-safe direction, not inability** -- that block already invokes `python3` twice, and the
     sibling `sensitive_paths.py` ships a `--print-defaults` CLI for exactly this. But a shelled-out
     read degrades to an EMPTY pattern when python3 is missing, and `grep -E ""` matches every line,

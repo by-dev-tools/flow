@@ -81,45 +81,12 @@ SPLIT_CFG = {
 }
 
 
-A11Y_SKILL = HERE.parent / "skills" / "accessibility-review" / "SKILL.md"
 SCHEMA = HERE.parent / "schema" / "flow.config.schema.json"
 FP_LIB = HERE.parent / "skills" / "verify-build" / "lib"
 sys.path.insert(0, str(FP_LIB))
 from file_patterns import (  # type: ignore  # noqa: E402
     resolve as fp_resolve, A11Y as FP_A11Y, DEFAULT_SOURCE as FP_DEFAULT_SOURCE,
     DEFAULT_UI_PATTERN as FP_DEFAULT_UI_PATTERN)
-
-
-def _extract_jq_src():
-    """Pull the LIVE `UI_PATTERN_SRC=$(jq -r '<expr>' ...)` expression out of the
-    a11y SKILL. Extracting beats hard-coding a copy here: a copy is a third
-    implementation of the same chain, which is the fan-out the check exists to
-    catch. Returns None if the line moved — the caller fails loudly rather than
-    silently skipping (a vacuous pass is the FB-0010 silent-skip class)."""
-    try:
-        text = A11Y_SKILL.read_text(encoding="utf-8")
-    except OSError:
-        return None
-    # Anchored on the `# flow:jq-slot-resolution` marker rather than the shell
-    # variable name, so renaming the variable does not trip the guard — but deleting
-    # the resolution line still does.
-    m = re.search(r"#\s*flow:jq-slot-resolution\b.*?=\$\(jq -r '(.+?)' flow\.config\.json",
-                  text, re.S)
-    return m.group(1) if m else None
-
-
-JQ_SRC_EXPR = _extract_jq_src()
-
-
-def _extract_shell_defaults():
-    """Every `UI_PATTERN='<literal>'` fallback assignment in the a11y SKILL. There
-    are two (the unset branch and the invalid-regex branch) and BOTH must equal
-    DEFAULT_UI_PATTERN — a fix applied to one and not the other is the fan-out."""
-    try:
-        text = A11Y_SKILL.read_text(encoding="utf-8")
-    except OSError:
-        return []
-    return re.findall(r"UI_PATTERN='([^']+)'", text)
 
 
 def _schema_default():
@@ -130,23 +97,6 @@ def _schema_default():
     return (props.get("uiFilePatterns", {}).get("default"),
             {k: ("default" in props.get(k, {}))
              for k in ("visualFilePatterns", "a11yFilePatterns")})
-
-
-def _have_jq():
-    try:
-        return subprocess.run(["jq", "--version"], capture_output=True).returncode == 0
-    except OSError:
-        return False
-
-
-def _jq_source(tmp, expr, cfg):
-    """Run the extracted jq expression over `cfg`; return the slot name it picks
-    (mirroring the SKILL's own `[ -z ]` fallback to 'built-in default')."""
-    p = Path(tmp) / "jqcfg.json"
-    p.write_text(json.dumps(cfg), encoding="utf-8")
-    out = subprocess.run(["jq", "-r", expr, str(p)], capture_output=True, text=True)
-    val = out.stdout.strip()
-    return val or FP_DEFAULT_SOURCE
 
 
 def swift_diff(path):
@@ -449,7 +399,7 @@ def main() -> int:
 
         # 8h. THE SIGNAL BUDGET ON THE SUPPRESSION PATH. Two assertions, and they are
         #     a pair: the branch must stay SILENT about the parser's warnings (they
-        #     carry plan text into the forked skip-auditor's prompt — see
+        #     carry plan text into what the review stage tells its readers — see
         #     evals/security/test_plan_text_not_quoted.py, which owns that claim at the
         #     composed layer) while still reporting the one remedy it genuinely owes an
         #     author. A clean N/A therefore emits EXACTLY its declaration line.
@@ -603,8 +553,8 @@ def main() -> int:
                   f"the signal must say WHICH reading it took (expected {want!r}): {sig}")
             check(f"8l-near-miss-does-not-quote-the-heading::{tail[:22]}",
                   not any(tail in x for x in sig),
-                  f"CLASSIFY, never quote — this crosses into the forked "
-                  f"skip-auditor's prompt: {sig}")
+                  f"CLASSIFY, never quote — this crosses into what the "
+                  f"review stage's readers are told: {sig}")
             # Paired: the verdict is unchanged by the new signal. A near miss still
             # forces, which is the behaviour the signal EXPLAINS rather than alters.
             check(f"8l-near-miss-still-forces::{tail[:22]}",
@@ -859,67 +809,20 @@ def main() -> int:
                       for s in o.get("visual_signals", [])),
               f"invalid visualFilePatterns must warn by name and fall back to the default: {o}")
 
-        # 10b-8. CROSS-RUNTIME JOIN. The resolution chain is implemented twice, in
-        #        two languages: file_patterns.resolve() in Python, and a jq
-        #        expression in accessibility-review/SKILL.md. A "keep these in sync"
-        #        comment is not a check — the first cut of file_patterns.py carried
-        #        exactly such a comment and transcribed the REJECTED jq form, so the
-        #        canonical module contradicted the shipped shell in the same commit.
-        #        This extracts the LIVE expression from the SKILL and runs it.
-        check("fb79-jq-mirror-extractable", JQ_SRC_EXPR is not None,
-              f"could not extract UI_PATTERN_SRC's jq from {A11Y_SKILL}; if the line was "
-              f"reworded, update _extract_jq_src — do not delete this check")
-        # NON-STRING shapes are the point, not padding: jq counts [], {} and 0 as
-        # non-empty while Python truthiness does not, so an un-guarded jq select makes
-        # the a11y gate and the audit resolve DIFFERENT slots for the same config.
-        # The schema forbids these values; a hand-edited config can still carry them,
-        # which is why compile_for catches TypeError at all.
-        if JQ_SRC_EXPR and _have_jq():
-            for cfg in ({}, {"uiFilePatterns": "UI"}, {"a11yFilePatterns": "A11Y"},
-                        {"uiFilePatterns": "UI", "a11yFilePatterns": "A11Y"},
-                        {"a11yFilePatterns": "", "uiFilePatterns": "UI"},
-                        {"uiFilePatterns": "", "a11yFilePatterns": ""},
-                        {"a11yFilePatterns": [], "uiFilePatterns": "UI"},
-                        {"a11yFilePatterns": {}, "uiFilePatterns": "UI"},
-                        {"a11yFilePatterns": 0, "uiFilePatterns": "UI"},
-                        {"a11yFilePatterns": False, "uiFilePatterns": "UI"},
-                        {"a11yFilePatterns": None, "uiFilePatterns": "UI"},
-                        # TRUTHY non-strings. The falsy ones above agree by accident
-                        # (jq's `// ""` collapses them); these are the shapes that
-                        # actually diverged under bare Python truthiness, and an array
-                        # is the obvious hand-edit since most pattern knobs take lists.
-                        {"a11yFilePatterns": ["\\.tsx$"], "uiFilePatterns": "UI"},
-                        {"a11yFilePatterns": {"a": 1}, "uiFilePatterns": "UI"},
-                        {"a11yFilePatterns": 1, "uiFilePatterns": "UI"},
-                        {"a11yFilePatterns": True, "uiFilePatterns": "UI"},
-                        {"visualFilePatterns": ["x"], "uiFilePatterns": "UI"}):
-                shell_src = _jq_source(tmp, JQ_SRC_EXPR, cfg)
-                _, py_src, _ = fp_resolve(cfg, FP_A11Y)
-                check(f"fb79-jq-matches-python:{json.dumps(cfg, sort_keys=True)}",
-                      shell_src == py_src,
-                      f"shell resolved slot {shell_src!r}, Python resolved {py_src!r} — "
-                      f"the a11y gate and the Python resolver disagree about which slot wins")
-        elif JQ_SRC_EXPR:
-            # NOT a vacuous pass: jq is a declared prerequisite of the whole pipeline
-            # (/flow:ship Step 1.5 hard-blocks without it), so its absence here means
-            # the environment changed — which is signal, not an exemption. A green
-            # check name that measured nothing is the FB-0010 silent-skip class.
-            check("fb79-jq-matches-python", False,
-                  "jq not on PATH — cross-runtime parity is UNVERIFIED, not clean")
+        # 10b-8. WHICH SLOT WINS, for the shapes a hand-edited config really carries. This was a parity check
+        #        against a jq copy of the chain in the old accessibility skill. That copy is gone, so the expected
+        #        slot is written out. Only a non-empty STRING counts: an array is the obvious hand-edit, since most
+        #        pattern knobs take lists, and it must not win and then fail to compile.
+        ui, own = "uiFilePatterns", "a11yFilePatterns"
+        for cfg, want in (({}, FP_DEFAULT_SOURCE), ({ui: "UI"}, ui), ({own: "A11Y"}, own), ({ui: "UI", own: "A11Y"}, own),
+                          ({own: "", ui: "UI"}, ui), ({own: "", ui: ""}, FP_DEFAULT_SOURCE), ({own: [], ui: "UI"}, ui),
+                          ({own: {}, ui: "UI"}, ui), ({own: 0, ui: "UI"}, ui), ({own: False, ui: "UI"}, ui),
+                          ({own: None, ui: "UI"}, ui), ({own: ["\\.tsx$"], ui: "UI"}, ui), ({own: {"a": 1}, ui: "UI"}, ui),
+                          ({own: 1, ui: "UI"}, ui), ({own: True, ui: "UI"}, ui), ({"visualFilePatterns": ["x"], ui: "UI"}, ui)):
+            _, got, _ = fp_resolve(cfg, FP_A11Y)
+            check(f"slot-that-wins:{json.dumps(cfg, sort_keys=True)}", got == want, f"resolved {got!r}, want {want!r}")
 
-        # 10b-9. The DEFAULT literal is the other half of the cross-runtime contract.
-        #        Parity on which SLOT wins is worthless if the two runtimes disagree
-        #        about what the fallback pattern IS. Add an extension in one place and
-        #        this fails, instead of CI staying green while the a11y gate and the
-        #        visual predicate disagree about what a UI file is.
-        shell_defaults = _extract_shell_defaults()
-        check("fb79-shell-defaults-extractable", len(shell_defaults) >= 2,
-              f"expected >=2 UI_PATTERN='...' fallbacks in {A11Y_SKILL}, found "
-              f"{len(shell_defaults)} — if the shell was restructured, update "
-              f"_extract_shell_defaults; do not delete this check")
-        for i, lit in enumerate(shell_defaults):
-            check(f"fb79-shell-default-matches-python:{i}", lit == FP_DEFAULT_UI_PATTERN,
-                  f"shell fallback {lit!r} != DEFAULT_UI_PATTERN {FP_DEFAULT_UI_PATTERN!r}")
+        # 10b-9. The DEFAULT literal: the schema states it for people, the code uses it.
         schema_default, per_consumer_defaults = _schema_default()
         check("fb79-schema-default-matches-python", schema_default == FP_DEFAULT_UI_PATTERN,
               f"schema uiFilePatterns.default {schema_default!r} != {FP_DEFAULT_UI_PATTERN!r}")

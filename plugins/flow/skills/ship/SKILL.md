@@ -128,8 +128,7 @@ git checkout -b "${PREFIX}<descriptive-slug>"
 Run the project's own typecheck, lint and tests before anyone reads the code. On a non-zero exit, fix and retry, up to 3 runs in total, and stop if a fix brings back an earlier diff. **Loop only on this exit code.** It is the one signal here that a judgment can't talk its way past.
 
 ```sh
-RV="${CLAUDE_PLUGIN_ROOT}/skills/review/lib/review.py"; [ -f "$RV" ] || RV="plugins/flow/skills/review/lib/review.py"
-python3 "$RV" tests
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/review/lib/review.py" tests
 ```
 
 It runs `flow.config.json.preflightCmd`, passes its exit code through, warns when the slot is unset, and runs nothing when only documentation changed.
@@ -171,10 +170,10 @@ Follow it to its verdict. If the review already ran on this code it is quick: ev
 ### 2.3. File what is still open
 
 ```sh
-RV="${CLAUDE_PLUGIN_ROOT}/skills/review/lib/review.py"; [ -f "$RV" ] || RV="plugins/flow/skills/review/lib/review.py"
 TRIAGE="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/manifest-triage.py"; [ -f "$TRIAGE" ] || TRIAGE="plugins/flow/skills/ship/lib/manifest-triage.py"
 MANIFEST=$(python3 "$TRIAGE" manifest-path --branch "$(git branch --show-current)") || exit 1
-python3 "$RV" verdict --manifest "$MANIFEST"; RC=$?   # add --record <file> when the plan lives on a page
+RECORD=""   # stays empty unless the record is a page or in this conversation: then, the file you copied its text into
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/review/lib/review.py" verdict ${RECORD:+--record "$RECORD"} --manifest "$MANIFEST"; RC=$?
 [ "$RC" -eq 0 ] || [ "$RC" -eq 3 ] || { echo "⚠️ BLOCKER: the review could not say what is open (exit $RC). Not a pass; stopping." >&2; exit 1; }
 ```
 
@@ -873,10 +872,10 @@ This is the step between accumulating the manifest and acting on it. Without it,
 **First, ask the review and the record again.** Run both blocks every time you classify; each replaces its own earlier entries. The review's answer covers everything changed since Step 2, so a fix nobody read is an entry here rather than a ready pull request. If a lens says the code changed after it ran, go back to Step 2.2 once.
 
 ```sh
-RV="${CLAUDE_PLUGIN_ROOT}/skills/review/lib/review.py"; [ -f "$RV" ] || RV="plugins/flow/skills/review/lib/review.py"
 TRIAGE="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/manifest-triage.py"; [ -f "$TRIAGE" ] || TRIAGE="plugins/flow/skills/ship/lib/manifest-triage.py"
 MANIFEST=$(python3 "$TRIAGE" manifest-path --branch "$(git branch --show-current)") || exit 1
-python3 "$RV" verdict --manifest "$MANIFEST"; RC=$?   # add --record <file> when the plan lives on a page
+RECORD=""   # stays empty unless the record is a page or in this conversation: then, the file you copied its text into
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/review/lib/review.py" verdict ${RECORD:+--record "$RECORD"} --manifest "$MANIFEST"; RC=$?
 [ "$RC" -eq 0 ] || [ "$RC" -eq 3 ] || { echo "⚠️ BLOCKER: the review could not say what is open (exit $RC). Not a pass; stopping." >&2; exit 1; }
 ```
 

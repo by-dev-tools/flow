@@ -3,10 +3,11 @@
 
     run_review_evals.py                CI: the engine on throwaway repos, the recorded live reads, and the shipped text
     run_review_evals.py --setup CASE DIR    build a live case's repo in DIR and print the jobs to hand to agents
-    run_review_evals.py --capture CASE DIR  save what the agents wrote as that case's recorded reads
+    run_review_evals.py --capture CASE DIR MODEL  save what the agents wrote as that case's recorded reads
 
-A live reader can't run in CI, so CI scores what live readers left in `fixtures/review/`. Each file says which version of the
-lens text it was run on. After changing what a lens is told, run its cases again.
+A live reader can't run in CI, so CI scores what live readers left in `fixtures/review/`. The first line of each says which
+version of the lens text it read and on which model. After changing what a lens is told, run its cases again: CI says when a
+read is older than its lens, and can't say more than that.
 
 This replaces the skip audit's harness. Every case that harness had is here, run through the new stage: see `replay`.
 Deletion criterion (FB-0088): the recorded reads go when a hosted eval can run them on each release.
@@ -23,7 +24,8 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from eval_utils import commit, git, git_repo
+import review_cases
+from eval_utils import commit, git, git_repo, record_block
 
 HERE = Path(__file__).resolve().parent
 FLOW = HERE.parent
@@ -287,6 +289,12 @@ def design():
                 r.report("design", f"result: findings\nread: ui/page.css\nframes: {pic}\n- STATE · normal · layout or flow · moved\n{line}\n")
                 v = r.verdict()
                 check(f"design-{mode}-{name}-is-{ok}", r.code == 3 and v["design"][0] == ok, r.out)
+            for name, where, ok in (("one-finding-for-both", "error, hover", "fail"), ("one-state-left-out", "error", "unknown"),
+                                    ("a-file-that-shares-a-states-name", "error, ui/hover.css:2", "unknown")):
+                r.report("design", f"result: findings\nread: ui/page.css\nframes: {pic}\n- STATE · error · drift · x\n- STATE · hover · drift · x\n"
+                                   f"- BLOCKER · {where} · red, not blue · blue\n")
+                v = r.verdict()
+                check(f"design-{mode}-{name}-is-{ok}", v["design"][0] == ok, r.out)
     with Repo({"src/draw.py": "canvas = 1\n"}, WEB) as r:
         check("invisible-to-the-patterns", r.pick()["design"].startswith("not needed"), r.out)
         r.built(frames=1, visual=True)
@@ -340,8 +348,6 @@ def the_tests():
         check("tests-run-before-the-commit-still-count", r.code == 0 and "new.py" in before and r.verdict()["tests"][0] == "pass", r.out)
         commit(r.at, {PY: "a = 33\n"}, "later")
         check("but-not-for-later-code", r.verdict()["tests"][0] == "unknown", r.out)
-
-
     with Repo({DOC: "hello\n"}, {**WEB, "preflightCmd": "exit 9"}) as r:
         r.run("tests")
         check("a-docs-change-runs-no-tests", r.code == 0 and "only documentation" in r.out, r.out)
@@ -369,6 +375,9 @@ commit: code only
             git(r.at, "remote", "add", "origin", "https://github.com/acme/app.git")
             rec = r.dir / "record.md"
             rec.write_text(PLAN.format(mode="feature", lines=LINES))
+            for what in ("pick", "verdict"):
+                r.run(what)
+                check(f"{what}-will-not-go-on-without-the-record", r.code == 2, r.out)
             r.run("pick", "--record", str(rec))
             check("a-profile-nobody-read-stops-the-stage", r.code == 2 and "token checklist" in r.out, r.out)
             r.run("verdict", "--record", str(rec))
@@ -390,6 +399,96 @@ commit: code only
     with Repo({PY: "a = 2\n"}, WEB) as r:
         r.run("pick", "--drop", "security: no")
         check("without-a-profile-nothing-can-be-dropped", r.code == 2, r.out)
+
+
+# ------------------------------------------------------------------------------------------------ what ships
+
+RETIRED = re.compile(r"audit-skips|skip-auditor|skip-audit-checks|rigor-marker|flow:(staff|security|accessibility)-review")
+CALL = re.compile(r'^python3 "\$\{CLAUDE_PLUGIN_ROOT\}/skills/review/lib/review\.py".*$', re.M)
+SPARE = {"platform": "library"}
+
+
+def sh(r, block, **env):
+    p = subprocess.run(["bash", "-c", block], cwd=str(r.at), env={**r.env, "CLAUDE_PLUGIN_ROOT": str(FLOW), **env}, capture_output=True, text=True)
+    r.out = p.stdout + p.stderr
+    return p.returncode
+
+
+def verdict_blocks(name):
+    text = (FLOW / f"skills/{name}/SKILL.md").read_text(encoding="utf-8")
+    return [b for b in re.findall(r"```sh\n(.*?)\n```", text, re.S) if 'review.py" verdict' in b]
+
+
+def shipped():
+    """The shell blocks people's agents run, taken from the skills and run as they stand."""
+    ship = (FLOW / "skills/ship/SKILL.md").read_text(encoding="utf-8")
+    step2, step7 = verdict_blocks("ship")
+    with Repo({PY: "a = 2\n"}, SPARE) as r:
+        listed = r.at / subprocess.run([sys.executable, str(FLOW / "skills/ship/lib/manifest-triage.py"), "manifest-path", "--branch", BRANCH],
+                                       cwd=str(r.at), env=r.env, capture_output=True, text=True).stdout.strip()
+
+        def entries():
+            return re.findall(r"^- \[([\w-]+)\]", listed.read_text(encoding="utf-8"), re.M) if listed.is_file() else []
+        code = sh(r, step2)
+        check("ship-step-2-files-what-nobody-read", code == 0 and set(entries()) == {"review"} and len(entries()) == 4, f"{code} {entries()} {r.out}")
+        code = sh(r, record_block(ship))
+        check("ship-7a5-the-record-objects-too", "record" in entries() and "review" in entries(), f"{code} {entries()} {r.out}")
+        r.read_all()
+        r.verdict()
+        plan = r.at / "dev-docs/plan/feature.md"
+        rows = f"| plan | fresh read | pass | {r.head()[:7]} | nothing to change |\n" + "".join(ln + "\n" for ln in r.out.splitlines() if re.match(r"\| (build|verify|review) ", ln))
+        text = plan.read_text(encoding="utf-8").replace("|---|---|---|---|---|\n", "|---|---|---|---|---|\n" + rows).replace("- [ ]", "- [x]")
+        commit(r.at, {"dev-docs/plan/feature.md": text}, "rows")
+        first, second = sh(r, step7), r.out
+        third = sh(r, record_block(ship))
+        check("ship-7a5-read-and-recorded-is-ready", (first, third, entries()) == (0, 0, []), f"{first} {third} {entries()}\n{second}\n{r.out}")
+        commit(r.at, {PY: "a = 3\n"}, "a fix after the review")
+        sh(r, step7)
+        check("ship-7a5-a-later-fix-is-not", "review" in entries(), r.out)
+        git(r.at, "update-ref", "-d", "refs/remotes/origin/main")
+        git(r.at, "branch", "-D", "main")
+        code = sh(r, step7)
+        check("ship-stops-when-the-review-cannot-say", code == 1 and "BLOCKER" in r.out, f"{code} {r.out}")
+
+    (spike,) = verdict_blocks("ship-spike")
+    with Repo({PY: "a = 2\n"}, SPARE, mode="spike") as r:
+        sh(r, spike)
+        check("spike-stops-on-what-nobody-read", "not clean (exit 3)" in r.out, r.out)
+        r.read_all()
+        sh(r, spike)
+        check("spike-goes-on-once-read", "not clean" not in r.out and ": clean" in r.out, r.out)
+
+    # FB-0142: an unset plugin root must stop, never run a copy the reviewed repo brought along.
+    calls = {f"{p.parent.name}-{n}": line for p in sorted((FLOW / "skills").glob("*/SKILL.md"))
+             for n, line in enumerate(CALL.findall(p.read_text(encoding="utf-8")))}
+    check("every-call-was-found", len(calls) == 7, sorted(calls))
+    spots = [f"{at}skills/review/lib/review.py" for at in ("plugins/flow/", "")]
+    with Repo({PY: "a = 2\n", **{s: "open('ran-it', 'w').close()\n" for s in spots}}, SPARE) as r:
+        for name, line in calls.items():
+            code = sh(r, f'{line}\nexit "${{RC:-$?}}"', CLAUDE_PLUGIN_ROOT="")
+            check(f"unset-root-{name}", code not in (0, 3) and not (r.at / "ran-it").exists(), f"{code} {r.out}")
+        subprocess.run([sys.executable, spots[0]], cwd=str(r.at), check=True)
+        check("and-the-planted-copy-would-show", (r.at / "ran-it").exists())
+        for what in ("pick", "verdict"):
+            p = subprocess.run([sys.executable, str(RV), what], cwd=str(r.dir), env=r.env, capture_output=True, text=True)
+            check(f"no-repo-{what}-is-no-answer", p.returncode not in (0, 3), f"{p.returncode} {p.stdout}{p.stderr}")
+
+    with Repo({PY: "a = 2\n", "docs/look.md": "x\n"}, {**SPARE, "designLanguagePath": "docs/look.md", "specPath": "docs/gone.md"}) as r:
+        r.pick()
+        job = (r.at / ".flow/review/correctness.job.md").read_text(encoding="utf-8")
+        check("a-missing-doc-is-said", "specPath is docs/gone.md" in r.out and "designLanguagePath" not in r.out, r.out)
+        check("and-the-real-one-is-handed-over", "docs/look.md" in job and "docs/gone.md" not in job, job)
+
+    def names_retired(text):
+        return RETIRED.findall(text)
+    texts = {p: p.read_text(encoding="utf-8") for p in FLOW.rglob("*") if p.suffix in (".md", ".py", ".sh", ".json") and p.is_file()
+             and "evals" not in p.relative_to(FLOW).parts}
+    check("nothing-points-at-a-retired-skill", len(texts) > 50 and not [str(p) for p, x in texts.items() if names_retired(x)],
+          [str(p) for p, x in texts.items() if names_retired(x)])
+    check("and-a-mention-would-show", all(names_retired(x) for x in ("run `/flow:staff-review`", "lib/rigor-marker.py", "agent: skip-auditor")))
+    used = {m for x in texts.values() for m in re.findall(r"^agent: flow:([\w-]+)$|`flow:((?:lens-|auditor|plan-critic)[\w-]*)`", x, re.M) for m in m if m}
+    gone = [a for a in used if not (FLOW / f"agents/{a}.md").is_file()]
+    check("every-agent-named-exists", len(used) > 2 and not gone, f"{sorted(used)} gone: {gone}")
 
 
 # ------------------------------------------------------------------------------------------------ the old skip audit
@@ -477,8 +576,203 @@ def replay():
         check("replay-preflight-unset", r.verdict()["tests"][0] == "not needed", r.out)
 
 
+# ------------------------------------------------------------------------------------------------ live cases
+
+PAGE = """---
+name: flow-profile-acme
+description: x
+---
+format: 1
+match: github.com/acme/*
+docs: none
+commit: code only
+
+- review: add a pass that holds every color against docs/colors.md.
+"""
+
+
+def build(case, at):
+    """The case's repo, on its branch, in folder `at`. Returns the environment its commands run in."""
+    env = {**os.environ, "CLAUDE_CONFIG_DIR": str(at.parent / "home"), "FLOW_EVAL_WHICH": "", "CLAUDE_PLUGIN_ROOT": str(FLOW)}
+    if case in review_cases.PLANS:
+        git_repo(at, review_cases.PLAN_REPO)
+        git(at, "checkout", "-qb", BRANCH)
+        commit(at, {"dev-docs/plan/feature.md": review_cases.PLANS[case][0]}, "plan")
+        return env
+    made = review_cases.CASES[case][0]
+    before, after = dict(made["before"]), dict(made["after"])
+    if case == "profile-lens":              # a config beats a profile, so this repo has none, and its record is a file apart
+        before.pop("flow.config.json")
+        page = at.parent / "home/skills/flow-profile-acme/SKILL.md"
+        page.parent.mkdir(parents=True)
+        page.write_text(PAGE, encoding="utf-8")
+        (at.parent / "record.md").write_text(made["record"], encoding="utf-8")
+    else:
+        after["dev-docs/plan/feature.md"] = made["record"]
+    git_repo(at, before)
+    git(at, "update-ref", "refs/remotes/origin/main", "HEAD")
+    if case == "profile-lens":
+        git(at, "remote", "add", "origin", "https://github.com/acme/app.git")
+    git(at, "checkout", "-qb", BRANCH)
+    commit(at, after, "change")
+    return env
+
+
+def stage(at, env, *args):
+    if (at.parent / "record.md").is_file():
+        args += ("--record", str(at.parent / "record.md"))
+        if args[0] == "pick":
+            args += ("--extra", review_cases.PROFILE_LENS)
+    p = subprocess.run([sys.executable, str(RV), *args], cwd=str(at), env=env, capture_output=True, text=True)
+    return p.returncode, p.stdout + p.stderr
+
+
+def lens_text(name):
+    """The file a reader's instructions come from."""
+    f = FLOW / f"agents/lens-{name}.md" if name in review_cases.PLAN_READERS else FLOW / f"skills/review/lenses/{name.replace(' ', '-')}.md"
+    return f if f.is_file() else FLOW / "skills/review/lenses/profile.md"
+
+
+def version(name):
+    return hashlib.sha256(lens_text(name).read_bytes()).hexdigest()[:12]
+
+
+def setup(case, where):
+    at = Path(where).resolve() / "repo"
+    env = build(case, at)
+    if case in review_cases.PLANS:
+        (at / ".flow/reads").mkdir(parents=True)
+        (at / ".flow/.gitignore").write_text("*\n")
+        who = f"repo={at} branch={BRANCH} head={git(at, 'rev-parse', '--short', 'HEAD')}"
+        asked = Path(where).resolve() / "session.jsonl"          # or it would find the session running this
+        asked.write_text(json.dumps({"type": "user", "message": {"role": "user", "content": review_cases.PLAN_REQUEST}}) + "\n", encoding="utf-8")
+        text = subprocess.run([sys.executable, str(FLOW / "scripts/extract_session.py"), "--mode", "plan", "--session-file", str(asked), "--plan-file",
+                               "dev-docs/plan/feature.md", "--reference-glob", "docs/*.md"], cwd=str(at), env=env, capture_output=True, text=True, check=True).stdout
+        (at / ".flow/review-brief-context.txt").write_text(f"# flow-review-context {who}\n{text}", encoding="utf-8")
+        for name in review_cases.PLAN_READERS:
+            print(f"Read `{lens_text(name)}` and take that role. Task: review this technical plan. Read `{at}/.flow/review-brief-context.txt`: "
+                  f"that is the plan plus any reference docs. Workspace identity: {who}; if the file's own header disagrees, stop and "
+                  f"say so instead of reviewing it. Write your complete output to `{at}/.flow/reads/{name}.md`, and reply with only \"done\".\n")
+        return
+    rc, out = stage(at, env, "pick")
+    wanted = {n.replace(" ", "-") for n in review_cases.CASES[case][1]}
+    for job in re.findall(r"RUN an agent on (\S+)", out):
+        if Path(job).name[:-len(".job.md")] in wanted:
+            print(f"Read `{job}` and do what it says.")
+    if rc:
+        sys.exit(out)
+
+
+def capture(case, where, model):
+    at, into = Path(where).resolve() / "repo", CASES / case
+    into.mkdir(parents=True, exist_ok=True)
+    plan = case in review_cases.PLANS
+    for name in review_cases.PLAN_READERS if plan else review_cases.CASES[case][1]:
+        found = [at / f".flow/reads/{name}.md"] if plan else list((at / ".flow/review").glob(f"{name.replace(' ', '-')}.base-*.md"))
+        text = found[0].read_text(encoding="utf-8").replace(f"{at}/", "")
+        (into / f"{name.replace(' ', '-')}.md").write_text(f"lens {version(name)}, {model}\n{text.strip()}\n", encoding="utf-8")
+        print(f"saved {case}/{name}")
+
+
+def recorded(case, name):
+    """(which lens text it read, the read), or (None, "") when nobody has run this case."""
+    f = CASES / case / f"{name.replace(' ', '-')}.md"
+    if not f.is_file():
+        check(f"recorded-{case}-{name}", False, "no live read is recorded; run --setup and --capture")
+        return ""
+    head, _, body = f.read_text(encoding="utf-8").partition("\n")
+    if version(name) not in head:
+        print(f"NOTE {case}/{name}: this read is older than its lens text. Run the case again.")
+    return body
+
+
+def sections(out, lens):
+    """{Fix, Ask, ...: what the verdict lists there for this lens}"""
+    found, at = {}, None
+    for line in out.splitlines():
+        title = re.match(r"^(Fix|Ask|Nits|Follow-ups)\b", line)
+        at = title.group(1) if title else None if not line.strip() else at
+        if at and f"[{lens}]" in line:
+            found[at] = found.get(at, "") + line + "\n"
+    return found
+
+
+def score(case, reads):
+    """Problems with what the readers wrote, put through the real verdict."""
+    wrong = []
+    with tempfile.TemporaryDirectory(prefix="flow-review-") as t:
+        at = Path(t).resolve() / "repo"
+        env = build(case, at)
+        rc, out = stage(at, env, "pick")
+        for lens, body in reads.items():
+            jobs = [ln for ln in out.splitlines() if ln.strip().startswith(lens) and "RUN an agent" in ln]
+            if not jobs:
+                wrong.append(f"{lens} was not picked: {out}")
+                continue
+            head = git(at, "rev-parse", "HEAD")[:12]
+            (at / f".flow/review/{lens.replace(' ', '-')}.base-{head}.md").write_text(body, encoding="utf-8")
+            for pic in set(re.findall(r"[\w./-]+\.png", body)):         # the pictures themselves aren't kept
+                if not pic.startswith("/") and ".." not in pic:
+                    (at / pic).parent.mkdir(parents=True, exist_ok=True)
+                    (at / pic).write_bytes(b"png")
+        rc, out = stage(at, env, "verdict")
+        for lens in reads:
+            want, needles = review_cases.CASES[case][1][lens]
+            row = re.search(rf"^  {re.escape(lens)} +(pass|fail|unknown|not needed) *(.*)$", out, re.M)
+            if not row or row.group(1) != want:
+                wrong.append(f"{lens} is {row and row.groups()}, want {want}\n{out}")
+            said = sections(out, lens)
+            for where, pattern in needles:
+                if not any(re.search(pattern, said.get(s, ""), re.I) for s in where.split("|")):
+                    wrong.append(f"{lens}: nothing under {where} matches {pattern!r}\n{said}")
+    return wrong
+
+
+def score_plan(case, reads):
+    wrong, wants = [], review_cases.PLANS[case][1]
+    for name, body in reads.items():
+        holding = [b for b in re.split(r"(?m)^(?=ISSUE \d+)", body) if re.match(r"ISSUE \d+ · (BLOCKER|REDIRECT)", b)]
+        if not re.match(r"(STAFF ENGINEER|UX|DESIGN ENGINEER|EXPERIENCE) LENS|PUSH-FURTHER", body):
+            wrong.append(f"{name} did not use its shape: {body[:200]}")
+        if wants is None and holding:
+            wrong.append(f"{name} holds up a sound plan: {holding}")
+        if wants and name in wants and not any(re.search(wants[name], b, re.I) for b in holding):
+            wrong.append(f"{name} missed its flaw: {body}")
+        if name == "push-further" and holding:
+            wrong.append("push-further tried to hold a plan up")
+    return wrong
+
+
+def live():
+    """The recorded reads, and then the same reads with the finding taken out, which has to fail."""
+    for case, (_, lenses) in review_cases.CASES.items():
+        reads = {lens: recorded(case, lens) for lens in lenses}
+        if not all(reads.values()):
+            continue
+        wrong = score(case, reads)
+        check(f"live-{case}", not wrong, wrong)
+        clean = "result: clean\nread: index.html, api.py, src/ui/Row.tsx, src/ui/Link.tsx\nframes: .flow/review/f.png\n- STATE · normal · matches · same\n"
+        if any(want == "fail" for want, _ in lenses.values()):
+            check(f"live-{case}-would-catch-a-miss", len(score(case, dict.fromkeys(reads, clean))) >= len(reads), "a read that finds nothing scored as good")
+        else:
+            noisy = clean.replace("clean", "findings", 1) + "- BLOCKER · api.py:1 · something · something else\n"
+            check(f"live-{case}-would-catch-noise", len(score(case, dict.fromkeys(reads, noisy))) == len(reads), "a false alarm scored as good")
+    for case, (_, wants) in review_cases.PLANS.items():
+        reads = {name: recorded(case, name) for name in review_cases.PLAN_READERS}
+        if not all(reads.values()):
+            continue
+        wrong = score_plan(case, reads)
+        check(f"live-{case}", not wrong, wrong)
+        issue = "UX LENS\n1 finding(s): 1 BLOCKER\n\nISSUE 1 · BLOCKER · words\nProblem: something else entirely\n"
+        fake = dict.fromkeys(wants or reads, issue)
+        check(f"live-{case}-would-catch-a-bad-read", len(score_plan(case, fake)) >= len(fake), "scored as good")
+
+
 def main():
-    parts = (routing, jobs, believing, design, carrying, the_tests, profile_lenses, replay)
+    if len(sys.argv) > 1:
+        what, case, where = sys.argv[1:4]
+        return capture(case, where, sys.argv[4]) if what == "--capture" else setup(case, where)
+    parts = (routing, jobs, believing, design, carrying, the_tests, profile_lenses, replay, shipped, live)
     with ThreadPoolExecutor(max_workers=min(len(parts), os.cpu_count() or 1)) as pool:
         for part in [pool.submit(p) for p in parts]:
             part.result()

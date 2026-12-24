@@ -381,21 +381,15 @@ def render_split_report(repo_root: Path = _REPO_ROOT) -> str:
 # Classified by reading plugins/flow/skills/ship/SKILL.md in full (2026-09,
 # this PR), one entry per `## `-level (h2) heading -- `resolve_ship_section_breakdown`
 # only extracts h2s, so an h3 sub-step's content and char count are folded into
-# its parent h2's entry, not classified independently. Two sections are
+# its parent h2's entry, not classified independently. Three sections are
 # AMBIGUOUS on purpose rather than forced into a bucket:
 #   - "1. Pre-flight" runs `git checkout -b` (creates/switches the branch --
 #     a shared git-ref mutation, not a read) and the Step 1c mechanical
 #     fix-and-retry loop (edits real files to make preflight pass). Both are
 #     real side effects, just not ones named in the IMPURE example list.
-#   - "2. Final-pass reviews" folds in its h3 sub-step "### 2a. Skip-legitimacy
-#     audit" (line 356) -- fresh-context read-only, writes only to the
-#     repo-local .flow/ scratch handoff, so it doesn't change the parent's
-#     PURE label, but it is real content this classification silently
-#     absorbs rather than vets independently. (An earlier revision of this
-#     table carried a separate "2a. ..." key expecting it to match as its
-#     own h2 entry; it never did -- `_H2_RE` doesn't see h3s -- so the key
-#     was permanently dead code. Removed; noted here instead, the way 4c.iv
-#     is noted on "4." below, so the same mistake isn't repeated.)
+#   - "2. Review" commits the build, then runs /flow:review, whose readers are
+#     read-only but whose fixes are edits and commits. Its h3 sub-steps are
+#     folded in: `_H2_RE` doesn't see h3s, so a key for one would be dead code.
 #   - "4. Synthesize session feedback (two layers)" is mostly judgment + local
 #     doc/memory writes (PURE-shaped), but its h3 sub-step Step 4c.iv stages
 #     the lesson-flush directory with `git add` -- a git-index mutation
@@ -413,10 +407,9 @@ SHIP_SECTION_CLASSIFICATION: dict[str, tuple[str, str]] = {
     "1. Pre-flight": (
         "AMBIGUOUS", "mixes read-only gates with `git checkout -b` and the Step 1c fix-and-retry file edits",
     ),
-    "2. Final-pass reviews": (
-        "PURE",
-        "invokes the four reviewer skills and routes their findings; no git/gh side effects "
-        "(includes the h3 sub-step 2a Skip-legitimacy audit, also PURE -- see comment above)",
+    "2. Review": (
+        "AMBIGUOUS",
+        "commits the build and applies the fixes the review asks for; the reading itself has no git/gh side effects",
     ),
     "3. Route follow-ups": (
         "PURE", "routes findings into plan/roadmap doc edits + a read-only typecheck re-run",

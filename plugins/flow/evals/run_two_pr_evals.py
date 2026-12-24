@@ -317,9 +317,9 @@ def test_no_number_claims():
               "YYYY-MM-DD-<slug>.md" in (REPO / rel).read_text(encoding="utf-8"), "missing")
 
 
-# Every skill that routes a deferred finding. Before this phase the first three read `roadmapPath` and
+# Every skill that routes a deferred finding. The reviewers `review` replaced once read `roadmapPath` and
 # told the agent to append there.
-ROUTERS = ("security-review", "accessibility-review", "staff-review", "ship", "ship-spike")
+ROUTERS = ("review", "ship", "ship-spike")
 
 
 def test_follow_ups_own_file():

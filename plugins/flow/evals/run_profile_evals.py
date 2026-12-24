@@ -23,7 +23,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from eval_utils import commit, fenced_block, git, git_repo, installed_registry
+from eval_utils import commit, fenced_block, git, git_repo, installed_registry, record_block
 
 HERE = Path(__file__).resolve().parent
 PLUGIN = HERE.parent
@@ -468,7 +468,7 @@ def test_record_follows_the_profile():
         r = w.run(sys.executable, RECORD, *a, **kw)
         return r.returncode, r.stdout.strip(), r.stderr
     ship = (PLUGIN / "skills/ship/SKILL.md").read_text(encoding="utf-8")
-    gate, triage = fenced_block(ship, "### 5b."), fenced_block(ship, "### 7a.5.")
+    gate, triage = fenced_block(ship, "### 5b."), record_block(ship)
 
     def ship_gate(w):
         w.git("update-ref", "refs/remotes/origin/main", "main")

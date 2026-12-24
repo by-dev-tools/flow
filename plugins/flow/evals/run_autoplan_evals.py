@@ -41,6 +41,7 @@ Exits non-zero on any failure (CI gate).
 from __future__ import annotations
 
 import contextlib
+import importlib.util
 import json
 import re
 import subprocess
@@ -71,6 +72,13 @@ def check(name: str, cond: bool, detail: str = "") -> None:
         _passes += 1
     else:
         _fails.append(f"{name}: {detail}")
+
+
+def _load(path, name):
+    spec = importlib.util.spec_from_file_location(name, str(path))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 
 def run(*args, stdin=None, cwd=None):
@@ -138,6 +146,12 @@ def union_of(passes: list):
         return out
 
 
+# Every reader review-brief starts on a UI project, which is what this repo's config makes it. Written out here, not
+# imported from readers.py: a list checked against itself agrees with whatever is in it.
+ROSTER = {name: "returned" for name in ("auditor", "plan-critic", "experience", "staff-engineer", "ux-designer",
+                                        "design-engineer", "push-further")}
+
+
 def _arms(**over):
     """Three arms that all ran clean, so each test mutates exactly one thing.
 
@@ -149,8 +163,7 @@ def _arms(**over):
         {"arm": "A", "ran": True, "evidence": "ran"},
         {"arm": "B", "ran": True, "evidence": "ran"},
         {"arm": "C", "ran": True, "evidence": "ran",
-         "reviewers": {"auditor": "returned", "plan-critic": "returned",
-                       "lens-experience": "returned"}},
+         "reviewers": dict(ROSTER)},
     ]
     for arm in base:
         if arm["arm"] in over:
@@ -602,19 +615,51 @@ def test_union_dedupes_by_symbol() -> None:
 # ============================================================ 6. arm C
 
 def test_arm_c_partial_return_is_red() -> None:
-    partial = gate_state({"arms": _arms(C={"reviewers": {
-        "auditor": "returned", "plan-critic": "errored: HTTP 429",
-        "lens-experience": "returned"}})})
+    partial = gate_state({"arms": _arms(C={"reviewers": dict(ROSTER, **{"plan-critic": "errored: HTTP 429"})})})
     check("arm-c-partial-fanout-is-red", partial["verdict"] == "RED")
     check("arm-c-names-the-missing-reviewer",
           any("plan-critic" in b for b in partial["blockers"]), str(partial))
     check("arm-c-explains-why-silence-is-ambiguous",
-          any("three clean spawns" in b for b in partial["blockers"]))
+          any("produce the same zero findings" in b for b in partial["blockers"]))
 
 
 def test_arm_c_all_clean_is_green() -> None:
     out = gate_state({"arms": _arms()})
-    check("arm-c-all-three-returned-is-green", out["verdict"] == "GREEN", str(out))
+    check("arm-c-every-reader-returned-is-green", out["verdict"] == "GREEN", str(out))
+
+
+def test_arm_c_a_reader_left_off_the_roster_is_red() -> None:
+    """A roster of the readers someone remembered to write down looks complete, and every name on it says `returned`."""
+    for name in ROSTER:
+        short = {k: v for k, v in ROSTER.items() if k != name}
+        out = gate_state({"arms": _arms(C={"reviewers": short})})
+        check(f"arm-c-without-{name}-is-red", out["verdict"] == "RED" and any(name in b for b in out["blockers"]), str(out))
+    spelled = {("flow:lens-" + k if k not in ("auditor", "plan-critic") else "flow:" + k): v for k, v in ROSTER.items()}
+    out = gate_state({"arms": _arms(C={"reviewers": spelled})})
+    check("arm-c-accepts-the-agents'-full-names", out["verdict"] == "GREEN", str(out))
+
+
+def test_readers_follow_the_config() -> None:
+    """Only the config takes a reader off, and a config nobody can read takes none off."""
+    readers = _load(REVIEW_BRIEF.parent / "lib" / "readers.py", "readers_under_test")
+    ui, craft = {"ux-designer", "design-engineer"}, {"staff-engineer", "ux-designer", "design-engineer", "push-further"}
+    for label, cfg, off, warns in (
+            ("no-config", {}, set(), False), ("ui-project", {"uiSurface": True}, set(), False),
+            ("no-ui", {"uiSurface": False}, ui, False),
+            ("one-lens-chosen", {"reviewLenses": ["staff-engineer"]}, craft - {"staff-engineer"}, False),
+            ("no-lenses-chosen", {"reviewLenses": []}, craft, False),
+            ("a-typo", {"reviewLenses": ["staff-enginer"]}, set(), True),
+            ("not-a-list", {"reviewLenses": "staff-engineer"}, set(), True)):
+        got, warnings = readers.expected(cfg)
+        check(f"readers-{label}", {r[0] for r in got} == set(ROSTER) - off and bool(warnings) == warns, str((got, warnings)))
+    with tempfile.TemporaryDirectory() as d:
+        subprocess.run(["git", "init", "-q", d], check=True)
+        (Path(d) / "flow.config.json").write_text("{ not json", encoding="utf-8")
+        p = subprocess.run([sys.executable, str(readers.__file__)], cwd=d, capture_output=True, text=True)
+        check("readers-broken-config-keeps-everyone-and-says-so",
+              p.returncode == 0 and "7 readers" in p.stdout and "can't be read" in p.stderr, p.stdout + p.stderr)
+    for _, agent, _ in readers.READERS:
+        check(f"reader-{agent}-exists", (REVIEW_BRIEF.parents[2] / "agents" / (agent.split(":")[1] + ".md")).is_file())
 
 
 def test_arm_c_reuses_review_brief() -> None:
@@ -852,9 +897,7 @@ def test_arm_a_red_composes_into_the_gate() -> None:
         out = gate_state({"arms": [arm,
                                    {"arm": "B", "ran": True, "evidence": "ran"},
                                    {"arm": "C", "ran": True, "evidence": "ran",
-                                    "reviewers": {"auditor": "returned",
-                                                  "plan-critic": "returned",
-                                                  "lens-experience": "returned"}}]})
+                                    "reviewers": dict(ROSTER)}]})
         check("arm-a-RED-makes-the-gate-RED", out["verdict"] == "RED", str(out))
         check("gate-surfaces-arm-a's-own-reason",
               any("verdict RED" in b for b in out["blockers"]), str(out))
@@ -867,9 +910,7 @@ def test_arm_a_red_composes_into_the_gate() -> None:
         out2 = gate_state({"arms": [gg,
                                     {"arm": "B", "ran": True, "evidence": "ran"},
                                     {"arm": "C", "ran": True, "evidence": "ran",
-                                     "reviewers": {"auditor": "returned",
-                                                   "plan-critic": "returned",
-                                                   "lens-experience": "returned"}}]})
+                                     "reviewers": dict(ROSTER)}]})
         check("arm-a-GREEN-composes-to-GREEN", out2["verdict"] == "GREEN", str(out2))
 
 

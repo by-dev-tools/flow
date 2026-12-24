@@ -40,8 +40,7 @@ HERE = Path(__file__).parent
 SCRIPT = HERE.parent / "skills" / "ship" / "lib" / "manifest-triage.py"
 COHERENCE = HERE.parent / "skills" / "ship" / "lib" / "pr-coherence.py"
 SHIP_SKILL = HERE.parent / "skills" / "ship" / "SKILL.md"
-SEC_SKILL = HERE.parent / "skills" / "security-review" / "SKILL.md"
-A11Y_SKILL = HERE.parent / "skills" / "accessibility-review" / "SKILL.md"
+REVIEW = HERE.parent / "skills" / "review" / "lib" / "review.py"
 FIXTURE = HERE / "fixtures" / "resolution-confidence-routing" / "expected" / "ship-routing.md"
 
 _failures: list[str] = []
@@ -191,9 +190,9 @@ TABLE_CASES = [
     # (kind, verb, expected class, note)
     ("visual-deliverable", "re-run", "auto", "the only auto row"),
     ("visual-deliverable", "hand-author", "auto", "authoring is agent work too"),
-    ("rigor", "re-run", "ask", "1.0a already re-ran (#81); the entry IS the residue"),
+    ("review", "re-run", "ask", "the review stage already made its rounds; the entry IS the residue"),
     ("record", "re-run", "ask", "step 6 already ran what it could"),
-    ("skip-audit", "re-run", "ask", "2a already re-ran + re-audited once"),
+    ("design", "design decision", "ask", "what people see is the person's to decide"),
     ("verify-build", "regression fix", "ask", "FB-0012's bounded retry already spent"),
     ("verify-build", "declare + fence", "ask", "no_plan_fallback: agent must not self-declare"),
     ("coverage", "declare + fence", "ask", "never auto-add the criterion (SKILL.md:272)"),
@@ -493,9 +492,7 @@ def test_clears_when(td: str) -> None:
     print("\n[invariant 1] clearing is not this engine's job")
     st = fresh_state(td)
     b = body(*[line(k, "f", "re-run") for k in
-               ("rigor", "record", "security", "a11y", "verify-build", "coverage",
-                "skip-audit", "visual-deliverable", "toolchain",
-                "vacuous-criterion")])
+               _ENGINE.KINDS])
     r = classify(b, st)
     expect("every kind carries a clears_when re-check",
            all(e.get("clears_when") for e in r["entries"]), True)
@@ -1023,18 +1020,29 @@ def test_producer_lines() -> None:
            "in a shell word. Prescribe `add-entry` instead.")
 
     # PAIRED with that negative (general.md rule 3): forbidding templates is satisfiable by
-    # deleting every producer, so the positive half asserts the invocations exist, number
-    # what they should, and cover every kind in the closed vocabulary.
+    # deleting every producer, so the positive half asserts the invocations exist and,
+    # with the review stage's own entries, cover every kind in the closed vocabulary.
     kinds_seen = set(re.findall(r"add-entry --kind ([a-z0-9-]+)", src))
-    expect_true("POSITIVE: the producer invocations exist (the negative above is vacuous "
-                "without this — deleting every producer would satisfy it)",
-                len(re.findall(r"add-entry --kind", src)) >= 10,
+    expect_true("POSITIVE: ship files its own kinds itself",
+                kinds_seen == {"record", "visual-deliverable", "ci-failing", "ci-pending", "ci-unknown"},
                 str(sorted(kinds_seen)))
+    # Every other kind comes from `review.py verdict --manifest`, so ask that code, not its text.
+    spec = importlib.util.spec_from_file_location("review_under_test", str(REVIEW))
+    review = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(review)
+    bug = [("BLOCKER", "a.py:1", "x · y")]
+    judged = [(lens, "fail", "e", bug) for lens in review.LENSES] + [("a profile lens", "fail", "e", bug)] + [
+        ("behavior", "unknown", review.toolchain.SKIP_REASON_PREFIX + " it", []),
+        ("behavior", "fail", "e", [("QUESTION", "the plan", 'Declared criterion (too vague): "it works" needs: declare + fence')])]
+    kinds_seen |= {k for k, _, _, _ in review.entries(judged)}
+    expect_true("ship runs that command, and stops when it cannot answer",
+                src.count('review/lib/review.py" verdict ${RECORD:+--record "$RECORD"} --manifest "$MANIFEST"; RC=$?') == 2
+                and src.count("the review could not say what is open (exit $RC). Not a pass; stopping.") == 2, "Steps 2.3 and 7a.5")
     # Sourced from the ENGINE, never a hand-copied literal: `_load_triage`'s docstring
     # promises exactly this ("the SAME table the engine actually runs against"), and an
     # earlier revision of this check had pasted the 10 names in by hand — the drift this
     # whole PR is about, in the assertion policing it.
-    expect("POSITIVE: every kind in the engine's KINDS is prescribed by an add-entry site",
+    expect("POSITIVE: every kind in the engine's KINDS has a producer, and nobody files another",
            sorted(k for k in kinds_seen if not k.startswith("<")),
            sorted(_ENGINE.KINDS))
 
@@ -1153,14 +1161,6 @@ def test_producer_lines() -> None:
            odd, [],
            "a new spelling is exempt from the resolution + adjacency checks below, which is "
            "how 12 sites shipped referencing a path nothing resolved")
-    ph = set(re.findall(r'--(?:finding|resolution)-file "<[^>]*?([a-z0-9-]+\.txt)>"', src))
-    nm = set(re.findall(r"--name ([a-z0-9-]+\.txt)", src))
-    expect_true("POSITIVE: producer blocks reference scratch placeholders at all",
-                len(ph) >= 1, str(sorted(ph)))
-    expect("every --finding-file/--resolution-file placeholder is resolved by a "
-           "`scratch-path --name` in the same file", sorted(ph - nm), [],
-           "an unresolved placeholder is a bare relative path: it lands in CWD, skips the "
-           "write-side symlink unlink, and is not gitignored")
     # The resolution must be ADJACENT to the call that consumes it — the CALL 1 block that
     # `--name`s a slug must be one of the two blocks immediately preceding the CALL 2 block
     # that passes it. NOT "in the same block": the Write tool runs between them and a Write
@@ -1169,17 +1169,17 @@ def test_producer_lines() -> None:
     # run_scratch_isolation_evals.py caught it). Adjacency is the real contract — it is what
     # keeps the resolution out of a distant template (FB-0075) without demanding an
     # impossible shape.
-    blks = _producer_blocks(src)
+    blks, checked = _producer_blocks(src), 0
     for i, blk in enumerate(blks):
-        blk_ph = re.findall(r'--(?:finding|resolution)-file "<[^>]*?([a-z0-9-]+\.txt)>"', blk)
+        blk_ph = re.findall(r'--(?:finding|resolution)-file "<', blk)
         if not blk_ph:
             continue
-        near = set()
-        for prev in blks[max(0, i - 2):i + 1]:
-            near |= set(re.findall(r"--name ([a-z0-9-]+\.txt)", prev))
+        near = [re.findall(r"--name ([a-z0-9<>-]+\.txt)", b) for b in blks[max(0, i - 3):i] if "scratch-path" in b]
         label = (re.findall(r"--kind ([a-z0-9<>-]+)", blk) or ["?"])[0]
-        expect(f"[{label}] its scratch paths are resolved in an ADJACENT CALL-1 block, not a "
-               f"distant template", sorted(set(blk_ph) - near), [], blk[:260])
+        checked += 1
+        expect_true(f"[{label}] its scratch paths are resolved in an ADJACENT CALL-1 block, one name for each path",
+                    bool(near) and len(near[-1]) == len(blk_ph), str((near, blk_ph)) + blk[:200])
+    expect_true("POSITIVE: producer blocks reference scratch placeholders at all", checked >= 5, str(checked))
 
     # Distinct scratch slugs. `record-attempt` and `add-entry` at the visual-deliverable
     # site pass deliberately DIFFERENT text whose fingerprints must not collapse —
@@ -1189,10 +1189,6 @@ def test_producer_lines() -> None:
     expect_true("POSITIVE: producer sites request scratch paths by slug", len(slugs) >= 1, str(slugs))
     expect("no two producer sites share a scratch slug (fingerprint collapse)",
            sorted(set(slugs)), sorted(slugs), str(slugs))
-
-    expect_true("the toolchain producer prescribes the VALIDATED write path, not a template line",
-                "add-entry --kind toolchain" in src,
-                "Step 2a.3 must spell the literal `add-entry --kind toolchain`")
 
     # The anchored grep the plan gates demanded: no prescribed manifest line may
     # still OPEN with the confidence axis where the kind token belongs. A bare
@@ -1235,12 +1231,12 @@ def test_skill_contract() -> None:
     # §7a's ordered sequence: apply -> commit -> push -> re-run -> re-apply accounting -> re-assert
     seq = src[i_7a:i_745]
     order = [seq.index(tok) for tok in ("**Apply**", "**Commit**", "**Push**", "**Re-run**",
-                                        "**Re-apply Step 2's verify-build accounting",
+                                        "A picture is not a pass.",
                                         "**Re-assert**")]
     expect("§7a's resolution sequence is apply→commit→push→re-run→re-account→re-assert",
            order, sorted(order), seq[:200])
     expect_true("§7a re-applies the verdict accounting (its own assertion is artifact-shaped)",
-                "never reads `overall_verdict`" in seq, "missing the artifact-shaped warning")
+                "Step 7a.5 asks the review again and reads the fresh result" in seq, "missing the artifact-shaped warning")
     expect_true("§7a's attempt is bounded to one", "**Attempt ONCE.**" in seq, seq[:200])
     expect_true("a failed attempt demotes to ask, not to a silent draft",
                 "demotes to `ask`" in src[i_745:i_7b], "missing demote-to-ask")
@@ -1281,20 +1277,6 @@ def test_skill_contract() -> None:
                 "## Waived at ship" in src, "no Waived at ship section in SKILL.md")
     expect_true("the manifest block is rendered, not hand-authored",
                 "Do NOT hand-author this block — render it" in src, "manifest block still hand-authored")
-
-
-def test_reviewer_prose() -> None:
-    print("\n[contract] the two reviewer skills route to triage, and 149 keeps its invariant")
-    sec = SEC_SKILL.read_text(encoding="utf-8")
-    a11y = A11Y_SKILL.read_text(encoding="utf-8")
-    # The clause a naive find/replace would have deleted — it is the FB-0034
-    # invariant this PR pledges to preserve.
-    expect_true("security-review keeps '; ship never silently proceeds past it and never hard-halts the loop'",
-                "ship never silently proceeds past it and never hard-halts the loop" in sec,
-                "the FB-0034 invariant clause was dropped from security-review/SKILL.md")
-    for name, txt in (("security-review", sec), ("accessibility-review", a11y)):
-        expect_true(f"{name} routes to the triage step, not 'consumed at Step 7'",
-                    "Step 7a.5" in txt and "consumed at Step 7." not in txt, txt[:200])
 
 
 def test_sibling_dependency(td: str) -> None:
@@ -1710,7 +1692,6 @@ def main() -> int:
         test_toolchain_kind(td)
     test_producer_lines()
     test_skill_contract()
-    test_reviewer_prose()
     test_fixture_normalized()
     test_malformed()
     test_fence_injection()

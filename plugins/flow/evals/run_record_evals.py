@@ -15,7 +15,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from eval_utils import commit, fenced_block, git, git_repo
+from eval_utils import commit, git, git_repo, record_block
 
 FLOW = Path(__file__).resolve().parent.parent
 RECORD = FLOW / "skills/flow/lib/record.py"
@@ -336,7 +336,7 @@ def test_a_hostile_record():
 def test_ship_drafts_when_the_record_says_no():
     """The record's answer has to reach the PR, not only the terminal: "no" is an entry on ship's draft manifest."""
     ship = (FLOW / "skills/ship/SKILL.md").read_text(encoding="utf-8")
-    block, triage = fenced_block(ship, "### 7a.5."), FLOW / "skills/ship/lib/manifest-triage.py"
+    block, triage = record_block(ship), FLOW / "skills/ship/lib/manifest-triage.py"
     other = "- [coverage] retry isn't covered — needs: declare + fence — confidence: LOW — candidate resolutions: none\n"
     with tempfile.TemporaryDirectory() as t:
         root = git_repo(Path(t) / "r", {"app.py": "1\n", "flow.config.json": "{}"})
@@ -426,7 +426,7 @@ def test_list():
 # --------------------------------------------- nobody works out the plan's path another way
 
 INLINE = re.compile(r"\.planPath\b(?!`)|[\"']planPath[\"']|resolve-doc-slot\.sh[^\n]*\bplanPath\b|\bsh \"\$R\" planPath\b")
-READERS = ("ship", "ship-spike", "verify-build", "audit-coverage", "audit-skips", "critique-plan", "autoplan", "prototype",
+READERS = ("ship", "ship-spike", "verify-build", "audit-coverage", "critique-plan", "autoplan", "prototype",
            "gate", "orchestrate", "general", "plan-discipline", "documentation")
 
 
