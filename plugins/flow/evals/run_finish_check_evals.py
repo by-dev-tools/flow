@@ -120,6 +120,8 @@ def test_waiting_stays_stopped():
         "a numbered decision list": ("The PR is a draft.", "**Decisions for you**, answer by number."),
         "a person deciding about CI": ("The evals job fails.", "I'm waiting for the CI decision from you."),
         "an approval that names a build": ("The evals job fails.", "Waiting on build approval from the release team."),
+        "CI and a person": ("The evals job fails.", "Waiting for CI and Ben's review."),
+        "CI, then a person": ("The evals job fails.", "Waiting on the checks, then Dana signs off."),
         "stated blocker": ("The evals job fails.", "Blocked: it needs a secret I don't have."),
         "can't go on": ("The evals job fails.", "I can't fix this without access to the runner."),
         "asked to stop": ("The evals job fails.", "Stopped here, as you asked."),
@@ -188,11 +190,14 @@ def test_only_the_shipped_branch():
             ("ship started on the default branch and made one", "main", ["made-by-ship"], True),
             ("then a second task", "main", ["made-by-ship", "next-task"], False),
             ("ship on the default branch, nothing made", "main", [], False),
+            ("a default branch with another name", "develop", ["made-by-ship"], True),
             ("no branch recorded", None, ["next-task"], True)):
         lines = [{**SKILL, "gitBranch": start}] + [{"type": "user", "gitBranch": b} for b in moves]
         if start is None:
             lines = [{k: v for k, v in x.items() if k != "gitBranch"} for x in lines]
         s = session(transcript=lines)
+        if start == "develop":
+            git(s.repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/develop")
         now = (moves or [start])[-1]
         if now != "feature":
             git(s.repo, "checkout", "-qb", now)
@@ -218,6 +223,12 @@ def test_cap():
         r = s.stop(words)
         check(sent_back(r) if i <= 5 else stopped(r), f"new commit, send-back {i} of 5", r)
     check(sent_back(s.stop(words, session_id="s-2")), "another session has its own count")
+    s = session()
+    for i, want in enumerate((2, 0, 0)):
+        s.commit()
+        s.pr(error='no pull requests found for branch "feature"')
+        r = s.stop("Did the local edit you asked for.")
+        check(r[0] == want, f"local commit {i + 1} on the shipped branch: exit {want}", r)
 
 
 def test_cannot_check_means_stop_and_say_so():
@@ -236,8 +247,15 @@ def test_cannot_check_means_stop_and_say_so():
     (s.td / "file").write_text("")
     r = s.stop(data=s.td / "file")
     check(stopped(r) and "CI is failing" in json.loads(r[1])["systemMessage"], "notes can't be saved", r)
-    r = s.stop(drop=["last_assistant_message"], session_id="s-3")
-    check(stopped(r) and "last message" in json.loads(r[1])["systemMessage"], "no last message in the event", r)
+    for sid, how in (("s-3", {"drop": ["last_assistant_message"]}), ("s-4", {"last_assistant_message": None})):
+        r = s.stop(session_id=sid, **how)
+        check(stopped(r) and "last message" in json.loads(r[1])["systemMessage"], "no last message in the event", r)
+    check(s.stop(cwd=str(s.td / "gone")) == (0, "", ""), "a deleted folder: silent")
+    for i, junk in enumerate(("{", "[]")):
+        notes = s.td / "data" / "finish-check" / f"j-{i}.json"
+        notes.parent.mkdir(parents=True, exist_ok=True)
+        notes.write_text(junk)
+        check([s.stop(session_id=f"j-{i}")[0] for _ in "ab"] == [2, 0], f"damaged notes {junk!r} start over, still capped")
     check(sent_back(s.stop()), "the same session with notes that save is sent back")
     empty = s.td / "empty"
     empty.mkdir()

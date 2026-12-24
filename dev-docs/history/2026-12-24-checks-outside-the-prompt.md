@@ -42,7 +42,7 @@ two setup-script lines, now in `CONTRIBUTING.md`. An organization admin has to p
 3. **The two exempt kinds need more than a title.** `docs: land` also needs its branch name, the same repo, and only `dev-docs/` files. `/flow:contribute` needs its label, which only a maintainer can
    add. The check guards against forgetting, not lying: anyone can type a row.
 4. **The Stop hook lets go on any doubt.** Ben's rule is that looping a session that is waiting on him is worse than no hook. No word list knows every way to say
-   "over to you", so the cap does the real work: one send-back per commit and problem, five per session. A wait it misses costs one turn.
+   "over to you", so the cap does the real work: one send-back per commit for failing CI, one per branch for unpushed commits, five per session. A wait it misses costs one turn.
    *Tradeoff:* a ship that says "waiting for your review" over failing CI is let go. The PR's own red check still shows.
    Ship itself never pushes a fix for red CI unasked: it drafts the PR, lists the failure and asks. So a draft that lists it counts as waiting, and the
    send-back says to propose the fix, not push it. Only the branch ship ran on counts: the first version sent back
@@ -62,7 +62,7 @@ two setup-script lines, now in `CONTRIBUTING.md`. An organization admin has to p
 repo the line under it says CI will fail the PR instead of "nothing here blocks this merge".
 *Kept:* the currency hook still never runs code from the checkout.
 
-**Verified.** Each check's evals include the case it must catch, and 46 mutations across the three (each condition, cap and exemption broken in turn) were all caught.
+**Verified.** Each check's evals include the case it must catch, and 52 mutations across the three (each condition, cap and exemption broken in turn) were all caught.
 Reverting either reader's fix turns its fixture red. The deny rules were also tried live here, in bypass-permissions mode against a throwaway remote: `push --force`, `push origin +main`, `reset --hard` and a
 `.env` read were refused; `--force-with-lease` wasn't. `claude plugin details` lists the hook, and `claude auto-mode config` shows the new rule beside the 72 built-in ones.
 

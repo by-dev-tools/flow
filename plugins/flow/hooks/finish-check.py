@@ -12,8 +12,9 @@ doubt ends in "let it stop":
   - the PR is merged or closed
   - ship already recorded the failing CI by making the PR a draft: the fix now waits on the user's yes
   - gh, the network, or this hook's own notes aren't available (it says so)
-No word list knows every way to say "over to you". The cap covers the rest: one send-back per state
-(commit + problem), and MAX_SENDS in a session. After that it tells the user, once.
+No word list knows every way to say "over to you". The cap covers the rest: one send-back per
+commit for failing CI, one per branch for unpushed commits, and MAX_SENDS in a session. After that it tells the
+user, once.
 
 It doesn't look at uncommitted edits: it can't tell the agent's from the user's.
 
@@ -39,10 +40,11 @@ NEXT = {
           "the user or can't go on, say what you need and stop.",
 }
 
-# Not waiting on a person: waiting on a machine, or saying there is no blocker. "Waiting on build approval" is a wait.
+# Not waiting on a person: waiting on a machine, or saying there is no blocker. "Waiting on build approval" and
+# "waiting for CI and your review" are waits.
 NOT_A_WAIT = (
     r"\b(?:wait\w*|await\w*)\s+(?:for|on)\s+(?:the\s+)?(?:ci|checks?|builds?|tests?|github|merge queue)"
-    r"(?=[ \t]*(?:$|[\n.,;:!)]|(?:and|then)\b|to (?:finish|pass|complete|run|go|turn)\b))"
+    r"(?=[ \t]*(?:$|[\n.;:!)]|to (?:finish|pass|complete|run|go|turn)\b))"
     r"|\b(?:no|zero|0|without(?:\s+any)?|not)\s+(?:\w+\s+)?block(?:ers?|ed|ing)\b")
 WAIT = (
     r"[?\uff1f\u061f]"
@@ -157,7 +159,7 @@ def tell_user(why):
 def main():
     event = json.load(sys.stdin)
     cwd, session = event.get("cwd") or "", str(event.get("session_id") or "")
-    if event.get("background_tasks") or event.get("session_crons") or not session:
+    if event.get("background_tasks") or event.get("session_crons") or not session or not os.path.isdir(cwd):
         return 0
     ships = ship_branches(event.get("transcript_path") or "")
     if not ships or waiting(event.get("last_assistant_message") or ""):
@@ -170,22 +172,27 @@ def main():
     if not branch or not head or branch in trunks \
             or not any((later if at in trunks else at) in (branch, None) for at, later in ships):
         return 0
-    if "last_assistant_message" in event:
+    if isinstance(event.get("last_assistant_message"), str):
         kind, what = problem(cwd, head)
     else:
         kind, what = "unchecked", "Claude Code didn't pass on the last message"
     if not kind:
         return 0
-    state, path = kind if kind == "unchecked" else "%s %s" % (head, kind), notes_file(session)
+    # Failing CI counts once per commit. Unpushed commits count once per branch: later local commits aren't news.
+    state = {"unchecked": kind, "unpushed": "%s unpushed" % branch, "ci": "%s ci" % head}[kind]
+    path, notes = notes_file(session), {"sent": [], "told": []}
     try:
-        notes = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"sent": [], "told": []}
+        notes.update(json.loads(path.read_text(encoding="utf-8")))
+    except (OSError, ValueError, TypeError):
+        pass
+    try:
         send = kind != "unchecked" and state not in notes["sent"] and len(notes["sent"]) < MAX_SENDS
         if not send and state in notes["told"]:
             return 0
         notes["sent" if send else "told"].append(state)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(notes), encoding="utf-8")
-    except (OSError, ValueError, TypeError, KeyError):
+    except (OSError, TypeError, AttributeError):
         send = False
     if kind == "unchecked":
         return tell_user("Couldn't check whether this ship finished: %s. Check that your commits are pushed and the "

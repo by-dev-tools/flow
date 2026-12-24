@@ -92,7 +92,7 @@ the agent's from the user's).
       (`git push`, `--force-with-lease`, `git reset --soft`, `.env.example`). *Verify:* live attempts in this workspace against a throwaway remote.
 - [x] **Doctor's offer writes only to user scope, keeps what is there, and changes nothing until told to.** *Pinned by:* the same harness's fixtures: `check` writes nothing; `apply`
       keeps existing keys, adds every deny rule and the auto-mode rule (beside `$defaults`) once, refuses a file it can't parse or one inside the repo, and leaves a fixture work repo with a profile clean.
-- [ ] **The net line change is reported, plugin and evals separately.** *Verify:* line counts from the diff, in the PR body.
+- [x] **The net line change is reported, plugin and evals separately.** *Verify:* line counts from the diff, in the PR body.
 - [x] **Every check names what would delete it.** *Verify:* a "Deletion criterion" line in each new file and beside the deny list's source, read in the diff.
 
 ### Visual-walk — N/A
