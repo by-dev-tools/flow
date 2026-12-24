@@ -2,7 +2,7 @@
 
 Branch: conductor/phase-5-review-placement
 Deliverable: a PR
-Next: build: `review.py` and its evals
+Next: review this branch with the working tree's own stage, then ship
 
 ## Approvals
 
@@ -64,50 +64,50 @@ would make this diff too big to review whole. `CLAUDE.md`'s layout table (rows l
 
 ### Done means
 
-- [ ] A plan with an approach flaw and a UX flaw is stopped at plan stage, each flaw by the lens that owns it; a clean plan
+- [x] A plan with an approach flaw and a UX flaw is stopped at plan stage, each flaw by the lens that owns it; a clean plan
       passes. *Verify:* live runs of the seven readers on two fixture plans, recorded and scored by `run_review_evals.py`.
-- [ ] Autoplan's machine gate is red when any of the readers it should have spawned did not return, and green when all did.
+- [x] Autoplan's machine gate is red when any of the readers it should have spawned did not return, and green when all did.
       *Verify:* `run_autoplan_evals.py`, one missing reader at a time.
-- [ ] The script alone decides which lenses run: a security read for source, accessibility for UI markup, behavior when
+- [x] The script alone decides which lenses run: a security read for source, accessibility for UI markup, behavior when
       it can run, coverage when a plan exists, design when the change is visible. A docs-only diff needs none, and a
       diff that only edits a skill or agent prompt isn't docs-only. *Verify:* `run_review_evals.py`, one repo per rule,
       both directions.
-- [ ] A lens with no report, an older report, a report that names no changed file, or "clean" with nothing read can't
+- [x] A lens with no report, an older report, a report that names no changed file, or "clean" with nothing read can't
       produce a clean verdict. *Verify:* `run_review_evals.py`, one per case, paired with the report that passes.
-- [ ] "Toolchain absent" clears only when this machine lacks it, and still leaves the PR a draft; a docs-only diff on that
+- [x] "Toolchain absent" clears only when this machine lacks it, and still leaves the PR a draft; a docs-only diff on that
       machine leaves nothing. *Verify:* `run_review_evals.py`, both hosts.
-- [ ] Every finding today's skip-audit and reviewer fixtures expect is still raised by the new stage. *Verify:* each old
+- [x] Every finding today's skip-audit and reviewer fixtures expect is still raised by the new stage. *Verify:* each old
       skip-audit case is run through `review.py` and its verdict asserted; the old security and accessibility fixtures are
       run live through their new lenses, recorded and scored.
-- [ ] On a built page that drifted from its approved prototype, the design lens reports the drift. A small uncovered state
+- [x] On a built page that drifted from its approved prototype, the design lens reports the drift. A small uncovered state
       gets a real review. A layout change, and an added step that leaves the layout alone, each come back as a question with
       a picture. A page that matches passes. *Verify:* live runs on five fixture builds, recorded and scored.
-- [ ] The verdict refuses a layout or flow change with no question, a question with no picture, and a visible change with no frame,
+- [x] The verdict refuses a layout or flow change with no question, a question with no picture, and a visible change with no frame,
       in `Mode: tiny` too. *Verify:* `run_review_evals.py`.
-- [ ] A lens a profile adds runs and appears in the verdict; forgetting to ask the profile is refused. *Verify:* a fixture
+- [x] A lens a profile adds runs and appears in the verdict; forgetting to ask the profile is refused. *Verify:* a fixture
       profile with one extra lens, run live once, and `run_review_evals.py`.
-- [ ] After a fix, only the lenses whose files changed run again, on what changed; the others carry over, and a rebase that
+- [x] After a fix, only the lenses whose files changed run again, on what changed; the others carry over, and a rebase that
       touched none of this branch's files re-runs nothing. *Verify:* `run_review_evals.py`.
-- [ ] The verdict shows at most 5 nits and says how many it left out. *Verify:* `run_review_evals.py`.
-- [ ] A finding about the project's own rules says to fix the project's docs, and the plugin text gives no example rule.
+- [x] The verdict shows at most 5 nits and says how many it left out. *Verify:* `run_review_evals.py`.
+- [x] A finding about the project's own rules says to fix the project's docs, and the plugin text gives no example rule.
       *Verify:* `run_review_evals.py`.
-- [ ] Ship files every open review item into the draft PR in one call, and a clean review files none. Ship-spike runs the
+- [x] Ship files every open review item into the draft PR in one call, and a clean review files none. Ship-spike runs the
       same stage and stops to ask instead. *Verify:* `run_review_evals.py` runs both skills' own shell blocks.
-- [ ] No shipped file still sends anyone to a skill, agent or script this removes. *Verify:* `run_review_evals.py` searches
+- [x] No shipped file still sends anyone to a skill, agent or script this removes. *Verify:* `run_review_evals.py` searches
       the shipped tree, and fails on a planted mention.
-- [ ] Every skill that names a reviewer agent names one that exists. *Verify:* `run_review_evals.py` checks each `agent:`
+- [x] Every skill that names a reviewer agent names one that exists. *Verify:* `run_review_evals.py` checks each `agent:`
       line against `agents/`.
-- [ ] The PR lists every check that moved and where it went, and the net line change for the plugin and for evals
+- [x] The PR lists every check that moved and where it went, and the net line change for the plugin and for evals
       separately, with the plugin smaller. *Verify:* the PR body.
 
 ### Assumptions
 
 - **MEDIUM** · A subagent can run the bundled reviewers. Tested today for `/security-review`: it ran and spawned its own
   readers, but its own commands found nothing to read until it was told the files, so the job names them.
-  `/code-review` is still being tested. If it flips: the main session calls it, and only the job text changes.
+  `/code-review` ran too, on two fixture changes: it found both planted bugs and passed the sound one.
 - **MEDIUM** · The bundled `/security-review` covers what flow's did. Phase 0 measured 5 of 5 planted flaws. Today it dropped
-  three real ones because nothing called the new code yet, so the job asks for those back as nits. The old
-  fixture's two flaws are the replay. If it flips: the lens becomes flow's own short prompt, same report.
+  three real ones because nothing called the new code yet, so the job asks for those back. The replay of the old
+  fixture's two flaws brings both back. If it flips: the lens becomes flow's own short prompt, same report.
 - **MEDIUM** · The bundled `/code-review` replaces the staff engineer's diff read. Phase 0 measured 10 of 10 planted defects.
   If it flips: the fallback job, a fresh read, becomes the default.
 - **HIGH** · Report files are as honest as today's findings buffer: the agent that writes one could lie. The check
@@ -146,6 +146,10 @@ would make this diff too big to review whole. `CLAUDE.md`'s layout table (rows l
   the stage works on a host with no agent registry, and here, where a new agent isn't registered until it ships.
 - The lenses read committed code. Ship commits the build before the stage instead of after it, so "which code was read"
   is always a commit.
+
+- A state in the design report can share a finding with others, if the finding names each one. The first live reads did this and
+  were thrown out.
+- A plan reader holds a plan up only for a choice the plan leaves open and that would cost a rebuild.
 
 ## Open questions
 
