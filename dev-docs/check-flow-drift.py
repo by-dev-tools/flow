@@ -161,7 +161,9 @@ def selftest():
         commit("README.md")
         merged = commit(f"{PLUGIN}/d", "A merged\u2028change (#7)")      # not a line break to git
         followed = commit("w", "Follow up (#7) (#17)")
-        commit("v", "Someone else's number (#7)")
+        commit("v", "The same number, later (#7)")      # taking this one out conflicts
+        commit("v")
+        commit("u", "The same number again (#7)")       # and this one gives another tree
         commit("z", "Changed again since (#8)")
         commit("z")
         # Six plugin commits, each followed by a docs commit that must not count.

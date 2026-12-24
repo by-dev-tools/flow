@@ -432,11 +432,18 @@ def test_registry_entry_is_the_one_for_this_checkout():
             check(bool(calls), f"{name}: the hook never ran")
         scoped = {"user": _entry(a, "user"), "project": _entry(b, "project", root),
                   "local": _entry(c, "local", root)}
+        # The hook carries its own copy of the rule, so it is asked too.
+        parser = re.search(r"^_registry_field\(\) \{.*?^\}", HOOK.read_text(encoding="utf-8"), re.M | re.S).group()
+        ask = lambda: subprocess.run(  # noqa: E731
+            ["bash", "-c", parser + "\n_registry_field gitCommitSha"], cwd=root, capture_output=True, text=True,
+            env={**os.environ, "_reg": str(w.home / ".claude/plugins/installed_plugins.json")}).stdout.strip()
         for order in itertools.permutations(scoped):
             reg(*(scoped[k] for k in order))
+            check(ask() == c, f"the hook: local wins in order {order}, got {ask()}")
             got = _engine.read_installed(w.home, root).get("git_sha")
             check(got == c, f"local wins over project and user in order {order}, got {got}")
         reg(scoped["user"], scoped["project"])
+        check(ask() == b, f"the hook: project wins over user, got {ask()}")
         check(_engine.read_installed(w.home, root).get("git_sha") == b, "project wins over user")
         reg(stale)
         d, out = both(w.home, root)
