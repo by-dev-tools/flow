@@ -117,7 +117,7 @@ Step 1.0 list of steps it assumed had run, which gated nothing.
   random name is kept in `.git`. The same for words that settle a leaked key: "at least two words", "used once" and "one place" each
   let something through, and "said after they were asked" needed none of them.
 - **I went past the stage's own limit of three rounds and didn't say so.** Blockers per round, with repeats across readers: 10, 7, 10, 11,
-  2, 2, 2, then one last read. The first four weren't converging, and that was the moment to stop and tell the person. I kept patching
+  2, 2, 2, then none in the last read. The first four weren't converging, and that was the moment to stop and tell the person. I kept patching
   until the orchestrator asked. What brought the count down was replacing two designs, not another round. The limit is a sentence, and
   the agent who wrote it still ran past it.
 - **A file name can be an instruction to git.** `:!evil.py` tells `git diff` to leave out `evil.py`, however well it is quoted.
@@ -126,8 +126,11 @@ Step 1.0 list of steps it assumed had run, which gated nothing.
 
 - Fold the three classifiers into `diff_scope.py`; shrink `audit-coverage` and `manifest-triage.py`.
 - The visual history page counts as ship's own file, so nobody reads its HTML for security.
-- A leaked key can still be lost when a reader wraps its line in two, or when its commit is amended away before `pick` or the verdict has
-  run once. Ship and `/flow:review` both say to run the verdict first.
+- Left by the last read, all in how `review.py` remembers a leaked key, all needing odd wording or an odd order: (1) a key filed as a nit
+  with words after `needs: secret rotation`, or with that on a second line, isn't asked about; (2) a new key passes as a settled one when
+  the finding shortens its file's path and repeats the same words; (3) a key is lost when its commit is amended away before `pick` or the
+  verdict has run once, or when the stage file is lost too; (4) a settled key is sometimes asked about twice.
+- `pick --also <lens>` is forgotten when that same call stops to ask about the profile, so it has to be named again.
 - If someone publishes the reports folder by hand, its name is no secret, and a later branch could commit a report there.
 - Ship's other scripts still fall back to `plugins/flow/…` in the current folder (FB-0142's class).
 - A layout question in a draft PR points at a picture on the author's machine. Ship's picture hand-off should publish it.

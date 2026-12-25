@@ -2,7 +2,7 @@
 
 Branch: conductor/phase-5-review-placement
 Deliverable: a PR
-Next: review this branch with the working tree's own stage, then ship
+Next: the person merges the PR
 
 ## Approvals
 
@@ -132,7 +132,7 @@ would make this diff too big to review whole. `CLAUDE.md`'s layout table (rows l
 - [x] ship-spike runs `typecheckCmd` whether or not the review led to a fix. *Verify:* `run_review_evals.py`.
 - [x] After three rounds that aren't clean, the review stops and hands over what is left. *Verify:* read `skills/review/SKILL.md`; this
       cap is a sentence, not code.
-- [ ] The PR lists every check that moved and where it went, and the net line change for the plugin and for evals
+- [x] The PR lists every check that moved and where it went, and the net line change for the plugin and for evals
       separately, with the plugin smaller. *Verify:* the PR body.
 
 ### Assumptions
@@ -174,6 +174,14 @@ would make this diff too big to review whole. `CLAUDE.md`'s layout table (rows l
 | plan | fresh read | pass | 9cd827e | two readers who didn't write it, in the rows below |
 | plan | plan critic | pass | 9cd827e | `/flow:critique-plan`: 4 blockers, 2 follow-ups; all six folded in |
 | plan | auditor | pass | 9cd827e | `/flow:audit-plan`: 2 assumptions; both re-rated with what was measured |
+| build | tests | pass | 69b106e | all 63 eval suites green, run by hand; flow.config.json has no preflightCmd |
+| review | correctness | pass | 69b106e | a fresh reader; no blockers, 5 nits listed under Follow-ups in the history entry |
+| review | security | pass | 69b106e | a fresh reader; no blockers, 3 nits |
+| review | plan match | pass | 69b106e | a fresh reader; no blockers, 1 nit |
+| review | coverage | not needed | 69b106e | stopped at two passes, the limit the brief set; the second's six findings are answered, and it hasn't read the code since |
+| review | accessibility | not needed | 69b106e | no file with an accessibility surface changed |
+| review | design | not needed | 69b106e | no UI/asset files in the diff: not visually significant |
+| verify | behavior | not needed | 69b106e | platform is library, so there is nothing to run |
 
 ## Decisions
 
