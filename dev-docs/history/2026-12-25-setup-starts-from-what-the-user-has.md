@@ -54,4 +54,7 @@ the first thing the work pilot meets.
 - **`/flow:orchestrate` searches a history that may not be kept** for `**Closes:**` lines, and never resolves the slot. Left because Phase 3 is editing
   that file. `/flow:retro` and `docs/workflow.md` also say only a history entry closes an item. Surfaces when:
   `plugins/flow/skills/orchestrate/SKILL.md`, `plugins/flow/skills/retro/SKILL.md`, `plugins/flow/docs/workflow.md`.
+- **Two small rough edges in `profile.py`.** An unclear `keep:` line is reported without showing which line flow read. In a repo whose name
+  contains a word such as "playbook", adding a note under the untouched "no UI" design line makes `check` call it broken. Both ask too much
+  instead of guessing. Left because another code change needs another review round. Surfaces when: `plugins/flow/lib/profile.py`.
 - **Only a profile can skip history or feedback.** A repo with a `flow.config.json` can't. Nobody has asked.
