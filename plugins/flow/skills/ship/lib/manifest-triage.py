@@ -163,7 +163,7 @@ ATTEMPTED_MARKER = "already-attempted"
 # set, and "waive and ship as-is" is never offered — because it would be a lie,
 # the PR stays a draft either way. SKILL.md:308,310 is unqualified: no
 # merge-ready PR on a non-PASS build.
-CHECK_ONLY = frozenset({"verify-build", "toolchain", "ci-failing", "ci-pending", "ci-unknown"})
+CHECK_ONLY = frozenset({"verify-build", "toolchain", "unread", "ci-failing", "ci-pending", "ci-unknown"})
 
 # Everything kind-specific in ONE record per kind, so adding a kind is one edit
 # and a missing field is visible at a glance (every read site is a .get() with a
@@ -244,6 +244,15 @@ KIND_COPY: dict[str, dict[str, str]] = {
         "needs_you": "Tell me how to settle it, or tell me to ship without it.",
         "waive_cost": "this merges with that review item still open",
         "why": "I fixed what had one clear answer, and this did not",
+    },
+    "unread": {
+        "clears_when": "run /flow:review where a fresh reader can start, and see this check get a result",
+        "means": "Nobody has run this check on the code as it is now, so whatever it looks for could be in there.",
+        "needs_you": "Open a new agent session on this branch to run it, or merge without it yourself.",
+        "why": "nobody has checked this code for it",
+        "then": "Once the check has a result I file what it found, and the PR becomes ready when nothing is open.",
+        "check_only_option": ("say \"merge anyway\". I quote you in the feature record, the PR stays a draft that says what is "
+                             "unread, and you mark it ready and merge it yourself"),
     },
     "design": {
         "clears_when": "record the answer, run the design lens again and see this item gone",
@@ -884,6 +893,7 @@ NEXT_MOVE = {
     "a11y": ("letting me draft a fix that works by keyboard and screen reader", "medium"),
     "coverage": ("letting me draft the missing line for you to approve", "medium"),
     "vacuous-criterion": ("letting me draft a line somebody can check", "medium"),
+    "unread": ("running it first", "high"),
     "review": ("letting me draft a fix for you to approve", "medium"),
     "design": ("following the project's design rules here", "medium"),
     "secret rotation": ("replacing it at the service it belongs to, now", "high"),
@@ -916,13 +926,27 @@ def as_ask(e: dict[str, Any]) -> dict[str, str]:
             "because": because, "answer": answer}
 
 
+def unread_ask(unread: list[dict[str, Any]]) -> dict[str, str]:
+    """One ask for every check with no result. "ship" isn't an answer to it: that settles a finding, and there is none."""
+    names = [(re.match(r"The (.+?) check has", e["finding"]) or [None, "one check"])[1] for e in unread]
+    if set(names) <= {"tests", "behavior", "profile"}:      # nothing a second reader would do
+        return {"ask": "Merge this before its checks have run?", "recommend": "running them first", "confidence": "high",
+                "because": f"there is no result for this code yet from: {', '.join(names)}",
+                "answer": 'Reply "yes" and I try them again, or "merge anyway" to skip that.'}
+    return {"ask": "Merge this without a second reader?", "recommend": "getting one first", "confidence": "high",
+            "because": f"nobody has checked this code fresh for: {', '.join(names)}",
+            "answer": 'Reply "merge anyway" to skip that, or open a new agent session on this branch and say "Review this".'}
+
+
 def open_asks(result: dict[str, Any]) -> list[dict[str, str]]:
-    """Every open item as an ask: what can be answered now, then what needs the person elsewhere.
+    """Every open item as an ask: whether to go on unread, then what can be answered now, then what needs the person elsewhere.
 
     A leftover `auto` item is shown too. It means the attempt was skipped, and an item nobody sees is the failure this
     exists to prevent."""
-    residual = result.get("residual", [])
-    return [as_ask(e) for e in residual if e["class"] != "blocked"] + [as_ask(e) for e in residual if e["class"] == "blocked"]
+    unread = [e for e in result.get("residual", []) if e["kind"] == "unread"]
+    rest = [e for e in result.get("residual", []) if e["kind"] != "unread"]
+    return ([unread_ask(unread)] if unread else []) + [as_ask(e) for e in rest if e["class"] != "blocked"] + \
+        [as_ask(e) for e in rest if e["class"] == "blocked"]
 
 
 # --------------------------------------------------------------------------

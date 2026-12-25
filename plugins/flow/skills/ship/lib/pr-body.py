@@ -18,7 +18,8 @@ The agent writes the input, a JSON file:
   verify      how a person can check it by hand, for that case
 
 What is open comes from triage, not from the input, and only this script writes "safe to merge": when triage has nothing open,
-the checks passed, and the review is clean or the person answered everything in it. A spike's PR isn't held by triage: it asks
+the checks passed, and the review is clean or the person answered everything it found. A check nobody ran can't be answered:
+the PR stays a draft, whoever says "merge anyway". A spike's PR isn't held by triage: it asks
 its own question first. The step table is copied from the feature record.
 
 Exit 1 means the input breaks a rule; 2 means something this needs couldn't be read. Stdlib only, Python 3.7+.

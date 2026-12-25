@@ -226,30 +226,52 @@ def refused(w):
 
 
 def unreviewed(tmp):
-    """Code nobody reviewed is never safe to merge, and a person can still be asked about it."""
-    w = Ship(tmp, {"src/app.py": "a = 2\n"})
+    """Code nobody read is never safe to merge, whoever says so. What a reader found can be answered, and then it is."""
+    w = Ship(tmp, {"src/app.py": "a = 2\n", "flow.config.json": '{"platform": "library"}\n'})
     w.fresh()
+    review, live = FLOW / "skills/review/lib/review.py", w.base / "answered.md"
+    manifest = Path(w.run(TRIAGE, "manifest-path", "--branch", "feat/a")[1])
     for cmd in ("body", "handoff"):
         rc, out = w.say(cmd)
         check(f"unreviewed-{cmd}-is-refused", rc == 1 and "can't say it is safe to merge" in out, out[:300])
-    rc, out = w.say("body", ask="Merge this without a second reader?", recommend="getting one first", answer='Reply "merge anyway" to skip that.')
-    # "ship" is an answer every open review item offers, so it has to lead somewhere.
-    manifest = Path(w.run(TRIAGE, "manifest-path", "--branch", "feat/a")[1])
-    w.run(FLOW / "skills/review/lib/review.py", "verdict", "--manifest", manifest)
-    filed = re.findall(r"^- \[([\w-]+)\] (.+?) — needs:", manifest.read_text(encoding="utf-8"), re.M)
-    check("the-review-files-what-is-open", len(filed) >= 2, manifest.read_text(encoding="utf-8"))
-    for n, (kind, finding) in enumerate(filed):
-        if n == len(filed) - 1:
-            rc, out = w.say("body")
-            check("one-answer-short-is-still-a-draft", rc == 0 and "This is a draft" in out and "safe to merge" not in out.lower(), out[:500])
-        (w.at / ".flow/f.txt").write_text(finding, encoding="utf-8")
-        w.run(TRIAGE, "waive", "--branch", "feat/a", "--kind", kind, "--finding-file", w.at / ".flow/f.txt")
-    rc, out = w.say("body")
-    live = w.base / "answered.md"
+
+    def file_and_answer():
+        """What ship does: file what the review has open. Then the person says "ship" to every line of it."""
+        manifest.write_text("", encoding="utf-8")
+        w.run(review, "verdict", "--manifest", manifest)
+        filed = re.findall(r"^- \[([\w-]+)\] (.+?) — needs:", manifest.read_text(encoding="utf-8"), re.M)
+        before = w.say("body")[1]
+        for kind, finding in filed:
+            (w.at / ".flow/f.txt").write_text(finding, encoding="utf-8")
+            w.run(TRIAGE, "waive", "--branch", "feat/a", "--kind", kind, "--finding-file", w.at / ".flow/f.txt")
+        return [kind for kind, _ in filed], before, w.say("body"), w.say("handoff")
+
+    kinds, before, (rc, out), (handed, said) = file_and_answer()
+    first = ASK.asks_in(said)
+    check("nobody-read-it", kinds == ["unread", "unread"], kinds)
+    for name, text in (("the-body", before_fold(out)), ("the-handoff", said)):
+        check(f"{name}-asks-that-first", ASK.asks_in(text)[0].startswith("**Merge this without a second reader?** I recommend getting one first (high)")
+              and "correctness, security" in ASK.asks_in(text)[0] and 'Reply "merge anyway"' in text and '"ship"' not in ASK.asks_in(text)[0], text)
+    check("no-answer-makes-unread-code-safe", rc == handed == 0 and len(first) == 1 and "This is a draft" in out and "stays a draft" in said
+          and not any(w in (out + said).lower() for w in ("nothing, safe to merge", "ready to merge:", "review clean", "answered by you")), out[:600])
+    # The loop page shows the same question, and says what follows the reply.
+    page = (FLOW / "skills/flow/SKILL.md").read_text(encoding="utf-8")
+    asked = first[0].split("fresh for: ")[0]
+    check("the-loop-page-shows-that-ask", asked in page and first[0].split(". Reply ")[1] in page and 'On "merge anyway", quote it under Decisions' in page
+          and "they mark it ready and merge it themselves" in page, first)
+
+    # Now two readers read it, and one has a question.
+    w.run(review, "pick")
+    for lens, report in (("security", "result: clean\nread: src/app.py\n"),
+                         ("correctness", "result: findings\nread: src/app.py\n- QUESTION · src/app.py:1 · is 2 right? needs: design decision · yes, medium\n")):
+        job = next(w.at.glob(f".flow/review/*/{lens}.job.md")).read_text(encoding="utf-8")
+        Path(re.search(r"^Write `([^`]+)`", job, re.M).group(1)).write_text(report, encoding="utf-8")
+    kinds, before, (rc, out), handed = file_and_answer()
+    check("one-question-is-a-draft", kinds == ["review"] and "This is a draft" in before and 'or "ship"' in before_fold(before), (kinds, before[:500]))
     live.write_text(out, encoding="utf-8")
-    check("answered-everywhere-is-ready", rc == 0 and "Nothing, safe to merge" in out and f"{len(filed)} waived by you" in out
-          and "Review clean" not in out and "answered by you" in out and w.say("handoff")[0] == 0, out[:700])
-    # The answers were about that code. Docs don't undo them, and code nobody has read does.
+    check("answered-everywhere-is-ready", rc == 0 and "Nothing, safe to merge" in out and "1 waived by you" in out and "Review clean" not in out
+          and "answered by you" in out and handed[0] == 0, out[:700])
+    # The answer was about that code. Docs don't undo it, and code nobody has read does.
     for name, change, safe in (("a-docs-commit", {"docs/more.md": "x\n"}, True), ("new-code", {"src/app.py": "a = 3\n"}, False)):
         commit(w.at, change, name)
         w.push()
@@ -257,18 +279,8 @@ def unreviewed(tmp):
         rc, out = w.say("body", "--pr-body", live)
         handed = w.say("handoff", "--pr-body", live)
         check(f"answers-after-{name}", ("safe to merge.**" in out) == safe and (handed[0] == 0) == safe, (out[:500], handed))
-    manifest.with_name("ship-state-feat-a.json").unlink()
-    w.fresh()
-    check("and-only-while-the-answers-are-there", w.say("body")[0] == 1)
-    rc, out = w.say("body", ask="Merge this without a second reader?", recommend="getting one first", answer='Reply "merge anyway" to skip that.')
-    check("unreviewed-can-still-ask", rc == 0 and "<summary>Review: " in out and "Review clean" not in out and "safe to merge" not in out.lower(), out[:500])
-    # The loop page's own ask and what follows the reply. What the review files keeps the PR a draft all the while.
-    page = (FLOW / "skills/flow/SKILL.md").read_text(encoding="utf-8")
-    check("the-loop-page-offers-it-and-says-what-happens", 'Reply "merge anyway" to skip that' in page and 'On "merge anyway", quote it under Decisions' in page
-          and "they mark it ready and merge it themselves" in page)
-    w.run(FLOW / "skills/review/lib/review.py", "verdict", "--manifest", manifest)
-    rc, out = w.say("body", ask="Merge this without a second reader?", recommend="getting one first", answer='Reply "merge anyway" to skip that.')
-    check("and-the-PR-stays-a-draft", rc == 0 and "This is a draft" in out and "safe to merge" not in out.lower() and "Review clean" not in out, out[:500])
+    kinds, before, (rc, out), handed = file_and_answer()
+    check("and-that-is-unread-again", "unread" in kinds and "This is a draft" in out and "Nothing, safe" not in out, (kinds, out[:500]))
 
 
 def readers(w, draft):

@@ -243,6 +243,19 @@ def standing(tmp):
     w2 = none.run(ASK_PY, "waiting")[1]
     check("no-record-on-an-odd-branch-either", "not checked" in w2, w2)
     check("a-branch's-name-can't-leave-its-code-span", "check `a<b>'c`" in ASK.waits("a<b>`c", "Next: the person decides\n")[0][1])
+    # A repo nobody has set up, and one that never fetched: the first question it raises still goes out.
+    new = Asker(tmp + "/new", home=False)
+    git(none.at, "update-ref", "-d", "refs/remotes/origin/main")
+    w.record("waiting for Sam: sign the form")
+    git(w.at, "update-ref", "-d", "refs/remotes/origin/main")
+    f = tmp + "/decision.json"
+    Path(f).write_text(json.dumps({"title": ONE["ask"], "recommendation": "keeping it", "confidence": "high", "justification": "it is used",
+                                   "originating_session": "s-1"}))
+    for name, repo, extra in (("not-set-up", new, []), ("never-fetched", w, ["--all"])):
+        for how, got in (("render", repo.run(ASK_PY, "render", *extra, data=ONE)),
+                         ("gate", repo.run(SKILLS / "gate/lib/gate-classify.py", "format", "--decision-file", f))):
+            check(f"the-ask-goes-out-{name}-{how}", got[0] == 0 and ASK.asks_in(got[1])[0].startswith(f"**{ONE['ask']}**") and "not checked, because" in got[1]
+                  and ASK.problems(got[1]) == [] and "Off the list" not in got[1] and ("- sign the form" in got[1]) == (repo is w), got)
     page = Asker(tmp + "/page", home=False, profile="https://notion.example/acme")
     got = page.run(ASK_PY, "render", data=ONE)
     check("records-on-a-page-must-be-passed", got[0] == 2 and got[1] == "" and "--records" in got[2], got)
@@ -378,6 +391,8 @@ def digest(w):
     out = w.run(ASK_PY, "digest", data={"items": many})[1]
     check("digest-fits-one-screen", tall(out) <= ASK.ROWS and "- 41 running" in out and "- export · waiting on you" in out
           and all(len(ASK.shown(ln)) <= 90 for ln in out.splitlines()), out)
+    out = w.run(ASK_PY, "digest", data={"items": [{"name": f"quiet {i}", "state": "quiet", "since": back(hours=5)} for i in range(30)] + busy(9)})[1]
+    check("what-may-need-you-is-named-past-one-screen", out.count("- quiet ") == 30 and out.count("· quiet 5 h") == 30 and "- 9 running" in out, out)
     check("digest-empty", "**Nothing is in flight.**" in w.run(ASK_PY, "digest", data={"items": []})[1])
     blind = w.run(ASK_PY, "digest", data={"items": [], "gaps": ["the backend"]})[1]
     check("digest-blind-is-not-empty", "couldn't see" in blind and "Nothing is in flight" not in blind, blind)

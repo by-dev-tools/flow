@@ -786,7 +786,7 @@ python3 "$PB" body --ci "$CI" ${PR:+--pr "$PR"} ${OLD:+--pr-body "$OLD"} ${RECOR
   || { echo "⚠️ BLOCKER: the body was refused (reason above). Fix the input; don't write the body by hand." >&2; exit 1; }
 ```
 
-It prints the file it wrote. It refuses to say "safe to merge" unless triage has nothing open, the checks passed, and the review is clean or everything in it was answered by the person. The test plan keeps the renderer's stamp (§7b checks it), an unchecked box is a real gap, and the version rows report without gating (FB-0107). On a project with nothing to run, the test plan's fallback block is expected.
+It prints the file it wrote. It refuses to say "safe to merge" unless triage has nothing open, the checks passed, and the review is clean or the person answered everything it found. A check that never ran has nothing to answer. The test plan keeps the renderer's stamp (§7b checks it), an unchecked box is a real gap, and the version rows report without gating (FB-0107). On a project with nothing to run, the test plan's fallback block is expected.
 
 **LOCAL-ONLY**: `gh pr create --base $BASE_BRANCH --title "<title>" --body-file <the file it printed>` (add `--draft` iff `verdict != READY`; if this PR depends on another open PR its base is *that PR's branch* — see workflow.md § "Stacked PRs"). Keep the title under 50 characters: two lines on a phone. A longer one pushes the picture off the first screen.
 
@@ -1032,6 +1032,8 @@ python3 "$PB" handoff --ci "$CI" --pr "$PR" --pr-body "$FLOW_PR_BODY_FILE" ${REC
 Send what it prints as it is. It asks one thing: the first open item, or the merge when nothing is open. The rest are listed in the PR, or in the message itself when the PR has none of flow's text in it, and each answer brings the next question. The picture, and the "Waiting on you" list from the record, are already in it. When the person answers from another chat (an orchestrator), send it there and set `to` in the input.
 
 The record's `Next` line already holds the question (§6), so it stays on every "Waiting on you" list until it's answered. Push a new one only when the question changed: a push starts the checks again.
+
+**"Merge anyway"** answers only the question about code nobody read. Quote it under Decisions in the record, push, and give them the link. Leave the PR a draft: they mark it ready and merge it themselves.
 
 **When the user answers, resolve it immediately via the Step 7c reconcile fast-path** — apply the answer, record any waiver, recompute, re-render, and `gh pr ready` once the verdict is `READY`. A waiver is honored only on an exact `(kind, finding)` fingerprint match, so the finding text must arrive verbatim — which means it arrives as a **file**, exactly like every other producer (Step 2):
 

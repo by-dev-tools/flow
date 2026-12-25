@@ -195,6 +195,7 @@ TABLE_CASES = [
     # (kind, verb, expected class, note)
     ("visual-deliverable", "re-run", "auto", "the only auto row"),
     ("visual-deliverable", "hand-author", "auto", "authoring is agent work too"),
+    ("unread", "re-run", "ask", "somebody can start a reader; no answer stands in for one"),
     ("review", "re-run", "ask", "the review stage already made its rounds; the entry IS the residue"),
     ("record", "re-run", "ask", "step 6 already ran what it could"),
     ("design", "design decision", "ask", "what people see is the person's to decide"),
@@ -377,6 +378,15 @@ def test_asks() -> None:
         text = asks({"residual": [said]})[0]
         expect_true(f"{kind} · recommends its own next move", default not in text, text)
         expect_true(f"{kind} · offers \"ship\" only when that would work", ('"ship"' in text) == (kind not in TRIAGE.CHECK_ONLY), text)
+    never = lambda *lenses: [{"kind": "unread", "class": "ask", "needs": "re-run", "finding": f"The {n} check has no result for this code: it never ran",  # noqa: E731
+                              "drafted_resolution": "run it again", "waivable": False} for n in lenses]
+    three = asks({"residual": [late, leak] + never("correctness", "behavior")})
+    expect_true("what nobody read is one question, and comes first", len(three) == 3 and three[0].startswith("**Merge this without a second reader?**")
+                and "correctness, behavior" in three[0] and '"merge anyway"' in three[0] and '"ship"' not in three[0] and three[1].startswith("**b.**"), str(three))
+    tools = asks({"residual": never("tests")})[0]
+    expect_true("a check that needs no reader isn't asked as if it did", "second reader" not in tools and '"merge anyway"' in tools, tools)
+    every = asks({"residual": never("tests", "correctness", "security", "accessibility", "design", "behavior", "coverage", "plan match", "profile")})
+    expect("however many there are", len(every), 1)
     said = {}
     for kind in sorted(TRIAGE.KIND_COPY):       # "yes" has to move something, whatever kind it is
         said[kind] = TRIAGE.as_ask({"kind": kind, "class": "ask", "needs": "re-run", "finding": "x", "drafted_resolution": "", "waivable": True})["recommend"]
@@ -1067,9 +1077,9 @@ def test_producer_lines() -> None:
     spec.loader.exec_module(review)
     bug = [("BLOCKER", "a.py:1", "x · y")]
     judged = [(lens, "fail", "e", bug) for lens in review.LENSES] + [("a profile lens", "fail", "e", bug)] + [
-        ("behavior", "unknown", review.toolchain.SKIP_REASON_PREFIX + " it", []),
+        ("security", "unknown", "it never ran", []), ("behavior", "unknown", review.toolchain.SKIP_REASON_PREFIX + " it", []),
         ("behavior", "fail", "e", [("QUESTION", "the plan", 'Declared criterion (too vague): "it works" needs: declare + fence')])]
-    kinds_seen |= {k for k, _, _, _ in review.entries(None, judged)}
+    kinds_seen |= {k for k, _, _, _ in review.entries(judged)}
     expect_true("ship runs that command, and stops when it cannot answer",
                 src.count('review/lib/review.py" verdict ${RECORD:+--record "$RECORD"} --manifest "$MANIFEST"; RC=$?') == 2
                 and src.count("the review could not say what is open (exit $RC). Not a pass; stopping.") == 2, "Steps 2.3 and 7a.5")

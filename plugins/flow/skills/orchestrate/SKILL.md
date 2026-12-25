@@ -128,7 +128,7 @@ python3 "${CLAUDE_PLUGIN_ROOT:-plugins/flow}/lib/sensitive_paths.py" --files-fil
   || echo "⚠️ [orchestrate] the sensitivePaths predicate is NOT available — the gate's stakes axis cannot be computed this session. Reinstall the flow plugin."
 ```
 
-Report `pattern_source` in the ready line. `default` on a project that *believes* it configured the slot is the interesting case, and it is invisible unless you say it.
+Say what `pattern_source` is in a note under your first message. `default` on a project that *believes* it configured the slot is the interesting case, and it is invisible unless you say it.
 
 ## 7. Report ready
 
@@ -143,7 +143,8 @@ python3 "${CLAUDE_PLUGIN_ROOT:-plugins/flow}/skills/gate/lib/gate-classify.py" s
 ```
 
 3. **Ask one thing, and let the list hold the rest.** `/flow:gate` step 4 formats the ask and ends it with everything else that waits on them. They answer here; nobody should have to open a worker's workspace.
-4. **Nothing to ask?** Send the digest from step 8.
+4. **Name every worker that has gone quiet, whatever you're asking.** One that died asked for nothing, so no list has it. Put it in `other_threads`, or in `notes` when `ask.py` writes the message: `importer: quiet for 5 h`.
+5. **Nothing to ask?** Send the digest from step 8. It has a line for each quiet worker.
 
 Add a line for each thing that didn't work: a sweep in step 3 that contradicts the plan, or a backend verb that was missing, so a step didn't run.
 

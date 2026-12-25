@@ -262,9 +262,13 @@ def repo_of(link):
     return re.sub(r"^(?:raw|media)\.githubusercontent\.com/(?:media/)?", "github.com/", link, flags=re.I)
 
 
+def profile_lookup():
+    return load("flow_profile", HERE.parents[2] / "lib" / "profile.py")
+
+
 def home():
     """Where this repo's docs live: ("repo", its address), ("page", link), ("folder", path) or ("none", "")."""
-    profile = load("flow_profile", HERE.parents[2] / "lib" / "profile.py")
+    profile = profile_lookup()
     remote = profile.normalize_remote(git("remote", "get-url", "origin"))
     if (RECORD.root() / "flow.config.json").is_file():
         return "repo", remote, remote
@@ -356,7 +360,8 @@ def waits(name, record):
 
 
 def standing(args):
-    """(this branch's waits, every other record's, why the records couldn't be read or None)."""
+    """(this branch's waits, every other record's, why some records couldn't be read or None). Only records the caller can
+    pass in are an error: a repo nobody has set up has none to pass, and its first question has to go out."""
     of = lambda records: [w for name, body in records for w in waits(name, body)]  # noqa: E731
     if args.records:
         try:
@@ -365,14 +370,16 @@ def standing(args):
             raise CantAsk(f"a record can't be read: {exc}")
     why = RECORD.follow_profile(args)
     if why:
-        raise CantAsk(f"the standing list can't be read: {why} Then pass each record's text as a file with `--records`")
+        if profile_lookup().find()[0] == "profile":
+            raise CantAsk(f"the standing list can't be read: {why} Then pass each record's text as a file with `--records`")
+        return [], [], "nobody has said where this repo's records go"
     mine = RECORD.record_path(args)
     own = [(RECORD.current_branch(), Path(mine).read_text(encoding="utf-8", errors="replace"))] if mine and os.path.isfile(mine) else []
     if not args.all:
         return of(own), [], None if own else "this branch has no record"
     flying = RECORD.in_flight(args)
     if flying is None:
-        raise CantAsk("the branches can't be listed, so the standing list can't be read. Run `git fetch origin`")
+        return of(own), [], "the other branches can't be listed (`git fetch origin` may fix that)"
     return of(own), of((name, body) for name, body, _ in flying
                        if name not in (RECORD.current_branch(), RECORD.slug(RECORD.current_branch()))), None
 
@@ -389,9 +396,6 @@ def list_lines(args, asked="", asked_next=False, also=(), most=ITEM_MAX):
     what else is open and written down nowhere the person can see."""
     own, others, why = standing(args)
     also = [f"- {clip(t, most)}" for t in also]
-    if why:
-        return ([f"{LIST}**", *also, f"- anything else: not checked, because {why}"] if also else
-                [f"{LIST}:** not checked, because {why}."]), lambda: None
     items = own + others
     memo = scratch("waiting.json")
     # Another branch, or other records, is another list. Comparing them would call open items gone.
@@ -406,8 +410,12 @@ def list_lines(args, asked="", asked_next=False, also=(), most=ITEM_MAX):
     gone = [clip(w, most) for w in was if isinstance(w, str) and w not in now]
     rest = [w for n, w in enumerate(items) if not (asked and same(asked, w[1]) or asked_next and n < len(own) and w[2])]
     names = {who for who, _, _ in items if who}
-    if rest or also:
-        out = [f"{LIST}**", *also] + [f"- {who}: {clip(what, most)}" if len(names) > 1 and who else f"- {clip(what, most)}" for who, what, _ in rest]
+    lines = also + [f"- {who}: {clip(what, most)}" if len(names) > 1 and who else f"- {clip(what, most)}" for who, what, _ in rest]
+    if why:     # what left the list can't be told from what couldn't be read, so neither is said nor remembered
+        return ([f"{LIST}**", *lines, f"- anything else: not checked, because {why}"] if lines else
+                [f"{LIST}:** not checked, because {why}."]), lambda: None
+    if lines:
+        out = [f"{LIST}**", *lines]
     else:
         out = [f"{LIST}:** {'only the question above' if asked else 'nothing'}."]
     return (out + ([f"Off the list: {'; '.join(gone)}."] if gone else []),

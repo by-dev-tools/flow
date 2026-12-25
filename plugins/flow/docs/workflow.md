@@ -412,7 +412,7 @@ Claude comes here from Step 8 on its own when the record's deliverable is a pull
 
 The PR body leads with the decision, because it is read on a phone. `skills/ship/lib/pr-body.py` writes all of it:
 
-1. **`## What you need to decide`**: one ask, or `Nothing, safe to merge.` when triage has nothing open, CI passes, and the review is clean or everything in it was answered by the person. The agent can't write those words itself. A draft lists what it needs instead, numbered.
+1. **`## What you need to decide`**: one ask, or `Nothing, safe to merge.` when triage has nothing open, CI passes, and the review is clean or the person answered everything it found. A check that never ran has nothing to answer, so that PR stays a draft. The agent can't write those words itself. A draft lists what it needs instead, numbered.
 2. **The picture**, when the change has one, linked to the full-size file.
 3. **One folded block** with everything else. Its one visible line is the verdict: `Review clean · CI green · docs-only`.
 

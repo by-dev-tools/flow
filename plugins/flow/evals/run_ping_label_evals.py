@@ -617,6 +617,12 @@ def test_orchestrate() -> None:
     for name, pred in ORCH_PREDICATES.items():
         ok, detail = pred(sec)
         check(f"orch-{name}", ok, detail)
+    # A worker that died asked for nothing, so only the first message can say so, also when it asks something.
+    first = re.search(r"^## 7\. .*?$(.*?)(?=^## )", t, re.M | re.S)
+    first = first.group(1) if first else ""
+    check("first-message-names-quiet-workers", "**Name every worker that has gone quiet, whatever you're asking.**" in first
+          and "`other_threads`" in first and "`notes`" in first, first)
+    check("first-message-has-no-lost-reference", "ready line" not in t and "`pattern_source` is in a note" in t, "")
 
 
 # --------------------------------------------------------------------- SELFTEST

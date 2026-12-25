@@ -395,16 +395,6 @@ def carrying():
         check("and-only-on-what-changed", f"git --literal-pathspecs diff {first[:12]}" in job and "`src/app.py`" in job and "`ui/page.css`" not in job, job)
         check("old-code-is-not-clean", r.verdict()["correctness"] == ("unknown", "the code changed after it ran"), r.out)
 
-        def unread(change=None):
-            """What the verdict files for a lens nobody ran. An answer to it counts only for that exact text."""
-            if change:
-                commit(r.at, change, "next")
-            r.verdict("--list", str(r.dir / "open.md"))
-            return next(ln for ln in (r.dir / "open.md").read_text(encoding="utf-8").splitlines() if "The correctness check" in ln)
-        was = unread()
-        check("a-docs-commit-keeps-an-answer", unread({"dev-docs/history/y.md": "note\n"}) == was, was)
-        check("new-code-needs-a-new-one", unread({PY: "a = 4\n"}) != was, was)
-        check("and-the-same-code-again-doesn't", unread({PY: "a = 3\n"}) == was, was)
         r.report("correctness", "result: clean\nread: src/app.py\n", start=first[:12])
         check("a-second-read-stands-on-the-first", r.verdict()["correctness"][0] == "pass", r.out)
         old = next(r.box.glob("correctness.base-*.md"))
@@ -871,9 +861,9 @@ def shipped():
         def entries():
             return re.findall(r"^- \[([\w-]+)\]", listed.read_text(encoding="utf-8"), re.M) if listed.is_file() else []
         code = sh(r, step2)
-        check("ship-step-2-files-what-nobody-read", code == 0 and set(entries()) == {"review"} and len(entries()) == 4, f"{code} {entries()} {r.out}")
+        check("ship-step-2-files-what-nobody-read", code == 0 and set(entries()) == {"unread"} and len(entries()) == 4, f"{code} {entries()} {r.out}")
         code = sh(r, record_block(ship))
-        check("ship-7a5-the-record-objects-too", "record" in entries() and "review" in entries(), f"{code} {entries()} {r.out}")
+        check("ship-7a5-the-record-objects-too", "record" in entries() and "unread" in entries(), f"{code} {entries()} {r.out}")
         r.read_all()
         r.verdict()
         plan = r.at / "dev-docs/plan/feature.md"
@@ -885,7 +875,7 @@ def shipped():
         check("ship-7a5-read-and-recorded-is-ready", (first, third, entries()) == (0, 0, []), f"{first} {third} {entries()}\n{second}\n{r.out}")
         commit(r.at, {PY: "a = 3\n"}, "a fix after the review")
         sh(r, step7)
-        check("ship-7a5-a-later-fix-is-not", "review" in entries(), r.out)
+        check("ship-7a5-a-later-fix-is-not", "unread" in entries(), r.out)
         git(r.at, "update-ref", "-d", "refs/remotes/origin/main")
         git(r.at, "branch", "-D", "main")
         code = sh(r, step7)

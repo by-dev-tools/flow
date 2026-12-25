@@ -37,7 +37,7 @@ places that ask still differed: each had its own prose copy.
 | A visible change needs something to look at | a walkthrough and a visual-history entry | a decision-size picture beside the record, or the page link under a profile. Missing, it is a draft |
 | Finding text can't break the page | escaped in two places | still `md_safe.py`, one definition |
 | A waiver isn't lost between machines | read back from the PR body | the same section, now inside the fold, and tested there |
-| "Ship it as it is" answers one version of the code | answers never reached the PR body's own verdict | an unread check names the code it hasn't read, so new code needs a new answer. A leaked key can't be answered that way at all, even from an edited PR body |
+| "Ship it as it is" can't cover code nobody read | answers never reached the PR body's own verdict | "ship" settles what a reader found. A check that never ran and a leaked key can't be settled by any answer, even one written into the PR body, so new code is unread again and the PR is a draft |
 | A picture link opens for the reader | an image only when the repo is confirmed public | the same rule. A link that works only on this machine is refused |
 
 ### Design decisions
@@ -71,8 +71,10 @@ places that ask still differed: each had its own prose copy.
 - A rule that lives in prose at seven sites is seven rules. Writing the shape down once, on the loop page, didn't stop the sites
   differing; a script that refuses a bad ask can.
 - Letting an answer count is as risky as refusing it. The first review found that "ship" led nowhere. The fix matched answers by
-  text, and text that never changes ("it never ran") went on answering for code written later. The second review caught that.
-  An answer has to say what it was an answer to.
+  text, and text that never changes ("it never ran") went on answering for code written later. The second review caught that,
+  and the third asked the better question: why can anybody answer for a check that never ran? Now nobody can, which took less
+  code than tying each answer to a version.
+- Three reviews found 11, 4 and 3 blockers. Most of the later ones were in code written to fix the earlier ones.
 - Measure the page someone will read, not the text. The body was short and still started two thirds of the way down a phone.
 
 ### Follow-ups

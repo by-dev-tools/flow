@@ -254,11 +254,6 @@ class Change:
         """The files this branch had changed at `commit`, or None."""
         return between(merge_base(self.scope["base"], commit), commit)
 
-    def version(self, lens):
-        """A short name for the code this lens reads, as committed. It survives a docs commit and a rebase over other files."""
-        ids = {path: about for about, _, path in (e.partition("\t") for e in git("ls-tree", "-rz", "HEAD").split("\0"))}
-        return digest(*(f"{f} {ids.get(f, 'deleted')}" for f in sorted(self.subject(lens))))
-
     def told(self, lens, stage):
         """What this lens's reader checks the code against. A report made against anything else says nothing about this."""
         return digest(stage["extra"].get(lens, ""), *(self.criteria if lens in ("coverage", "plan match") else []),
@@ -832,14 +827,14 @@ def judge_behavior(ch):
     return "fail" if found else "pass", f"/flow:verify-build: {one_line(ran['verdict'], 20)}, {len(ran['frames'])} pictures", found
 
 
-def entries(ch, judged):
-    """The draft-PR entries for everything still open: (kind, verb, text, resolution). An answer counts for its exact text, so an
-    unread lens names the code it hasn't read: "ship" for one version must not cover the next."""
+def entries(judged):
+    """The draft-PR entries for everything still open: (kind, verb, text, resolution). A lens with no result is `unread`, which no
+    answer can clear: "ship" settles what a reader found, never what nobody looked for."""
     for lens, result, evidence, found in judged:
         if result == "unknown" and evidence.startswith(toolchain.SKIP_REASON_PREFIX):
             yield "toolchain", "re-run", "This machine can't build the project, so nothing was run", evidence
         elif result == "unknown":
-            yield "review", "re-run", f"The {lens} check has no result for this code ({ch.version(lens)}): {evidence}", "run it again"
+            yield "unread", "re-run", f"The {lens} check has no result for this code: {evidence}", "run it again"
         for severity, where, text in found:
             verbs = NEEDS.findall(text)
             if severity not in ("BLOCKER", "QUESTION") or severity == "QUESTION" and not verbs:
@@ -854,17 +849,17 @@ def entries(ch, judged):
             yield ("vacuous-criterion" if vague else kind), verb, what if vague else f"{what} ({where})", fix
 
 
-def entry_lines(ch, judged):
-    return [TRIAGE.entry_line(k, n, TRIAGE.clean_text(t), TRIAGE.clean_text(r)) for k, n, t, r in entries(ch, judged)]
+def entry_lines(judged):
+    return [TRIAGE.entry_line(k, n, TRIAGE.clean_text(t), TRIAGE.clean_text(r)) for k, n, t, r in entries(judged)]
 
 
-def file_entries(ch, judged, manifest):
+def file_entries(judged, manifest):
     """Put what is open into the draft PR's list. Lines an earlier run of this stage filed are taken out first."""
     mine = branch_file(FILED)
     old = set(mine.read_text(encoding="utf-8").splitlines()) if mine.is_file() else set()
     path = Path(manifest)
     kept = [ln for ln in (path.read_text(encoding="utf-8").splitlines() if path.is_file() else []) if ln not in old]
-    new = entry_lines(ch, judged)
+    new = entry_lines(judged)
     path.write_text("".join(ln + "\n" for ln in kept + new), encoding="utf-8")
     mine.write_text("\n".join(new), encoding="utf-8")
     print(f"[review] {len(new)} item(s) filed in {path}")
@@ -901,9 +896,9 @@ def cmd_verdict(args):
         cells = (STEP.get(lens, "review"), lens, result, head, evidence)
         print("| " + " | ".join(c.replace("|", "\\|") for c in cells) + " |")
     if args.manifest:
-        file_entries(ch, judged, args.manifest)
+        file_entries(judged, args.manifest)
     if args.list:
-        Path(args.list).write_text("".join(ln + "\n" for ln in entry_lines(ch, judged)), encoding="utf-8")
+        Path(args.list).write_text("".join(ln + "\n" for ln in entry_lines(judged)), encoding="utf-8")
     return 0 if state == "clean" else 3
 
 

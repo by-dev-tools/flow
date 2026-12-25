@@ -138,9 +138,9 @@ Write the parts as JSON and send what `ask.py render <file>` prints; `ask.py --h
 
 For the merge, the first line is **Ready to merge: <what changed>.** and the reply is a link to the pull request. When nobody could read it fresh:
 
-> **Merge this without a second reader?** I recommend getting one first (high), because nobody but me has reviewed it. Reply "merge anyway" to skip that, or open a new agent session on branch `<branch>` and say "Continue <feature>".
+> **Merge this without a second reader?** I recommend getting one first (high), because nobody has checked this code fresh for: <the passes>. Reply "merge anyway" to skip that, or open a new agent session on this branch and say "Review this".
 
-On "merge anyway", quote it under Decisions, leave the `unknown` rows as they are, and give them the link. The pull request stays a draft that doesn't claim a review, so they mark it ready and merge it themselves.
+Ship asks this first when a pass has no result. On "merge anyway", quote it under Decisions, leave the `unknown` rows as they are, and give them the link. The pull request stays a draft that never says it is safe to merge, so they mark it ready and merge it themselves. "Ship" doesn't answer it: that settles something a reader found.
 
 **The list comes from the records.** Put your ask in the record's `Next` line, and anything else you need from a person on its own `Waiting:` line. Push, then stop. Take a line out when it's done, and the next message says so. A list you can't read is reported as "not checked", never as "nothing".
 
