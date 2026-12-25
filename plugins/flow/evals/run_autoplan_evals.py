@@ -649,7 +649,8 @@ def test_readers_follow_the_config() -> None:
             ("one-lens-chosen", {"reviewLenses": ["staff-engineer"]}, craft - {"staff-engineer"}, False),
             ("no-lenses-chosen", {"reviewLenses": []}, craft, False),
             ("a-typo", {"reviewLenses": ["staff-enginer"]}, set(), True),
-            ("not-a-list", {"reviewLenses": "staff-engineer"}, set(), True)):
+            ("not-a-list", {"reviewLenses": "staff-engineer"}, set(), True),
+            ("a-list-inside", {"reviewLenses": [["staff-engineer"], {}]}, set(), True)):
         got, warnings = readers.expected(cfg)
         check(f"readers-{label}", {r[0] for r in got} == set(ROSTER) - off and bool(warnings) == warns, str((got, warnings)))
     with tempfile.TemporaryDirectory() as d:

@@ -186,6 +186,8 @@ would make this diff too big to review whole. `CLAUDE.md`'s layout table (rows l
   were thrown out.
 - The "Done means" lines from the prototype one down came from the two reviews of this branch: the work was there or got fixed,
   the plan hadn't said so. Not newly scoped.
+- A leaked key is kept by the script, per branch, and only the person's own words from this record settle it (`pick --replaced`). Three
+  readers each found another way for a later read to lose it.
 - Coverage was read twice, the limit set for this PR. The second read's six findings are answered above and not read again.
 - The old reviewers read once, because a loop on a reviewer's words can be gamed. The new stage may read up to three times. That is
   safe because each round is a new reader, who reads only what changed and judges again what the last one found.

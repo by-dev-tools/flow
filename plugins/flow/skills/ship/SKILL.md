@@ -167,7 +167,7 @@ Skill("flow:review")
 
 Follow it to its verdict. If the review already ran on this code it is quick: every line says `current`. Fix what it lists under Fix and run it again, up to its three rounds. Leave what it lists under Ask; you file it next. **Never answer one of those yourself, and never drop a lens because you checked by hand.** Only a report for this code counts.
 
-**A secret never leaves this machine.** The build is committed by now, so a later commit that deletes the line still pushes it. If any lens reports one, take it out of every commit that isn't pushed yet, and run the review again on what is left. Its question stays open until the person says the real key was replaced. If you can't take it out, stop and ask instead of pushing.
+**A secret never leaves this machine.** The build is committed by now, so a later commit that deletes the line still pushes it. If any lens reports one, take it out of every commit that isn't pushed yet, and run the review again on what is left. The stage keeps its question open until the person says the real key was replaced. If you can't take it out, stop and ask instead of pushing.
 
 ### 2.3. File what is still open
 

@@ -35,11 +35,12 @@ def expected(cfg):
     if not isinstance(chosen, list):
         warnings.append("reviewLenses is not a list, so all four lenses run")
         chosen = OPTIONAL
-    unknown = sorted(str(c) for c in chosen if c not in OPTIONAL | {"uncommon-care"})
+    chosen = set(map(str, chosen))
+    unknown = sorted(chosen - OPTIONAL - {"uncommon-care"})
     if unknown:
         warnings.append(f"reviewLenses names {', '.join(unknown)}, which flow doesn't have, so all four lenses run")
         chosen = OPTIONAL
-    off = OPTIONAL - set(map(str, chosen)) | (UI_ONLY if cfg.get("uiSurface") is False else set())
+    off = OPTIONAL - chosen | (UI_ONLY if cfg.get("uiSurface") is False else set())
     return [r for r in READERS if r[0] not in off], warnings
 
 

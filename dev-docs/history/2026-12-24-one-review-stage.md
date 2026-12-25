@@ -45,7 +45,7 @@ four lenses that ran after the code was written, and the build was then read by 
 | A docs-only change owes nothing (FB-0121) | the skip audit | `needs()`, before the machine is asked |
 | A spike skips only the craft read (FB-0100) | prose in ship-spike | `needs()`: only `correctness` is left out |
 | No helper runs out of the repo under review (FB-0142) | a two-arm lookup | no lookup: an unset plugin folder is an error |
-| A secret found in review doesn't reach the remote | the review ran before the commit | the build is committed first, so ship and ship-spike take the secret out of the unpushed commits, or stop. The question outlives the deleted line |
+| A secret found in review doesn't reach the remote | the review ran before the commit | the build is committed first, so ship and ship-spike take the secret out of the unpushed commits, or stop. The script keeps the question until the person's own words settle it |
 | A branch can't bring its own proof | the skip audit wanted the current commit named | reports and build checks that are committed are refused |
 | `.flow` links a branch planted are refused (CWE-59) | per writer | `review.py` refuses them; ship-spike's lesson step got its own guard back |
 
@@ -110,6 +110,8 @@ Step 1.0 list of steps it assumed had run, which gated nothing.
 - **The second round found that some of my fixes opened new holes.** To stop ship's own files from aging a review, I had left out
   a whole folder and every web page in a docs folder, so a script placed there was read by nobody. The exception now names the
   exact files ship writes. A second read of only the fixes is where that showed.
+- **What must not be forgotten belongs in the script.** I first told readers to repeat a leaked key. Three reads in a row found another
+  way for the next one to lose it. The script now keeps it.
 - **A file name can be an instruction to git.** `:!evil.py` tells `git diff` to leave out `evil.py`, however well it is quoted.
 
 ### Follow-ups

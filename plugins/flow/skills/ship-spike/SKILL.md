@@ -144,7 +144,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/skills/review/lib/review.py" verdict ${RECORD:+--
 
 **A spike has no draft manifest to carry what is open, so anything but exit 0 stops here.** Fix what one fix settles and run the stage again. For the rest, a lens with no result and a build this machine has no tools to run included, tell the person what is open and let them choose: settle it and run again, or record it as part of the spike's finding. Put their choice in the history entry in their words. Never decide it for them, and never go on without saying so.
 
-**A secret never leaves this machine.** The build is committed by now, so a later commit that deletes the line still pushes it. If any lens reports one, take it out of every commit that isn't pushed yet, and run the review again on what is left. Its question stays open until the person says the real key was replaced. If you can't take it out, stop and ask instead of pushing.
+**A secret never leaves this machine.** The build is committed by now, so a later commit that deletes the line still pushes it. If any lens reports one, take it out of every commit that isn't pushed yet, and run the review again on what is left. The stage keeps its question open until the person says the real key was replaced. If you can't take it out, stop and ask instead of pushing.
 
 Then run the typecheck, whether or not the review led to a fix:
 

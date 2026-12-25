@@ -382,9 +382,10 @@ def check(text, gate, skip=()):
 
 def doc_places(cfg, docs_dir=None):
     """Where docs live. A change there never makes a review old."""
-    skip = {record_dir(cfg)} | {posixpath.normpath(str(cfg.get(s) or default)) for s, default in DOC_SLOTS.items()}
+    places = {s: posixpath.normpath(str(cfg.get(s) or default)) for s, default in DOC_SLOTS.items()}
+    skip = {record_dir(cfg)} | {p for s, p in places.items() if s == "visualHistoryPath" or not p.endswith(".html")}
     # The screenshots ship commits after its reviews sit beside the visual history page.
-    pictures = posixpath.dirname(posixpath.normpath(str(cfg.get("visualHistoryPath") or DOC_SLOTS["visualHistoryPath"])))
+    pictures = posixpath.dirname(places["visualHistoryPath"])
     skip |= {posixpath.join(pictures, d) for d in PICTURES}
     if docs_dir:
         skip.add(os.path.relpath(os.path.realpath(docs_dir), str(root())))

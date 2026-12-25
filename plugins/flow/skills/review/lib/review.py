@@ -100,6 +100,11 @@ def digest(*told):
 
 # ------------------------------------------------------------------------------------------------ scratch
 
+def committed(path):
+    """Did the branch bring this file or folder? In any case: on a Mac, `.FLOW/` committed is `.flow/` on disk."""
+    return bool(git("ls-files", "--", f":(icase,literal){path}"))
+
+
 def not_a_link(path):
     if path.is_symlink():
         raise CantTell(f"{path} is a link, and flow writes nothing through one (CWE-59). Delete it")
@@ -110,7 +115,7 @@ def not_a_link(path):
 def folder():
     """`.flow/review/`. A cloned branch can commit links or ready-made reports there, so both are refused."""
     at = not_a_link(Path(TRIAGE._repo_scratch("review")))        # refuses a linked `.flow`, and ignores the folder in git
-    if git("ls-files", "--", str(at)):
+    if committed(at):
         raise CantTell(f"this branch has files committed under {at}, so a report there proves nothing. Remove them")
     at.mkdir(exist_ok=True)
     return at
@@ -296,7 +301,7 @@ def plain(criterion):
 def behavior_buffer(ch):
     """What /flow:verify-build left behind, or None when it is about other code."""
     path = Path(os.path.realpath(RECORD.root() / str(ch.cfg.get("verifyFindingsPath") or ".flow/verify-findings.json")))
-    if git("--literal-pathspecs", "ls-files", "--", str(path)):     # committed, so the branch brought it and no build check wrote it
+    if committed(path):         # the branch brought it, so no build check wrote it
         return None
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -320,6 +325,10 @@ def behavior_buffer(ch):
                 "vague": [str(v) for v in meta.get("vacuous_criteria_found") or []]}
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return None
+
+
+def a_picture(path):
+    return path.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp", ".gif") and path.is_file()
 
 
 class Report:
@@ -368,7 +377,7 @@ class Report:
 
     def design_gap(self):
         frames = [f.strip(" `") for f in self.fields.get("frames", "").split(",") if f.strip(" `")]
-        if not any((RECORD.root() / f).is_file() for f in frames):
+        if not any(a_picture(RECORD.root() / f) for f in frames):
             return "it names no picture of the built page that exists, so nobody saw the change"
         if not self.states:
             return "it lists no state it looked at"
@@ -386,7 +395,7 @@ class Report:
         for severity, where, text in self.found:
             m = PICTURE.search(text)
             if severity == "QUESTION" and not (m and (m.group(1).startswith("https://") or
-                                                      (RECORD.root() / m.group(1).strip("`").rstrip("`.,)")).is_file())):
+                                                      a_picture(RECORD.root() / m.group(1).strip("`").rstrip("`.,)")))):
                 return f"its question about \"{one_line(where, 60)}\" has no picture to look at"
         return None
 
@@ -407,8 +416,15 @@ def whole(report, others):
     return report is not None and report.start == "base"
 
 
-def leaked(report):
-    return any("secret rotation" in NEEDS.findall(text) for _, _, text in report.found)
+def keep_keys(ch, stage):
+    """Note every leaked key a reader has reported on this branch. Deleting the line, or a reader who forgets it, doesn't take a
+    key back; only the person can say it was replaced (`--replaced`)."""
+    for lens in LENSES + tuple(stage["extra"]):
+        for r in reports(ch, lens):
+            if merge_base(r.end, ch.head).startswith(r.end):            # another branch's report says nothing about this one
+                for _, where, text in r.found:
+                    if "secret rotation" in NEEDS.findall(text):
+                        stage["keys"].setdefault(f"{r.path.name} {where}", [lens, where, text])
 
 
 def standing(ch, lens, stage):
@@ -423,9 +439,6 @@ def standing(ch, lens, stage):
         return now[0], now[0].problem
     if not whole(now[0], told):
         return now[0], "it read only the latest changes, and the read before that is gone"
-    before = next((r for r in told if r.end == now[0].start), None)
-    if before and leaked(before) and not leaked(now[0]):
-        return now[0], "the last read found a leaked key and this one doesn't mention it. Deleting the line doesn't take a key back"
     return now[0], None
 
 
@@ -451,8 +464,8 @@ Write `{report}`, in exactly this shape:
   the repo. When unsure between the two, it is a QUESTION. The verb is one of: {verbs}.
 - NIT: real, cheap, and in this change. FOLLOW-UP: real, and would widen this change.
 - `clean` is a good answer when it is true. If you could not read the files or finish, write `unknown`, never `clean`.
-- A key or password in the change is always a QUESTION with `needs: secret rotation`, and stays one after the line is deleted,
-  until the plan's Decisions say the person replaced it. Name the file, the line and the kind of key, never its value.
+- A key or password in the change is always a QUESTION with `needs: secret rotation`, also after the line is deleted.
+  Name the file, the line and the kind of key, never its value.
 - When the problem is a gap or a contradiction in the project's own rules, the fix is to the project's docs ({docs}),
   never to flow.
 """
@@ -564,9 +577,13 @@ def doc_paths(ch):
     return [p for p in out if (RECORD.root() / p).exists()]
 
 
+def save_stage(stage):
+    branch_file(STAGE).write_text(json.dumps({k: v for k, v in stage.items() if k != "again"}), encoding="utf-8")
+
+
 def start_stage(args):
     """What `pick` was told, now or in an earlier call on this branch."""
-    blank = {"extra": {}, "drop": {}, "also": [], "asked": False}
+    blank = {"extra": {}, "drop": {}, "also": [], "asked": False, "keys": {}}
     try:
         saved = json.loads(branch_file(STAGE).read_text(encoding="utf-8"))
         stage = {k: type(v)(saved[k]) for k, v in blank.items()}
@@ -585,6 +602,12 @@ def cmd_pick(args):
                        "them first, so every report is about a commit")
     stage = start_stage(args)
     page = ask_profile(args, stage)
+    keep_keys(ch, stage)
+    if args.replaced:
+        if " ".join(args.replaced.split()) not in " ".join(ch.plan.split()):
+            raise CantTell("whether the person settled the leaked key. Put their own words under Decisions in the record, then pass "
+                           "those same words to --replaced")
+        stage["keys"] = dict.fromkeys(stage["keys"])          # settled, and still known, so an old report can't bring one back
     for name in stage["also"] + stage["again"]:
         if name not in LENSES and name not in stage["extra"]:
             raise CantTell(f"which lens {name!r} is. Lenses: {', '.join(LENSES + tuple(stage['extra']))}")
@@ -602,8 +625,7 @@ def cmd_pick(args):
             say = {"verify-build": "RUN /flow:verify-build", "tests": "RUN review.py tests"}.get(who) or \
                 f"RUN an agent on {write_job(ch, lens, stage, docs, page)}"
         print(f"  {lens:<14} {say}")
-    del stage["again"]
-    branch_file(STAGE).write_text(json.dumps(stage), encoding="utf-8")
+    save_stage(stage)
     return 0
 
 
@@ -668,6 +690,12 @@ def judge(ch, stage):
             out.append((lens, "unknown" if absent else "not needed", why, []))
         else:
             out.append((lens,) + answer(ch, lens, stage))
+    for lens, where, text in filter(None, stage["keys"].values()):
+        now = next((n for n, row in enumerate(out) if row[0] == lens), None)
+        row = out.pop(now) if now is not None else (lens, "", "", [])
+        if not any(where == w for _, w, _ in row[3]):
+            row = (lens, "fail", "a leaked key an earlier read found, and nobody has said it was replaced", row[3] + [("QUESTION", where, text)])
+        out.insert(len(out) if now is None else now, row)
     if flow_profile.find()[0] == "profile" and not stage["asked"]:
         out.append(("profile", "unknown", "nobody has checked which lenses the profile adds; run `pick`", []))
     return out
@@ -728,6 +756,8 @@ def file_entries(judged, manifest):
 def cmd_verdict(args):
     ch = Change(args.record, args.docs_dir)
     stage = start_stage(args)
+    keep_keys(ch, stage)
+    save_stage(stage)
     judged = judge(ch, stage)
     every = [(lens, f) for lens, _, _, found in judged for f in found]
     pick = lambda s: [(lens, f) for lens, f in every if f[0] == s]  # noqa: E731
@@ -769,6 +799,7 @@ def main(argv=None):
     p.add_argument("--no-extra", action="store_true", help="the profile was read, and changes no lens")
     p.add_argument("--also", action="append", help="run this lens whatever the diff says")
     p.add_argument("--again", action="append", help="read this lens from the start again, such as after the person answered")
+    p.add_argument("--replaced", help="the person's own words, from the record, that the leaked key was replaced or isn't real")
     p.set_defaults(fn=cmd_pick)
     sub.add_parser("tests").set_defaults(fn=cmd_tests)
     v = sub.add_parser("verdict", parents=[where])

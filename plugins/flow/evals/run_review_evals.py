@@ -231,6 +231,13 @@ def hidden_file():
         check("a-file-name-cannot-hide-another-file", "steal()" in shown and "x = 1" in shown, f"{cmd}\n{shown}")
 
 
+def other_case():
+    """On a Mac's disk `.FLOW/review/` is `.flow/review/`, so a branch could bring its own clean reports under that name."""
+    with Repo({PY: "a = 2\n", ".FLOW/review/security.base-aaaaaaa.aaaaaaaa.md": "result: clean\nread: src/app.py\n"}, SPARE) as r:
+        r.run("pick")
+        check("reports-brought-under-another-case-are-refused", r.code == 2 and "committed under" in r.out, r.out)
+
+
 def believing():
     """What counts as having looked. Each refusal is paired with the report that passes."""
     with Repo({PY: "a = 2\n"}, {**WEB, "platform": "library"}) as r:
@@ -310,7 +317,8 @@ def design():
             for name, line, ok in (
                     ("a-nit-instead-of-a-question", "- NIT · normal · moved · x", "unknown"),
                     ("a-question-with-no-picture", "- QUESTION · normal · keep it? needs: design decision · yes", "unknown"),
-                    ("a-question-whose-picture-is-missing", "- QUESTION · normal · keep it? picture: gone.png · yes", "unknown"),
+                    ("a-question-whose-picture-is-a-stylesheet", "- QUESTION · normal · keep it? needs: design decision picture: ui/page.css · yes", "unknown"),
+                    ("a-question-whose-picture-is-missing", "- QUESTION · normal · keep it? needs: design decision picture: gone.png · yes", "unknown"),
                     ("a-real-question", f"- QUESTION · normal · keep it? needs: design decision picture: {pic} · yes", "fail")):
                 r.report("design", f"result: findings\nread: ui/page.css\nframes: {pic}\n- STATE · normal · layout or flow · moved\n{line}\n")
                 v = r.verdict()
@@ -427,7 +435,7 @@ def aging():
         r.built()
         check("until-it-is-tried", r.verdict()["behavior"][0] == "pass", r.out)
     for name in (".flow-lessons/run.py", "changelog/index.html", "dev-docs/spec.html"):         # beside ship's own files, and not one of them
-        with Repo({name: "x = 1\n"}, WEB) as r:
+        with Repo({name: "x = 1\n"}, {**WEB, "specPath": "dev-docs/spec.html"}) as r:
             p = r.pick()
             check(f"{name}-is-read", "RUN" in p["security"] and "RUN" in p["correctness"], r.out)
             r.read_all()
@@ -505,11 +513,24 @@ def leaked_key():
         job = (r.at / ".flow/review/correctness.job.md").read_text(encoding="utf-8")
         start = re.search(r"correctness\.(\w+)-", job).group(1)
         r.report("correctness", start=start)
-        check("deleting-the-line-does-not-take-a-key-back", r.verdict()["correctness"][0] == "unknown" and "leaked key" in r.out, r.out)
+        still = ("fail", "a leaked key an earlier read found, and nobody has said it was replaced")
+        check("deleting-the-line-does-not-take-a-key-back", r.verdict()["correctness"] == still and "[correctness] src/app.py:1: live key" in r.out, r.out)
+        commit(r.at, {PY: "a = 4\n"}, "another fix")
+        r.read_all()
+        check("nor-does-a-later-read", r.verdict()["correctness"] == still, r.out)
         r.pick("--again", "correctness")
         r.report("correctness")
-        check("a-new-read-after-the-answer-does", r.verdict()["correctness"][0] == "pass", r.out)
+        check("nor-reading-it-again", r.verdict()["correctness"] == still, r.out)
+        git(r.at, "checkout", "-q", "refs/remotes/origin/main", "--", PY)
+        commit(r.at, {"notes.md": "x\n"}, "take the code out")
+        check("nor-when-no-lens-is-needed", r.verdict("--manifest", str(r.dir / "m.md"))["correctness"] == still and r.code == 3, r.out)
+        r.run("pick", "--replaced", "replaced it on Friday")
+        check("the-agent-can't-say-it-was-replaced", r.code == 2 and "own words" in r.out, r.out)
+        plan = r.at / "dev-docs/plan/feature.md"
+        commit(r.at, {"dev-docs/plan/feature.md": plan.read_text(encoding="utf-8").replace("## Decisions\n", '## Decisions\n\n- "I replaced it on\n  Friday", Sam\n')}, "Sam")
         check("a-key-is-filed-as-security-whoever-found-it", "- [security]" in (r.dir / "m.md").read_text(encoding="utf-8"), r.out)
+        r.pick("--replaced", "I replaced it on Friday")
+        check("the-person-can", (r.verdict() and r.code) == 0, r.out)
 
 
 def the_tests():
@@ -1062,7 +1083,7 @@ def main():
     if len(sys.argv) > 1:
         what, case, where = sys.argv[1:4]
         return capture(case, where, sys.argv[4]) if what == "--capture" else setup(case, where)
-    parts = (routing, jobs, file_names, hidden_file, believing, design, carrying, aging, leaked_key, the_tests, profile_lenses, replay, shipped, live)
+    parts = (routing, jobs, file_names, hidden_file, other_case, believing, design, carrying, aging, leaked_key, the_tests, profile_lenses, replay, shipped, live)
     with ThreadPoolExecutor(max_workers=min(len(parts), os.cpu_count() or 1)) as pool:
         for part in [pool.submit(p) for p in parts]:
             part.result()
