@@ -177,7 +177,7 @@ def esc(s):
 def verdict_dot(v, self_reported=False):
     # SECURITY: `color` MUST come only from the hardcoded VERDICT_COLOR dict (or the
     # literal fallback) — it is interpolated raw into a style attribute. Never source it
-    # from buffer/metadata fields (that would be a CSS-injection sink). (security review)
+    # from buffer/metadata fields (that would be a CSS-injection sink). (security-review)
     color = VERDICT_COLOR.get(v, "#888")
     if self_reported:
         # A self-reported verdict is not an independent result — render a HOLLOW ring
@@ -331,7 +331,7 @@ def render_vcard(verdict, label, body_html):
     and render_frame_integrity(), which built the identical header markup
     independently before this pass. `label` is escaped HERE, not by the
     caller — the escaping contract lives with the function that emits the
-    HTML, not with each call site's memory to pre-escape (review /
+    HTML, not with each call site's memory to pre-escape (staff-review /
     design-engineer finding: two callers agreed by accident, not by contract).
     `body_html` is pre-built markup and is NOT escaped again."""
     return (
