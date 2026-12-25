@@ -2,7 +2,7 @@
 
 Branch: conductor/phase-3-phone-decisions
 Deliverable: a PR
-Next: building
+Next: waiting for the orchestrator: add the eight lines under Open questions to the plan
 
 ## Approvals
 
@@ -75,4 +75,13 @@ Goal. Ben steers from his phone. Every ask reaches him in one shape he can accep
 
 ## Open questions
 
-None.
+Asked of the orchestrator on 2026-12-25, after the first review. Each is a proposed "Done means" line. The review found the behavior in the build and no line that covers it. "yes" adds all eight.
+
+1. **Spikes.** A spike's PR body and hand-off ask proceed, pivot or abandon first, whatever the checks say, and call it a draft only when it is one. *Verify:* `run_pr_body_evals.py`, scope spike, with checks passing, pending and failing, and with an item left over from an earlier ship.
+2. **Stop hook.** The standing list never decides whether a session may stop, whatever is on it. A real question above the list still does, and a merge request over failing checks is sent back. *Verify:* `run_finish_check_evals.py`. This one changes the build: today a list with something on it counts as waiting, so the hook would weaken every time anything is open.
+3. **Walkthrough.** The PR body no longer names the local walkthrough file; the committed picture replaces it. *Verify:* `run_pr_body_evals.py`, and `verify-build` no longer says otherwise.
+4. **Step table.** Every step row in the record appears in the PR with its result and evidence unchanged, `fail` included, and a missing table is stated. *Verify:* `run_pr_body_evals.py`, a record with a pass and a fail, and one with no table.
+5. **Second write.** Once the checks pass, ship rewrites the live body to ask for the merge. A re-ship takes "safe to merge" down until they pass again. *Verify:* `run_pr_body_evals.py` for both renders, and this PR's own body.
+6. **Digest.** Every state is the orchestrator's own conclusion, and "can't tell" is shown when the evidence doesn't settle it. The old `†` mark for "not reported by the worker" is gone. *Verify:* the orchestrate cases in `run_ask_evals.py`.
+7. **Recommendations.** Each kind of open item asks with its own recommendation, text flow didn't write is never recommended as flow's own, and an item that can't be waived never offers "ship". *Verify:* `run_manifest_triage_evals.py`.
+8. **Autoplan.** When its check stops, it asks the most pressing thing in the one shape and keeps the full list in the record. *Verify:* `run_autoplan_evals.py` and `run_ask_evals.py`.
