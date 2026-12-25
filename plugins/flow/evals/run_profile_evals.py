@@ -486,6 +486,7 @@ def test_trial_replay():
     check("trial/summary-separates-theirs-from-defaults", "From what you gave me" in asks[3] and "Flow's defaults" in asks[3], asks[3])
     order = [setup.index(s) for s in ("python3 P draft", "Do this for every page, new or old", "Save and create nothing before the yes",
                                       "python3 P save")]
+    check("trial/never-writes-over-a-page", "never over a page that is already there" in " ".join(setup.split()))
     check("trial/draft-check-yes-save-in-that-order", order == sorted(order), order)
 
     with World("https://github.com/byamron/flow-setup-trial.git") as w:
