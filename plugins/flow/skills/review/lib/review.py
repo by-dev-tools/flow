@@ -30,7 +30,7 @@ import tempfile
 from collections import Counter
 from functools import lru_cache
 from pathlib import Path
-from typing import NamedTuple
+from typing import NamedTuple, Optional
 
 HERE = Path(__file__).resolve()
 FLOW = HERE.parents[3]
@@ -452,29 +452,30 @@ def whole(report, others):
 
 
 class Key(NamedTuple):
-    """A leaked key a reader reported: which lens, where, what it said, at which commit, how often each quote was in the record when
-    the person was first asked, and the words that settled it."""
+    """A leaked key a reader reported: which lens, where, what it said, at which commit, how often each quote was under Decisions
+    when a verdict first showed it (None until one has), and the words that settled it."""
     lens: str
     where: str
     text: str
     end: str
-    before: dict
+    before: Optional[dict] = None
     words: str = ""
 
 
 def quotes(ch):
-    """{each thing quoted in the record: how often}, a bullet or paragraph at a time, so a stray mark spoils only its own."""
-    return Counter(" ".join(q.split()) for part in re.split(r"\n(?=\s*[-*] |\s*\n)", ch.plan) for q in re.findall(r'["“]([^"”]+)["”]', part))
+    """{each thing quoted under Decisions: how often}, a bullet or paragraph at a time, so a stray mark spoils only its own."""
+    said = "".join(re.findall(r"(?ms)^## Decisions\b(.*?)(?=^## |\Z)", ch.plan))
+    return Counter(" ".join(q.split()) for part in re.split(r"\n(?=\s*[-*] |\s*\n)", said) for q in re.findall(r'["“]([^"”]+)["”]', part))
 
 
 def keep_keys(ch, stage):
-    """Note every leaked key the verdict is about to show. Deleting the line, or a reader who forgets it, doesn't take one back; only the
+    """Note every leaked key a reader has reported, before anything can replace its report. Deleting the line, or a reader who forgets it, doesn't take one back; only the
     person can settle it (`settle`)."""
     for lens in LENSES + tuple(stage["extra"]):
         for r in reports(ch, lens):         # another branch's says nothing here: a commit in this one, and not in what it started from
             ours = merge_base(r.end, ch.head).startswith(r.end) and not merge_base(r.end, ch.base).startswith(r.end)
             if ours or r.path == getattr(standing(ch, lens, stage)[0], "path", None):
-                stage["keys"] += [Key(lens, where, text, r.end, dict(quotes(ch))) for severity, where, text in r.found
+                stage["keys"] += [Key(lens, where, text, r.end) for severity, where, text in r.found
                                   if is_key(severity, text) and not list(same_key(stage, r, (severity, where, text)))]
 
 
@@ -485,14 +486,15 @@ def is_key(severity, text):
 def settle(ch, stage, words, places):
     """The person's words settle the keys named, if they said them after the verdict showed those keys."""
     words, named = " ".join(words.split()), set()
+    asked = [k for k in open_keys(stage) if k.before is not None]
     for place in places:
-        at = {(k.where, k.text) for k in open_keys(stage) if place == k.where or " · " in place and f"{k.where} · {k.text}".startswith(place)}
+        at = {(k.where, k.text) for k in asked if place == k.where or " · " in place and f"{k.where} · {k.text}".startswith(place)}
         if len(at) != 1:
             raise CantTell(f"which one leaked key {place!r} means. Give the start of its line, as the verdict shows it:" +
-                           "".join(sorted(f"\n  {k.where} · {k.text}" for k in open_keys(stage))))
+                           "".join(sorted(f"\n  {k.where} · {k.text}" for k in asked)))
         named |= at
     for n, k in enumerate(stage["keys"]):
-        if not k.words and (k.where, k.text) in named:
+        if k in asked and (k.where, k.text) in named:
             if quotes(ch)[words] <= k.before.get(words, 0):
                 raise CantTell(f"whether the person settled the leaked key at {k.where}. Put what they said since they were asked in quotes "
                                "under Decisions in the record, then pass that whole quote to --replaced")
@@ -500,11 +502,13 @@ def settle(ch, stage, words, places):
 
 
 def same_key(stage, r, finding):
-    """Those already kept that this finding repeats. Once a file it names has changed, it may be another key in the same words."""
+    """Those already kept that this finding repeats. Once the file it names has changed, it may be another key in the same words. If it
+    names none by its full path, any change counts."""
     _, where, text = finding
     for k in stage["keys"]:
         since = between(k.end, r.end) if (k.where, k.text) == (where, text) else None
-        if since is not None and not any(f in f"{where} {text}" for f in since):
+        names = {f for f in r.ch.files if f in f"{where} {text}"}
+        if since is not None and not {f for f in since if f in names or not names and not RECORD.is_doc(f, r.ch.skip)}:
             yield k
 
 
@@ -696,6 +700,7 @@ def cmd_pick(args):
                        "them first, so every report is about a commit")
     stage = start_stage(args)
     page = ask_profile(args, stage)
+    keep_keys(ch, stage)
     if args.replaced:
         if len(args.replaced) < 2:
             raise CantTell("which leaked key those words settle. Name its place too: --replaced \"<their words>\" <file:line>")
@@ -851,6 +856,7 @@ def cmd_verdict(args):
     ch = Change(args.record, args.docs_dir)
     stage = start_stage(args)
     keep_keys(ch, stage)
+    stage["keys"] = [k if k.before is not None else k._replace(before=dict(quotes(ch))) for k in stage["keys"]]
     save_stage(stage)
     judged = judge(ch, stage)
     every = [(lens, f) for lens, _, _, found in judged for f in found]

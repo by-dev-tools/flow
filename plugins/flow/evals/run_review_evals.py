@@ -111,12 +111,12 @@ class Repo:
     def box(self):
         return box(self.at)
 
-    def says(self, lines):
+    def says(self, lines, under="Decisions"):
         """Put what the person said in the record."""
         plan = self.at / "dev-docs/plan/feature.md"
         text = plan.read_text(encoding="utf-8")
         if lines not in text:
-            commit(self.at, {"dev-docs/plan/feature.md": text.replace("## Decisions\n", "## Decisions\n\n" + lines)}, "Sam")
+            commit(self.at, {"dev-docs/plan/feature.md": text.replace(f"## {under}\n", f"## {under}\n\n{lines}")}, "Sam")
 
     def head(self):
         return git(self.at, "rev-parse", "HEAD")
@@ -555,6 +555,7 @@ def aging():
 
 def leaked_key():
     """Whichever lens finds something only the person can do outside this session, one word can't wave it through."""
+    security = lambda *lines, word="findings": r.report("security", f"result: {word}\nread: src/app.py\n" + "".join(lines))  # noqa: E731
     with Repo({PY: "a = 2\n"}, SPARE) as r:
         r.read_all()
         for needs, want in (("needs: rotate the secret", "unknown"), ("needs: secret rotation", "fail")):
@@ -580,9 +581,10 @@ def leaked_key():
         check("a-key-is-filed-as-security-whoever-found-it", "- [security]" in (r.dir / "m.md").read_text(encoding="utf-8"), r.out)
         later = '- a 6" screen\n- "I replaced it on\n  Friday", Sam\n'
         for name, args in (("words-that-aren't-there", ("I swapped it", "src/app.py:1")), ("part-of-a-quote", ("replaced it on Friday", "src/app.py:1")),
-                           ("what-was-said-before", ("yes, build it", "src/app.py:1")), ("no-place", ("I replaced it on Friday",)),
+                           ("another-section", ("ship it now", "src/app.py:1")), ("what-was-said-before", ("yes, build it", "src/app.py:1")), ("no-place", ("I replaced it on Friday",)),
                            ("another-place", ("I replaced it on Friday", "src/app.py:11")), ("half-a-place", ("I replaced it on Friday", "src/app.py"))):
             r.says(later)
+            r.says('- plan revision 1: "ship it now", Sam, 2026-12-25\n', "Approvals")
             r.run("pick", "--replaced", *args)
             check(f"a-key-isn't-settled-by-{name}", r.code == 2 and "settled:" not in r.out and r.verdict()["correctness"] == still, r.out)
         r.pick("--replaced", "I replaced it on Friday", "src/app.py:1")
@@ -590,7 +592,6 @@ def leaked_key():
     with Repo({PY: "a = 2\n"}, SPARE) as r:
         r.read_all()
         ask = "- QUESTION · src/app.py:1 · {} committed needs: secret rotation · yes\n"
-        security = lambda *lines, word="findings": r.report("security", f"result: {word}\nread: src/app.py\n" + "".join(lines))  # noqa: E731
         security(ask.format("live key"), ask.format("second key"), "- BLOCKER · src/app.py:2 · the text needs: secret rotation is quoted here · x\n",
                  "- BLOCKER · src/app.py:3 · a third key needs: secret rotation · remove it\n")
         r.says('- "all fixed", Sam\n')
@@ -641,6 +642,24 @@ def leaked_key():
         git(r.at, "checkout", "-qb", "next")
         commit(r.at, {"src/new.py": "n = 1\n", "dev-docs/plan/next.md": plan_text()}, "next")
         check("a-merged-branch's-key-stays-behind", "security" in r.verdict() and "[security]" not in r.out, r.out)
+    with Repo({PY: "a = 2\n"}, SPARE) as r:                          # found, and read again before any verdict
+        r.read_all()
+        for where in ("app.py:1", "It works"):
+            security(f"- QUESTION · {where} · live key needs: secret rotation · yes\n")
+            r.pick("--again", "security")
+            r.report("security")
+            check(f"a-key-nobody-was-shown-yet-is-kept-{where}", r.verdict()["security"][0] == "fail" and f"{where}: live key" in r.out, r.out)
+            r.says(f'- "swapped {where}", Sam\n')
+            r.pick("--replaced", f"swapped {where}", where)
+            check(f"and-then-settled-{where}", (r.verdict() and r.code) == 0, r.out)
+            security(f"- QUESTION · {where} · live key needs: secret rotation · yes\n")
+            check(f"a-docs-commit-does-not-reopen-it-{where}", (r.verdict() and r.code) == 0, r.out)
+            commit(r.at, {PY: f"b = '{where}'\n"}, "another key")
+            r.read_all()
+            security(f"- QUESTION · {where} · live key needs: secret rotation · yes\n")
+            check(f"a-new-one-is-asked-about-however-it-is-named-{where}", r.verdict()["security"][0] == "fail" and "live key" in r.out, r.out)
+            r.says(f'- "swapped {where} again", Sam\n')
+            r.pick("--replaced", f"swapped {where} again", where)
     with Repo({PY: "a = 2\n"}, SPARE) as r:                          # found, then rebased before anyone asked for the verdict
         r.read_all()
         r.report("security", "result: findings\nread: src/app.py\n" + ask.format("live key"))
