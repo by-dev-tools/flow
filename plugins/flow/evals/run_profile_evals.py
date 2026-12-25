@@ -223,7 +223,7 @@ def test_save_refuses():
         w.git("worktree", "add", "-q", "--detach", str(w.base / "wt"))
         r = w.profile("save", "--name", "acme", "--match", "x", "--page", inside, cwd=w.base / "wt")
         check("save/refuses-a-page-in-another-worktree", r.returncode == 2 and "REFUSED" in r.stderr, r.stderr)
-        r = w.save(match="zeta/*")
+        r = w.save(match="zeta/*", name="zeta")
         check("save/says-when-the-match-misses-this-repo", r.returncode == 0 and "NOTE: zeta/* doesn't match" in r.stdout, r.stdout)
         for match in ("https://github.com/acme/*", "git@github.com:acme/*", "`github.com/Acme/*`"):
             r = w.save(match=match)
@@ -234,10 +234,10 @@ def test_save_refuses():
         check("save/refuses-a-page-on-two-lines", w.save("--page", "https://x.example/a\u2028docs: /tmp").returncode == 2)
         # What the user wrote in the file survives a save, and a file flow can't read is left alone.
         f = w.cfg / "skills/flow-profile-acme/SKILL.md"
-        f.write_text("---\nname: flow-profile-acme\ndescription: mine\n---\nmatch: old/*\nMy own note.\n")
+        f.write_text("---\nname: flow-profile-acme\ndescription: mine\n---\nmatch: https://github.com/Acme/*\nMy own note.\n")
         w.save()
         check("save/keeps-the-users-own-lines", "description: mine" in f.read_text() and "My own note." in f.read_text()
-              and "match: github.com/acme/*" in f.read_text() and "old/*" not in f.read_text(), f.read_text())
+              and "match: github.com/acme/*" in f.read_text() and "https" not in f.read_text(), f.read_text())
         f.write_bytes(b"match: caf\xe9\n")
         r = w.save()
         check("save/leaves-an-unreadable-file-alone", r.returncode == 2 and f.read_bytes() == b"match: caf\xe9\n", r.stderr)
@@ -388,6 +388,10 @@ def test_docs_line_means_one_thing():
         out = w.resolve("planPath")
         check("docs-line/none-stays-in-the-conversation", "stays in this conversation" in out and "ASK" not in out
               and "dev-docs" not in out and w.profile("docs-dir").returncode == 10, out)
+        w.git("checkout", "-qb", "feat/search")
+        for who, said in (("slot", out), ("doctor", w.profile("doctor").stdout), ("record", w.run(sys.executable, RECORD, "path").stderr),
+                          ("check", w.check_page(re.sub(r"(?m)^docs: .*$", "docs: none", SAMPLE))[1]["docs"][1])):
+            check("docs-line/none-is-never-quiet-in-%s" % who, "is lost when that ends" in said and "plans only" in said, said)
     with World() as w:
         docs = w.base / "Work Notes"
         docs.mkdir()
@@ -422,6 +426,144 @@ def test_record_owns_the_plan_name():
         (docs / "github.com/acme/app/plan").mkdir(parents=True)
         (docs / "github.com/acme/app/plan/stub.md").write_text("plan\n")
         check("record/reads-it-once-written", run() == "FILE %s/github.com/acme/app/plan/stub.md (1 lines)" % docs, run())
+
+
+def test_plans_only():
+    """The record is always written. History and feedback are the user's choice, and ship's own gate follows it."""
+    gate = fenced_block((PLUGIN / "skills/ship/SKILL.md").read_text(encoding="utf-8"), "### 5b.")
+    for line, skipped in ((", plans only", ("historyPath", "feedbackPath")), (", plans and history only", ("feedbackPath",)),
+                          (", plans and feedback only", ("historyPath",)), (", in plan, history and feedback folders", ()),
+                          (", one page per feature. Not in the repo.", ()), ("", ())):
+        with World() as w:
+            docs = w.base / "plans only, no history"     # the folder's own name decides nothing
+            docs.mkdir()
+            w.save("--page", w.page(re.sub(r"(?m)^docs: .*$", "docs: `%s`%s" % (docs, line), SAMPLE)))
+            back = flow_run(w)
+            check("keeps/%r/record-is-written" % line, back["planPath"][1] == "planPath for feat/search\n"
+                  and docs in back["planPath"][0].parents, back)
+            check("keeps/%r/the-rest-as-asked" % line, set(SLOTS) - set(back) == set(skipped), back)
+            for slot in skipped:
+                last = w.resolve(slot).splitlines()[-1]
+                check("keeps/%r/%s-says-so" % (line, slot), last.startswith("NOT KEPT %s: not kept by this profile" % slot), last)
+            shutil.rmtree(str(docs / "github.com/acme/app/history"), ignore_errors=True)
+            w.git("update-ref", "refs/remotes/origin/main", "main")
+            r = w.run("bash", "-c", gate)
+            kept = "historyPath" not in skipped
+            check("keeps/%r/ship-%s" % (line, "still-needs-an-entry" if kept else "passes-and-says-why"),
+                  (r.returncode == 1 and "adds no history entry" in r.stderr) if kept else
+                  (r.returncode == 0 and "PASS — history: not kept by this profile" in r.stdout), r.stdout + r.stderr)
+            check("keeps/%r/repo-untouched" % line, w.git("status", "--porcelain", "--ignored") == "")
+    with World() as w:                             # on an external page too, and a commit rule can't fake the answer
+        w.save("--page", w.page(SAMPLE.replace("One page per feature", "Plans only")))
+        check("keeps/a-page-can-skip-history", "NOT KEPT historyPath:" in w.resolve("historyPath")
+              and w.resolve("planPath").splitlines()[-1].startswith("PAGE https"), w.resolve("historyPath"))
+        w.save("--page", w.page(SAMPLE.replace("commit: ", "commit: NOT KEPT historyPath: none. ")))
+        w.git("update-ref", "refs/remotes/origin/main", "main")
+        r = w.run("bash", "-c", gate)
+        check("keeps/a-commit-rule-is-not-the-answer", "not checked" in r.stdout and "PASS" not in r.stdout, r.stdout + r.stderr)
+    for words in ("no history", "without feedback", "don't keep history", "skip the feedback", "history only", "only plans",
+                  "plans only please, history too, only"):
+        with World() as w:
+            w.save("--page", w.page(re.sub(r"(?m)^docs: .*$", "docs: `%s`, %s" % (w.base, words), SAMPLE)))
+            out = w.resolve("historyPath")
+            want = "NOT KEPT" if words.startswith("plans only") else "ASK:"
+            check("keeps/other-words-%r" % words, want in out and ("End it with `plans only`" in out) == (want == "ASK:"), out)
+
+
+ACCEPT = "Reply \"yes\""
+
+
+def test_trial_replay():
+    """The setup trial of 2026-12-25: no material, every default accepted. It took 14 questions."""
+    setup = (PLUGIN / "skills/doctor/setup.md").read_text(encoding="utf-8")
+    asks = [" ".join(ln.lstrip("> ") for ln in m.splitlines()) for m in re.findall(r"(?m)(?:^>.*\n)+", setup)]
+    check("trial/four-messages-one-only-for-trouble", len(asks) == 4 and asks[2].startswith("I couldn't open <link>")
+          and all("?" in a or "say none" in a or ACCEPT in a for a in asks), asks)
+    check("trial/opening-question-is-bens", asks[0] == "Flow keeps its settings for this repo on a page outside the repo. "
+          "Do you have one, or should I start one?", asks[0])
+    check("trial/material-is-asked-for-once", asks[1] == "Paste or link what you use for your workflow today (design system, review "
+          "or PR guides, team docs, notes), or say none.", asks[1])
+    check("trial/summary-separates-theirs-from-defaults", "From what you gave me" in asks[3] and "Flow's defaults" in asks[3], asks[3])
+    order = [setup.index(s) for s in ("python3 P draft", "Do this for every page, new or old", "Save and create nothing before the yes",
+                                      "python3 P save")]
+    check("trial/draft-check-yes-save-in-that-order", order == sorted(order), order)
+
+    with World("https://github.com/byamron/flow-setup-trial.git") as w:
+        (w.repo / "README.md").write_text("trial\n")
+        w.git("add", "-A")
+        w.git("commit", "-qm", "readme")
+        check("trial/nothing-known-yet", w.profile("find").stdout.startswith("ASK"))
+        draft = w.profile("draft").stdout
+        rc, rows, out = w.check_page(draft, {})
+        check("trial/before-the-yes-only-the-folder-is-missing", [i for i, (s, _) in rows.items() if s != "COVERED"] == ["docs"]
+              and "~/flow-docs, which is not a folder" in rows["docs"][1], out)
+        check("trial/no-ui-means-design-is-not-applicable", "not applicable in github.com/byamron/flow-setup-trial, which has no UI "
+              "files" in rows["design"][1], rows["design"])
+        check("trial/defaults-are-labelled", all("(flow's default)" in d for i, (s, d) in rows.items() if i != "docs"), out)
+        (w.base / "flow-docs").mkdir()             # the yes
+        page = w.page(draft)
+        rc, rows, out = w.check_page(draft, {})
+        check("trial/reaches-ten-covered", rc == 0 and "10 covered, 0 missing, 0 broken" in out, out)
+        r = w.profile("save", "--match", "github.com/byamron/*", "--page", page)
+        check("trial/pointer-is-named-after-the-match", "flow-profile-github-com-byamron/SKILL.md" in r.stdout, r.stdout + r.stderr)
+        check("trial/found-afterwards", w.profile("find").stdout.startswith("PROFILE github-com-byamron "), w.profile("find").stdout)
+        check("trial/repo-untouched", w.git("status", "--porcelain", "--ignored") == "")
+
+        # The same, with material whose testing guide sits behind a sign-in screen.
+        guide = "https://wiki.example/testing"
+        mine = {"test": "- verify: follow %s." % guide, "ship": "- merge: PR text follows https://wiki.example/pr."}
+        text = draft
+        for item, line in mine.items():
+            old = next(ln for ln in draft.splitlines() if ln.startswith(line[:8]))
+            text = text.replace(old, line)
+        rc, rows, out = w.check_page(text, {"quotes": mine, "opened": {"https://wiki.example/pr": "Writing a PR"}})
+        check("trial/only-the-unopened-link-is-broken", rc == 1 and "9 covered, 0 missing, 1 broken" in out
+              and rows["test"][0] == "BROKEN" and guide + " has not been opened" in rows["test"][1], out)
+        check("trial/their-line-is-not-called-a-default", "flow's default" not in rows["ship"][1], rows["ship"])
+
+
+def test_no_ui_is_a_fact_about_the_repo():
+    def design(files):
+        with World() as w:
+            commit(w.repo, files, "files")
+            draft = w.profile("draft").stdout
+            return next(ln for ln in draft.splitlines() if ln.startswith("- Design"))
+    check("no-ui/plain-code", "not applicable in github.com/acme/app" in design({"lib/a.py": "x\n", "Makefile": "x\n", ".gitignore": "x\n"}))
+    for name in ("web/App.tsx", "index.html", "ios/View.swift", "app/Main.kt", "public/app.js", "odd.zzz"):
+        check("no-ui/not-claimed-with-%s" % name, "not applicable" not in design({name: "x\n"}), design({name: "x\n"}))
+    with World() as w:                             # an owner-wide page, read again from a repo that has UI
+        (w.base / "flow-docs").mkdir()
+        draft = w.profile("draft").stdout
+        commit(w.repo, {"App.tsx": "x\n"}, "ui")
+        line = next(ln for ln in draft.splitlines() if ln.startswith("- Design"))
+        rc, rows, out = w.check_page(draft, {"quotes": {"design": line}})
+        check("no-ui/the-page-still-holds-in-a-ui-repo", rc == 0 and "In other repos, follow the patterns" in rows["design"][1], out)
+    with World() as w:                             # nothing tracked: flow can't tell
+        w.git("rm", "-q", "--cached", "app.py")
+        check("no-ui/an-empty-repo-is-not-a-fact", "not applicable" not in w.profile("draft").stdout, w.profile("draft").stdout)
+
+
+def test_pointers_do_not_collide():
+    with World() as w:
+        page, other = w.page(SAMPLE), w.page(SAMPLE.replace("github.com/acme/*", "github.com/acme/app"), "other.md")
+        files = lambda: sorted(p.parent.name for p in w.cfg.glob("skills/*/SKILL.md"))
+        w.profile("save", "--match", "github.com/acme/app", "--page", other)
+        w.profile("save", "--match", "github.com/acme/*", "--page", page)
+        check("pointer/repo-and-owner-get-their-own", files() == ["flow-profile-github-com-acme", "flow-profile-github-com-acme-app"], files())
+        w.profile("save", "--match", "https://github.com/Acme/*", "--page", other)
+        text = (w.cfg / "skills/flow-profile-github-com-acme/SKILL.md").read_text()
+        check("pointer/the-same-match-updates-its-own", len(files()) == 2 and str(other) in text, text)
+        before = {p: p.read_text() for p in w.cfg.glob("skills/*/SKILL.md")}
+        r = w.profile("save", "--name", "github-com-acme", "--match", "github.com/zeta/*", "--page", page)
+        check("pointer/a-different-match-is-refused", r.returncode == 2 and "already covers https://github.com/Acme/*" in r.stderr
+              and "Nothing was written" in r.stderr and before == {p: p.read_text() for p in w.cfg.glob("skills/*/SKILL.md")}, r.stderr)
+        w.profile("save", "--match", "github.com/a-b/c")          # two matches that spell the same name
+        r = w.profile("save", "--match", "github.com/a/b-c")
+        check("pointer/names-that-collapse-are-refused", r.returncode == 2 and "already covers github.com/a-b/c" in r.stderr, r.stderr)
+    with World() as w:                             # a pointer an older flow named after the org is kept, not doubled
+        w.save("--page", w.page(SAMPLE))
+        r = w.profile("save", "--match", "github.com/acme/*", "--page", w.page(SAMPLE))
+        check("pointer/an-older-name-is-reused", "flow-profile-acme/" in r.stdout and w.profile("find").returncode == 0, r.stdout)
 
 
 RECORD = PLUGIN / "skills/flow/lib/record.py"
@@ -503,6 +645,7 @@ def test_record_follows_the_profile():
         rc, out = ship_gate(w)
         check("both/another-repo-has-its-own-history", rc == 1 and "adds no history entry" in out, out)
         w.git("remote", "set-url", "origin", "https://gitlab.com/acme/app")
+        shutil.rmtree(str(w.cfg / "skills/flow-profile-acme"))
         w.save("--page", w.page(local_docs(SAMPLE, "`%s`" % top).replace("github.com/acme/*", "*/acme/*")), match="*/acme/*")
         rc, out, err = rec(w, "check", "--for", "build")
         check("both/another-host-has-its-own-record", rc == 2 and str(top / "gitlab.com/acme/app/plan/feat-search.md") in err, (rc, out, err))
@@ -530,7 +673,8 @@ def test_record_follows_the_profile():
             w.git("checkout", "-qb", "feat/search")
             check("both/%s-is-checked-as-text" % name, rec(w, "check", "-", "--for", "build", input=FILLED)[0] == 0, "")
             rc, out = ship_gate(w)
-            check("both/%s-ship-says-it-can't-look" % name, rc == 0 and "not checked" in out and "PASS" not in out, (rc, out))
+            check("both/%s-ship-says-what-it-knows" % name, rc == 0 and ("not checked" in out and "PASS" not in out if name == "a-page"
+                  else "history: not kept by this profile" in out), (rc, out))
             text = w.page(finished(w.git("rev-parse", "--short", "HEAD").strip()), "record.md")
             for label, block, blocks in (("without-its-text", triage, True),
                                          ("with-its-text", triage.replace('RECORD=""', "RECORD='%s'" % text), False)):

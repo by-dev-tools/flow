@@ -170,6 +170,10 @@ def test_doctor_asks_first():
     shell = BANG_SPAN.search(part).group(1)
     check("safety_baseline.py" in shell and " check" in shell, "doctor runs the check")
     check("apply" not in shell, "what doctor runs never applies by itself")
+    ask = " ".join(part[part.index('"Add '):part.index("I suggest yes")].split())
+    check("flow's own safety rules (`lib/safety_baseline.py`)" in ask, "the question says whose rules they are", ask)
+    check(all(w in ask for w in ("force-pushing", "git reset --hard", ".env", "weakening tests")), "it lists what they block", ask)
+    check("global settings, `<path>`" in ask and "every project on this machine" in ask, "it says they are global", ask)
     check("`apply` command" in part and "Only on a yes" in part, "doctor offers, and waits for a yes")
     with tempfile.TemporaryDirectory() as t:
         p = subprocess.run(["bash", "-c", shell], cwd=t, capture_output=True, text=True,

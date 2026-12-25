@@ -32,6 +32,7 @@
 #
 #   DIR/FILE <path>  outside the repo, from the profile's docs folder
 #   PAGE <link> ...  docs live on an external page; the agent opens it with its own tools
+#   NOT KEPT <slot>: ...   the profile skips this doc on purpose; write no entry, and fail nothing over it
 #   ⚠️ ... ASK: ...   no profile covers this repo: ask where docs go, and write nothing
 #
 # When `jq` is absent an additional warning line is printed BEFORE the resolution

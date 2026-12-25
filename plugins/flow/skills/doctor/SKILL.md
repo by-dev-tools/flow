@@ -3,8 +3,8 @@ name: doctor
 description: >
   Set flow up, or check that it is set up right. `/flow:doctor setup` finds the
   profile page that says how flow works in this repo, reports what the page
-  covers, misses or points at wrongly, asks about the gaps one at a time, and
-  writes the answers to the page, never to the repo. Plain `/flow:doctor` runs
+  covers, misses or points at wrongly, or drafts one from the guides you already
+  use, and shows one summary to approve. It never writes to the repo. Plain `/flow:doctor` runs
   a PASS/FAIL punch-list: install, config or profile, doc paths and slot values
   (Checks 2.3, 2.4, 2.8 and 2.11, not all of the schema's slots), any open PR's
   body against its draft state, the rule layer, and CLI tools. Each FAIL prints
@@ -142,10 +142,10 @@ Already run. Copy these lines into the report as they are:
 
 !`python3 "${CLAUDE_PLUGIN_ROOT}/lib/safety_baseline.py" check 2>/dev/null || echo "[WARN] safety baseline UNCHECKED, not clean: it could not run. Fix: install python3, or reinstall the flow plugin."`
 
-If rules are missing, finish the report and its verdict first, then ask once, with the settings path from the line above: "Add these safety rules to
-`<path>`? In every repo, Claude will refuse to force-push, run `git reset --hard` or read `.env` files, **even if you ask it to**; you'd
-run those yourself. In auto mode it also won't weaken tests to make them pass. Nothing is added to this repo, and deleting the lines from
-that file undoes it. I suggest yes." **Only on a yes**, run the `apply` command above and show the line it prints. Never write these rules into a repo's settings.
+If rules are missing, finish the report and its verdict first, then ask once, with the settings path from the line above: "Add flow's own safety rules
+(`lib/safety_baseline.py`) to your global settings, `<path>`? They block force-pushing, `git reset --hard` and reading `.env` files, **even if
+you ask**, and in auto mode weakening tests to make them pass. They affect every project on this machine, not only this repo. Deleting
+the lines from that file undoes it. I suggest yes." **Only on a yes**, run the `apply` command above and show the line it prints. Never write these rules into a repo's settings.
 
 ### Section 2: project config
 

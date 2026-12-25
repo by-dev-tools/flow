@@ -210,7 +210,7 @@ python3 "$TRIAGE" add-entry --kind <kind> --needs "<verb>" \
 
 ## 3. Route follow-ups
 
-Write every follow-up the review listed, every `future-planning` open question from verify-build, and anything `/simplify` deferred, into **this PR's own history entry** under a `### Follow-ups` heading: one bullet each, saying what and why it was deferred. Create the entry now if it doesn't exist; Step 5 completes the same file. If a follow-up should come back when someone touches certain files, end its bullet with `Surfaces when: <paths>` so the `exploration` rule-skill can find it.
+Write every follow-up the review listed, every `future-planning` open question from verify-build, and anything `/simplify` deferred, into **this PR's own history entry** under a `### Follow-ups` heading: one bullet each, saying what and why it was deferred. Create the entry now if it doesn't exist; Step 5 completes the same file. If a follow-up should come back when someone touches certain files, end its bullet with `Surfaces when: <paths>` so the `exploration` rule-skill can find it. When the resolver says `NOT KEPT historyPath` (Project context above), put them in the feature record instead, as `### Follow-ups` under Decisions.
 
 Don't add follow-ups to the roadmap or plan. Two open PRs would write at the same spot and collide. Mention them in the PR body too, but **never only in the PR body**: the history entry is canonical.
 
@@ -250,7 +250,7 @@ R="${CLAUDE_PLUGIN_ROOT}/lib/resolve-doc-slot.sh"; [ -f "$R" ] || { [ -f plugins
 [ -f "$R" ] && sh "$R" feedbackPath dev-docs/feedback.md || echo "⚠️ [resolve-doc-slot] not found, so feedbackPath was NOT resolved. Reinstall the flow plugin."
 ```
 
-**One file per entry, named by date.** For a `DIR`, write a NEW FILE there named `YYYY-MM-DD-<slug>.md`, starting with a `### YYYY-MM-DD — <summary>` heading. Cite an entry by its filename. There is no number to pick: two open PRs that each took "the next number" would collide. Older entries named `FB-<number>-…` keep their names and their citations. Never append to a rollup or add an index; `ls` is the index. For a `FILE`, append with the same heading.
+**One file per entry, named by date.** For a `DIR`, write a NEW FILE there named `YYYY-MM-DD-<slug>.md`, starting with a `### YYYY-MM-DD — <summary>` heading. Cite an entry by its filename. There is no number to pick: two open PRs that each took "the next number" would collide. Older entries named `FB-<number>-…` keep their names and their citations. Never append to a rollup or add an index; `ls` is the index. For a `FILE`, append with the same heading. For `NOT KEPT`, write no entry anywhere; say "feedback: not kept by this profile" and move on.
 
 **Read verify-build's findings, if the review ran it.** When its `behavior` line isn't `not needed`, read the structured findings at the path resolved from `flow.config.json.verifyFindingsPath` (default `.flow/verify-findings.json`). The buffer's JSON shape is documented at `${CLAUDE_PLUGIN_ROOT}/skills/verify-build/lib/findings-schema.json` with a canonical example at `findings-example.json`.
 
@@ -437,7 +437,7 @@ window can be answered from PR history alone.
 
 ## 5. Update project docs
 
-Paths come from the config slots through `lib/resolve-doc-slot.sh` (the Step 4a command, with the slot's name and default), which may answer with a folder outside this repo. Write there, and never create a doc folder it didn't name. **Every write below is either a new file or lines only this PR owns, so two open PRs can merge in either order.** `evals/run_two_pr_evals.py` reads this table, plays both PRs, and merges them; change a rule here and it re-tests the rule.
+Paths come from the config slots through `lib/resolve-doc-slot.sh` (the Step 4a command, with the slot's name and default), which may answer with a folder outside this repo. Write there, and never create a doc folder it didn't name. `NOT KEPT` means the profile skips that doc: write nothing for it, and move on. **Every write below is either a new file or lines only this PR owns, so two open PRs can merge in either order.** `evals/run_two_pr_evals.py` reads this table, plays both PRs, and merges them; change a rule here and it re-tests the rule.
 
 <!-- flow:doc-writes -->
 | Doc | Slot | Rule | What to write |
@@ -460,7 +460,7 @@ Skip anything already written for this PR.
 
 ### 5b. Doc gate (mechanical)
 
-Fails when this branch adds no history entry, or adds no release note and doesn't say why.
+Fails when this branch adds no history entry, or adds no release note and doesn't say why. Passes, and says so, when the user's profile keeps no history.
 
 ```sh
 BASE=$(git symbolic-ref refs/remotes/origin/HEAD 2>/dev/null | sed 's@^refs/remotes/origin/@@')
@@ -498,6 +498,7 @@ written() {
   else g diff --cached --name-only "$MB" -- "${1}"; fi
 }
 case "$HSAID" in *"[resolve-doc-slot] ASK:"*) echo "⚠️ BLOCKER: doc gate — flow doesn't know where this repo's docs go. Ask the person. $HSAID" >&2; exit 1 ;; esac
+case "$(printf '%s\n' "$HSAID" | tail -1)" in "NOT KEPT historyPath:"*) echo "[doc-gate] PASS — history: not kept by this profile, so no entry is needed."; exit 0 ;; esac
 if [ -z "$HIST" ]; then
   case "$HSAID" in
     PROFILE*) echo "[doc-gate] ⚠️ not checked — only you can see where the history entry goes. Make sure this branch's entry is written there. $HSAID"; exit 0 ;;
