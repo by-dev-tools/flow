@@ -2,7 +2,7 @@
 
 Branch: conductor/phase-3-phone-decisions
 Deliverable: a PR
-Next: waiting for Ben: Merge this without a second reader? [Picture](https://github.com/by-dev-tools/flow/blob/b2757a28a4e33f9f5acae001c71cf5d3ddf1a797/dev-docs/plan/conductor-phase-3-phone-decisions/pr-on-a-phone.png)
+Next: waiting for Ben: Merge this without a second reader? One has since read the last fixes, all but the coverage check. [Picture](https://github.com/by-dev-tools/flow/blob/b2757a28a4e33f9f5acae001c71cf5d3ddf1a797/dev-docs/plan/conductor-phase-3-phone-decisions/pr-on-a-phone.png)
 
 ## Approvals
 
@@ -100,12 +100,12 @@ Added in revision 4, after the third review:
 | plan | revision 4 | pass | a3d9f9b | /flow:critique-plan: one finding, two lines about a full digest that disagreed; the older one now points to the newer |
 | build | tests | pass | 8d6ae12 | all 54 eval harnesses exit 0; flow.config.json has no preflightCmd |
 | verify | behavior | not needed | 8d6ae12 | platform is library, so there is nothing to run |
-| review | correctness | unknown | 8d6ae12 | a fresh reader read d72306f (round 4 of 4): 1 blocker, 9 nits. Nobody has read the fix in 8d6ae12 |
-| review | security | unknown | 8d6ae12 | a fresh reader read d72306f (round 4 of 4): no blocker, 1 nit. Nobody has read the fix in 8d6ae12 |
+| review | correctness | pass | 8d6ae12 | round 4 read d72306f and found 1 blocker; a second reader then read its fix, 8d6ae12: no blockers, 2 nits, as the orchestrator reported to this session on 2026-12-25 |
+| review | security | pass | 8d6ae12 | round 4 read d72306f: no blocker, 1 nit; a second reader then read 8d6ae12: quoted text can't hide or change the ask, as the orchestrator reported to this session on 2026-12-25 |
 | review | accessibility | not needed | 8d6ae12 | no file with an accessibility surface changed |
 | review | design | not needed | 8d6ae12 | not visually significant |
-| review | coverage | unknown | 8d6ae12 | a fresh reader read d72306f (round 4 of 4): no blocker, 1 question, 3 nits. Nobody has read the fix in 8d6ae12 |
-| review | plan match | unknown | 8d6ae12 | a fresh reader read d72306f (round 4 of 4): the same blocker, 2 nits. Nobody has read the fix in 8d6ae12 |
+| review | coverage | unknown | 8d6ae12 | round 4 read d72306f: no blocker, 1 question, 3 nits. The second reader of 8d6ae12 checked plan match, not coverage, so nobody has run this on that commit |
+| review | plan match | pass | 8d6ae12 | round 4 read d72306f and found the same blocker, 2 nits; a second reader then read 8d6ae12: one change the commit message doesn't name, stricter and tested, as the orchestrator reported to this session on 2026-12-25 |
 
 ## Decisions
 
@@ -121,7 +121,7 @@ Added in revision 4, after the third review:
 
 - **The stop hook ignores the standing list in every message** (revision 2). Every message carries the list now, so counting it would let a session stop over failing checks whenever anything at all was open.
 
-- **The fourth round's fixes ship unread, as agreed.** Ben allowed four rounds and no fifth. Both readers who found the blocker had the same fix in mind. The other changes either undo something round four objected to or have a case that fails without them. One of its questions is settled by a line already approved: an ask with a picture also goes out in a repo nobody has set up.
+- **The fourth round's fixes ship unread, as agreed.** Ben allowed four rounds and no fifth. Both readers who found the blocker had the same fix in mind. The other changes either undo something round four objected to or have a case that fails without them. One of its questions is settled by a line already approved: an ask with a picture also goes out in a repo nobody has set up. After the PR opened, a fresh reader started by the orchestrator read that one commit and found no blockers. Its four notes are follow-ups in the history entry. The review script counts only reports from its own readers, so the PR still lists all four checks as open.
 
 - **Two "Done means" lines stay unticked, because this PR doesn't show them.** On the real page the first question fits on the screen, but this draft lists several, so the picture is below it. The body also can't ask for the merge while checks are unread. The evals cover both renders.
 

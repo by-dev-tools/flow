@@ -75,7 +75,7 @@ places that ask still differed: each had its own prose copy.
   and the third asked the better question: why can anybody answer for a check that never ran? Now nobody can, which took less
   code than tying each answer to a version.
 - Four reviews found 11, 4, 3 and 1 blockers. Most of the later ones were in code written to fix the earlier ones. The fourth
-  round's fixes went out unread by agreement, so the pull request opened as a draft that says so.
+  round's fixes went out unread by agreement, so the pull request opened as a draft that says so. A second reader has since read them and found no blockers.
 - Measure the page someone will read, not the text. The body was short and still started two thirds of the way down a phone.
 
 ### Follow-ups
@@ -87,6 +87,14 @@ places that ask still differed: each had its own prose copy.
   line. `/flow:retro` should do that when it closes a feature out. Surfaces when: `plugins/flow/skills/retro/`
 - `skills/doctor/SKILL.md` still names the deleted `visualHistoryPath`, and says "Checks 2.2 to 2.14" though 2.13 and 2.14 are
   gone. This branch was only allowed to delete those two blocks. Surfaces when: `plugins/flow/skills/doctor/SKILL.md`
+- In a repo with no setup, a committed picture is refused with a message about a profile, though there is none. That contradicts
+  the message on `8d6ae12`, and only the uncommitted case is tested. Surfaces when: `plugins/flow/skills/flow/lib/ask.py`
+- The second-reader question can fold "coverage, plan match, profile" into "3 more" when the full list would still fit, which
+  hides that coverage never ran. Surfaces when: `plugins/flow/skills/ship/lib/manifest-triage.py`
+- A work note such as "Next: needs a rebase" lands on the "Waiting on you" list, and no eval covers it. Surfaces when:
+  `plugins/flow/skills/flow/lib/ask.py`
+- `8d6ae12` also made PR details refuse "fine/ok/good to merge" and "safe to ship/land", which its message doesn't say. It is
+  stricter and tested, so this only sets the record straight. Surfaces when: `plugins/flow/skills/ship/lib/pr-body.py`
 - When a draft lists several questions, the picture falls below a phone's first screen, because the body puts it after the whole
   list. Seen on this branch's own pull request. Surfaces when: `plugins/flow/skills/ship/lib/pr-body.py`
 - The feature record's question shows its raw checklist ("NOT ready to merge: - review: …") instead of a plain sentence, and
