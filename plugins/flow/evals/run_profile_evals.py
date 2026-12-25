@@ -476,17 +476,15 @@ def test_plans_only():
         w.git("update-ref", "refs/remotes/origin/main", "main")
         r = w.run("bash", "-c", gate)
         check("keeps/a-commit-rule-is-not-the-answer", "not checked" in r.stdout and "PASS" not in r.stdout, r.stdout + r.stderr)
-        w.save("--page", w.page(re.sub(r"(?m)^docs: .*$", "docs: `%s`\n- Keep: PRs small" % w.base, SAMPLE)))
-        check("keeps/a-bullet-about-something-else-is-not-the-line", w.resolve("historyPath").splitlines()[-1].startswith("DIR "),
-              w.resolve("historyPath"))
         w.save("--page", w.page(re.sub(r"(?m)^docs: .*$", "docs: `%s`\n- keep: plans" % w.base, SAMPLE)))
         check("keeps/a-bulleted-line-counts", "NOT KEPT historyPath:" in w.resolve("historyPath"), w.resolve("historyPath"))
-        for words in ("", "history", "no history", "plans only", "everything", "plans, histroy"):
-            text = re.sub(r"(?m)^docs: .*$", ("docs: `%s`\nkeep: %s" % (w.base, words)).rstrip(), SAMPLE)
+        for line in ("keep:", "  keep:", "**keep:**", "- keep: none", "**Keep:** none", "- Keep: PRs small", "keep: history",
+                     "keep: no history", "keep: plans only", "keep: everything", "keep: plans, histroy"):
+            text = re.sub(r"(?m)^docs: .*$", "docs: `%s`\n%s" % (w.base, line), SAMPLE)
             w.save("--page", w.page(text))
             row = w.check_page(text)[1]["docs"]
             for who, said in (("slot", w.resolve("historyPath")), ("doctor", w.profile("doctor").stdout), ("check", " ".join(row))):
-                check("keeps/%r-is-a-question-in-%s" % (words, who), "its keep line must be" in said and
+                check("keeps/%r-is-a-question-in-%s" % (line, who), "its keep line must be" in said and
                       {"slot": "ASK:", "doctor": "[FAIL]", "check": "BROKEN"}[who] in said, said)
 
 
@@ -629,6 +627,10 @@ def test_no_ui_is_a_fact_about_the_repo():
         (w.base / "flow-docs").mkdir()
         rc, rows, out = w.check_page(w.profile("draft").stdout, {})
         check("no-ui/a-repo-called-playbook", rc == 0 and "github.com/acme/playbook" in rows["design"][1], out)
+        line = "- Extra passes: none."
+        more = line + "\n  - except our accessibility checklist"
+        rows = w.check_page(w.profile("draft").stdout.replace(line, more), {"quotes": {"passes": more}})[1]
+        check("no-ui/a-default-doesn't-hide-a-guide-beside-it", rows["passes"][0] == "BROKEN", rows["passes"])
     with World() as w:                             # an owner-wide page, read again from a repo that has UI
         (w.base / "flow-docs").mkdir()
         draft = w.profile("draft").stdout

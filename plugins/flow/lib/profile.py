@@ -70,8 +70,8 @@ LOST = ("stays in this conversation and is lost when that ends, so nobody else c
         "page's `docs:` line to a folder and add `keep: plans`")
 UNCLEAR = "its keep line must be `plans`, `plans and history`, `plans and feedback`, or left out to keep all three"
 
-KINDS = r"\b(plans?|history|feedback)\b"
 FIELD = re.compile(r"^[\s>*_-]*(format|match|docs|keep|commit|page|asked)[*_]*\s*:[*_]*\s*(.+)$", re.I)
+EMPTY_KEEP = re.compile(r"^[\s>*_-]*(keep)[*_]*\s*:()$", re.I)      # unclear, not absent
 WILD = r"*?!\[\]"
 URL = re.compile(r"https?://[^\s<>\"'`\])]+")
 PLACEHOLDER = re.compile(r"<(?!https?://)[^<>\n]+>|\{\{|\b(?:TODO|TBD)\b")
@@ -195,9 +195,7 @@ def fields(text):
     """The fixed lines, first occurrence of each. A `commit:` rule may wrap onto the next lines."""
     out, last = {}, ""
     for line in (text or "").splitlines():
-        m = FIELD.match(line) or re.match(r"(keep)[ \t]*:()$", line, re.I)      # an empty `keep:` is unclear, not absent
-        if m and m.group(1).lower() == "keep" and re.match(r"\s*[-*>]", line) and not re.search(KINDS, m.group(2), re.I):
-            m = None                               # a bullet such as "- Keep: PRs small" is about something else
+        m = FIELD.match(line) or EMPTY_KEEP.match(line)
         if m:
             last = "" if m.group(1).lower() in out else m.group(1).lower()
             out.setdefault(m.group(1).lower(), m.group(2).strip())
@@ -643,7 +641,7 @@ def judge(item, text, context, root, opened, names):
     if item in NEEDS_STEP and not re.search(r"\b(%s)\b" % "|".join(STEPS), plain, re.I):
         return "BROKEN", "it names no step to plug into (%s)" % ", ".join(STEPS)
     found = pointers(text)
-    if item in NEEDS_STEP + ("design", "passes") and not found and GUIDE.search(plain_line(text)) and not untouched(item, text):
+    if item in NEEDS_STEP + ("design", "passes") and not found and GUIDE.search(plain_line(text)) and squash(text) != squash(untouched(item, text)):
         return "BROKEN", "it names a guide but not where it is"
     bad = [b for b in (resolve(k, v, root, opened, names) for k, v in found) if b]
     return ("BROKEN", "; ".join(bad)) if bad else ("COVERED", "")

@@ -94,5 +94,7 @@ skills run current flow (trial item 8): a follow-up. "Not kept" for repos with a
 
 - Which docs are kept moved from endings on the `docs:` line to a line of its own during `/simplify`. What the user can choose is the
   same, so the plan's revision stays 1.
+- Any line that starts with `keep:` counts, even a bullet such as "- Keep: PRs small", which then makes flow ask. Review round 1 suggested
+  skipping such bullets, and round 2 showed that skipping also drops real answers without a word. A needless question is the cheaper mistake.
 
 ## Open questions
