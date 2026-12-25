@@ -2,7 +2,7 @@
 
 Branch: conductor/setup-starts-from-what-you-have
 Deliverable: a PR
-Next: build
+Next: waiting for Ben: may the four lines under Open questions join "Done means"?
 
 ## Approvals
 
@@ -44,30 +44,30 @@ skills run current flow (trial item 8): a follow-up. "Not kept" for repos with a
 
 ### Done means
 
-- [ ] Answering "none" and accepting the summary reaches `10 covered` with at most 3 questions plus the safety yes or no.
+- [x] Answering "none" and accepting the summary reaches `10 covered` with at most 3 questions plus the safety yes or no.
       *Verify:* `run_profile_evals.py` replays the trial's repo through `find`, `draft`, `check`, `save`, `find`, and counts the
       questions `setup.md` asks on that path. A live agent run is recorded and scored.
-- [ ] Material with one link that won't open: that item alone is broken, and the agent asks about it. *Verify:*
+- [x] Material with one link that won't open: that item alone is broken, and the agent asks about it. *Verify:*
       `run_profile_evals.py`, and a second recorded live run.
-- [ ] The agent asks for the material once, sorts it itself, and shows one summary of what it took and what is flow's
+- [x] The agent asks for the material once, sorts it itself, and shows one summary of what it took and what is flow's
       default. Nothing is saved before the yes. *Verify:* both recorded runs.
-- [ ] A line in the material that would remove plan approval is called broken and asked about. The script can't judge that, so
+- [x] A line in the material that would remove plan approval is called broken and asked about. The script can't judge that, so
       the agent does. *Verify:* the second recorded live run has such a line; `run_profile_evals.py` only pins the wording.
-- [ ] In a repo with no UI, design is recorded as not applicable with the reason and isn't asked. A repo with UI files, or
+- [x] In a repo with no UI, design is recorded as not applicable with the reason and isn't asked. A repo with UI files, or
       with files flow can't judge, gets the usual design default. An owner-wide page written in the no-UI
       repo still has no gaps in a UI repo. *Verify:* `run_profile_evals.py`, three fixture repos.
-- [ ] The opening question is Ben's wording, word for word. *Verify:* `run_profile_evals.py`.
-- [ ] The safety question names flow and `lib/safety_baseline.py` as the source, lists what the rules block, and says they go
+- [x] The opening question is Ben's wording, word for word. *Verify:* `run_profile_evals.py`.
+- [x] The safety question names flow and `lib/safety_baseline.py` as the source, lists what the rules block, and says they go
       in the global settings and affect every project. *Verify:* `run_safety_baseline_evals.py`.
-- [ ] With `keep: plans`, the record is written, and ship's history step says "not kept by this profile" and passes; a profile
+- [x] With `keep: plans`, the record is written, and ship's history step says "not kept by this profile" and passes; a profile
       that keeps history still needs an entry. *Verify:* `run_profile_evals.py` runs ship's own gate both ways.
-- [ ] A `keep:` line flow doesn't understand is a question, never a guess. *Verify:*
+- [x] A `keep:` line flow doesn't understand is a question, never a guess. *Verify:*
       `run_profile_evals.py`.
-- [ ] With `docs: none`, setup's check, doctor, the resolver and `record.py` each say the record stays in the conversation and
+- [x] With `docs: none`, setup's check, doctor, the resolver and `record.py` each say the record stays in the conversation and
       ends with it. *Verify:* `run_profile_evals.py`.
-- [ ] Two profiles can't share a pointer: names come from the match, and a save over a different match is refused with nothing
+- [x] Two profiles can't share a pointer: names come from the match, and a save over a different match is refused with nothing
       written. Saving the same match again updates the same pointer. *Verify:* `run_profile_evals.py` saves two profiles.
-- [ ] `setup.md` says when to run `check` on a new page, and is shorter than before. *Verify:* `run_profile_evals.py` for the
+- [x] `setup.md` says when to run `check` on a new page, and is shorter than before. *Verify:* `run_profile_evals.py` for the
       order; `wc -l` for the length.
 - [ ] The feedback entry exists, and the PR reports the net line change for the plugin and for evals.
 
@@ -84,6 +84,14 @@ skills run current flow (trial item 8): a follow-up. "Not kept" for repos with a
 | step | pass | result | commit | evidence |
 |---|---|---|---|---|
 | plan | fresh read | pass | 3d71c8c | `/flow:critique-plan`: 1 finding, `/flow:audit-plan`: 2; all three fixed in this plan before building |
+| build | tests | pass | a03230f | all 56 eval harnesses exit 0, run by hand: `flow.config.json` has no `preflightCmd`. Four live setup runs are recorded and scored |
+| review | correctness | pass | a03230f | fresh reader, three rounds: 3 bugs in round 1 and 1 in round 2, all fixed; 2 nits left as follow-ups |
+| review | security | pass | a03230f | fresh reader, three rounds: nothing found |
+| review | accessibility | not needed | a03230f | no file with an accessibility surface changed |
+| review | design | not needed | a03230f | no UI or asset files in the diff |
+| verify | behavior | not needed | a03230f | platform is library, so there is nothing to run |
+| review | coverage | fail | a03230f | fresh reader: every behavior is built and tested, but four aren't in "Done means"; see Open questions |
+| review | plan match | pass | a03230f | fresh reader: nothing found |
 
 ## Decisions
 
@@ -98,3 +106,11 @@ skills run current flow (trial item 8): a follow-up. "Not kept" for repos with a
   skipping such bullets, and round 2 showed that skipping also drops real answers without a word. A needless question is the cheaper mistake.
 
 ## Open questions
+
+- May these four lines join "Done means"? All four are already built. Recommended: yes. The first three were sent to the orchestrator on 2026-12-25, with no answer yet.
+  1. With `keep: plans`, a spike's answer and a ship follow-up land in the feature record under Decisions, and the searches that
+     `exploration` and `documentation` describe find them there.
+  2. With a file already at the default page path, setup asks whether to use it or pick another name, and leaves it unchanged unless told to use it.
+  3. An existing page with a missing item gets flow's default for it, shown in the summary; after the yes that same page is updated,
+     with the user's other lines unchanged.
+  4. Saving a page under a new match names any older pointer to that page, and deletes nothing.
