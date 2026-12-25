@@ -387,13 +387,18 @@ def test_asks() -> None:
     expect_true("a check that needs no reader isn't asked as if it did", "second reader" not in tools and '"merge anyway"' in tools, tools)
     every = asks({"residual": never("tests", "correctness", "security", "accessibility", "design", "behavior", "coverage", "plan match", "profile")})
     expect("however many there are", len(every), 1)
+    expect_true("it says how many it left out", "correctness" in every[0] and re.search(r", \d more\.", every[0]), every[0])
+    crowd = asks({"residual": never(*[f"a pass the profile adds, number {i}" for i in range(12)], "x" * 300)})
+    expect("a profile's own passes can't make it too long", len(crowd), 1)
+    huge = asks({"residual": never("y" * 300)})
+    expect("nor can one long name", len(huge), 1)
     said = {}
     for kind in sorted(TRIAGE.KIND_COPY):       # "yes" has to move something, whatever kind it is
         said[kind] = TRIAGE.as_ask({"kind": kind, "class": "ask", "needs": "re-run", "finding": "x", "drafted_resolution": "", "waivable": True})["recommend"]
     expect("every kind recommends a move of its own", ([k for k, v in said.items() if v == default], len(set(said.values()))), ([], len(said)), str(said))
     fp = lambda t: TRIAGE._fingerprint("coverage", t)  # noqa: E731
     expect_true("an answer is still found after the PR body escaped its text",
-                fp(r"a \<b> and one ` here") == fp(r"a &lt;b> and one \` here") != fp("a b and one here"), "")
+                fp(r"a \<b> and one ` here") == fp("a &lt;b> and one ` here") != fp("a b and one here"), "")
     both = asks({"residual": [leak, late]})
     expect_true("what can be answered now comes first, and only it can be shipped as it is",
                 both[0].startswith("**b.**") and '"ship"' in both[0] and '"ship"' not in both[1] and 'Reply "done"' in both[1], str(both))

@@ -79,7 +79,7 @@ Added in revision 4, after the third review:
 - [ ] **No list, still an ask.** When the records can't be read because the repo isn't set up or its branches can't be listed, the ask still goes out and the list says "not checked" and why. Records on a page still have to be passed in. *Verify:* `run_ask_evals.py`, one case each, and the same through `/flow:gate`.
 - [ ] **Quiet workers.** The orchestrator's first message names every worker that has gone quiet, also when it asks something. *Verify:* `run_ping_label_evals.py`, on step 7.
 - [ ] **A full digest.** When it is too long for one screen, merged and then running work is folded into a count. Anything waiting, queued, quiet or unclear is always named, even past one screen. *Verify:* `run_ask_evals.py`.
-- [ ] **Leaked keys.** An answer recorded for an item that can't be waived is ignored wherever it was written, and the PR stays a draft. *Verify:* `run_manifest_triage_evals.py`.
+- [ ] **Leaked keys.** An answer recorded for an item that can't be waived is ignored wherever it was written, and the PR stays a draft. *Verify:* `run_manifest_triage_evals.py` and `run_review_evals.py`.
 
 ### Assumptions
 

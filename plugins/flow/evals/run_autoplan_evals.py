@@ -956,7 +956,11 @@ def test_escalation_is_readable() -> None:
     out = render_of([{"finding": "the plan has no first step", "drafted_resolution": fix, "why": "x"}]).stdout
     said = []
     ASK.RECORD.sections(("## Open questions\n\n" + out).split("\n"), said)
-    check("the-record-takes-it", not said and r"\`\`\`sh" in out and "\\## Then" in out and "as before" in out, (said, out))
+    check("the-record-takes-it", not said and "\\```sh" in out and "\\## Then" in out and "as before" in out, (said, out))
+    said = []
+    tag = render_of([{"finding": "it keeps `<!-- marker -->` and drops `<h2>`", "drafted_resolution": "x", "why": "y"}]).stdout
+    ASK.RECORD.sections(("## Open questions\n\n" + tag).split("\n"), said)
+    check("a-tag-in-code-does-not-break-the-record", not said and "marker" in tag, (said, tag))
     ASK.RECORD.sections(("## Open questions\n\n" + fix).split("\n"), said)
     check("and-would-not-have-taken-the-fix-itself", len(said) >= 3, said)
     # A finding can quote a page's HTML, and a LOW assumption is as long as its author made it. Neither may crash the gate.

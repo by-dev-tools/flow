@@ -68,14 +68,13 @@ def the_shape(w):
     check("a-tag-is-shown-as-text", rc == 0 and "x &lt;!-- y" in out and "- &lt;details>more" in out and r"a \\&lt;summary> and &lt;!-- z" in out, (out, err))
     # Inside an open <div>, a backslash is only a backslash.
     check("no-tag-is-left-to-open-a-block", ASK.harmless(r"<div>\<!-- x </p> <?php a < b") == "&lt;div>&lt;!-- x &lt;/p> &lt;?php a < b", ASK.harmless(r"<div>\<!-- x"))
-    code = "`List<int>` and ``a ` <b>`` at <https://x.test/a>"
-    check("code-and-links-stay-as-written", ASK.harmless(code) == code, ASK.harmless(code))
-    lone = ASK.harmless("a ` b <!-- c")
-    check("a-lone-backtick-can't-open-a-span", lone == r"a \` b &lt;!-- c" and ASK.harmless(lone) == lone and ASK.shown(lone) == "a ` b <!-- c", lone)
-    check("a-cut-can't-leave-a-tag-out-of-its-span", "<!--" not in ASK.clip("x `" + "y " * 30 + "<!-- " + "z " * 60 + "`", 80))
-    rc, out, err = w.run(ASK_PY, "render", data={**ONE, "because": "one ` stands alone", "notes": ["`<details>` folds"]})
-    check("a-tag-in-code-is-sent", rc == 0 and "\n- `<details>` folds" in out and r"one \` stands" in out, (out, err))
+    # However its backticks fall, nothing is taken for code and left alone.
+    for sly in ("see <https://x.test/a`b> <!-- hidden --> `c", "a ` b `<details>` <summary>", "`<!-- x`"):
+        check(f"no-tag-hides-in-code: {sly}", not re.search(r"<(?=[a-z/!?])", ASK.harmless(sly)) and ASK.harmless(sly).replace("&lt;", "<") == sly, ASK.harmless(sly))
+    rc, out, err = w.run(ASK_PY, "render", data={**ONE, "because": "it shows <**details> now"})
+    check("taking-out-bold-can't-make-a-tag", rc == 0 and "shows &lt;details> now" in out, (out, err))
     check("check-refuses-a-tag-after-code", w.run(ASK_PY, "check", text=WANT + "\n\n`x` <details>\n\n**Waiting on you:** nothing.")[0] == 1)
+    check("and-one-in-code-that-wraps", w.run(ASK_PY, "check", text=WANT + "\n\nsee `a\nb` <details> `c\n\n**Waiting on you:** nothing.")[0] == 1)
     check("check-refuses-a-tag-that-hides", w.run(ASK_PY, "check", text=WANT + "\n\n<!-- x\n\n**Waiting on you:** nothing.")[0] == 1)
     check("an-escaped-underscore-counts-once", len(ASK.shown(r"\_" * 10)) == 10, ASK.shown(r"\_" * 10))
     for name, bad in (("without-the-list", WANT), ("with-the-list-in-the-middle", WANT + "\n\n**Waiting on you:** nothing.\n\nBye"),
@@ -229,7 +228,8 @@ def standing(tmp):
 
     for n, (line, shown) in enumerate((
             ("Ben merges [the PR](https://x.test/7)", True), ("waiting on Sam to approve", True), ("the person decides", True),
-            ("awaiting Ben's answer", True), ("blocked on Ben", True),
+            ("awaiting Ben's answer", True), ("blocked on Ben", True), ("Ben to approve the plan", True), ("needs Ben's yes on the plan", True), ("ready for Ben to look", True),
+            ("tidy the parser, then build", False),
             ("building the importer", False), ("review, then ship", False), ("fix what the reviewer decided", False))):
         o = Asker(f"{tmp}/odd{n}", line)
         got = o.run(ASK_PY, "waiting")[1]
@@ -256,6 +256,10 @@ def standing(tmp):
                          ("gate", repo.run(SKILLS / "gate/lib/gate-classify.py", "format", "--decision-file", f))):
             check(f"the-ask-goes-out-{name}-{how}", got[0] == 0 and ASK.asks_in(got[1])[0].startswith(f"**{ONE['ask']}**") and "not checked, because" in got[1]
                   and ASK.problems(got[1]) == [] and "Off the list" not in got[1] and ("- sign the form" in got[1]) == (repo is w), got)
+    pic = {"file": str(png(new.base / "a.png", 1170, 2532)), "shows": "the first screen"}
+    got = new.run(ASK_PY, "render", data={**ONE, "picture": pic})
+    check("with-its-picture-too", got[0] == 0 and "![the first screen](" in got[1] and ASK.LOCAL_ONLY in got[1] and "Full size" not in got[1], got)
+    check("a-bold-label-is-still-a-wait", ASK.waits("a", "**Next:** waiting for Ben: approve the plan\n") == [("Ben", "approve the plan", True)])
     page = Asker(tmp + "/page", home=False, profile="https://notion.example/acme")
     got = page.run(ASK_PY, "render", data=ONE)
     check("records-on-a-page-must-be-passed", got[0] == 2 and got[1] == "" and "--records" in got[2], got)
@@ -289,6 +293,7 @@ def pictures(tmp):
     check("a-local-picture-has-no-lasting-link", got[0] == 1 and "isn't pushed" in got[2], got)
     commit(w.at, {}, "picture")
     got = w.run(ASK_PY, "picture", pic)
+    check("a-link-can't-stand-in-for-the-push", w.run(ASK_PY, "picture", pic, "--link", "https://x.test/a.png")[0] == 1)
     check("a-commit-nobody-pushed-has-none-either", got[0] == 1 and "isn't pushed" in got[2], got)
     w.push()
     sha = git(w.at, "rev-parse", "HEAD")
@@ -341,7 +346,7 @@ def pictures(tmp):
     check("a-page-profile-needs-the-page's-link", got[0] == 1 and "https://notion.example/acme" in got[2], got)
     check("and-takes-it", page.run(ASK_PY, "picture", pic, "--link", up) == (0, f"1170x2532 · {up}", ""))
     for bad in (Asker.REPO + "/blob/main/after.png", Asker.REPO.upper().replace("HTTPS", "https") + "/x",
-                Asker.REPO.replace("//", "//www.") + "/blob/main/a.png", "https://raw.githubusercontent.com/acme/app/main/a.png", "http://x.test/a.png", "file:///a.png"):
+                Asker.REPO.replace("//", "//www.") + "/blob/main/a.png", "https://raw.githubusercontent.com/acme/app/main/a.png", "http://x.test/a.png", "file:///a.png", "https://localhost:3000/a.png", "https://127.0.0.1/a.png"):
         check(f"but-not-this-one:{bad}", page.run(ASK_PY, "picture", pic, "--link", bad)[0] == 1, bad)
     inside = png(page.at / "after.png", 1170, 2532)
     commit(page.at, {}, "oops")

@@ -138,7 +138,7 @@ Write the parts as JSON and send what `ask.py render <file>` prints; `ask.py --h
 
 For the merge, the first line is **Ready to merge: <what changed>.** and the reply is a link to the pull request. When nobody could read it fresh:
 
-> **Merge this without a second reader?** I recommend getting one first (high), because nobody has checked this code fresh for: <the passes>. Reply "merge anyway" to skip that, or open a new agent session on this branch and say "Review this".
+> **Merge this without a second reader?** I recommend getting one first (high), because nobody has checked this code fresh for: <the passes>. Reply "merge anyway" to skip that, or open a new agent session on this branch and say "Continue this feature".
 
 Ship asks this first when a pass has no result. On "merge anyway", quote it under Decisions, leave the `unknown` rows as they are, and give them the link. The pull request stays a draft that never says it is safe to merge, so they mark it ready and merge it themselves. "Ship" doesn't answer it: that settles something a reader found.
 

@@ -201,7 +201,7 @@ def detail(a):
     if not re.search(r"^## Summary\b", body, re.M):
         raise Bad("`detail` needs a `## Summary`")
     said = " ".join(re.sub(r'"[^"\n]*"|“[^”\n]*”|`[^`\n]*`', "", body).replace("*", "").split())
-    if re.search(r"(?<!not )\b(?:safe|ready) to merge\b", said, re.I):      # quoting the words, or denying them, is fine
+    if re.search(r"(?<!not )(?<!n't )(?<!never )(?:\b(?:safe|ready|fine|ok|okay|good) to merge\b|\bsafe to (?:ship|land)\b)", said, re.I):      # quoting the words, or denying them, is fine
         raise Bad("`detail` says it is safe or ready to merge. Only this script says that. Put the words in quotes if you "
                   "are writing about them")
     if OWNED.search(body):

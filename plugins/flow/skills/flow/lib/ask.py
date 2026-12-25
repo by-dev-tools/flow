@@ -66,8 +66,7 @@ ITEM_MAX = 200          # one item of the standing list, and in a digest, where 
 DIGEST_MAX = 80
 # A tag that would hide or fold what comes after it. A backslash before the `<` already makes it plain text.
 HIDES = re.compile(r"(?<!\\)(?:\\\\)*<(?=!--|/?(?:details|summary)\b)", re.I)
-# What decides whether a `<` opens a tag: a backslash, a code span, a link in angle brackets, or a backtick with no partner.
-MARKS = re.compile(r"\\[^\w\s]|(?<!`)(`+)(?!`).+?(?<!`)\1(?!`)|`+|<(?=[a-z/!?])(?!https?://[^\s<>]*>)", re.I)
+TAG = re.compile(r"((?<!\\)(?:\\\\)*)\\?<(?=[a-z/!?])", re.I)
 LINK = re.compile(r"!?\[[^\]]*\]\([^)\s]*\)|https?://\S+")
 
 
@@ -80,11 +79,9 @@ class CantAsk(Exception):
 
 
 def harmless(s):
-    """Text somebody else wrote, with every tag in it shown as text. Inside an open `<div>` a backslash protects nothing, so
-    a tag that only looks harmless could let the next one hide what follows. A code span is left alone, and a backtick with
-    no partner is escaped: it would pair with one in the text around it and turn that code span inside out."""
-    return MARKS.sub(lambda m: m.group() if m.group(1) else "&lt;" if m.group().endswith("<") else
-                     "\\`" * len(m.group()) if m.group()[0] == "`" else m.group(), s)
+    """Text somebody else wrote, with every tag in it shown as text, inside code too. Guessing where a code span starts is how a
+    tag gets past, and inside an open `<div>` a backslash protects nothing. The cost is `List&lt;int>` in code."""
+    return TAG.sub(r"\1&lt;", s)
 
 
 def one_line(s):
@@ -119,7 +116,7 @@ def clip(s, most):
 
 def https(value, name):
     out = text(value, name)
-    if not re.fullmatch(r"https://[^\s<>()\"']+", out):
+    if not re.fullmatch(r"https://(?!localhost\b|127\.|\[)[^\s<>()\"']+", out, re.I):
         raise Bad(f"`{name}` must be one https link, not {out[:80]!r}")
     return out
 
@@ -128,7 +125,7 @@ def https(value, name):
 
 def ask_line(a):
     """The ask, as one paragraph. Raises Bad when any part of it is missing."""
-    ask, recommend, because = (text(a.get(k), k).replace("**", "") for k in ("ask", "recommend", "because"))
+    ask, recommend, because = (text(a[k].replace("**", "") if isinstance(a.get(k), str) else a.get(k), k) for k in ("ask", "recommend", "because"))
     if a.get("confidence") not in CONFIDENCE:
         raise Bad("`confidence` must be high, medium or low")
     if a.get("merge"):
@@ -185,7 +182,7 @@ def problems(message):
             out.append("a picture needs words that say what it shows")
         if not re.search(r"(?<!!)\[[^\]]+\]\(https://", after) and LOCAL_ONLY not in after:
             out.append("a picture needs a link beside it that opens when this workspace is asleep")
-    if any(HIDES.search(MARKS.sub(lambda m: "" if m.group(1) else m.group(), line)) for line in lines):
+    if HIDES.search(message):
         out.append("it holds a tag that hides part of it. Link to the details instead; nobody has measured whether chat on "
                    "a phone folds them")
     if not at:
@@ -273,8 +270,8 @@ def home():
     if (RECORD.root() / "flow.config.json").is_file():
         return "repo", remote, remote
     kind, found, _ = profile.find()
-    if kind != "profile":
-        raise CantAsk(f"nobody has said where this repo's pictures go ({found}). Ask the person, or run `/flow:doctor setup`")
+    if kind != "profile":       # its first question still has to go out, picture and all
+        return "none", "", remote
     kind, place = profile.docs_of(found, remote)
     if kind == "unusable":
         raise CantAsk(f"the profile doesn't say where pictures go: {place}")
@@ -288,8 +285,6 @@ def lasting(path, link=None):
     inside = RECORD.root() in full.parents
     rel = str(full.relative_to(RECORD.root())) if inside else ""
     if kind == "repo":
-        if link:
-            return https(link, "link")
         sha = git("log", "-1", "--format=%H", "--", rel) if inside else ""
         as_pushed = sha and git("rev-parse", f"HEAD:{rel}") == git("hash-object", "--", str(full))
         if not as_pushed or not git("branch", "-r", "--contains", sha):
@@ -351,10 +346,11 @@ def waits(name, record):
     be read is kept."""
     out, name = [], one_line(str(name)).replace("`", "'")
     for line in re.split(r"^## ", record, maxsplit=1, flags=re.M)[0].splitlines():
+        line = re.sub(r"^[\s*_-]*(Next|Waiting):[*_]*", r"\1:", line, flags=re.I)
         m = re.match(r"(?:(Next):\s*waiting for|Waiting:)\s+([^:]{1,60}):\s*(\S.*)", line, re.I)
         if m:
             out.append((clip(m.group(2), 60), clip(m.group(3), ITEM_MAX), bool(m.group(1))))
-        elif line.startswith("Waiting:") or re.match(r"Next:\s*(waiting|awaiting|blocked (?:on|by)|the person\b|.*\b(merges|approves|answers|replies|decides|picks)\b)", line, re.I):
+        elif line.startswith("Waiting:") or re.match(r"Next:\s*(waiting|awaiting|blocked (?:on|by)|(?:\w+ )?needs\b|\S+ to (?:approve|merge|answer|decide|sign)|ready for|the person\b|.*\b(merges|approves|answers|replies|decides|picks)\b)", line, re.I):
             out.append(("", f'check `{name}`, whose record says "{clip(line.split(":", 1)[1], 120)}"', False))
     return out
 
@@ -372,7 +368,7 @@ def standing(args):
     if why:
         if profile_lookup().find()[0] == "profile":
             raise CantAsk(f"the standing list can't be read: {why} Then pass each record's text as a file with `--records`")
-        return [], [], "nobody has said where this repo's records go"
+        return [], [], "flow can't tell where this repo's records go (`/flow:doctor setup` settles it)"
     mine = RECORD.record_path(args)
     own = [(RECORD.current_branch(), Path(mine).read_text(encoding="utf-8", errors="replace"))] if mine and os.path.isfile(mine) else []
     if not args.all:

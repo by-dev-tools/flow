@@ -406,7 +406,7 @@ def _format_escalation_text(decision) -> str:
     if others:
         # Rule 4: one decision at a time, plus a one-line lay-of-the-land — never
         # a flat dump of unrelated asks, and never silent about parallel threads.
-        lines.append(f"- Also live ({len(others)}), nothing needed from you on these: " + "; ".join(others) + ".")
+        lines.append(f"- Also live ({len(others)}), no answer needed here: " + "; ".join(others) + ".")
     lines.append("- No worker to relay to: this decision is yours to make here." if origin == "self" else
                  f"- Answer here and it goes back to the worker ({origin}) from this seat. You never need to open its workspace.")
     return lines[0] + "\n\n" + "\n".join(ASK.harmless(ASK.one_line(ln)) for ln in lines[1:])

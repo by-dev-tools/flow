@@ -236,11 +236,11 @@ KIND_COPY: dict[str, dict[str, str]] = {
         "waive_cost": "this behavior ships verified against a test that can't actually fail",
         "why": "a test I wrote and then called good enough proves nothing",
     },
-    # Anything the review stage could not settle that has no kind of its own: a lens with no result, a bug, a gap
-    # between the plan and the code, or a finding from a lens the profile added.
+    # What a reader found that has no kind of its own: a bug, a gap between the plan and the code, or a finding from a lens
+    # the profile added. A lens with no result is `unread`.
     "review": {
         "clears_when": "run /flow:review again and see this item gone",
-        "means": "The code review found this still open, or one of its checks has no result for the final code.",
+        "means": "The code review found this, and it is still open.",
         "needs_you": "Tell me how to settle it, or tell me to ship without it.",
         "waive_cost": "this merges with that review item still open",
         "why": "I fixed what had one clear answer, and this did not",
@@ -440,9 +440,9 @@ def _fingerprint(kind: str, finding: str) -> str:
     """Stable id for one entry. Whitespace-normalized so a re-render that rewraps
     the line still matches, but content-sensitive so an edited finding does NOT
     (invariant 6: a waiver lapses when the finding it was given for changes). The PR body
-    writes a tag as `&lt;` and may escape a backtick, and that is no edit."""
+    writes a tag as `&lt;`, and that is no edit."""
     norm = re.sub(r"\s+", " ", (finding or "").strip()).lower().replace("&lt;", "<")
-    norm = re.sub(r"\\(?=[<`])", "", norm)
+    norm = norm.replace("\\<", "<")
     return hashlib.sha256(f"{kind}\x00{norm}".encode("utf-8")).hexdigest()[:16]
 
 
@@ -929,13 +929,20 @@ def as_ask(e: dict[str, Any]) -> dict[str, str]:
 def unread_ask(unread: list[dict[str, Any]]) -> dict[str, str]:
     """One ask for every check with no result. "ship" isn't an answer to it: that settles a finding, and there is none."""
     names = [(re.match(r"The (.+?) check has", e["finding"]) or [None, "one check"])[1] for e in unread]
+    some = [md_safe.one_line(names[0], 60)]     # a profile can add any number, and the ask has to fit a phone
+    for name in names[1:]:
+        if len(", ".join(some + [name])) > 70:
+            some.append(f"{len(names) - len(some)} more")
+            break
+        some.append(name)
+    listed = ", ".join(some)
     if set(names) <= {"tests", "behavior", "profile"}:      # nothing a second reader would do
         return {"ask": "Merge this before its checks have run?", "recommend": "running them first", "confidence": "high",
-                "because": f"there is no result for this code yet from: {', '.join(names)}",
+                "because": f"there is no result for this code yet from: {listed}",
                 "answer": 'Reply "yes" and I try them again, or "merge anyway" to skip that.'}
     return {"ask": "Merge this without a second reader?", "recommend": "getting one first", "confidence": "high",
-            "because": f"nobody has checked this code fresh for: {', '.join(names)}",
-            "answer": 'Reply "merge anyway" to skip that, or open a new agent session on this branch and say "Review this".'}
+            "because": f"nobody has checked this code fresh for: {listed}",
+            "answer": 'Reply "merge anyway" to skip that, or open a new agent session on this branch and say "Continue this feature".'}
 
 
 def open_asks(result: dict[str, Any]) -> list[dict[str, str]]:
