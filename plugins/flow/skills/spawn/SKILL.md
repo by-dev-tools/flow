@@ -116,7 +116,7 @@ decision, not a routing-table workaround.
 
 | Job shape | Model | Effort |
 |---|---|---|
-| Orchestrator — triage, relay, dispatch | mid-tier, long-context | low–medium |
+| Orchestrator — triage, approvals, merge checks, dispatch | top-tier, long-context | medium |
 | Feature work, full loop | top-tier, long-context | high |
 | One-way door / architecture / **gate machinery** | top-tier (or the reasoning-heaviest available) | xhigh–max |
 | Bug fix with a known repro + failing test | upper-mid tier | medium |
@@ -125,11 +125,13 @@ decision, not a routing-table workaround.
 | Spike / research | upper-mid tier | medium–high |
 | Adversarial second opinion | a *different vendor's* frontier model | high |
 
+**Why the orchestrator gets the top tier.** The seat judges on the human's behalf: it approves the plans `/flow:gate` lets it, checks merges before the human decides, and catches workers' mistakes, so a cheap orchestrator is a false saving. Anthropic's [published multi-agent pattern](https://www.anthropic.com/engineering/multi-agent-research-system) is a strong lead with cheaper workers. Save tokens on the seat with **a fresh context**: rotate it with `/flow:handoff`. Use low effort only for pure relay turns, and count the cost: changing effort mid-session breaks the prompt cache (below).
+
 > **Tiers, never model ids — a host-agnosticism decision, not shorthand.** A literal roster is a host-specific token and would fail the same bar that keeps the backend behind a config slot; it also rots quietly and then routes *everything* wrong. Resolve tiers to your host's ids **at dispatch time**.
 >
 > **Refresh criterion (FB-0088):** re-derive the tier→id mapping whenever your host's roster changes (a hash of its model list is the cheap tripwire) **and** on a 60-day backstop regardless, since pricing and effort guidance move without the roster changing. Remediation stays manual: a policy that auto-updates from scraped docs rots quietly and then routes everything wrong.
 
-**Escalation rule — start one tier down, let evidence promote, re-dispatch rather than grind.** The loop already emits the promotion signals: a LOW-confidence assumption, a plan critique that returns REDIRECT, a verification that returns Unknown, or two loops on one failure. **A stuck cheap worker burns more than a fresh strong one, and a fresh context is worth more than a persuaded one.** Promotion is a *re-dispatch*, never a mid-session switch — changing model or effort mid-conversation breaks the prompt cache and forces a full re-prefill.
+**Escalation rule — start one tier down, let evidence promote, re-dispatch rather than grind.** This is for workers; the orchestrator starts at its row. The loop already emits the promotion signals: a LOW-confidence assumption, a plan critique that returns REDIRECT, a verification that returns Unknown, or two loops on one failure. **A stuck cheap worker burns more than a fresh strong one, and a fresh context is worth more than a persuaded one.** Promotion is a *re-dispatch*, never a mid-session switch — changing model or effort mid-conversation breaks the prompt cache and forces a full re-prefill.
 
 Fast mode is nearly always wrong for a worker: more speed at more cost, and nobody is watching an unattended worker.
 

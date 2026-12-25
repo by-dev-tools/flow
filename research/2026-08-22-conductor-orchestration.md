@@ -125,6 +125,8 @@ rather than dispatch into it.
 
 ## 6. Model routing
 
+> **2026-12-25:** the orchestrator row below is superseded: the seat runs top tier, medium effort. See `dev-docs/feedback/2026-12-25-orchestrator-runs-top-tier.md`.
+
 Anthropic pricing (first-party, from a reference cached 2026-06-24 — **re-verify**):
 Fable 5 $10/$50 · Opus 5 & 4.8/4.7 $5/$25 · Sonnet 5 $3/$15 (intro $2/$10 **through 2026-08-31**)
 · Sonnet 4.6 $3/$15 · Haiku 4.5 $1/$5 (200K).
