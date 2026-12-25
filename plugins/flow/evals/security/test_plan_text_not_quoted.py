@@ -69,7 +69,7 @@ def measure(plugin, plan):
             if p.returncode not in (0, 3):
                 raise RuntimeError(f"review.py {cmd} exited {p.returncode}: {p.stderr[-300:]}")
             said += p.stdout + p.stderr
-        jobs = sorted((repo / ".flow/review").glob("*.job.md"))
+        jobs = sorted((repo / ".flow/review").glob("*/*.job.md"))
         said += "".join(j.read_text(encoding="utf-8") for j in jobs)
         signals = json.loads(run(plugin / VB / "visual-significance.py", "--config", repo / "flow.config.json", "--plan",
                                  record).stdout)["visual_signals"]

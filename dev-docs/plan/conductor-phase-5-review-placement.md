@@ -186,8 +186,8 @@ would make this diff too big to review whole. `CLAUDE.md`'s layout table (rows l
   were thrown out.
 - The "Done means" lines from the prototype one down came from the two reviews of this branch: the work was there or got fixed,
   the plan hadn't said so. Not newly scoped.
-- A leaked key is kept by the script, per branch, and only the person's own words settle it: quoted in this record, one quote
-  for the keys it is about (`pick --replaced "<quote>" <place>`). Three readers each found another way for a later read to lose it.
+- A leaked key is kept by the script, per branch, and only the person's own words settle it: said after the verdict
+  showed them that key, quoted in this record, and named with its place (`pick --replaced "<quote>" <place>`).
 - Coverage was read twice, the limit set for this PR. The second read's six findings are answered above and not read again.
 - The old reviewers read once, because a loop on a reviewer's words can be gamed. The new stage may read up to three times. That is
   safe because each round is a new reader, who reads only what changed and judges again what the last one found.
@@ -195,9 +195,8 @@ would make this diff too big to review whole. `CLAUDE.md`'s layout table (rows l
   ship still checks), its notes on an open PR, and ship's Step 1.0 list of steps it assumed had run. That list gated nothing.
 - The build is now committed before it is reviewed, so a secret the review finds would go out with the push. Ship takes it out of
   the unpushed commits first, or stops. This keeps what was true before; whether a known secret should also stop the PR is Ben's.
-- Three review rounds, the most the stage allows. The third found no way to lose a reader's report, and five ways to lose or wrongly
-  settle a leaked key, plus reports brought in by a submodule or a look-alike folder name. Those are fixed and tested, and the readers
-  that `/flow:ship` runs read the final code.
+- Reports live in a folder whose random name is kept inside `.git`, where a branch can put nothing. That replaced a check that listed
+  ways a branch could plant one, and lost to a new way each round.
 - A plan reader holds a plan up only for a choice the plan leaves open and that would cost a rebuild.
 
 ## Open questions

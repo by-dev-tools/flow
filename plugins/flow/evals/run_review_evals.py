@@ -56,6 +56,16 @@ def plan_text(mode="feature", lines=LINES):
                                       done=lines, out="- Nothing.")
 
 
+def box(at):
+    """Where this checkout's reports go: a folder named after a token only `.git` holds."""
+    token = at / ".git/flow-review"
+    if not token.is_file():
+        token.write_text("0123456789abcdef", encoding="utf-8")
+    here = at / ".flow/review" / token.read_text(encoding="utf-8")
+    here.mkdir(parents=True, exist_ok=True)
+    return here
+
+
 class Repo:
     """A branch with one commit of changes on top of `origin/main`, and helpers to act as its readers."""
 
@@ -97,6 +107,17 @@ class Repo:
         return {m.group(1).strip(): (m.group(2).strip(), m.group(3))
                 for m in re.finditer(r"^  (.{14}) (pass|fail|unknown|not needed) *(.*)$", self.out, re.M)}
 
+    @property
+    def box(self):
+        return box(self.at)
+
+    def says(self, lines):
+        """Put what the person said in the record."""
+        plan = self.at / "dev-docs/plan/feature.md"
+        text = plan.read_text(encoding="utf-8")
+        if lines not in text:
+            commit(self.at, {"dev-docs/plan/feature.md": text.replace("## Decisions\n", "## Decisions\n\n" + lines)}, "Sam")
+
     def head(self):
         return git(self.at, "rev-parse", "HEAD")
 
@@ -109,9 +130,9 @@ class Repo:
             (self.at / ".flow/review/f.png").write_bytes(b"png")
             body += "frames: .flow/review/f.png\n" + ("" if "STATE" in body else "- STATE · normal · matches · same\n")
         key = lens.replace(" ", "-")
-        job = self.at / f".flow/review/{key}.job.md"
+        job = self.box / f"{key}.job.md"
         told = re.search(rf"{key}\.\w+-\w+\.(\w+)\.md`", job.read_text(encoding="utf-8")) if job.is_file() else None
-        path = self.at / f".flow/review/{key}.{start}-{self.head()[:12]}.{told.group(1) if told else 'aaaaaaaa'}.md"
+        path = self.box / f"{key}.{start}-{self.head()[:12]}.{told.group(1) if told else 'aaaaaaaa'}.md"
         path.write_text(body, encoding="utf-8")
         return path
 
@@ -186,12 +207,12 @@ def routing():
 def jobs():
     with Repo({PY: "a = 2\n", CSS: "a { color: blue }\n"}, WEB) as r:
         r.pick()
-        job = (r.at / ".flow/review/accessibility.job.md").read_text()
+        job = (r.box / "accessibility.job.md").read_text()
         check("job-names-the-range", f"git --literal-pathspecs diff {git(r.at, 'rev-parse', 'refs/remotes/origin/main')} {r.head()[:12]}" in job, job)
         check("job-names-only-its-files", "`ui/page.css`" in job and "`src/app.py`" not in job, job)
         check("job-carries-the-lens-text", "Real elements" in job, job)
         check("job-says-where-to-report", f"accessibility.base-{r.head()[:12]}." in job, job)
-        check("every-job-is-complete", all("{" not in (r.at / f".flow/review/{n}.job.md").read_text() for n in
+        check("every-job-is-complete", all("{" not in (r.box / f"{n}.job.md").read_text() for n in
               ("correctness", "security", "design", "coverage", "plan-match")), "a placeholder was left in a job")
         rule = [ln for ln in job.splitlines() if "project's own rules, the fix" in ln]
         check("a-gap-in-the-rules-goes-to-the-project", len(rule) == 1 and "never to flow" in job, job)
@@ -209,7 +230,7 @@ def file_names():
             check(f"a-name-that-writes-a-line-is-refused-{n}", r.code == 2 and "Rename it" in r.out and not list((r.at / ".flow").rglob("*.job.md")), r.out)
     with Repo({"src/$(touch ran).py": "a = 2\n", 'src/a"b.py': "a = 1\n"}, SPARE) as r:
         r.read_all()
-        job = (r.at / ".flow/review/correctness.job.md").read_text(encoding="utf-8")
+        job = (r.box / "correctness.job.md").read_text(encoding="utf-8")
         check("a-name-with-shell-in-it-is-quoted", "`'src/$(touch ran).py'`" in job, job)
         r.report("security", "result: clean\nread: 'src/$(touch ran).py', \"src/a\"b.py\"\n")
         check("a-name-copied-with-its-quotes-is-still-read", "2 of 2 files" in r.verdict()["security"][1], r.out)
@@ -225,34 +246,43 @@ def hidden_file():
     """git reads `:!name` as "leave that file out", so the command a reader is given has to show both files."""
     with Repo({"src/evil.py": "steal()\n", ":!src/evil.py": "x = 1\n"}, SPARE) as r:
         r.pick()
-        job = (r.at / ".flow/review/security.job.md").read_text(encoding="utf-8")
+        job = (r.box / "security.job.md").read_text(encoding="utf-8")
         cmd = re.search(r"`(git .*?) <files>`", job).group(1) + " " + " ".join(re.findall(r"^- `(.+)`$", job, re.M))
         shown = subprocess.run(["bash", "-c", cmd], cwd=str(r.at), capture_output=True, text=True).stdout
         check("a-file-name-cannot-hide-another-file", "steal()" in shown and "x = 1" in shown, f"{cmd}\n{shown}")
 
 
 def planted_reports():
-    """A branch can't bring its own clean reports, whatever its folder is called on this disk."""
-    folded = ("import importlib.util, sys, unicodedata\n"
-              "s = importlib.util.spec_from_file_location('r', sys.argv[1]); r = importlib.util.module_from_spec(s); s.loader.exec_module(r)\n"
-              "r.ident = lambda p: unicodedata.normalize('NFKC', str(p)).casefold()\n"       # what a Mac's disk does with names
-              "sys.exit(r.main(['pick']))\n")
-    for name, brought, want in ((".flow", True, 2), (".FLOW", True, 2), (".\ufb02ow", True, 2), (".flower", True, 0), (".flow", False, 0)):
-        clean = {f"{name}/review/security.base-aaaaaaa.aaaaaaaa.md": "result: clean\nread: src/app.py\n"}
-        with Repo({PY: "a = 2\n", **(clean if brought else {})}, SPARE) as r:
-            p = subprocess.run([sys.executable, "-c", folded, str(RV)], cwd=str(r.at), env=r.env, capture_output=True, text=True)
-            check(f"reports-in-{ascii(name)}-brought-{brought}", p.returncode == want and ("committed under" in p.stderr) == (want == 2), p.stdout + p.stderr)
-    with Repo({PY: "a = 2\n", "gone.txt": "x\n"}, SPARE) as r:
+    """A branch can't bring its own clean report or build check, whatever it calls them on this disk."""
+    said = "result: clean\nread: src/app.py\n"
+    with Repo({PY: "a = 2\n"}, SPARE) as r:
+        name = f"security.base-{r.head()[:12]}.{hashlib.sha256(b'').hexdigest()[:8]}.md"
+        commit(r.at, {f"{at}/{name}": said for at in (".flow/review", ".flow/review/0123456789abcdef", ".FLOW/review")}, "ready-made")
+        check("a-report-the-branch-brought-is-never-read", r.pick()["security"].startswith("RUN") and r.code == 0, r.out)
+        (r.box / name).write_text(said, encoding="utf-8")
+        check("the-same-one-written-here-is", r.pick()["security"] == "current", r.out)
+        token = (r.at / ".git/flow-review").read_text(encoding="utf-8")
+        check("no-two-checkouts-share-a-folder", re.fullmatch("[0-9a-f]{16}", token) and token != "0123456789abcdef", token)
+        (r.at / ".git/flow-review").write_text("../..", encoding="utf-8")
+        r.run("pick")
+        check("a-damaged-token-is-refused", r.code == 2 and "damaged" in r.out, r.out)
+    ask = ("import importlib.util, sys\nfrom pathlib import Path\n"
+           "s = importlib.util.spec_from_file_location('r', sys.argv[1]); r = importlib.util.module_from_spec(s); s.loader.exec_module(r)\n"
+           "if sys.argv[2] == 'mac': r.ident = lambda p: str(p).casefold()\n"       # one file under any letter case
+           "print(r.brought(Path.cwd() / sys.argv[3]))\n")
+    with Repo({PY: "a = 2\n", "docs/build.md": "x\n", "gone.txt": "x\n"}, SPARE) as r:
+        (r.dir / "alias").symlink_to(r.at)                            # as `/proc/self/cwd` is on Linux
+        (r.at / "left/deep").mkdir(parents=True)                      # what git leaves of a submodule a later commit drops
+        (r.at / "way").symlink_to("left/deep")
+        for f in ("left/.git", "left/deep/build.md", "docs/mine.md"):
+            (r.at / f).write_text("x\n", encoding="utf-8")
         git(r.at, "update-index", "--skip-worktree", "gone.txt")
         (r.at / "gone.txt").unlink()                                  # a partial checkout: tracked, and not on disk
-        r.run("pick")
-        check("a-deleted-file-is-not-a-planted-report", "committed under" not in r.out and r.code == 0, r.out)
-    with Repo({PY: "a = 2\n"}, SPARE) as r:                          # a submodule named .flow, already filled in
-        git(r.at, "update-index", "--add", "--cacheinfo", f"160000,{r.head()},.flow")
-        git(r.at, "commit", "-qm", "a submodule")
-        (r.at / ".flow/review").mkdir(parents=True)
-        r.run("pick")
-        check("nor-in-a-submodule", r.code == 2 and "committed under" in r.out, r.out)
+        for disk, f, want in (("linux", "docs/build.md", True), ("linux", "../alias/docs/build.md", True), ("mac", "docs/BUILD.md", True),
+                              ("linux", "left/deep/build.md", True), ("linux", "way/build.md", True), ("linux", "docs/mine.md", False), ("linux", "none.md", False),
+                              ("linux", "../alias/docs/mine.md", False)):
+            p = subprocess.run([sys.executable, "-c", ask, str(RV), disk, f], cwd=str(r.at), env=r.env, capture_output=True, text=True)
+            check(f"{f}-on-{disk}-was-brought-{want}", p.stdout.strip() == str(want), p.stdout + p.stderr)
 
 
 def believing():
@@ -292,7 +322,7 @@ def believing():
         for needs, want in (("needs: rotate the secret", "unknown"), ("", "unknown"), ("needs: secret rotation", "fail")):
             r.report("security", f"result: findings\nread: src/app.py\n- QUESTION · src/app.py:1 · key committed {needs} · do\n")
             check(f"a-security-question-names-what-it-needs-{want}-{needs}", r.verdict()["security"][0] == want, r.out)
-        next((r.at / ".flow/review").glob("stage-*")).unlink()          # or it would rightly remember that key
+        next(r.box.glob("stage-*")).unlink()          # or it would rightly remember that key
         r.report("security", "result: findings\nread: ./src/app.py:3\n- BLOCKER · src/app.py:1 · leaks · stop\n")
         v = r.verdict()
         check("a-blocker-stays-open", r.code == 3 and v["security"][0] == "fail" and "leaks" in r.out, r.out)
@@ -303,9 +333,6 @@ def believing():
         r.report("security", "result: findings\nread: src/app.py\n- NIT · a · x\x1b[31m red · y\n")
         r.verdict()
         check("report-text-cannot-color-the-terminal", "\x1b" not in r.out and "red" in r.out, r.out)
-    with Repo({PY: "a = 2\n", ".flow/review/correctness.base-aaaaaaa.aaaaaaaa.md": "result: clean\nread: src/app.py\n"}, WEB) as r:
-        r.run("pick")
-        check("a-report-the-branch-brought-is-refused", r.code == 2 and "committed under" in r.out, r.out)
     with Repo({PY: "a = 2\n"}, WEB) as r:
         (r.dir / "victim").mkdir()
         (r.at / ".flow").mkdir()
@@ -363,15 +390,15 @@ def carrying():
         commit(r.at, {PY: "a = 3\n"}, "fix")
         got = ran(r.pick())
         check("a-code-fix-reruns-the-code-lenses-only", got == ["behavior", "correctness", "coverage", "plan match", "security"], got)
-        job = (r.at / ".flow/review/correctness.job.md").read_text()
+        job = (r.box / "correctness.job.md").read_text()
         check("and-only-on-what-changed", f"git --literal-pathspecs diff {first[:12]}" in job and "`src/app.py`" in job and "`ui/page.css`" not in job, job)
         check("old-code-is-not-clean", r.verdict()["correctness"] == ("unknown", "the code changed after it ran"), r.out)
         r.report("correctness", "result: clean\nread: src/app.py\n", start=first[:12])
         check("a-second-read-stands-on-the-first", r.verdict()["correctness"][0] == "pass", r.out)
-        old = next((r.at / ".flow/review").glob("correctness.base-*.md"))
+        old = next(r.box.glob("correctness.base-*.md"))
         old.unlink()
         check("and-falls-with-it", r.verdict()["correctness"][0] == "unknown" and "RUN" in r.pick()["correctness"], r.out)
-        check("then-starts-over", "correctness.base-" in (r.at / ".flow/review/correctness.job.md").read_text(), r.out)
+        check("then-starts-over", "correctness.base-" in (r.box / "correctness.job.md").read_text(), r.out)
     with Repo({PY: "a = 2\n"}, {**WEB, "platform": "library"}) as r:
         r.read_all()
         git(r.at, "checkout", "-q", "main")
@@ -397,7 +424,7 @@ def aging():
         commit(r.at, {}, "drop it")
         p = r.pick()
         check("deleting-a-new-file-ages-every-read", {"tests", "security", "correctness"} <= set(ran(p)) and r.verdict()["tests"][0] == "unknown", r.out)
-        job = (r.at / ".flow/review/security.job.md").read_text(encoding="utf-8")
+        job = (r.box / "security.job.md").read_text(encoding="utf-8")
         start = re.search(r"security\.(\w+)-", job).group(1)
         r.report("security", f"result: clean\nread: {new}\n", start=start)
         check("and-the-second-read-may-name-it", start != "base" and r.verdict()["security"][0] == "pass", r.out)
@@ -419,7 +446,7 @@ def aging():
     shows = "- [ ] It draws. *Verify:* look\n\n**Visual-walk:**\n- [ ] The canvas shows a circle"
     with Repo({"src/draw.py": "canvas = 1\n"}, WEB, lines=shows) as r:
         r.read_all()
-        job = (r.at / ".flow/review/design.job.md").read_text(encoding="utf-8")
+        job = (r.box / "design.job.md").read_text(encoding="utf-8")
         check("a-lens-with-no-file-of-its-own-reads-the-code", "`src/draw.py`" in job and r.verdict()["design"][0] == "pass", job)
         commit(r.at, {"src/draw.py": "canvas = 2\n"}, "redraw")
         check("and-ages-with-it", r.verdict()["design"][0] == "unknown" and "RUN" in r.pick()["design"], r.out)
@@ -438,8 +465,8 @@ def aging():
         r.pick()
         commit(r.at, {PY: "a = 3\n"}, "build it")
         r.pick()
-        starts = {k: f"{k}.base-{r.head()[:12]}." in (r.at / f".flow/review/{k}.job.md").read_text(encoding="utf-8") for k in ("plan-match", "coverage", "security")}
-        check("without-the-stage-file-too", [f.unlink() for f in (r.at / ".flow/review").glob("stage-*")] and
+        starts = {k: f"{k}.base-{r.head()[:12]}." in (r.box / f"{k}.job.md").read_text(encoding="utf-8") for k in ("plan-match", "coverage", "security")}
+        check("without-the-stage-file-too", [f.unlink() for f in r.box.glob("stage-*")] and
               r.verdict()["coverage"][0] == "unknown", r.out)
         check("which-start-over", starts == {"plan-match": True, "coverage": True, "security": False}, starts)
     with Repo({PY: "a = 2\n"}, WEB) as r:
@@ -476,7 +503,7 @@ def aging():
         git(r.at, "rebase", "-q", "main")
         commit(r.at, {PY: "a = 3\n"}, "more")
         r.pick()
-        start = re.search(r"security\.(\w+)-", (r.at / ".flow/review/security.job.md").read_text(encoding="utf-8")).group(1)
+        start = re.search(r"security\.(\w+)-", (r.box / "security.job.md").read_text(encoding="utf-8")).group(1)
         r.report("security", f"result: clean\nread: {PY}\n", start=start)
         check("after-a-rebase-only-our-files-count", "1 of 1 files" in r.verdict()["security"][1] and start != "base", r.out)
         r.report("security", "result: clean\nread: src/theirs.py\n", start=start)
@@ -515,16 +542,6 @@ def aging():
         (r.at / "docs/build.md").write_text(json.dumps({**json.loads(told), "metadata": meta}), encoding="utf-8")
         git(r.at, "commit", "-qam", "bring it again")
         check("nor-one-behind-a-link", r.verdict()["behavior"][0] == "unknown", r.out)
-        git(r.at, "rm", "-rq", "--cached", "docs/build.md")
-        git(r.at, "update-index", "--add", "--cacheinfo", f"160000,{r.head()},sub")
-        (r.at / "sub/deep").mkdir(parents=True)
-        (r.at / "docs/way").unlink()
-        (r.at / "docs/way").symlink_to("../sub/deep")
-        git(r.at, "add", "docs/way")
-        git(r.at, "commit", "-qm", "a submodule behind the link")
-        meta["head_sha_short"] = r.head()[:7]
-        (r.at / "sub/deep/build.md").write_text(json.dumps({**json.loads(told), "metadata": meta}), encoding="utf-8")
-        check("nor-one-in-a-submodule-behind-it", r.verdict()["behavior"][0] == "unknown" and "can't tell" not in r.out, r.out)
     with Repo({PY: "a = 2\n"}, SPARE) as r:
         mine, theirs = str(r.dir / "a.md"), str(r.dir / "b.md")
         r.verdict("--manifest", mine)
@@ -546,7 +563,7 @@ def leaked_key():
             check(f"any-lens-says-what-its-question-needs-{want}", v["correctness"][0] == want, r.out)
         commit(r.at, {PY: "a = 3\n"}, "delete the line")
         r.pick()
-        job = (r.at / ".flow/review/correctness.job.md").read_text(encoding="utf-8")
+        job = (r.box / "correctness.job.md").read_text(encoding="utf-8")
         start = re.search(r"correctness\.(\w+)-", job).group(1)
         r.report("correctness", start=start)
         still = ("fail", "a leaked key an earlier read found, and nobody has said it was replaced")
@@ -560,63 +577,78 @@ def leaked_key():
         git(r.at, "checkout", "-q", "refs/remotes/origin/main", "--", PY)
         commit(r.at, {"notes.md": "x\n"}, "take the code out")
         check("nor-when-no-lens-is-needed", r.verdict("--manifest", str(r.dir / "m.md"))["correctness"] == still and r.code == 3, r.out)
-        plan = r.at / "dev-docs/plan/feature.md"
-        commit(r.at, {"dev-docs/plan/feature.md": plan.read_text(encoding="utf-8").replace("## Decisions\n", '## Decisions\n\n- "yes", Sam\n- "I replaced it on\n  Friday", Sam\n')}, "Sam")
         check("a-key-is-filed-as-security-whoever-found-it", "- [security]" in (r.dir / "m.md").read_text(encoding="utf-8"), r.out)
+        later = '- a 6" screen\n- "I replaced it on\n  Friday", Sam\n'
         for name, args in (("words-that-aren't-there", ("I swapped it", "src/app.py:1")), ("part-of-a-quote", ("replaced it on Friday", "src/app.py:1")),
-                           ("one-word", ("yes", "src/app.py:1")), ("no-place", ("I replaced it on Friday",)),
-                           ("another-place", ("I replaced it on Friday", "src/other.py:1"))):
+                           ("what-was-said-before", ("yes, build it", "src/app.py:1")), ("no-place", ("I replaced it on Friday",)),
+                           ("another-place", ("I replaced it on Friday", "src/app.py:11")), ("half-a-place", ("I replaced it on Friday", "src/app.py"))):
+            r.says(later)
             r.run("pick", "--replaced", *args)
-            check(f"a-key-isn't-settled-by-{name}", r.code == 2 and r.verdict()["correctness"] == still, r.out)
+            check(f"a-key-isn't-settled-by-{name}", r.code == 2 and "settled:" not in r.out and r.verdict()["correctness"] == still, r.out)
         r.pick("--replaced", "I replaced it on Friday", "src/app.py:1")
         check("the-person-settles-it", "settled: src/app.py:1" in r.out and (r.verdict() and r.code) == 0, r.out)
-        commit(r.at, {PY: "b = 'pw'\n"}, "another one")
-        r.read_all()
-        r.report("security", "result: findings\nread: src/app.py\n- QUESTION · src/app.py:9 · database password needs: secret rotation · yes\n")
-        r.verdict()
-        r.run("pick", "--replaced", "I replaced it on Friday", "src/app.py:9")
-        check("old-words-don't-settle-a-new-key", r.code == 2 and "already settled another" in r.out, r.out)
-    says = '## Decisions\n\n- "that is a sample key", Sam\n- "gone from the vault", Sam\n'
     with Repo({PY: "a = 2\n"}, SPARE) as r:
-        plan = r.at / "dev-docs/plan/feature.md"
-        commit(r.at, {"dev-docs/plan/feature.md": plan.read_text(encoding="utf-8").replace("## Decisions\n", says)}, "Sam")
         r.read_all()
         ask = "- QUESTION · src/app.py:1 · {} committed needs: secret rotation · yes\n"
-        r.report("security", "result: findings\nread: src/app.py\n" + ask.format("live key") + ask.format("second key") +
-                 "- BLOCKER · src/app.py:2 · the text needs: secret rotation is quoted here · x\n")
+        security = lambda *lines, word="findings": r.report("security", f"result: {word}\nread: src/app.py\n" + "".join(lines))  # noqa: E731
+        security(ask.format("live key"), ask.format("second key"), "- BLOCKER · src/app.py:2 · the text needs: secret rotation is quoted here · x\n",
+                 "- BLOCKER · src/app.py:3 · a third key needs: secret rotation · remove it\n")
+        r.says('- "all fixed", Sam\n')
+        r.run("pick", "--replaced", "all fixed", "src/app.py:3")
+        check("nobody-settles-a-key-they-weren't-shown", r.code == 2 and "which one leaked key" in r.out, r.out)
         r.verdict()
-        kept = json.loads(next((r.at / ".flow/review").glob("stage-*")).read_text(encoding="utf-8"))["keys"]
-        check("only-a-question-is-a-key", len(kept) == 2, kept)
-        r.report("security", "result: findings\nread: src/app.py\n- NIT · src/app.py:1 · rename · a\n")
+        kept = json.loads(next(r.box.glob("stage-*")).read_text(encoding="utf-8"))["keys"]
+        check("a-key-is-kept-whatever-it-is-called", [k[1][-1] for k in kept] == ["1", "1", "3"], kept)
+        r.run("pick", "--replaced", "all fixed", "src/app.py:3")
+        check("nor-by-what-they-said-before-they-were", r.code == 2 and "since they were asked" in r.out, r.out)
+        security("- NIT · src/app.py:1 · rename · a\n")
         check("a-nit-on-its-line-does-not-hide-a-key", r.verdict()["security"][0] == "fail" and "live key" in r.out and "second key" in r.out, r.out)
-        r.report("security", "result: findings\nread: src/app.py\n" + ask.format("live key"))
-        r.pick("--replaced", "that is a sample key", "src/app.py:1")
+        security(ask.format("live key"), ask.format("second key"))
+        r.says('- "that is a sample key", Sam\n- "all fixed", Sam\n')
+        r.run("pick", "--replaced", "that is a sample key", "src/app.py:1")
+        check("two-keys-on-a-line-are-two-questions", r.code == 2 and "live key" in r.out and "second key" in r.out, r.out)
+        r.pick("--replaced", "that is a sample key", "src/app.py:1 · live key", "src/app.py:3")
+        check("one-is-still-open", r.verdict()["security"][0] == "fail" and "live key" not in r.out and "third" not in r.out and "second key" in r.out, r.out)
+        r.pick("--replaced", "all fixed", "src/app.py:1")
         check("settled-with-the-line-still-there", (r.verdict() and r.code) == 0, r.out)
         commit(r.at, {PY: "a = 3\n"}, "more")
         r.pick()
-        job = (r.at / ".flow/review/security.job.md").read_text(encoding="utf-8")
+        job = (r.box / "security.job.md").read_text(encoding="utf-8")
         check("and-the-next-reader-is-told", 'they said: "that is a sample key"' in job and "- QUESTION · src/app.py:1" not in job, job)
         check("a-code-change-still-needs-its-read", r.verdict()["security"][0] == "unknown", r.out)
-        r.report("security", "result: findings\nread: src/app.py\n- QUESTION · src/app.py:3 · a third needs: secret rotation · yes\n")
+        security(ask.format("live key"))
+        check("another-key-in-the-same-words-is-asked-about", r.verdict()["security"][0] == "fail" and "live key" in r.out, r.out)
+        r.says('- "gone too", Sam\n')
+        r.pick("--replaced", "gone too", "src/app.py:1")
+        security("- QUESTION · src/app.py:3 · a fourth needs: secret rotation · yes\n")
         r.verdict()
         commit(r.at, {PY: "a = 4\n"}, "unread")
         v = r.verdict("--manifest", str(r.dir / "m.md"))
         filed = (r.dir / "m.md").read_text(encoding="utf-8")
-        check("an-unread-lens-with-a-key-says-both", v["security"][0] == "unknown" and "a third" in filed and "The security check has no result" in filed, filed)
-        r.report("security", "result: unknown: read by the author\nread: src/app.py\n- QUESTION · src/app.py:4 · which one? · yes\n")
+        check("an-unread-lens-with-a-key-says-both", v["security"][0] == "unknown" and "a fourth" in filed and "The security check has no result" in filed, filed)
+        security("- QUESTION · src/app.py:4 · which one? · yes\n", word="unknown: read by the author")
         r.verdict("--manifest", str(r.dir / "m.md"))
-        check("a-question-with-no-need-is-never-filed-as-waivable", "which one?" not in (r.dir / "m.md").read_text(encoding="utf-8"), r.out)
-        r.report("security", "result: findings\nread: src/app.py\n- QUESTION: src/app.py:5 fourth key needs: secret rotation\n")
-        r.verdict()
+        filed = (r.dir / "m.md").read_text(encoding="utf-8")
+        check("a-question-with-no-need-is-never-filed-as-waivable", "which one?" not in filed and "The security check has no result" in filed, filed)
+        security("- QUESTION: src/app.py:5 fifth key needs: secret rotation\n", "- KEY · src/app.py:6 · sixth key needs: `secret rotation` · yes\n".replace("`", ""))
+        check("a-badly-written-key-is-no-result", r.verdict()["security"][0] == "unknown", r.out)
         r.report("security")
-        check("a-badly-written-key-is-kept-too", (r.verdict() or True) and "fourth key" in r.out, r.out)
+        r.verdict()
+        check("and-is-kept", "fifth key" in r.out and "sixth key" in r.out, r.out)
         git(r.at, "checkout", "-q", "main")
         git(r.at, "merge", "-q", "--no-ff", "-m", "merge", BRANCH)
         git(r.at, "update-ref", "refs/remotes/origin/main", "HEAD")
         git(r.at, "checkout", "-qb", "next")
         commit(r.at, {"src/new.py": "n = 1\n", "dev-docs/plan/next.md": plan_text()}, "next")
+        check("a-merged-branch's-key-stays-behind", "security" in r.verdict() and "[security]" not in r.out, r.out)
+    with Repo({PY: "a = 2\n"}, SPARE) as r:                          # found, then rebased before anyone asked for the verdict
+        r.read_all()
+        r.report("security", "result: findings\nread: src/app.py\n" + ask.format("live key"))
+        git(r.at, "commit", "-q", "--amend", "-m", "other words")
         r.verdict()
-        check("a-merged-branch's-key-stays-behind", "[security]" not in r.out, r.out)
+        r.says('- "gone", Sam\n')
+        r.pick("--replaced", "gone", "src/app.py:1")
+        check("a-key-still-shown-can-still-be-settled", "settled:" in r.out and r.verdict()["security"][0] == "pass", r.out)
 
 
 def the_tests():
@@ -670,7 +702,7 @@ commit: code only
                        "--drop", "accessibility: - review: drop accessibility, the platform team does it.")
             check("an-added-lens-runs", p.get("tokens", "").startswith("RUN an agent"), r.out)
             check("a-quote-flow-can-check-is-not-doubted", "nobody checked the quote" not in r.out, r.out)
-            check("with-the-profile's-words", "https://example.com/tokens" in (r.at / ".flow/review/tokens.job.md").read_text(), r.out)
+            check("with-the-profile's-words", "https://example.com/tokens" in (r.box / "tokens.job.md").read_text(), r.out)
             check("a-dropped-lens-quotes-the-page", p["accessibility"].startswith("not needed: the profile says"), r.out)
             check("an-added-lens-is-in-the-verdict", r.verdict("--record", str(rec))["tokens"][0] == "unknown", r.out)
             r.report("tokens", "result: findings\nread: ui/page.css\n- BLOCKER · ui/page.css:1 · raw color · use the token\n")
@@ -680,7 +712,7 @@ commit: code only
             r.verdict("--record", str(rec))
             check("in-the-verdict-too", "add a pass, the token checklist" in r.out, r.out)
             r.pick("--record", str(rec), "--extra", "design: our guide at https://example.com/look")
-            job = (r.at / ".flow/review/design.job.md").read_text(encoding="utf-8")
+            job = (r.box / "design.job.md").read_text(encoding="utf-8")
             check("a-replaced-design-lens-still-needs-pictures", "example.com/look" in job and "STATE ·" in job and "layout or flow" in job, job)
             r.report("design")
             check("and-can-pass", r.verdict("--record", str(rec))["design"][0] == "pass", r.out)
@@ -693,7 +725,7 @@ commit: code only
             r.run("pick", "--record", str(rec), "--drop", "security: we never said this")
             check("a-made-up-drop-is-refused", r.code == 2 and "not on the page" in r.out, r.out)
             r.pick("--record", str(rec), "--extra", "security: our own guide at https://example.com/sec")
-            check("a-replaced-lens-uses-the-profile's", "example.com/sec" in (r.at / ".flow/review/security.job.md").read_text(), r.out)
+            check("a-replaced-lens-uses-the-profile's", "example.com/sec" in (r.box / "security.job.md").read_text(), r.out)
         f.write_text(page.split("format: 1")[0] + "page: https://example.com/how-we-work\nmatch: github.com/acme/*\n")
         with Repo({CSS: "a { color: blue }\n"}, None, home=home) as r:       # only an agent can open this page
             git(r.at, "remote", "add", "origin", "https://github.com/acme/app.git")
@@ -708,7 +740,7 @@ commit: code only
             git(r.at, "remote", "add", "origin", "https://github.com/acme/app.git")
             (home / "docs/github.com/acme/app/feedback").mkdir(parents=True)
             r.pick("--no-extra")
-            job = (r.at / ".flow/review/design.job.md").read_text(encoding="utf-8")
+            job = (r.box / "design.job.md").read_text(encoding="utf-8")
             check("readers-get-the-profile's-past-corrections", str(home / "docs/github.com/acme/app/feedback") in job, r.out + job)
     finally:
         shutil.rmtree(str(home))
@@ -791,7 +823,7 @@ def shipped():
 
     with Repo({PY: "a = 2\n", "docs/look.md": "x\n"}, {**SPARE, "designLanguagePath": "docs/look.md", "specPath": "docs/gone.md"}) as r:
         r.pick()
-        job = (r.at / ".flow/review/correctness.job.md").read_text(encoding="utf-8")
+        job = (r.box / "correctness.job.md").read_text(encoding="utf-8")
         check("a-missing-doc-is-said", "specPath is docs/gone.md" in r.out and "designLanguagePath" not in r.out, r.out)
         check("and-the-real-one-is-handed-over", "docs/look.md" in job and "docs/gone.md" not in job, job)
 
@@ -1030,7 +1062,7 @@ def capture(case, where, model):
     into.mkdir(parents=True, exist_ok=True)
     plan = case not in review_cases.CASES
     for name in readers(case):
-        found = [at / f".flow/reads/{name}.md"] if plan else list((at / ".flow/review").glob(f"{name.replace(' ', '-')}.base-*.md"))
+        found = [at / f".flow/reads/{name}.md"] if plan else list(box(at).glob(f"{name.replace(' ', '-')}.base-*.md"))
         text = found[0].read_text(encoding="utf-8").replace(f"{at}/", "")
         (into / f"{name.replace(' ', '-')}.md").write_text(f"lens {version(name)}, {model}\n{text.strip()}\n", encoding="utf-8")
         print(f"saved {case}/{name}")

@@ -46,7 +46,7 @@ four lenses that ran after the code was written, and the build was then read by 
 | A spike skips only the craft read (FB-0100) | prose in ship-spike | `needs()`: only `correctness` is left out |
 | No helper runs out of the repo under review (FB-0142) | a two-arm lookup | no lookup: an unset plugin folder is an error |
 | A secret found in review doesn't reach the remote | the review ran before the commit | the build is committed first, so ship and ship-spike take the secret out of the unpushed commits, or stop. The script keeps the question until the person's own words settle it |
-| A branch can't bring its own proof | the skip audit wanted the current commit named | reports and build checks that are committed are refused |
+| A branch can't bring its own proof | the skip audit wanted the current commit named | reports sit in a folder only this checkout knows the name of; a build check that is committed, or came in a submodule, is refused |
 | `.flow` links a branch planted are refused (CWE-59) | per writer | `review.py` refuses them; ship-spike's lesson step got its own guard back |
 
 **Added:** a visible change nobody has a picture of can't pass. A fix after the review is unread code, and ship says so
@@ -111,11 +111,11 @@ Step 1.0 list of steps it assumed had run, which gated nothing.
   a whole folder and every web page in a docs folder, so a script placed there was read by nobody. The exception now names the
   exact files ship writes. A second read of only the fixes is where that showed.
 - **What must not be forgotten belongs in the script.** I first told readers to repeat a leaked key. Three reads in a row found another
-  way for the next one to lose it. The script now keeps it,
-  and each key is settled on its own, by a quote of the person's words that is used once.
-- **Ask the disk, not the spelling.** Reports a branch had committed were refused by folder name. A Mac also opens `.flow` as `.FLOW`
-  or with a look-alike letter, and a submodule can sit there too. Listing spellings lost twice, so the check now compares which
-  folder it is.
+  way for the next one to lose it. The script now keeps it.
+- **When each round finds another way in, change the rule, not the list.** Three rounds each found a new way for a branch to bring its
+  own clean report: another letter case, a look-alike letter, a submodule, one left behind by git. Reports now sit in a folder whose
+  random name is kept in `.git`. The same for words that settle a leaked key: "at least two words", "used once" and "one place" each
+  let something through, and "said after they were asked" needed none of them.
 - **A file name can be an instruction to git.** `:!evil.py` tells `git diff` to leave out `evil.py`, however well it is quoted.
 
 ### Follow-ups
