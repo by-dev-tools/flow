@@ -8,6 +8,8 @@ Next: the person merges the PR
 
 - plan revision 1: "Yes on all", Ben, 2026-12-22 — his decision 2 hands each phase's plan to the machine
   checks; the plan critic and the auditor stand in (rows below), as the dispatch brief of 2026-12-24 sets out.
+- merge: "merge 205 and 206", Ben, 2026-12-25 — passed on by the orchestrator, in answer to whether to merge #206 without a third
+  coverage pass. The coverage row stays `unknown`: Ben accepted the gap, and nobody read it.
 
 ## Plan (revision 1)
 
