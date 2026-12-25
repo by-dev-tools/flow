@@ -2,7 +2,7 @@
 
 Branch: conductor/phase-3-phone-decisions
 Deliverable: a PR
-Next: building
+Next: waiting for Ben: merge https://github.com/by-dev-tools/flow/pull/208 without a second reader?
 
 ## Approvals
 
@@ -51,7 +51,7 @@ Goal. Ben steers from his phone. Every ask reaches him in one shape he can accep
 - [x] The digest gives each item its state and duration, including minutes in the merge queue, and stays within one phone screen. A full digest follows the revision 4 line. *Verify:* the orchestrate cases in `run_ask_evals.py`.
 - [ ] Visual-walk: a real PR body and a real status message at 390 px wide show the ask and the picture with no scrolling, with a phone picture in the status message. On GitHub that holds for the 844 px page. With a browser's bars showing (664 px) the whole ask fits and the picture sits at or just below the edge, which the PR says plainly. *Verify:* frames committed in this PR, for Ben to check on his phone.
 - [x] Nothing that ships refers to a deleted script or setting, apart from one line in doctor that the setup worker owns. *Verify:* a grep in the eval sweep, paired with a known hit.
-- [ ] The PR reports the net line change for the plugin and for the evals. *Verify:* `git diff --numstat` against `origin/main`.
+- [x] The PR reports the net line change for the plugin and for the evals. *Verify:* `git diff --numstat` against `origin/main`.
 
 Added in revision 2, after the first review:
 
@@ -122,6 +122,8 @@ Added in revision 4, after the third review:
 - **The stop hook ignores the standing list in every message** (revision 2). Every message carries the list now, so counting it would let a session stop over failing checks whenever anything at all was open.
 
 - **The fourth round's fixes ship unread, as agreed.** Ben allowed four rounds and no fifth. Both readers who found the blocker had the same fix in mind. The other changes either undo something round four objected to or have a case that fails without them. One of its questions is settled by a line already approved: an ask with a picture also goes out in a repo nobody has set up.
+
+- **Two "Done means" lines stay unticked, because this PR doesn't show them.** On the real page the first question fits on the screen, but this draft lists several, so the picture is below it. The body also can't ask for the merge while checks are unread. The evals cover both renders.
 
 ## Open questions
 

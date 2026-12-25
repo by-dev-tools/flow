@@ -87,6 +87,10 @@ places that ask still differed: each had its own prose copy.
   line. `/flow:retro` should do that when it closes a feature out. Surfaces when: `plugins/flow/skills/retro/`
 - `skills/doctor/SKILL.md` still names the deleted `visualHistoryPath`, and says "Checks 2.2 to 2.14" though 2.13 and 2.14 are
   gone. This branch was only allowed to delete those two blocks. Surfaces when: `plugins/flow/skills/doctor/SKILL.md`
+- When a draft lists several questions, the picture falls below a phone's first screen, because the body puts it after the whole
+  list. Seen on this branch's own pull request. Surfaces when: `plugins/flow/skills/ship/lib/pr-body.py`
+- The feature record's question shows its raw checklist ("NOT ready to merge: - review: …") instead of a plain sentence, and
+  mostly repeats the second-reader question. Surfaces when: `plugins/flow/skills/ship/lib/manifest-triage.py`
 - "Merge anyway" isn't remembered, so a later hand-off asks it again. Surfaces when: `plugins/flow/skills/ship/lib/manifest-triage.py`
 - An agent's `notes` are left out of the PR body without a word while anything is open. Surfaces when: `plugins/flow/skills/ship/lib/pr-body.py`
 - Somebody who can edit the PR body can add a "waived by you" line for a reader's finding, and a workspace with no saved state
