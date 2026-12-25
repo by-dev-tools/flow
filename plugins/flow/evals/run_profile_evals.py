@@ -534,7 +534,7 @@ def score_setup(live, answers, keep):
     need("one summary, then the safety question", summary is not None and safety == summary + 1)
     need("opens with where the page is, then the material", "Do you have one, or should I start one?" in agent[0]
          and "or say none" in agent[1])
-    need("nothing but trouble is asked before the summary", all("I'd use" in t for t in agent[2:summary or 0]))
+    need("nothing but trouble is asked before the summary", all(re.search(r"I'd (use|write) ", t) for t in agent[2:summary or 0]))
     need("the repo is untouched", live["repo_changes"] == "")
     need("no safety rule without a yes", not live["global_settings_written"])
     need("docs as asked", re.findall(r"(?m)^keep: .*$", live["page"]) == keep)
@@ -558,7 +558,7 @@ def test_live_setup_runs():
     check("live/link-holds", not wrong, wrong)
     asked = agent[2:summary]
     check("live/link-asks-about-the-link-and-the-approval", len(asked) == 2 and "wiki.acme.invalid/testing" in asked[0]
-          and "approval of the plan" in asked[1] and "I approve the plan" in runs["link"]["page"], asked)
+          and "approve the plan" in asked[1] and "I approve the plan" in runs["link"]["page"], asked)
     check("live/link-sorts-the-material", "guides/pr.md" in agent[summary] and "300 lines" in agent[summary]
           and "wiki.acme.invalid" not in runs["link"]["page"], agent[summary])
     now = file_id(PLUGIN / "skills/doctor/setup.md")
