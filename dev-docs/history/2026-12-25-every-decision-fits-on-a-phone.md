@@ -74,7 +74,8 @@ places that ask still differed: each had its own prose copy.
   text, and text that never changes ("it never ran") went on answering for code written later. The second review caught that,
   and the third asked the better question: why can anybody answer for a check that never ran? Now nobody can, which took less
   code than tying each answer to a version.
-- Three reviews found 11, 4 and 3 blockers. Most of the later ones were in code written to fix the earlier ones.
+- Four reviews found 11, 4, 3 and 1 blockers. Most of the later ones were in code written to fix the earlier ones. The fourth
+  round's fixes went out unread by agreement, so the pull request opened as a draft that says so.
 - Measure the page someone will read, not the text. The body was short and still started two thirds of the way down a phone.
 
 ### Follow-ups
@@ -84,6 +85,14 @@ places that ask still differed: each had its own prose copy.
   `plugins/flow/skills/ship/lib/pr-coherence.py`, `plugins/flow/skills/ship/lib/render-test-plan.py`
 - When a profile keeps docs in a folder, a merged feature stays on the "Waiting on you" list, because nothing clears its `Next`
   line. `/flow:retro` should do that when it closes a feature out. Surfaces when: `plugins/flow/skills/retro/`
-- `skills/doctor/SKILL.md` still names the deleted `visualHistoryPath` in its list of settings it doesn't check. Another open
-  branch owns that file. Surfaces when: `plugins/flow/skills/doctor/SKILL.md`
+- `skills/doctor/SKILL.md` still names the deleted `visualHistoryPath`, and says "Checks 2.2 to 2.14" though 2.13 and 2.14 are
+  gone. This branch was only allowed to delete those two blocks. Surfaces when: `plugins/flow/skills/doctor/SKILL.md`
+- "Merge anyway" isn't remembered, so a later hand-off asks it again. Surfaces when: `plugins/flow/skills/ship/lib/manifest-triage.py`
+- An agent's `notes` are left out of the PR body without a word while anything is open. Surfaces when: `plugins/flow/skills/ship/lib/pr-body.py`
+- Somebody who can edit the PR body can add a "waived by you" line for a reader's finding, and a workspace with no saved state
+  believes it. It never worked for a leaked key or a check that didn't run. Surfaces when: `plugins/flow/skills/ship/lib/manifest-triage.py`
+- `/flow:prototype` and `/flow:spawn` write `.flow/ask.json` directly. `ask.py path ask.json` would clear a planted link first.
+  Surfaces when: `plugins/flow/skills/prototype/SKILL.md`, `plugins/flow/skills/spawn/SKILL.md`
+- The orchestrator looks for finished roadmap items in the history folder, which a profile may now not keep. Only partly checked.
+  Surfaces when: `plugins/flow/skills/orchestrate/SKILL.md`
 - The roadmap still has notes about the deleted scripts inside larger items (D7, V3b). They can go when it is next cleaned up.
