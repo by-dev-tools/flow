@@ -49,7 +49,6 @@ jobs:
       - run: python3 plugins/flow/evals/run_walk_extract_evals.py
       - run: python3 plugins/flow/evals/run_plan_file_evals.py
       - run: python3 plugins/flow/evals/run_pin_lint_evals.py
-      - run: python3 plugins/flow/evals/run_visual_history_evals.py
       - run: python3 plugins/flow/evals/run_render_evals.py
       - run: python3 plugins/flow/evals/run_report_render_evals.py
       - run: python3 plugins/flow/evals/run_frame_integrity_evals.py
@@ -62,8 +61,8 @@ jobs:
       - run: python3 plugins/flow/evals/run_review_evals.py
       - run: python3 plugins/flow/evals/run_docs_only_evals.py
       - run: python3 plugins/flow/evals/run_pr_coherence_evals.py
-      - run: python3 plugins/flow/evals/run_artifact_handoff_evals.py
-      - run: python3 plugins/flow/evals/run_preview_backend_evals.py
+      - run: python3 plugins/flow/evals/run_pr_body_evals.py
+      - run: python3 plugins/flow/evals/run_ask_evals.py
       - run: python3 plugins/flow/evals/run_skill_composition_evals.py
       - run: python3 plugins/flow/evals/run_root_anchor_evals.py
       - run: python3 plugins/flow/evals/run_coverage_source_mode_evals.py
@@ -88,7 +87,6 @@ jobs:
       - run: python3 plugins/flow/evals/run_handoff_brief_evals.py
       - run: python3 plugins/flow/evals/run_arg_safety_evals.py
       - run: python3 plugins/flow/evals/run_ping_label_evals.py
-      - run: python3 plugins/flow/evals/run_capture_frames_evals.py
       - run: python3 plugins/flow/evals/run_push_further_evals.py
       - run: python3 plugins/flow/evals/run_two_pr_evals.py
       - run: python3 plugins/flow/evals/run_spawn_admission_evals.py

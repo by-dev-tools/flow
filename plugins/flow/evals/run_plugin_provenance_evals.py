@@ -626,14 +626,14 @@ def test_nothing_can_forge_the_table():
 
 
 def test_contracts():
-    """Both ship and ship-spike carry every row label and the checkout fallback."""
+    """Ship and ship-spike render the body, and the renderer runs this engine and never drops its rows."""
+    body = (SHIP.parent / "lib/pr-body.py").read_text(encoding="utf-8")
+    check('HERE / "plugin-provenance.py", "report"' in body, "pr-body.py must run this engine, from beside itself")
+    check(ROW_LABELS[0] in body, "pr-body.py must still show a row, saying UNKNOWN, when the engine prints nothing")
     for path in (SHIP, SPIKE):
-        txt = path.read_text(encoding="utf-8")
-        for lab in ROW_LABELS:
-            check(lab in txt, f"{path.parent.name}/SKILL.md must carry the row label {lab!r}")
-        # Not optional: CLAUDE_PLUGIN_ROOT is unset in Bash-tool calls.
-        check("plugins/flow/skills/ship/lib/plugin-provenance.py" in txt,
-              f"{path.parent.name}/SKILL.md must carry the checkout fallback for the engine path")
+        # The second half is not optional: CLAUDE_PLUGIN_ROOT is unset in Bash-tool calls.
+        check("plugins/flow/skills/ship/lib/pr-body.py" in path.read_text(encoding="utf-8"),
+              f"{path.parent.name}/SKILL.md must render the body, with the checkout fallback")
 
 
 def hook_body() -> list[str]:

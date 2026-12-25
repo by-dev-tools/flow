@@ -32,8 +32,7 @@ from pathlib import Path
 
 DEFAULT_PLAN = "dev-docs/plan.md"
 DOC_SLOTS = {"historyPath": "dev-docs/history", "feedbackPath": "dev-docs/feedback", "changelogPath": "changelog",
-             "roadmapPath": "dev-docs/roadmap.md", "specPath": "dev-docs/spec.md",
-             "visualHistoryPath": "dev-docs/visual-history.html"}
+             "roadmapPath": "dev-docs/roadmap.md", "specPath": "dev-docs/spec.md"}
 RESULTS = ("pass", "fail", "unknown", "not needed")
 # Step names and default pass names are public: profiles and other agents use them. Rename with an alias.
 PASSES = {
@@ -59,7 +58,6 @@ BOXLIKE = re.compile(rf"{MARK}(?:\[(?:\s*|\s*\S\s*)\](?!\()|☐)")
 # A LOW rating anywhere in the plan, then what else reads as one in the list of assumptions.
 LOW = re.compile(r"\b[Cc]onfidence\W{1,6}(?i:low)\b|\*\*LOW\*\*")
 LOW_HERE = re.compile(r"\bLOW\b(?!-)|\*\*Low\*\*|\*\*low\*\*|^[\s>]*(?:[-*+]|\d+[.)])\s+[Ll]ow\b(?!-)|^[\s>]*[Ll]ow\s*[·|]|\|\s*[Ll]ow\s*\|")
-PICTURES = ("visual-history-assets", "pr-frames")       # beside the visual history page
 LESSONS = ".flow-lessons"
 
 
@@ -284,13 +282,13 @@ def differing(commit):
 
 
 def is_doc(f, skip):
-    """What flow itself writes after its reviews: text in the docs slots, the visual history page, the pictures beside it, and
-    saved lessons. Anything else in those folders, such as a web page or a script, is part of the build."""
+    """What flow itself writes after its reviews: text in the docs slots, the pictures in a folder beside a record of the same
+    name, and saved lessons. Anything else in those folders, such as a web page or a script, is part of the build."""
     if posixpath.dirname(f) == LESSONS:
         return f.endswith(".json")
-    slots = [s for s in skip if f == s or f.startswith(s + "/")]
-    return bool(slots) and (f.endswith(".md") or f in skip and f.endswith(".html") or
-                            f.endswith((".png", ".jpg")) and any(posixpath.basename(s) in PICTURES for s in slots))
+    if not any(f == s or f.startswith(s + "/") for s in skip):
+        return False
+    return f.endswith(".md") or f.endswith(".png") and (root() / (posixpath.dirname(f) + ".md")).is_file()
 
 
 def changed_since(commit, skip):
@@ -383,11 +381,7 @@ def check(text, gate, skip=()):
 
 def doc_places(cfg, docs_dir=None):
     """Where docs live. A change there never makes a review old."""
-    places = {s: posixpath.normpath(str(cfg.get(s) or default)) for s, default in DOC_SLOTS.items()}
-    skip = {record_dir(cfg)} | {p for s, p in places.items() if s == "visualHistoryPath" or not p.endswith(".html")}
-    # The screenshots ship commits after its reviews sit beside the visual history page.
-    pictures = posixpath.dirname(places["visualHistoryPath"])
-    skip |= {posixpath.join(pictures, d) for d in PICTURES}
+    skip = {record_dir(cfg)} | {posixpath.normpath(str(cfg.get(s) or default)) for s, default in DOC_SLOTS.items()}
     if docs_dir:
         skip.add(os.path.relpath(os.path.realpath(docs_dir), str(root())))
     return skip
@@ -432,26 +426,32 @@ def read_blobs(names):
     return out
 
 
-def cmd_list(args):
+def in_flight(args):
+    """[(branch, record text, path)] for each record that isn't on the default branch yet, or None (said out loud)."""
     why = follow_profile(args)
     if why:
         warn(why)
-        return 2
+        return None
     if args.docs_dir:
-        records = [(p.stem, p.read_text(encoding="utf-8", errors="replace"), p)
-                   for p in sorted((Path(args.docs_dir) / "plan").glob("*.md")) if p.name != "README.md"]
-    else:
-        base = (git("symbolic-ref", "refs/remotes/origin/HEAD") or "").strip() or "refs/remotes/origin/main"
-        refs = git("for-each-ref", "--no-merged", base, "--format=%(refname)", "refs/remotes/origin")
-        if refs is None:
-            warn(f"can't list branches against {base}. Run `git fetch origin` first; this is not an empty list.")
-            return 2
-        where = record_dir(config())
-        paths = {r: f"{where}/{slug(r[len('refs/remotes/origin/'):])}.md" for r in refs.split()}
-        blobs = read_blobs([f"{ref}:{p}" for r, p in paths.items() for ref in (r, base)])
-        # A squash merge leaves the branch unmerged in git's eyes, but the default branch has the same record.
-        records = [(r[len("refs/remotes/origin/"):], blobs[f"{r}:{p}"], p) for r, p in paths.items()
-                   if f"{r}:{p}" in blobs and blobs[f"{r}:{p}"] != blobs.get(f"{base}:{p}")]
+        return [(p.stem, p.read_text(encoding="utf-8", errors="replace"), p)
+                for p in sorted((Path(args.docs_dir) / "plan").glob("*.md")) if p.name != "README.md"]
+    base = (git("symbolic-ref", "refs/remotes/origin/HEAD") or "").strip() or "refs/remotes/origin/main"
+    refs = git("for-each-ref", "--no-merged", base, "--format=%(refname)", "refs/remotes/origin")
+    if refs is None:
+        warn(f"can't list branches against {base}. Run `git fetch origin` first; this is not an empty list.")
+        return None
+    where = record_dir(config())
+    paths = {r: f"{where}/{slug(r[len('refs/remotes/origin/'):])}.md" for r in refs.split()}
+    blobs = read_blobs([f"{ref}:{p}" for r, p in paths.items() for ref in (r, base)])
+    # A squash merge leaves the branch unmerged in git's eyes, but the default branch has the same record.
+    return [(r[len("refs/remotes/origin/"):], blobs[f"{r}:{p}"], p) for r, p in paths.items()
+            if f"{r}:{p}" in blobs and blobs[f"{r}:{p}"] != blobs.get(f"{base}:{p}")]
+
+
+def cmd_list(args):
+    records = in_flight(args)
+    if records is None:
+        return 2
     for name, text, path in records:
         m = re.search(r"^Next:[ \t]*(\S.*)$", text, re.M)
         nxt = "".join(c for c in (m.group(1) if m else "(no Next line)") if c.isprintable())[:300]

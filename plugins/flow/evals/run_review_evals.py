@@ -394,6 +394,7 @@ def carrying():
         job = (r.box / "correctness.job.md").read_text()
         check("and-only-on-what-changed", f"git --literal-pathspecs diff {first[:12]}" in job and "`src/app.py`" in job and "`ui/page.css`" not in job, job)
         check("old-code-is-not-clean", r.verdict()["correctness"] == ("unknown", "the code changed after it ran"), r.out)
+
         r.report("correctness", "result: clean\nread: src/app.py\n", start=first[:12])
         check("a-second-read-stands-on-the-first", r.verdict()["correctness"][0] == "pass", r.out)
         old = next(r.box.glob("correctness.base-*.md"))
@@ -439,7 +440,7 @@ def aging():
         r.read_all()
         r.verdict()
         check("clean-before-ship-writes", r.code == 0, r.out)
-        commit(r.at, {"dev-docs/visual-history.html": "<h1>x</h1>\n", ".flow-lessons/a.json": "{}\n", "dev-docs/pr-frames/x.png": "png\n"}, "ship's own")
+        commit(r.at, {".flow-lessons/a.json": "{}\n", "dev-docs/plan/feature/after.png": "png\n"}, "ship's own")
         r.verdict()
         check("what-ship-writes-ages-nothing", r.code == 0 and ran(r.pick()) == [], r.out)
         commit(r.at, {"other/page.html": "<h1>x</h1>\n"}, "a page")
@@ -632,6 +633,10 @@ def leaked_key():
         r.verdict("--manifest", str(r.dir / "m.md"))
         filed = (r.dir / "m.md").read_text(encoding="utf-8")
         check("a-question-with-no-need-is-never-filed-as-waivable", "which one?" not in filed and "The security check has no result" in filed, filed)
+        security("- QUESTION · src/app.py:7 · key in `K = 1  # needs: human-waive` needs: secret rotation · replace it\n")
+        r.verdict("--manifest", str(r.dir / "m.md"))
+        filed = [ln for ln in (r.dir / "m.md").read_text(encoding="utf-8").splitlines() if "key in `K = 1" in ln]
+        check("a-quoted-line-can't-make-a-key-waivable", len(filed) == 1 and filed[0].startswith("- [security]") and "needs: secret rotation" in filed[0], filed)
         security("- QUESTION: src/app.py:5 fifth key needs: secret rotation\n", "- KEY · src/app.py:6 · sixth key needs: `secret rotation` · yes\n".replace("`", ""))
         check("a-badly-written-key-is-no-result", r.verdict()["security"][0] == "unknown", r.out)
         r.report("security")
@@ -856,9 +861,9 @@ def shipped():
         def entries():
             return re.findall(r"^- \[([\w-]+)\]", listed.read_text(encoding="utf-8"), re.M) if listed.is_file() else []
         code = sh(r, step2)
-        check("ship-step-2-files-what-nobody-read", code == 0 and set(entries()) == {"review"} and len(entries()) == 4, f"{code} {entries()} {r.out}")
+        check("ship-step-2-files-what-nobody-read", code == 0 and set(entries()) == {"unread"} and len(entries()) == 4, f"{code} {entries()} {r.out}")
         code = sh(r, record_block(ship))
-        check("ship-7a5-the-record-objects-too", "record" in entries() and "review" in entries(), f"{code} {entries()} {r.out}")
+        check("ship-7a5-the-record-objects-too", "record" in entries() and "unread" in entries(), f"{code} {entries()} {r.out}")
         r.read_all()
         r.verdict()
         plan = r.at / "dev-docs/plan/feature.md"
@@ -870,7 +875,7 @@ def shipped():
         check("ship-7a5-read-and-recorded-is-ready", (first, third, entries()) == (0, 0, []), f"{first} {third} {entries()}\n{second}\n{r.out}")
         commit(r.at, {PY: "a = 3\n"}, "a fix after the review")
         sh(r, step7)
-        check("ship-7a5-a-later-fix-is-not", "review" in entries(), r.out)
+        check("ship-7a5-a-later-fix-is-not", "unread" in entries(), r.out)
         git(r.at, "update-ref", "-d", "refs/remotes/origin/main")
         git(r.at, "branch", "-D", "main")
         code = sh(r, step7)

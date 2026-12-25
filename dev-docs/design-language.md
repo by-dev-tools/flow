@@ -1,6 +1,6 @@
 # Report design language — the verify-build HTML walkthrough
 
-Scope: this doc governs the **visual language of the `/flow:verify-build` HTML report** emitted by `plugins/flow/skills/verify-build/lib/render-report.py` (V3a) — **that report only**. Flow *is* a UI surface (`uiSurface: true` since v1.24.0: flow has no app, but it authors browser UI a human interacts with). The report's two sibling surfaces — the click-to-comment annotation overlay and the visual-history skeleton — are **deliberately outside this doc's scope and currently ungrounded**; see `roadmap.md` § "`designLanguagePath` has no entry pointing at this surface." This doc exists so the renderer's embedded CSS is a deliberate, documented system rather than ad-hoc styling, and so a future change to the report stays coherent.
+Scope: this doc governs the **visual language of the `/flow:verify-build` HTML report** emitted by `plugins/flow/skills/verify-build/lib/render-report.py` (V3a) — **that report only**. Flow *is* a UI surface (`uiSurface: true` since v1.24.0: flow has no app, but it authors browser UI a human interacts with). Its sibling surface, the click-to-comment annotation overlay, is **deliberately outside this doc's scope and currently ungrounded**; see `roadmap.md` § "`designLanguagePath` has no entry pointing at this surface." This doc exists so the renderer's embedded CSS is a deliberate, documented system rather than ad-hoc styling, and so a future change to the report stays coherent.
 
 The report's job (FB-0040): make the human's merge-gate task *thinking*, not rubber-stamping. The design serves legibility of **evidence** and **decisions that need input** — never decoration.
 
@@ -8,7 +8,7 @@ The report's job (FB-0040): make the human's merge-gate task *thinking*, not rub
 
 1. **Neutral, zero brand tokens.** The report ships to any consumer project; it must carry no project palette/typography. System font stack, neutral greys, semantic accent colors only. A consumer's own brand never leaks in, and the report never imposes one.
 2. **Semantic color is reserved for meaning.** Color encodes verdict and rationale-type — nothing else. Decorative color is disallowed (it would dilute the one signal color carries).
-3. **Self-contained + ephemeral.** One HTML file, screenshots base64-inlined, no external assets or network. It is regenerated every iteration and discarded after merge (the durable record is V3b's `visual-history.html`).
+3. **Self-contained + ephemeral.** One HTML file, screenshots base64-inlined, no external assets or network. It is regenerated every iteration and discarded after merge (what lasts is the picture kept beside the feature record).
 4. **Evidence is exhaustive; chrome is minimal.** Every observation and every declared `Visual-walk` state is shown (evidence-or-"not captured"). Layout furniture stays quiet so evidence dominates.
 
 ## Tokens (as embedded in `render-report.py`)

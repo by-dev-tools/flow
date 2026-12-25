@@ -28,6 +28,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from eval_utils import commit, git, git_repo, png
+
 HERE = Path(__file__).parent
 SCRIPT = HERE.parent / "skills" / "verify-build" / "lib" / "visual-significance.py"
 
@@ -233,6 +235,17 @@ BINARY_BOTH_SIDES_DIFF = (
     f"Binary files a/src/blob.pack and b/{BINARY_RENAMED_TO_ASSET} differ\n")
 
 
+def in_a_real_repo(tmp, picture):
+    """A comment-only CSS edit, with or without a decision picture beside the record, judged from git's own diff."""
+    at = git_repo(Path(tmp) / f"real-{picture}", {"src/a.css": "a { color: red; }\n", "flow.config.json": '{"uiSurface": true}'})
+    git(at, "checkout", "-qb", "feat/a")
+    if picture:
+        png(at / "dev-docs/plan/feat-a/after.png", 40, 80)
+    commit(at, {"src/a.css": "/* why red */\na { color: red; }\n"}, "comment")
+    p = subprocess.run([sys.executable, str(SCRIPT), "--config", "flow.config.json", "--base", "main"], cwd=str(at), capture_output=True, text=True)
+    return json.loads(p.stdout)
+
+
 def main() -> int:
     fails = 0
     total = 0
@@ -250,6 +263,11 @@ def main() -> int:
         # 1. significant: real render delta to a UI file.
         rc, o = run(tmp, config={"uiSurface": True}, files="M\tsrc/Button.tsx", diff=REAL_TSX_DIFF)
         check("significant", rc == 0 and o.get("visual_significant") is True, f"{o}")
+
+        for picture in (False, True):
+            o = in_a_real_repo(tmp, picture)
+            check(f"real-git-diff-picture-{picture}", o.get("visual_significant") is False
+                  and ("beside a feature record" in " ".join(o["visual_signals"])) == picture, f"{o}")
 
         # 2. asset-only: a new image asset, no source edit → significant.
         rc, o = run(tmp, config={"uiSurface": True}, files="A\tassets/logo.svg")
@@ -298,13 +316,27 @@ def main() -> int:
         check("visual-walk-all-demoted-no-override",
               o.get("visual_significant") is False and o.get("override") is None and demoted_warn, f"{o}")
 
+        # --- the picture a person decides from is not a change to the app ------
+        # Measured on the VERDICT, not on the filter: the exclusion has to hold at both places that decide it.
+        web = {"uiSurface": True, "visualFilePatterns": r"\.(css|html)$", "planPath": "docs/records.md"}
+        moved = "R100\tsrc/old.css\tsrc/new.css\n"
+        for name, path, want in (
+                ("only-a-rename", None, False), ("the-picture-beside-the-record", "docs/records/feat-a/after.png", False),
+                ("an-app-picture", "src/img/hero.png", True), ("a-picture-loose-among-the-records", "docs/records/hero.png", True),
+                ("the-same-shape-elsewhere", "src/docs/records/feat-a/after.png", True),
+                ("a-page-beside-the-record", "docs/records/feat-a/after.html", True)):
+            _, o = run(tmp, config=web, files=moved + (f"A\t{path}\n" if path else ""), diff="")
+            check(f"decision-picture-{name}", o.get("visual_significant") is want, f"{o}")
+            if "beside-the-record" in name and not want:
+                check("decision-picture-is-named-in-the-report", path in " ".join(o.get("visual_signals", [])), f"{o}")
+
         # --- FB-0138: an explicit N/A declaration must not force --------------
         #
         # Being conscientious was punished and being careless rewarded: the override
         # keyed on `block_count >= 1` and never read the block, so
         # `**Visual-walk:** N/A — no UI in this change` flipped `visual_significant`
-        # to TRUE and ship §7a then demanded a walkthrough plus a visual-history
-        # entry for a diff with no UI — artifacts that cannot be produced. Omitting
+        # to TRUE and ship §7a then demanded a walkthrough plus a picture
+        # for a diff with no UI — artifacts that cannot be produced. Omitting
         # the block entirely gave the right verdict.
         #
         # FOUR cases, and they are a matrix rather than a case plus a sanity check.

@@ -230,8 +230,7 @@ class Change:
         files = {f for f in files if f in prose or not RECORD.is_doc(f, self.skip)}
         source = set(diff_scope.classify(self.cfg, files=sorted(files))["matched"])
         return {"behavior": source, "code": source | prose, "accessibility": {f for f in files if self.a11y.search(f)},
-                "design": {f for f in files
-                           if (self.seen.search(f) or self.asset.search(f)) and not VISUAL.FLOW_CAPTURED_FRAMES.search(f)}}
+                "design": {f for f in files if self.seen.search(f) or self.asset.search(f)}}
 
     def concerns(self, lens, files):
         """Those of `files` this lens reads. A lens that runs though no name matches its patterns reads all the code."""
@@ -829,23 +828,29 @@ def judge_behavior(ch):
 
 
 def entries(judged):
-    """The draft-PR entries for everything still open: (kind, verb, text, resolution)."""
+    """The draft-PR entries for everything still open: (kind, verb, text, resolution). A lens with no result is `unread`, which no
+    answer can clear: "ship" settles what a reader found, never what nobody looked for."""
     for lens, result, evidence, found in judged:
         if result == "unknown" and evidence.startswith(toolchain.SKIP_REASON_PREFIX):
             yield "toolchain", "re-run", "This machine can't build the project, so nothing was run", evidence
         elif result == "unknown":
-            yield "review", "re-run", f"The {lens} check has no result for this code: {evidence}", "run it again"
+            yield "unread", "re-run", f"The {lens} check has no result for this code: {evidence}", "run it again"
         for severity, where, text in found:
-            verb = NEEDS.search(text)
-            if severity not in ("BLOCKER", "QUESTION") or severity == "QUESTION" and not verb:
+            verbs = NEEDS.findall(text)
+            if severity not in ("BLOCKER", "QUESTION") or severity == "QUESTION" and not verbs:
                 continue            # a question that doesn't say what it needs isn't a result: its lens is listed above to run again
             text = NEEDS.sub("", text).strip()
             what, _, fix = text.partition(" · ")
-            verb = verb.group(1) if verb else "regression fix"
+            # The reader's own verb comes last. A line of code it quotes can hold another, and must not make a leaked key waivable.
+            verb = next((v for v in verbs if v in TRIAGE.OUT_OF_SESSION_VERBS), verbs[-1] if verbs else "regression fix")
             # Whoever found it, what must happen outside this session (a leaked key) is never one word to wave through.
             kind = "security" if verb in TRIAGE.OUT_OF_SESSION_VERBS else KIND.get(lens, "review")
             vague = what.startswith("Declared criterion (too vague)")
             yield ("vacuous-criterion" if vague else kind), verb, what if vague else f"{what} ({where})", fix
+
+
+def entry_lines(judged):
+    return [TRIAGE.entry_line(k, n, TRIAGE.clean_text(t), TRIAGE.clean_text(r)) for k, n, t, r in entries(judged)]
 
 
 def file_entries(judged, manifest):
@@ -854,7 +859,7 @@ def file_entries(judged, manifest):
     old = set(mine.read_text(encoding="utf-8").splitlines()) if mine.is_file() else set()
     path = Path(manifest)
     kept = [ln for ln in (path.read_text(encoding="utf-8").splitlines() if path.is_file() else []) if ln not in old]
-    new = [TRIAGE.entry_line(k, n, TRIAGE.clean_text(t), TRIAGE.clean_text(r)) for k, n, t, r in entries(judged)]
+    new = entry_lines(judged)
     path.write_text("".join(ln + "\n" for ln in kept + new), encoding="utf-8")
     mine.write_text("\n".join(new), encoding="utf-8")
     print(f"[review] {len(new)} item(s) filed in {path}")
@@ -892,6 +897,8 @@ def cmd_verdict(args):
         print("| " + " | ".join(c.replace("|", "\\|") for c in cells) + " |")
     if args.manifest:
         file_entries(judged, args.manifest)
+    if args.list:
+        Path(args.list).write_text("".join(ln + "\n" for ln in entry_lines(judged)), encoding="utf-8")
     return 0 if state == "clean" else 3
 
 
@@ -913,6 +920,7 @@ def main(argv=None):
     sub.add_parser("tests").set_defaults(fn=cmd_tests)
     v = sub.add_parser("verdict", parents=[where])
     v.add_argument("--manifest", help="also file what is open in this draft-PR list")
+    v.add_argument("--list", help="write what is open to this file, in the same form, and file nothing")
     v.set_defaults(fn=cmd_verdict)
     args = ap.parse_args(argv)
     if not args.cmd:

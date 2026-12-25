@@ -1,19 +1,9 @@
 #!/usr/bin/env python3
 """Markdown-safety policy for machine-extracted text pasted into a PR body.
 
-ONE policy, two readers — `render-test-plan.py` (criterion text, judge notes,
-not_tested items) and `artifact-handoff.py` (figcaptions, alt text, frame paths
-read out of the committed visual-history record). Both paste text they do not
-control into the body a human reviews at the merge gate, and both previously
-would have carried their own copy.
-
-They did not merely duplicate: the second copy was WEAKER. It substituted three
-characters (`` ` ``, `[`, `]`) and passed `<` — the HTML-comment opener — straight
-through, so the same PR body neutralized a crafted `<!--` in its `## Test plan`
-section and did not in its `## Before / after` section. One body, two escaping
-policies, and the difference invisible unless you read both files. That is the
-fan-out class `.claude/rules/general.md` Consistency item 2 describes, and the
-reason this module exists rather than a second set of helpers.
+One policy for every reader: `render-test-plan.py` (criterion text, judge notes, not_tested items),
+`manifest-triage.py` (findings) and `pr-body.py` (what a picture shows). A second copy once passed `<`, the
+opener of an HTML comment, so one body escaped it in one section and not in another.
 
 Lives in its own underscore-free, importable module because the scripts that need
 it are hyphenated and cannot be imported — the same reason, and the same shape, as
@@ -39,8 +29,8 @@ _COLLAPSE = re.compile(r"\s+")
 def md_escape(text) -> str:
     """Neutralize Markdown-active characters, losslessly (backslash, not substitution).
 
-    Crafted content from an app-under-test that a judge narrates verbatim — or a
-    figcaption in a committed visual-history record — cannot then inject links,
+    Crafted content from an app-under-test that a judge narrates verbatim — or words in
+    a finding — cannot then inject links,
     emphasis, or hidden HTML comments into the PR body. Evidence-style strings use
     `code_span` instead: a literal observation reads better as a code span, which
     also neutralizes.
@@ -93,7 +83,7 @@ def inline(text, limit: int = 200) -> str:
     a `\\x` pair in half and leave a dangling backslash, which would then escape the
     construct's own closing bracket. The 2x bound still serves the cap's purpose
     (keep a runaway caption from pushing the frames off the reader's screen), and
-    `run_artifact_handoff_evals.py::test_md_safety_layering` pins the no-dangling-escape
+    `run_pr_body_evals.py` pins the no-dangling-escape
     property directly.
     """
     return md_escape(one_line(text, limit))

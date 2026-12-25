@@ -15,7 +15,7 @@ against the approved prototype and reviewed by MACHINE rather than by a human.
   union             Union N coverage passes, dedupe by cited symbol. The finder
                     wins; nothing averages.
   gate              The combination rule. Green requires every arm to have RUN.
-  render-decisions  The `[decision-required]` escalation, in FB-0075's shape.
+  render-decisions  The `[decision-required]` escalation, each item in the one ask shape.
 
 THE RULE THE WHOLE FILE EXISTS TO HOLD, stated once:
 
@@ -38,33 +38,15 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 import subprocess
 import sys
-import textwrap
 from pathlib import Path
 
-SCHEMA_VERSION = 1
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "flow" / "lib"))
+import ask as ASK  # noqa: E402  the one shape of every question to a person
 
-# The escalation header. It is the SHIPPED wording, copied deliberately from
-# `skills/ship/lib/manifest-triage.py::render_decisions`, whose emitted header is
-# `**Decisions for you** — answer by number.` Two spellings of one user-facing
-# contract is the fan-out class (.claude/rules/general.md § Consistency item 2), so
-# `evals/run_autoplan_evals.py::test_escalation_header_matches_shipped` READS that
-# file and asserts equality rather than restating the string here a second time.
-#
-# The trailing clause differs on purpose and must not be unified: the shipped one
-# promises this "takes the PR closer to ready", and at this gate NO PR EXISTS YET.
-# Reusing `render_decisions` itself was considered and rejected — it consumes a draft
-# manifest (`result["residual"]`, `class in {ask,auto,blocked}`, `kind` against
-# KIND_COPY) that has no meaning before a PR. Unifying the two engines behind one
-# entry shape is roadmap D1f; unifying the WORDING is free and is done here.
-# The trailing clause is NOT part of the constant: whether anything else is blocked
-# is a property of the run, and baking "Nothing else is blocked." in here is how the
-# header came to promise that while blockers sat listed above it.
-DECISION_HEADER = (
-    "**Decisions for you** — answer by number. I apply your answer and re-run the\n"
-    "check; if it passes, Execute starts."
-)
+SCHEMA_VERSION = 1
 
 # Depth keys on `trigger`'s resolved PATH, never on `Mode`. Keying on Mode opens two
 # holes /flow:critique-plan found: `Mode: spike` resolves to no declared depth at all,
@@ -761,107 +743,70 @@ def combine(state: dict) -> dict:
 # --------------------------------------------------------------- escalation
 
 
+def _for_record(line: str) -> str:
+    """A fix can hold a fenced command or a heading, and a record refuses both. A backslash makes each plain text."""
+    return re.sub(r"^(%s)(?=#{1,6}\s|```|~~~)|^(\s*)(?=(?:-+|=+)\s*$)" % ASK.RECORD.MARK, r"\1\2\\", line)
+
+
 def render_decisions(decisions: list, blockers: list | None = None) -> str:
-    """The human-facing output when the gate is RED — answerable, not a document.
+    """The human-facing output when the gate is RED: what must clear first, then each decision as an ask.
 
-    Three properties make a decision answerable: the resolution is DRAFTED rather
-    than requested, the ask is yes/no, and the pass-provenance is stated WITH its
-    interpretation so the reader is not left to discount 1-of-2 alone.
+    Blockers are rendered too, and not numbered: there is nothing to answer. An arm that never ran leaves only
+    blockers, and that is the most likely RED, so it must not come out empty.
 
-    BLOCKERS are rendered too, and that was missing. `combine` produces RED from two
-    independent lists, so an arm that did not run yielded `blockers` populated,
-    `decisions` empty, and an escalation of `""` — nothing at all for the human, in
-    the single MOST LIKELY red (a 429, a tool failure, a missing reviewer). The
-    header also closed with "Nothing else is blocked" while blockers sat unmentioned,
-    so answering the one rendered question could not start Execute. Both were found by
-    running the engine rather than reading it.
-
-    Blockers are deliberately NOT numbered alongside decisions: there is nothing to
-    answer: they must clear first. Each carries an action clause instead of a draft.
-    """
-    blockers = blockers or []
-    if not decisions and not blockers:
-        return ""
-
-    def wrap(text, indent="   ", first=None):
-        # break_long_words/break_on_hyphens are off because this block's payload is,
-        # by construction, cited symbols and file paths — Arm B findings key on
-        # `symbol`. With the defaults, `manifest-triage` split across a line break.
-        return textwrap.fill(
-            text, width=76,
-            initial_indent=indent if first is None else first,
-            subsequent_indent=indent,
-            break_long_words=False, break_on_hyphens=False,
-        )
-
+    Each paragraph is one line, because a phone wraps it and a hard wrap breaks there."""
     out: list[str] = []
-
+    blockers = blockers or []
     if blockers:
-        out.append(textwrap.fill(
-            "**Blockers** — nothing to answer here; these must clear before the "
-            "gate can pass.", width=76,
-            break_long_words=False, break_on_hyphens=False))
-        out.append("")
-        for b in blockers:
-            out.append(wrap(_scrub(str(b)), indent="  ", first="- "))
-            out.append("")
-
+        out += ["**Blockers**: nothing to answer here; these must clear before the gate can pass.", ""]
+        out += ["- " + ASK.harmless(_scrub(str(b))) for b in blockers] + [""]
     if decisions:
-        # The closing clause is conditional: promising "Nothing else is blocked"
-        # while blockers are listed above is a promise the same output invalidates.
-        clause = (
-            "Nothing else is blocked."
-            if not blockers
-            else "**%d blocker(s) above must clear too**, so answering these is "
-                 "necessary but not sufficient." % len(blockers)
-        )
-        # Wrapped as one paragraph rather than concatenated onto the constant's
-        # second line, which produced a 150-column line in exactly the block whose
-        # whole point is that it stays readable.
-        out.append(textwrap.fill(
-            DECISION_HEADER.replace("\n", " ") + " " + clause,
-            width=76, break_long_words=False, break_on_hyphens=False))
+        # The promise depends on the run: with blockers listed above, answering these is not enough.
+        out += ["**What you need to decide**, by number. I apply your answer and run the check again; if it passes, Execute "
+                "starts. " + ("**%d blocker(s) above must clear too.**" % len(blockers) if blockers else "Nothing else is blocked."), ""]
+    for i, d in enumerate(decisions, 1):
+        out.append("%d. " % i + ASK.ask_line(_as_ask(d)))
+        # What the one line had to cut, and how the finding was reached.
+        for label, whole in zip(("The finding, in full", "What I'd do, in full", "Why, in full"), _parts(d)):
+            if len(whole) > PART_MAX or "\n" in whole:
+                out.append("   - %s: %s" % (label, whole.replace("\n", "\n     ")))
+        if d.get("provenance"):
+            out.append("   - " + ASK.harmless(_scrub(d["provenance"])))
         out.append("")
-        for i, d in enumerate(decisions, 1):
-            marker = "%d. " % i
-            # Indent width is derived, not hardcoded to 3: at item 10 the marker is
-            # four characters and every sub-field silently stopped aligning.
-            pad = " " * len(marker)
-            out.append(wrap(_scrub(d.get("finding") or d.get("symbol") or "unnamed finding"),
-                            indent=pad, first=marker))
-            if d.get("why"):
-                out.append("")
-                out.append(wrap("Why this is blocking: %s" % _scrub(d["why"]), indent=pad))
-            drafted = _scrub(d.get("drafted_resolution") or "").strip()
-            if drafted:
-                out.append("")
-                if "\n" in drafted:
-                    # A multi-line draft is structured on purpose (a criterion, a
-                    # snippet). Filling it collapses that structure into prose, and
-                    # the thing the human must say yes to is what degrades most.
-                    out.append(wrap("What I'd do:", indent=pad))
-                    out.append(textwrap.indent(drafted, pad + "  "))
-                else:
-                    out.append(wrap("What I'd do: %s" % drafted, indent=pad))
-            out.append("")
-            if drafted:
-                out.append(wrap(
-                    "What I need from you: yes (I apply it and re-run the check), or "
-                    "tell me it is out of scope and I record that instead.", indent=pad))
-            else:
-                # No draft means yes/no is the wrong shape — "yes" would refer to
-                # nothing. This is the LOW-confidence path, which the engine
-                # generates itself and which therefore cannot be assumed to carry a
-                # mitigation; asking an open question is the honest form.
-                out.append(wrap(
-                    "What I need from you: I have no resolution to propose here. "
-                    "Tell me how you would de-risk this, or that you accept the risk "
-                    "as stated and I record that instead.", indent=pad))
-            if d.get("provenance"):
-                out.append("")
-                out.append(wrap(_scrub(d["provenance"]), indent=pad))
-            out.append("")
-    return "\n".join(out).rstrip() + "\n"
+    return "\n".join(map(_for_record, "\n".join(out).rstrip().split("\n"))) + "\n" if out else ""
+
+
+# An ask may be ASK_MAX characters. What the fixed words leave is shared by the finding, the fix and the reason.
+PART_MAX = (ASK.ASK_MAX - 125) // 3
+
+
+def _parts(d: dict) -> list:
+    return [ASK.harmless(_scrub(t)).strip() for t in (d.get("finding") or d.get("symbol") or "unnamed finding",
+                                                      d.get("drafted_resolution"), d.get("why"))]
+
+
+def _as_ask(d: dict) -> dict:
+    """One decision, in the fields `ask.py render` takes."""
+    finding, fix, why = (_clip(" ".join(t.replace("*", "").split()), PART_MAX).rstrip(".") for t in _parts(d))
+    return {
+        "ask": finding + ".",
+        "recommend": "this: " + fix if fix else "holding the build until this is settled",
+        "confidence": "medium" if fix else "low",
+        "because": why or "the build would rest on it",
+        "answer": 'Reply "yes" to accept, or say it is out of scope.' if fix else
+                  'Reply with how to settle it, or "accept" to take the risk as it is.'}
+
+
+def message(decisions: list, blockers: list) -> dict:
+    """What to send a person when the gate is RED: the first decision, or word that nothing needs their answer.
+    `ask.py render` takes it as it is. The rest waits in the record, where `render_decisions` goes."""
+    if decisions:
+        rest = len(decisions) - 1
+        return {**_as_ask(decisions[0]), "notes":
+                (["%d more after this one, under Open questions in the record" % rest] if rest else [])
+                + (["%d part(s) of the check must also finish before the build starts" % len(blockers)] if blockers else [])}
+    return {"say": "The plan's check didn't finish, so the build hasn't started. There is nothing for you to answer.",
+            "notes": [_clip(" ".join(_scrub(str(b)).split()), 130) for b in blockers[:3]]} if blockers else {}
 
 
 # --------------------------------------------------------------- CLI
@@ -1007,6 +952,7 @@ def main(argv: list) -> int:
             result = combine(state)
             result["escalation"] = render_decisions(result["decisions"],
                                                  result["blockers"])
+            result["message"] = message(result["decisions"], result["blockers"])
             return _emit(result)
         if cmd == "render-decisions":
             data = _read_json(Path(_arg(rest, "--entries-file")), "entries file")

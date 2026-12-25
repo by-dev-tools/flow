@@ -266,7 +266,7 @@ def test_fork_skill_roster():
               "off EXEMPT and execute the port in a test")
         # POSITIVE half, and it is the load-bearing one (general.md item 3 + the CV1
         # corollary). The negative above pins ONE mechanism's literal, so a port that
-        # sources a shared helper -- the ci-gate.sh / serve-preview.sh idiom this repo
+        # sources a shared helper -- the ci-gate.sh / verify-pr-body.sh idiom this repo
         # already prefers for "four copies of one shell sequence" -- would never contain
         # it, and the exemption would stay green while claiming the skill is unported.
         # The tripwire built to keep the class OPEN would be the thing asserting it.

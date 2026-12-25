@@ -1,7 +1,7 @@
 #!/bin/sh
 # Shared CI-status acquisition for /flow:ship §7a.7 and /flow:ship-spike's CI gate.
 #
-# SOURCED, not executed — the same reason `serve-preview.sh` and `verify-pr-body.sh` are:
+# SOURCED, not executed — the same reason `verify-pr-body.sh` is:
 # shell state does not cross Bash tool calls, so a value produced in one call cannot be
 # read in the next. Sourcing puts the whole sequence in the caller's own fence by
 # construction rather than by an instruction two skills must remember.

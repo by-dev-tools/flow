@@ -59,7 +59,8 @@ PROTOTYPE = ROOT / "skills" / "prototype" / "SKILL.md"
 REVIEW_BRIEF = ROOT / "skills" / "review-brief" / "SKILL.md"
 WORKFLOW = ROOT / "docs" / "workflow.md"
 WORKFLOW_HELP = ROOT / "skills" / "workflow-help" / "SKILL.md"
-MANIFEST_TRIAGE = ROOT / "skills" / "ship" / "lib" / "manifest-triage.py"
+sys.path.insert(0, str(ROOT / "skills" / "flow" / "lib"))
+import ask as ASK  # noqa: E402
 REPO = ROOT.parent.parent
 
 _fails: list = []
@@ -752,9 +753,9 @@ def test_decision_required_shape() -> None:
                       "this reviewer has never reported a gap that was not real.",
     }]).stdout
     check("escalation-is-numbered", re.search(r"^1\. ", out, re.M) is not None, out)
-    check("escalation-drafts-the-resolution", "What I'd do:" in out,
+    check("escalation-drafts-the-resolution", "I recommend this: add a criterion covering Esc twice (medium)" in out,
           "the resolution is drafted, not requested")
-    check("escalation-asks-a-yes-no", "What I need from you: yes" in out)
+    check("escalation-asks-a-yes-no", 'Reply "yes" to accept' in out)
     check("escalation-states-provenance-with-its-interpretation",
           "not weaker evidence" in out)
     # No `or True`: the first draft of this check was `X or True`, which can only
@@ -767,34 +768,12 @@ def test_decision_required_shape() -> None:
           "nothing to escalate is a normal outcome, not an error")
 
 
-def test_escalation_header_matches_shipped() -> None:
-    """One user-facing contract, one spelling. Detection, not prevention — the
-    drift-proof fix is a shared constant, deferred to roadmap D1f."""
-    # NOT a bare `if not exists(): return` — that made this whole drift test green if
-    # the sibling engine were renamed or moved, which is the satisfiable-by-deletion
-    # shape (rules item 3) inside a test written to defend against fan-out (item 2).
-    check("sibling-engine-still-exists", MANIFEST_TRIAGE.exists(),
-          f"{MANIFEST_TRIAGE} is gone — the header this test pins has no source of truth")
-    if not MANIFEST_TRIAGE.exists():
-        return
-    ship = MANIFEST_TRIAGE.read_text(encoding="utf-8")
-    m = re.search(r'"(\*\*Decisions for you\*\*[^"]*)"', ship)
-    check("shipped-header-is-findable", m is not None,
-          "if this fails the assertion below is vacuous, not passing")
-    if not m:
-        return
-    # Asserted on RENDERED OUTPUT, not on the engine's source. A source grep here
-    # matched this file's own explanatory comment about the shipped wording and passed
-    # for the wrong reason -- the criterion belongs at the layer where it is CLAIMED
-    # (the text a human reads), not one layer below it.
-    rendered = render_of([{"finding": "x"}]).stdout
-    shipped_first_sentence = m.group(1).split(".")[0] + "."
-    check("autoplan-header-matches-the-shipped-one",
-          shipped_first_sentence in rendered,
-          f"expected {shipped_first_sentence!r} in the RENDERED escalation")
-    check("autoplan-header-diverges-only-in-the-trailing-clause",
-          "Execute starts" in rendered and "closer to ready" not in rendered,
-          "no PR exists at this gate, so the shipped trailing promise would be false")
+def test_escalation_is_the_shared_ask() -> None:
+    """Every decision is an ask the shared definition accepts, and the header promises what happens at this gate."""
+    out = render_of([{"finding": "Esc leaves the pin", "drafted_resolution": "cover it"}, {"finding": "depth is a guess"}]).stdout
+    asks = ASK.asks_in(out)
+    check("both-decisions-are-asks", len(asks) == 2 and not any(ASK.line_problems(a) for a in asks), out)
+    check("autoplan-header-says-what-happens-next", "Execute starts" in out and "closer to ready" not in out, out)
 
 
 def test_autoplan_derives_from_the_approved_prototype() -> None:
@@ -962,36 +941,36 @@ def test_blockers_are_rendered_for_a_human() -> None:
 
 
 def test_escalation_is_readable() -> None:
-    """Typesetting the engine claims: 76 columns, derived indents, no broken symbols."""
+    """One line per paragraph for a phone to wrap, and nothing lost when the ask has to cut."""
     long_finding = ("the annotation dock never takes keyboard focus when the panel "
                     "opens, so a keyboard user lands on the document body instead")
-    out = render_of([{"finding": long_finding,
-                      "drafted_resolution": "add a criterion covering focus on open",
-                      # Realistic prose, not an unbreakable 200-char token: with
-                      # break_long_words=False a single huge token MUST overflow, and
-                      # that is the deliberate trade (never split an identifier). The
-                      # first draft of this check asserted the impossible and failed.
-                      "provenance": "Found by 1 of 2 coverage passes. That is not "
-                                    "weaker evidence, and the reason is worth stating "
-                                    "in full so the reader is not left to discount a "
-                                    "single sighting on their own judgement."}]).stdout
-    widest = max(len(l) for l in out.splitlines())
-    check("escalation-wraps-at-76", widest <= 76, f"widest line was {widest} cols")
-    check("the-numbered-line-is-wrapped-too",
-          not any(l.startswith("1. ") and len(l) > 76 for l in out.splitlines()),
-          "the headline is the line a reader scans first and was the only unwrapped one")
-    # Item 10's marker is 4 chars; a hardcoded 3-space indent stops aligning there.
-    ten = render_of([{"finding": "f%d needs enough text that it wraps onto a second line here" % i,
-                      "drafted_resolution": "do it"} for i in range(1, 11)]).stdout
-    lines = ten.splitlines()
-    i10 = next(n for n, l in enumerate(lines) if l.startswith("10. "))
-    check("item-10-sub-fields-align-under-the-text",
-          lines[i10 + 2].startswith("    What"), repr(lines[i10 + 2][:20]))
+    draft = "- [ ] the dock takes focus on open\n- [ ] Esc returns focus to the pin"
+    out = render_of([{"finding": long_finding, "drafted_resolution": draft, "why": long_finding.replace("dock", "panel"),
+                      "provenance": "Found by 1 of 2 passes."}]).stdout
+    ask = ASK.asks_in(out)
+    check("a-long-finding-still-fits-the-ask", len(ask) == 1 and not ASK.line_problems(ask[0]), out)
+    check("the-whole-finding-is-under-it", long_finding in out, out)
+    check("a-multi-line-draft-keeps-its-lines", "[ ] the dock takes focus on open\n" in out and "\n     - [ ] Esc returns" in out, out)
+    # The skill puts this text in the feature record, which refuses code blocks and headings of its own.
+    fix = "run it first:\n```sh\nls\n```\n## Then\nas before\n---\n- # done\n-```sh\n1.## Next"
+    out = render_of([{"finding": "the plan has no first step", "drafted_resolution": fix, "why": "x"}]).stdout
+    said = []
+    ASK.RECORD.sections(("## Open questions\n\n" + out).split("\n"), said)
+    check("the-record-takes-it", not said and "\\```sh" in out and "\\## Then" in out and "as before" in out, (said, out))
+    said = []
+    tag = render_of([{"finding": "it keeps `<!-- marker -->` and drops `<h2>`", "drafted_resolution": "x", "why": "y"}]).stdout
+    ASK.RECORD.sections(("## Open questions\n\n" + tag).split("\n"), said)
+    check("a-tag-in-code-does-not-break-the-record", not said and "marker" in tag, (said, tag))
+    ASK.RECORD.sections(("## Open questions\n\n" + fix).split("\n"), said)
+    check("and-would-not-have-taken-the-fix-itself", len(said) >= 3, said)
+    # A finding can quote a page's HTML, and a LOW assumption is as long as its author made it. Neither may crash the gate.
+    low = gate_state({"arms": _arms(), "confidence_verdicts": [
+        {"assumption": long_finding + " <!-- x", "confidence": "LOW", "mitigation": long_finding + " <details>"}]})
+    check("a-long-LOW-with-tags-still-asks", len(ASK.asks_in(low["escalation"])) == 1 and "<!--" not in low["escalation"]
+          and "&lt;!-- x" in low["escalation"], low["escalation"])
     # Identifiers must not be split mid-token.
-    sym = render_of([{"finding": "`manifest-triage.py::render_decisions` disagrees with "
-                                 "the autoplan renderer about the sub-field idiom used"}]).stdout
-    check("identifiers-are-not-broken-across-lines",
-          "manifest-\n" not in sym and "render_\n" not in sym, sym)
+    sym = render_of([{"finding": "`manifest-triage.py::as_ask` disagrees with the autoplan renderer"}]).stdout
+    check("identifiers-are-not-broken-across-lines", "`manifest-triage.py::as_ask`" in sym, sym)
 
 
 def test_low_verdict_without_a_draft_asks_an_open_question() -> None:
@@ -1004,14 +983,14 @@ def test_low_verdict_without_a_draft_asks_an_open_question() -> None:
     out = gate_state({"arms": _arms(),
                       "confidence_verdicts": [{"assumption": "depth 2", "confidence": "LOW"}]})
     esc = out["escalation"]
-    check("no-draft-does-not-ask-yes", "from you: yes" not in esc, esc)
-    check("no-draft-asks-an-open-question", "no resolution to propose" in esc, esc)
+    check("no-draft-does-not-ask-yes", 'Reply "yes"' not in esc, esc)
+    check("no-draft-asks-an-open-question", "(low)" in esc and "Reply with how to settle it" in esc, esc)
     # With a mitigation present, the yes/no form is correct and must come back.
     out2 = gate_state({"arms": _arms(),
                        "confidence_verdicts": [{"assumption": "depth 2", "confidence": "LOW",
                                                 "mitigation": "declare depth as a constant"}]})
     check("a-drafted-resolution-does-ask-yes",
-          "from you: yes" in out2["escalation"], out2["escalation"])
+          'Reply "yes"' in out2["escalation"], out2["escalation"])
 
 
 def test_escalation_survives_a_non_utf8_stdout() -> None:
@@ -1029,7 +1008,7 @@ def test_escalation_survives_a_non_utf8_stdout() -> None:
                               capture_output=True, text=True, cwd=str(tmp), env=env)
         check("ascii-stdout-does-not-traceback", proc.returncode == 0, proc.stderr[-200:])
         check("ascii-stdout-still-renders-the-decision",
-              "Decisions for you" in proc.stdout, proc.stdout[:120])
+              "What you need to decide" in proc.stdout, proc.stdout[:120])
 
 
 def test_path_confinement_refuses_and_accepts() -> None:
@@ -1121,7 +1100,7 @@ def test_rendered_text_cannot_forge_the_escalation() -> None:
     # Positive half: the legible text survives — a scrubber that ate everything would
     # also pass every assertion above.
     check("the-readable-text-survives", "Innocent finding" in out, out[:160])
-    # NOT `"\n" in out`: render_decisions ends in "\n".join(...), so that is true for
+    # NOT `"\n" in out`: render_decisions joins lines, so that is true for
     # every input and could only pass — rules item 4, committed inside the test written
     # to enforce rules item 4. (The old check also claimed tabs survive; they do not,
     # because wrap() uses textwrap.fill with replace_whitespace=True. Asserting the

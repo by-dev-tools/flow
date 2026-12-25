@@ -42,9 +42,10 @@ NEXT = {
 
 # Not waiting on a person: waiting on a machine, or saying there is no blocker. "Waiting on build approval" and
 # "waiting for CI and your review" are waits. /flow:flow ends every merge request with "To change something first,
-# reply with what", and "ready to merge" over failing CI is the claim to send back.
+# reply with what". "Ready to merge" over failing CI is the claim to send back.
 NOT_A_WAIT = (
     r"\bto change something first, reply with what\b"
+    r"|\*\*waiting on you:\*\*[ \t]*(?:nothing|not checked|only the question above)[^\n]*"
     r"|\b(?:wait\w*|await\w*)\s+(?:for|on)\s+(?:the\s+)?(?:ci|checks?|builds?|tests?|github|merge queue)"
     r"(?=[ \t]*(?:$|[\n.;:!)]|to (?:finish|pass|complete|run|go|turn)\b))"
     r"|\b(?:no|zero|0|without(?:\s+any)?|not)\s+(?:\w+\s+)?block(?:ers?|ed|ing)\b")
@@ -58,8 +59,14 @@ WAIT = (
     r"|\b(?:can't|cannot|can\u2019t|unable to) (?:continue|proceed|go on|fix|finish)\b")
 
 
+# Every message ends with what waits on the person across all their work, so it says nothing about this session.
+# It stops at a blank line, because what comes after one is about this session again.
+STANDING_LIST = r"^\*\*waiting on you\*\*[ \t]*\n(?:[ \t]*- .*(?:\n|\Z))*|^off the list: .*"
+
+
 def waiting(message):
     text = re.sub(r"```.*?(?:```|\Z)|`[^`\n]*`|https?://\S+", " ", message, flags=re.S)
+    text = re.sub(STANDING_LIST, " ", text, flags=re.I | re.M)
     return bool(re.search(WAIT, re.sub(NOT_A_WAIT, " ", text, flags=re.I), re.I))
 
 

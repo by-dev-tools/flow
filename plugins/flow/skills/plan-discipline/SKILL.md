@@ -46,7 +46,7 @@ Every plan must include:
 
 Field 8 above is the only plan field a parser enforces, so its exact shape is written out here rather than inline.
 
-**When there is no visual surface, write `**Visual-walk:** N/A — <reason>`.** This is a *contract*, not a style note: `/flow:verify-build` parses it, and getting the shape wrong makes `/flow:ship` demand a rendered walkthrough and a visual-history entry for a change that has no UI. Omitting the block entirely means exactly the same thing, so either is correct.
+**When there is no visual surface, write `**Visual-walk:** N/A — <reason>`.** This is a *contract*, not a style note: `/flow:verify-build` parses it, and getting the shape wrong makes `/flow:ship` demand a rendered walkthrough and a picture for a change that has no UI. Omitting the block entirely means exactly the same thing, so either is correct.
 
 The rule, stated once: the heading text must **open** with `N/A`, `N.A.`, `NA`, `none`, `nil` or `not applicable`, that token must be followed by **nothing or a separator**, the block must list **no** `- [ ]` items, and **the reason must say WHY there is no surface** — not when one is coming, not where to find it. Four shapes therefore do *not* mean it:
 

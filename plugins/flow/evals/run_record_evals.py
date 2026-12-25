@@ -279,14 +279,17 @@ def test_check():
         commit(root, {}, "docs folder in the repo")
         rc = run(root, "check", "--for", "merge", "--docs-dir", "handbook")
         check("docs-dir-in-the-repo-is-docs", rc[0] == 0, rc)
-        # So do the screenshots ship commits after its reviews. Anywhere else, a picture is part of the app.
-        commit(root, {"dev-docs/pr-frames/feat-a/after-desktop.png": "p\n", "dev-docs/visual-history-assets/a.png": "p\n"}, "frames")
+        # So do the pictures a person decides from, in the folder beside the record. Anywhere else, a picture is part
+        # of the app, even in a docs folder.
+        commit(root, {"handbook/plan/feat-a/after.png": "p\n"}, "picture")
         rc = run(root, "check", "--for", "merge", "--docs-dir", "handbook")
         check("ship's-screenshots-do-not-make-a-row-old", rc[0] == 0, rc)
-        (root / "logo.png").write_text("p\n")
-        rc = run(root, "check", "--for", "merge", "--docs-dir", "handbook")
-        check("any-other-picture-does", rc[0] == 1 and "logo.png" in rc[1], rc)
-        (root / "logo.png").unlink()
+        for other in ("logo.png", "handbook/logo.png", "handbook/plan/nobody/a.png", "handbook/plan/feat-a/after.js"):
+            (root / other).parent.mkdir(exist_ok=True)
+            (root / other).write_text("p\n")
+            rc = run(root, "check", "--for", "merge", "--docs-dir", "handbook")
+            check(f"any-other-file-does:{other}", rc[0] == 1 and other in rc[1], rc)
+            (root / other).unlink()
         # The lessons ship saves are its own writing too. A name git would print in quotes is still the file it is.
         (root / ".flow-lessons").mkdir()
         (root / ".flow-lessons/a.json").write_text("{}\n")

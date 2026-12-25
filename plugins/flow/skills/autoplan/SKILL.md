@@ -201,14 +201,20 @@ The state file carries one entry per arm with `ran`, `evidence`, `findings`, and
 
 - **Clean** — every arm ran, evidenced, nothing found ⇒ **proceed to Execute.** Say which arms ran and at what depth.
 - **`[auto-fixable]`** — fix it, re-review **once**. If it clears, proceed. **If it survives that one retry it becomes `[decision-required]`** — never "proceed", and never a second retry.
-- **`[decision-required]`** — **pause and escalate.** Print the engine's `escalation` block as emitted. It never proceeds silently.
-- **RED with blockers and no decisions** — the most likely red in practice (a 429, a tool failure, a missing reviewer). The engine renders a **Blockers** section for exactly this case; there is nothing for the human to answer, so do not ask them to. Say what did not run and what would clear it.
+- **`[decision-required]`** — **pause and escalate**, as below. It never proceeds silently.
+- **RED with blockers and no decisions** — the most likely red in practice (a 429, a tool failure, a missing reviewer). There is nothing for the human to answer, so do not ask them to. Say what did not run and what would clear it.
 
-**Do not re-typeset the escalation.** The engine hard-wraps it at 76 columns, derives sub-field indents from the item marker, and keeps multi-line drafted resolutions verbatim. If you re-flow it from the JSON string you will undo all three. To print it as bytes rather than as an escaped JSON field, run the engine's own renderer:
+**Ask one thing, and keep the rest where they can read it.** The engine gives you both:
+
+1. `escalation` is every blocker and decision, each fix word for word. Put it under the record's `## Open questions`, as printed. Set the record's `Next` line to `waiting for <person>: <the first question>`, and push.
+2. `message` is the first decision, or word that nothing needs an answer. Send what `ask.py` prints from it, in the one shape every ask has (section 6 of the loop page, `skills/flow/SKILL.md`):
 
 ```sh
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/autoplan/lib/gate.py" render-decisions --entries-file <decisions.json>
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/autoplan/lib/gate.py" gate --state-file <state.json> | jq .message \
+  | python3 "${CLAUDE_PLUGIN_ROOT}/skills/flow/lib/ask.py" render
 ```
+
+Each answer brings the next question. When the records live on a page, add `--records` with the file you copied this one's text into.
 
 **On escalation with no human present** (decided by Ben, 2026-09-29): pause and escalate through the channel that already exists — worker → orchestrator → human. This is not a breach of the two-gate thesis — the one pre-execution human gate was spent on the prototype, and this is the third automatic gate CLAUDE.md already names alongside it. **The machine gate replaces *routine* plan approval, not every judgment.**
 
@@ -223,7 +229,7 @@ Arm C (conformance):  [N/N readers returned, N findings | RED — reason]
 
 VERDICT: [proceed to Execute | blocked — N blocker(s), M decision(s) below]
 
-[if blocked, the engine's `escalation` block — print it as the engine emitted it]
+[if blocked, the message `ask.py` printed]
 ```
 
 ## Gotchas

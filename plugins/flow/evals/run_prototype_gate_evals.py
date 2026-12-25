@@ -1079,11 +1079,13 @@ def test_lens_selfdescriptions_are_not_copypaste():
 
 
 def test_skill_gate1_message_has_a_budget():
-    """The artifact the human reads was the only one in this phase with no length
-    budget, in a feature whose thesis is "less to read" — while the brief, which only
-    reviewer agents read, carries a hard ~80-word cap."""
+    """`ask.py` refuses a message that is too long for a phone, so step 8 must send what it renders and nothing
+    of its own, with the costs from step 6 in it."""
     t = SKILL.read_text(encoding="utf-8")
-    check("gate1-has-word-budget", "~100 words" in t)
+    step8 = t[t.index("## 8. Present"):t.index("## 9. ")]
+    check("gate1-is-rendered-by-ask", "flow/lib/ask.py\" render" in step8 and "Send what it prints as it is" in step8)
+    check("gate1-names-the-costs", "must be in `notes`" in step8 and "must_surface[]" in step8)
+    check("gate1-shows-the-design-not-the-comment-layer", "Screenshot `prototype.html`" in step8)
     check("gate1-quotes-the-real-button-label", '"Copy all"' in t,
           "the control is labelled `Copy all`; telling a designer to press `Copy notes` "
           "sends them hunting a button that does not exist")
@@ -1313,6 +1315,39 @@ def test_dogfood_run_matches_engine():
               live and live.get("path") == rec.get("path")
               and live.get("pre_execution_gate") == rec.get("pre_execution_gate"),
               "the committed observation and the live engine must not have drifted apart")
+
+
+def test_the_approval_ask_has_something_to_look_at():
+    """The page's own two examples, filled in and rendered: one with a picture, one that says there is none and where to look."""
+    from eval_utils import Asker, commit, git, png, rest_from
+    ask_py = REPO / "skills/flow/lib/ask.py"
+    page = rest_from(SKILL.read_text(encoding="utf-8"), "## 8. Present")
+    blocks = [json.loads(b) for b in re.findall(r"```json\n(.*?)\n```", page.split("## 9. ")[0], re.S)]
+    check("ask-has-both-forms", len(blocks) == 2 and "picture" in blocks[0] and "picture" not in blocks[1], blocks)
+    with tempfile.TemporaryDirectory() as t:
+        w = Asker(t)
+        pic = png(w.at / "dev-docs/plan/feat-a/look.png", 1170, 2532)
+        commit(w.at, {}, "picture")
+        w.push()
+        link = f"{Asker.REPO}/blob/{git(w.at, 'rev-parse', 'HEAD')}/dev-docs/plan/feat-a/look.png"
+        fill = {**blocks[0], "ask": "Build this export screen?", "confidence": "high", "because": "it reads well", "notes": []}
+        del fill["more"]
+        shown = {**fill, "picture": {"file": str(pic), "shows": "the export screen"}}
+        rc, out, err = w.run(ask_py, "render", data=shown)
+        check("ask-with-a-picture", rc == 0 and "![the export screen](" in out and link in out, (out, err))
+        path = "/home/vercel-sandbox/conductor/workspaces/some-project/.flow/prototypes/export-screen/prototype.html"
+        notes = [re.sub(r"<a link[^>]*>", path, n) for n in blocks[1]["notes"]]
+        rc, out, err = w.run(ask_py, "render", data={k: v for k, v in {**fill, "notes": notes}.items() if k != "picture"})
+        check("ask-without-one-says-so-and-where", rc == 0 and "![" not in out and "couldn't take a picture" in out
+              and "Open " + path in out, (out, err))
+
+
+def test_served_html_declares_utf8():
+    """Measured on an iPhone: a page served without a charset falls back to Latin-1 there, and every check mark garbles."""
+    report = (REPO / "skills/verify-build/lib/render-report.py").read_text(encoding="utf-8")
+    check("report-declares-utf8", 'charset="utf-8"' in report.lower())
+    skill = SKILL.read_text(encoding="utf-8")
+    check("prototype-must-declare-utf8", 'charset="utf-8"' in skill and "MUST declare" in skill)
 
 
 # ----------------------------------------------------------------------- main

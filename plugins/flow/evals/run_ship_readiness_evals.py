@@ -588,8 +588,8 @@ check("test_spike_drafts_only_on_failing",
 # is deliberately left un-drafted, which is exactly why it needs a declared criterion.
 check("test_spike_three_state_action_table",
       all(k in spike_src for k in ("ci-failing", "ci-pending", "ci-unknown"))
-      and "report it, do not draft" in spike_src
-      and "halt-and-ask" in spike_src
+      and "**do not draft, and don't stop here.** Pass the state to §8 as\n  `--ci`" in spike_src
+      and 'handoff --ci "<pass, ci-failing, ci-pending or ci-unknown>"' in spike_src
       # NEGATIVE half: spike must not import the draft manifest it does not have.
       and "add-entry" not in spike_src.split("### CI gate")[1].split("The PR title MUST")[0],
       "ship-spike's CI policy does not name all three states with their distinct actions, "

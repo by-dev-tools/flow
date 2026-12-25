@@ -92,7 +92,7 @@ Adoption guides: [new project](docs/bootstrap.md) · [existing project](docs/mig
 
 - **2 review agents** (`auditor`, `plan-critic`) + **5 plan-stage lenses** (engineer, UX, design-engineer, experience, push-further), all sent out together by `/flow:review-brief` before anything is built. The finished change is read by `/flow:review`, whose lenses are job files rather than agents.
 - **4 rule-skills** Claude loads by judgment from their descriptions — workflow discipline, plan requirements, doc format, exploration triggers. Model-invoked, not path-activated: a plugin cannot ship `.claude/rules/*.md`, so these raise the floor rather than acting as a gate.
-- **A 39-slot `flow.config.json`** ([schema](plugins/flow/schema/flow.config.schema.json)) so every doc path, command, and branch name is configurable, never hardcoded.
+- **A 35-slot `flow.config.json`** ([schema](plugins/flow/schema/flow.config.schema.json)) so every doc path, command, and branch name is configurable, never hardcoded.
 - **A template directory** (`template/`) with per-stack overlays for web, Swift, and Tauri/Rust/TS — the scaffolding `bootstrap.sh` copies in.
 - **No runtime dependencies.** Python stdlib for preprocessing; Markdown for everything else. No API calls — the plugin delegates to Claude Code subagents.
 

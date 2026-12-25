@@ -19,7 +19,7 @@ is prose the agent drives, but its LOAD-BEARING core is deterministic and pinned
   contract     — the SKILL wires the pieces the way the plan committed: MODEL-invocable with an
                  AUTO-INVOCATION clause (v1.69.0; was human-only), opens no docs PR, uses
                  `branch -d` never `-D`, and writes NO feedbackPath repo doc in v1.
-  schema       — the postMergeWaitSeconds slot exists and the slot count is 39 (a "N slots"
+  schema       — the postMergeWaitSeconds slot exists and the slot count is 35 (a "N slots"
                  fan-out is the most-recurring bug class this repo tracks — FB-0010).
 
 Stdlib only.
@@ -456,12 +456,8 @@ def main() -> int:
         # indistinguishable from having chosen the default. Declaring it was a
         # precondition for repointing it at a one-file-per-release directory.
         # 34 -> 36 with dispatchBackend + sensitivePaths (the orchestrator suite).
-        # 39 with ciWaitSeconds (v1.64.0); 41 with captureBackend + chatImagePath
-        # (v1.65.0). Two concurrent branches each swept 38 -> their own number and
-        # both were right in isolation; the merged tree is neither. This check is
-        # what forced the question at rebase rather than after merge.
-        # 41 -> 39: statusDocs + statusSurfaceCandidates retired; ship copies status nowhere.
-        check("schema-slot-count-39", len(props) == 39, f"slot count = {len(props)} (want 39)")
+        # 35 since the preview, capture, chat-image and visual-history slots went.
+        check("schema-slot-count-35", len(props) == 35, f"slot count = {len(props)} (want 35)")
         # And no shipped surface may contradict it. Deliberately WRAP-TOLERANT: the
         # literal is matched across newlines, because the survivor that slipped this
         # PR's first sweep was `all 30\n  slots` wrapped inside doctor/SKILL.md's
