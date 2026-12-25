@@ -8,7 +8,7 @@ The report's job (FB-0040): make the human's merge-gate task *thinking*, not rub
 
 1. **Neutral, zero brand tokens.** The report ships to any consumer project; it must carry no project palette/typography. System font stack, neutral greys, semantic accent colors only. A consumer's own brand never leaks in, and the report never imposes one.
 2. **Semantic color is reserved for meaning.** Color encodes verdict and rationale-type — nothing else. Decorative color is disallowed (it would dilute the one signal color carries).
-3. **Self-contained + ephemeral.** One HTML file, screenshots base64-inlined, no external assets or network. It is regenerated every iteration and discarded after merge (the durable record is V3b's `visual-history.html`).
+3. **Self-contained + ephemeral.** One HTML file, screenshots base64-inlined, no external assets or network. It is regenerated every iteration and discarded after merge (what lasts is the picture kept beside the feature record).
 4. **Evidence is exhaustive; chrome is minimal.** Every observation and every declared `Visual-walk` state is shown (evidence-or-"not captured"). Layout furniture stays quiet so evidence dominates.
 
 ## Tokens (as embedded in `render-report.py`)

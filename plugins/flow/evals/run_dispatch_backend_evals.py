@@ -313,20 +313,11 @@ for f in sorted((PLUGIN / "lib").glob("*.py")):
     txt = f.read_text(encoding="utf-8")
     for lit in HOST_LITERALS:
         check(f"{f.name} carries no host/roster literal {lit!r}", lit.lower() not in txt.lower())
-# 4 SKILL.md + 3 skill libs (gate, handoff, spawn) + 8 shared libs in plugins/flow/lib/
-# (dispatch_backend, sensitive_paths, doc_patterns, arg_placeholders at v1.50.0/FB-0116,
-# rule_skills at v1.53.0/FB-0124, preview_backend at v1.60.0, capture_frames at v1.65.0,
-# profile on 2026-12-24).
-# The inventory above said "5 shared libs" while the count said 12 and the directory held
-# 6 — the prose and the number had drifted apart, which is the same fan-out class the
-# number exists to catch, inside the comment explaining the number. An exact count, not a
-# floor: a floor goes green when a file is added, but also stays green when a skill is
-# deleted and another grows a second lib. Bumping it is therefore the intended cost of
-# adding a shared lib, not friction to route around — and it worked twice:
-# `preview_backend.py` and then `capture_frames.py` each landed in this directory and this
-# line is what noticed, which is also why neither file needs a host-literal check of its own.
-check("the scan covered all 16 new shipped artifacts (an empty or partial sweep is a vacuous pass)",
-      scanned == 16, str(scanned))
+# 4 SKILL.md + 3 skill libs (gate, handoff, spawn) + 7 shared libs in plugins/flow/lib/. An exact count, not a
+# floor: a floor stays green when a skill is deleted and another grows a second lib. Changing it is the intended
+# cost of adding or removing a shared lib.
+check("the scan covered all 14 new shipped artifacts (an empty or partial sweep is a vacuous pass)",
+      scanned == 14, str(scanned))
 # POSITIVE — without this, deleting the adapter entirely would turn every line above green.
 for name in SUITE:
     txt = (PLUGIN / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
@@ -337,12 +328,7 @@ check("POSITIVE: the adapter still defines all six verbs",
                         "selfSession", "readSince"})
 
 print("\n§7b  the render extraction's one behavioural delta, measured")
-# Extracting `render_template` (v1.60.0) made `render` refuse an unexpanded `~/`, which
-# it previously passed STRAIGHT THROUGH while only `validate` flagged it. That is the
-# extraction's sole behaviour change and nothing pinned it: §7's `_TILDE` fixture
-# exercises `validate` alone. Safe (a consumer with `~/` was already told the template
-# was invalid, and was already getting a literal unexpanded tilde at dispatch), but
-# "safe and unmeasured" is how the next one ships unnoticed.
+# `render` refuses an unexpanded `~/`. §7's `_TILDE` fixture exercises `validate` alone, so this pins `render`.
 _tilde_b = {"listWorkers": "cli list --home ~/x"}
 _a, _e = D.render(_tilde_b, "listWorkers", {})
 check("render REFUSES an unexpanded ~/ (not just validate)", _a is None and bool(_e))

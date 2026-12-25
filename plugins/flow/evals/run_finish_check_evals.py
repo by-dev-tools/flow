@@ -7,6 +7,7 @@ gone quiet can't pass.
 """
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import re
@@ -171,18 +172,27 @@ def test_these_are_not_waits():
         check(sent_back(session().stop(m)), f"not a wait: {m!r}")
 
 
-def test_the_loop_pages_own_merge_request():
-    """"Ready to merge" over failing CI goes back, in the words /flow:flow tells every agent to use."""
-    page = (PLUGIN / "skills" / "flow" / "SKILL.md").read_text(encoding="utf-8")
-    ask = re.search(r"^For the merge:\n\n((?:>.*\n)+)", page, re.M)
-    check(ask and "Ready to merge" in ask.group(1), "the loop page still has a merge request to read")
-    text = re.sub(r"<[^>\n]*>", "this", ask.group(1)) if ask else ""
-    check(sent_back(session().stop(text), "CI is failing"), "a merge request over failing CI is sent back", text)
-    s = session()
-    s.pr(PASSED)
-    check(s.stop(text) == (0, "", ""), "a merge request over green CI stops")
-    check(stopped(session().stop(text.replace("reply with what.", "reply with what. Reply A or B.", 1))),
-          "asking for a choice on the same line is still a wait")
+def test_flows_own_messages():
+    """"Ready to merge" over failing CI goes back, in the words `ask.py` gives it, whatever its standing list says."""
+    spec = importlib.util.spec_from_file_location("flow_ask", str(PLUGIN / "skills/flow/lib/ask.py"))
+    ask = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ask)
+    part = {"recommend": "merging", "confidence": "high", "because": "the review is clean"}
+    merge = ask.ask_line({**part, "ask": "Ready to merge: the export button works offline.", "merge": "https://github.com/o/r/pull/7"})
+    ends = {"nothing else": "**Waiting on you:** only the question above.",
+            "other work": "**Waiting on you**\n- Sam: approve the importer's plan?\n- answer: which logo?\nOff the list: x.",
+            "a list nobody could read": "**Waiting on you:** not checked, because this branch has no record."}
+    for name, end in ends.items():
+        text = merge + "\n\n" + end
+        check(sent_back(session().stop(text), "CI is failing"), f"a merge request over failing CI is sent back: {name}", text)
+        s = session()
+        s.pr(PASSED)
+        check(s.stop(text) == (0, "", ""), f"a merge request over green CI stops: {name}")
+        question = ask.ask_line({**part, "ask": "Keep the old format too?"}) + "\n\n" + end
+        check(stopped(session().stop(question)), f"a question is a wait: {name}")
+    check(sent_back(session().stop("All done.\n\n**Waiting on you:** nothing.")), "an empty list is not a wait")
+    check(stopped(session().stop("Here is where it stands.\n\n" + ends["other work"])), "a list with something on it is a wait")
+    check(stopped(session().stop(merge + " Reply A or B.")), "asking for a choice on the same line is still a wait")
 
 
 def test_finished_or_running_stays_stopped():

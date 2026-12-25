@@ -57,7 +57,7 @@ harness could silently degrade to "clean" -- a typo in a canonical string would 
 it unfalsifiable, not failing. Arm 4 therefore runs the same predicates against MUTATED
 copies of the real text (template removed, a status renamed, a fifth status added, a trigger
 unmapped, a trigger mapped twice, the mapping reworded, uniqueness dropped, the firewall rule
-dropped, the PR link unlinked, a doc-slot write added) and FAILS if any mutation is still
+dropped, a digest state renamed, a doc-slot write added) and FAILS if any mutation is still
 accepted. It runs on EVERY invocation rather than behind a flag, because CI passes no flags
 and a validation step you have to opt into is one that does not run.
 
@@ -95,57 +95,16 @@ naming -- `wall 1`, `store 1` -- which is the FB-0010 fan-out class in a single 
   unique            -- every site states that short-names must be unique across live workers.
   firewall          -- every site states the loopback-in-a-code-span delivery failure.
   orch-skips-5-and-6 -- the status path names steps 5 AND 6 as skipped, with a reason each.
-  orch-reuses-2-4   -- it names the derivation it reuses -- the positive paired with the
-                       "adds no second derivation" claim.
-  orch-stores-nothing -- it states "write nothing" AND carries a deletion criterion.
-  orch-pr-hyperlinked -- the digest template hyperlinks PR numbers (field manual § 3).
-  orch-writes-no-doc-slot -- no doc-slot write in the status path, asserted by shape: no
-                       Write-tool instruction and no shell redirect into a doc slot.
-  orch-superset-relation -- THE PIN THAT MATTERS. Parses the State table's `Set` column and
-                       asserts the two sets as SETS: message == the four contract statuses,
-                       digest a STRICT superset, difference == {WORKING, SILENT}. Added after
-                       review measured that the prose-keyed pins below passed all three real
-                       regressions -- opening the message bullet, deleting a digest row, and
-                       relabelling a derived row as reported (unify-by-reclassification, a third
-                       failure mode the two-direction sentence cannot express).
-  orch-message-bullet-closed -- the MESSAGE SET bullet enumerates exactly the four, parsed from
-                       the bullet. Needed because `orchestrate/SKILL.md` is NOT a contract site,
-                       so `status-set-exact`/`no-extra-status` never run against it -- the
-                       section's own claim that "the eval enforces the closure at every contract
-                       site" was false for the file the sentence lives in.
-  orch-two-vocabularies-not-unified -- BOTH state sets are named (the closed four-value message
-                       set and the six-value digest set), with the reason they differ and an
-                       explicit do-not-unify rule pinned in both directions. User direction:
-                       keep the derived values, and make the docs say why "so nobody unifies
-                       them later" -- so the REASON is pinned, not only the tokens.
-  orch-derived-states-marked -- the digest's State column names which values are reported and
-                       which derived. Asserts
-                       the rule AND its OBSERVANCE in the rendered template (every derived cell
-                       carries the dagger, and the footnote exists) -- the prose-only version of
-                       this check let the template contradict the rule eleven lines below it.
-  orch-gate-vs-silent-both-halves -- field manual § 8's git shape, the no-default-to-GATE
-                       guard, AND the limit-kill discriminator that git state cannot provide:
-                       a worker whose last assistant message is a session-limit kill is SILENT
-                       regardless of git state, consulted FIRST; an unreadable transcript
-                       renders "parked or dead - can't tell", never GATE; and the rule is paired
-                       in both directions. The git-shape-only version shipped once and rendered
-                       the measured two-day Track B case as "parked, fine" (user correction,
-                       2026-10-04).
-  orch-unlabelled-ping-is-derived -- a ping arriving with NO `[w:...]` opener is rendered as
-                       derived (marked, state taken from step 3's ground truth) and its status
-                       is never read out of the message body. Both halves pinned: one keeps the
-                       row from looking reported, the other keeps the digest from laundering an
-                       unlabelled ping into a status nobody sent. This is the rule that keeps
-                       the convention's own unenforceable gap visible.
-  orch-edge-states-stated -- zero live workers (distinguishing "nothing in flight" from "could
-                       not derive"), the nothing-needed case, the dash-for-absent convention,
-                       and the opener-less ping.
-  orch-needs-you-leads -- the action line precedes the inventory table.
-  orch-sanitizes-repo-derived-refs -- the three classification commands single-quote their
-                       interpolations and use `grep -F --`, and the section states the
-                       reduce-to-[A-Za-z0-9._/-] rule. Pinned because a review MEASURED that
-                       stripping the quotes was accepted by every other predicate here -- the
-                       one claim with a security consequence was the one with no pin.
+  orch-reuses-0-4   -- it names the derivation it reuses, and adds none of its own.
+  orch-stores-no-table -- it keeps no table, writes to no doc slot, and has a deletion criterion.
+  orch-states-are-asks-states -- its table defines exactly the states `ask.py digest` accepts, and none
+                       of them is a word from the message contract above.
+  orch-digest-is-rendered -- `ask.py` draws the digest over every record, and gaps are reported.
+                       What the digest looks like is checked on its output, in run_ask_evals.py.
+  orch-waiting-or-dead -- the last message is read before git, a session-limit kill is `quiet` whatever
+                       was pushed, and not knowing is `can't tell`, never the reassuring state.
+  orch-sanitizes-repo-derived-refs -- the three commands that take a branch name quote it, and the
+                       section says to reduce it to [A-Za-z0-9._/-] first.
   cross-trigger-surface-stated -- a status request REACHES \u00a78: the frontmatter description
                        advertises the status phrasing, \u00a78 states the boot-is-a-superset
                        tie-break, and `/flow:workflow-help`'s catalog row names it. The entry
@@ -177,6 +136,7 @@ WHAT IT DELIBERATELY DOES NOT COVER -- read this before treating green as covera
 from __future__ import annotations
 
 import functools
+import importlib.util
 import re
 import sys
 from pathlib import Path
@@ -231,6 +191,10 @@ KNOWN_SITES = (
 )
 
 ORCH = PLUGIN / "skills" / "orchestrate" / "SKILL.md"
+
+_spec = importlib.util.spec_from_file_location("flow_ask", str(PLUGIN / "skills/flow/lib/ask.py"))
+ASK = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(ASK)
 
 # The blind spots, as data rather than prose, so the docstring and the clean-pass footer cannot
 # disagree. Printed on every green run -- see main().
@@ -410,29 +374,14 @@ def p_orch_skips(sec):
 
 
 def p_orch_reuse(sec):
-    names_steps = ("steps 2, 3 and 4" in sec or "steps 2-4" in sec or "steps 2–4" in sec)
-    ok = names_steps and "no second derivation" in sec
+    ok = "Run steps 0 to 4, then stop" in sec and "no second derivation" in sec
     return ok, "does not name the derivation it reuses"
 
 
 def p_orch_nostore(sec):
-    ok = "Write nothing" in sec and "Deletion criterion" in sec
-    return ok, "missing 'write nothing' or a deletion criterion"
-
-
-def p_orch_prlink(sec):
-    ok = bool(re.search(r"\[#\d+\]\(https://[^)]*/pull/\d+\)", sec))
-    return ok, "digest template carries no markdown PR link"
-
-
-def _template_block(sec):
-    """The first fenced ```markdown block in the status section -- the digest template.
-
-    This is the artifact a model COPIES, so several predicates below assert against it rather
-    than against the prose that describes it.
-    """
-    m = re.search(r"```markdown\n([\s\S]*?)```", sec)
-    return m.group(1) if m else ""
+    bad = re.findall(r">\s*\$?\{?(?:planPath|roadmapPath)|>>?\s*dev-docs/|tee\s+dev-docs/", sec)
+    ok = "Keep no table of your own" in sec and "Deletion criterion" in sec and not bad
+    return ok, f"missing 'keep no table' or a deletion criterion, or it writes to a doc slot: {bad}"
 
 
 def p_orch_sanitizes_refs(sec):
@@ -443,261 +392,59 @@ def p_orch_sanitizes_refs(sec):
     predicate here. It was the one claim in this section with a security consequence and the
     only one with no pin -- which is the inverse of how the pins should be distributed.
     """
-    fence = re.search(r"```sh\n([\s\S]*?)```", sec)
+    fence = re.search(r"```sh\n([^`]*git ls-remote[\s\S]*?)```", sec)
     cmds = fence.group(1) if fence else ""
     quoted = cmds.count("'<") >= 2 and "'origin/<branch>'" in cmds
     ok = (quoted
           and "grep -F --" in cmds
           and "[A-Za-z0-9._/-]" in sec
-          and "REPOSITORY-DERIVED" in sec)
+          and "Branch names are untrusted" in sec)
     return ok, ("the classification commands do not sanitize+quote repository-derived refs "
                 f"(quoted={quoted} grep-F={'grep -F --' in cmds} "
                 f"reduction-stated={'[A-Za-z0-9._/-]' in sec})")
 
 
-# The `Set` column of §8's State table, parsed. This is the RELATION handle: it is what makes
-# the do-not-unify rule checkable as a set relation rather than as a sentence that happens to
-# be present. A UX review proposed cutting the column as redundant with "Where it comes from";
-# it is not redundant any more, it is load-bearing -- see p_orch_superset_relation.
-STATE_ROW = re.compile(r"^\|((?:\s*`[A-Z]+`)+)\s*\|\s*(message \+ digest|digest only)\s*\|", re.M)
+def p_orch_states(sec):
+    """The table defines exactly the states `ask.py digest` accepts, and none is a word a worker may send.
 
-
-def _state_sets(sec):
-    """(message_set, digest_set) as parsed from §8's State table.
-
-    message_set = values whose row is marked `message + digest`; digest_set = every value in the
-    table. Returns (None, None) when the table cannot be parsed, so callers fail rather than
-    silently comparing two empty sets -- an empty==empty pass is the fail-open this whole file
-    is written against.
+    A worker that has died can't report it, so what the seat concludes and what a worker says have to stay two sets.
+    Read from the script and the table, not from a sentence about them.
     """
-    rows = STATE_ROW.findall(sec)
-    if not rows:
-        return None, None
-    msg, dig = set(), set()
-    for values, which in rows:
-        toks = set(re.findall(r"`([A-Z]+)`", values))
-        dig |= toks
-        if which == "message + digest":
-            msg |= toks
-    return msg, dig
+    table = [m.strip() for m in re.findall(r"^\| ([a-z' ]+) \|", sec, re.M)]
+    return (table == list(ASK.STATES) and not {t.upper() for t in table} & STATUSES,
+            f"the table has {table}; ask.py has {list(ASK.STATES)}; a worker sends {sorted(STATUSES)}")
 
 
-def p_orch_superset_relation(sec):
-    """The two sets stand in the stated RELATION -- asserted as sets, not as prose.
-
-    THIS IS THE PIN THAT MATTERS, and the first version of this section did not have it. Review
-    MEASURED three regressions that the prose-keyed conjuncts all passed:
-
-      * appending `WORKING`/`SILENT` to the MESSAGE SET bullet -- i.e. opening the closed
-        contract, the exact first half of the section's own prohibition -- 124/124 green;
-      * deleting the `SILENT` row from the State table -- the exact second half -- all green;
-      * relabelling `WORKING` as `message + digest` -- a THIRD failure mode (unify by
-        reclassification) that the two-direction sentence cannot even express -- all green.
-
-    All five prose conjuncts survived every one of those, because each keys on a sentence in the
-    surrounding paragraph and both tokens still occur there. The mutation named
-    `message-set-opened` did not open the set either -- it deleted the claim -- so the
-    instrument had only ever been validated against claim-deletion, never against the
-    regression. That is general.md § Consistency item 4's CV1 corollary verbatim: *if someone
-    rewrote this mechanism instead of deleting it, would my assertion notice?*
-
-    `STATUSES` is not a tautological comparand here: `status-set-exact` parses the same four
-    values back out of the four shipped contract docs, so this ties §8's table to the message
-    contract rather than to a literal in this file.
-    """
-    msg, dig = _state_sets(sec)
-    if msg is None:
-        return False, ("the State table's Set column could not be parsed, so the set relation "
-                       "was NOT checked -- do not read this as a pass")
-    derived = dig - msg
-    ok = (msg == STATUSES and dig > msg and derived == {"WORKING", "SILENT"})
-    return ok, (f"state-set relation violated: message={sorted(msg)} digest={sorted(dig)} "
-                f"derived={sorted(derived)}; expected message=={sorted(STATUSES)}, "
-                "digest a strict superset, derived=={'SILENT', 'WORKING'}")
-
-
-def p_orch_message_bullet_closed(sec):
-    """The MESSAGE SET bullet enumerates exactly the four, parsed from the bullet itself.
-
-    `orchestrate/SKILL.md` is NOT a contract site -- it carries no `CONTRACT_PHRASE` and is not
-    in `KNOWN_SITES` -- so `status-set-exact` and `no-extra-status` never run against it. The
-    section's prose claimed "the eval enforces the closure at every contract site", which was
-    simply false for the file the sentence lives in. This is the local enforcement that makes
-    the claim true.
-    """
-    m = re.search(r"THE MESSAGE SET[^\n]*\*\*\s*((?:`[A-Z]+`(?:\s*\u00b7\s*)?)+)", sec)
-    if not m:
-        return False, "the THE MESSAGE SET bullet's value list could not be parsed"
-    found = set(re.findall(r"`([A-Z]+)`", m.group(1)))
-    return found == STATUSES, (f"the MESSAGE SET bullet lists {sorted(found)}, expected exactly "
-                               f"{sorted(STATUSES)} -- a derived value was added to the closed "
-                               "message contract")
-
-
-def p_orch_two_vocabularies(sec):
-    """Both state sets are named explicitly, with the reason they differ and a do-not-unify rule.
-
-    User direction, 2026-10-04: keep the derived `WORKING`/`SILENT` values, and make the docs
-    name BOTH sets and say WHY they differ "so nobody 'unifies' them later." That instruction is
-    about a future editor, so the thing to pin is the REASON and the prohibition -- not just the
-    tokens. A section that listed the values without the argument would satisfy a token grep and
-    still invite the collapse.
-
-    Pinned in both directions, because the regression has two forms: adding a derived value to
-    the closed MESSAGE contract, and deleting a derived value from the DIGEST.
-    """
-    # Whitespace-NORMALIZED, via the same helper the prose pins use: these are sentences, and a
-    # sentence that wraps across a line is the same sentence. Keying on the unwrapped literal
-    # made this fail the moment the prose was re-wrapped, which prices clarity.
+def p_orch_renders(sec):
+    """The digest is what the script prints, over every record, with what couldn't be read said out loud."""
     n = _norm(sec)
-    named_both = "THE MESSAGE SET" in n and "THE DIGEST SET" in n
-    closure = "exactly four, closed, never a fifth" in n
-    reason = ("different sets by construction" in n
-              and "not a duplication to be deduplicated" in n)
-    # THREE clauses now, not two: review measured that unify-by-reclassification is a distinct
-    # failure mode the two-clause sentence could not express.
-    both_directions = ("Adding a derived value to the MESSAGE contract is wrong" in n
-                       and "Removing a derived value from the DIGEST is wrong" in n
-                       and "relabelling a derived row as" in n)
-    why_silent = "no turn in which to ping" in n and "idle" in n
-    ok = named_both and closure and reason and both_directions and why_silent
-    return ok, ("the two state vocabularies are not both named with the reason they differ "
-                f"(named={named_both} closure={closure} reason={reason} "
-                f"both-directions={both_directions} why-SILENT-matters={why_silent})")
+    ok = "ask.py\" digest .flow/digest.json --all" in n and "Send what it prints as it is" in n \
+        and "Put what you couldn't read in `gaps`" in n
+    return ok, "the digest isn't rendered by ask.py over every record, or gaps aren't reported"
 
 
-def p_orch_derived_marked(sec):
-    """Every derived cell in the RENDERED template is marked, and the footnote exists.
-
-    Added after a review found the digest reusing the four message statuses for a column that
-    also has to describe workers who have said nothing -- so there was no value for "working
-    normally" and `FYI` silently meant both "fine" and "possibly dead". The fix introduces
-    derived values, which is only safe if the digest states that they are derived and marks
-    them; otherwise the human cannot tell a worker's claim from the agent's inference.
-    """
-    stated = ("THE MESSAGE SET" in sec and "THE DIGEST SET" in sec
-              and "WORKING" in sec and "SILENT" in sec
-              and "Reported" in sec and "Derived" in sec
-              and "Mark every derived cell" in sec)
-    # The OBSERVANCE half, not just the statement. The first version of this predicate greped
-    # only the prose above, and three review lenses independently measured the consequence: the
-    # rendered template carried `WORKING` with NO marker and no footnote, contradicting the rule
-    # eleven lines below it -- and this check stayed green. A model composing a digest copies the
-    # TEMPLATE, so the template is the spec; asserting the rule's presence while its own example
-    # breaks it is general.md § Consistency item 3 (the prohibition is satisfiable by the thing
-    # it protects being wrong).
-    tmpl = _template_block(sec)
-    rows = [r for r in tmpl.splitlines() if r.startswith("| ") and "|" in r[2:]]
-    derived_cells_marked = all(
-        "\u2020" in r for r in rows
-        if re.search(r"\|\s*(WORKING|SILENT)\u2020?\s*\|", r))
-    has_footnote = "\u2020 derived" in tmpl
-    saw_a_derived_row = any(re.search(r"\|\s*(WORKING|SILENT)\u2020?\s*\|", r) for r in rows)
-    ok = stated and saw_a_derived_row and derived_cells_marked and has_footnote
-    return ok, ("digest does not distinguish reported from derived State values "
-                f"(stated={stated} template-has-a-derived-row={saw_a_derived_row} "
-                f"every-derived-cell-marked={derived_cells_marked} footnote={has_footnote})")
-
-
-def p_orch_gate_vs_silent(sec):
-    """Both halves of field manual §8's detector, not just the reassuring one.
-
-    Carrying only the GATE shape makes a dead worker render as a parked one -- the exact
-    conflation §8 records as costing three chases in one program.
-    """
-    # NOT keyed on the bare phrase "could not classify": that literal ALSO appears in the
-    # shell-safety paragraph, so the conjunct was satisfied twice over and deleting this entire
-    # bullet measured green. Keyed on the no-default sentence's own distinguishing clause.
+def p_orch_waiting_or_dead(sec):
+    """Git alone can't tell a worker parked at its plan from one a session limit killed after it pushed the plan: that
+    was read as "parked, fine" for two days once. The last message comes first, and not knowing is its own state."""
     n = _norm(sec)
-    git_shape = ("no branch on the remote at all" in n
-                 and "could not classify" in n
-                 and "defaulting to it is how the asymmetry bites" in n)
-    # THE LIMIT-KILL DISCRIMINATOR (user correction, 2026-10-04). The git shape alone is NOT
-    # sufficient and shipping it alone was a real defect: a worker that pushed `plan:` commits
-    # and then died on the session limit has the *identical* git signature to a parked one, so
-    # the rule as first written rendered the measured two-day case as "parked, fine" -- the
-    # reassuring answer, which is the exact asymmetry field manual § 8 is about. The
-    # discriminator lives in the transcript, so the pin has to require it, require that it is
-    # consulted FIRST, and require the can't-read fallback.
-    limit_kill = ("session limit" in n
-                  and "regardless of" in n
-                  and "git state alone" in n)
-    cannot_read = ("parked or dead" in n and "can't tell" in n)
-    paired = ("a limit-killed worker with a `plan:` HEAD" in n
-              and "reads `SILENT`" in n)
-    ok = git_shape and limit_kill and cannot_read and paired
-    return ok, ("the gated-vs-silent test is incomplete "
-                f"(git-shape={git_shape} limit-kill-discriminator={limit_kill} "
-                f"cannot-read-fallback={cannot_read} paired-both-directions={paired}) -- "
-                "git state alone cannot separate parked from limit-killed")
-
-
-def p_orch_unlabelled_ping(sec):
-    """An opener-less ping is rendered as DERIVED, and its status is never read from its prose.
-
-    This is the one rule whose whole purpose is to keep the convention's own unenforceable gap
-    VISIBLE — the contract is prose, nothing wraps worker messages, so a worker ignoring the
-    opener is the predicted failure and the digest is where the human would notice it. Both
-    halves are pinned because they fail differently: without the derive-and-mark half the row
-    looks reported; without the never-read-from-prose half the digest launders an unlabelled
-    ping into a status it was never sent, which is worse than showing the gap.
-    """
-    n = _norm(sec)
-    present = "A ping with no opener" in n
-    derive_and_mark = ("derive the state from step 3's ground truth" in n
-                       and "mark it `\u2020` like any other derived cell" in n)
-    never_from_prose = "Never read a status out of the prose" in n
-    not_identical = "must not look identical" in n
-    ok = present and derive_and_mark and never_from_prose and not_identical
-    return ok, ("the opener-less-ping rule is incomplete "
-                f"(present={present} derive-and-mark={derive_and_mark} "
-                f"never-read-from-prose={never_from_prose} "
-                f"must-differ={not_identical})")
-
-
-def p_orch_edge_states(sec):
-    # The absent-value conjunct was NAMED in this detail string and asserted nowhere -- measured:
-    # deleting the dash-convention bullet was accepted. A failure message that names a rule the
-    # predicate does not check is worse than silence; it tells the next reader it is covered.
-    ok = ("Zero live workers" in sec
-          and "I could not derive the fleet" in sec
-          and "Nothing needs you" in sec
-          and "An absent value in any cell" in sec
-          and "A ping with no opener" in sec)
-    return ok, ("digest edge states unspecified (zero live / nothing needed / absent value / "
-                "opener-less ping)")
-
-
-def p_orch_needs_you_first(sec):
-    """`Needs you` must precede the table -- step 7 rule 4 applied to this surface."""
-    i_needs, i_table = sec.find("**Needs you:**"), sec.find("| Worker | State")
-    ok = 0 <= i_needs < i_table
-    return ok, "the action line does not come before the inventory table"
-
-
-def p_orch_no_write(sec):
-    """Shape check: the section must not instruct a write to a doc slot."""
-    bad = [pat for pat in (r"Write tool", r">\s*\$?\{?(?:planPath|roadmapPath)",
-                           r">>?\s*dev-docs/", r"tee\s+dev-docs/")
-           if re.search(pat, sec)]
-    return not bad, f"status path appears to write: {bad}"
+    parts = {"last message first": 0 <= n.find("Read the worker's last message first") < n.find("Otherwise look at git"),
+             "limit kill wins over git": "the session limit was hit, the worker is `quiet`, regardless of what it pushed" in n,
+             "can't read": "If you can't read its last message, or neither fits, it's `can't tell`" in n,
+             "no reassuring default": "Never pick the reassuring state by default" in n,
+             "dead example": "A session-limited worker whose last commit is `plan:` is `quiet`" in n,
+             "parked example": "A worker whose last message hands over its plan is `waiting on you`" in n,
+             "no opener": "reported no status" in n and "not from its prose" in n}
+    return all(parts.values()), f"missing: {[k for k, v in parts.items() if not v]}"
 
 
 ORCH_PREDICATES = {
     "skips-5-and-6": p_orch_skips,
-    "reuses-2-4": p_orch_reuse,
-    "stores-nothing": p_orch_nostore,
-    "pr-hyperlinked": p_orch_prlink,
-    "writes-no-doc-slot": p_orch_no_write,
-    "derived-states-marked": p_orch_derived_marked,
-    "gate-vs-silent-both-halves": p_orch_gate_vs_silent,
-    "edge-states-stated": p_orch_edge_states,
-    "needs-you-leads": p_orch_needs_you_first,
+    "reuses-0-4": p_orch_reuse,
+    "stores-no-table": p_orch_nostore,
+    "states-are-asks-states": p_orch_states,
+    "digest-is-rendered": p_orch_renders,
+    "waiting-or-dead": p_orch_waiting_or_dead,
     "sanitizes-repo-derived-refs": p_orch_sanitizes_refs,
-    "two-vocabularies-not-unified": p_orch_two_vocabularies,
-    "unlabelled-ping-is-derived": p_orch_unlabelled_ping,
-    "superset-relation": p_orch_superset_relation,
-    "message-bullet-closed": p_orch_message_bullet_closed,
 }
 
 
@@ -904,92 +651,27 @@ MUTATIONS = {
 }
 
 ORCH_MUTATIONS = {
-    "skip-rationale-dropped": (lambda s: s.replace("Skip steps 5 and 6", "Also run 5 and 6"),
-                               ["skips-5-and-6"]),
-    "reuse-claim-dropped": (lambda s: s.replace("no second derivation", "fresh derivation"),
-                            ["reuses-2-4"]),
-    "store-rule-dropped": (lambda s: s.replace("Write nothing", "Write the table"),
-                           ["stores-nothing"]),
-    "pr-link-unlinked": (lambda s: re.sub(r"\[#(\d+)\]\(https://[^)]*/pull/\d+\)", r"#\1", s),
-                         ["pr-hyperlinked"]),
-    "writes-a-doc-slot": (lambda s: s + "\nWrite the digest with the Write tool to dev-docs/.\n",
-                          ["writes-no-doc-slot"]),
-    "derived-marker-dropped": (lambda s: s.replace("Mark every derived cell", "Cells are cells"),
-                               ["derived-states-marked"]),
-    "silent-half-dropped": (lambda s: s.replace("no branch on the remote at all", "it is quiet"),
-                            ["gate-vs-silent-both-halves"]),
-    # The three new halves, each its own mutation -- the discriminator, the fallback, and the
-    # pairing. Deleting any one of them reinstates the defect that shipped the first time.
-    "limit-kill-discriminator-dropped": (
-        lambda s: s.replace("session limit", "quiet spell"),
-        ["gate-vs-silent-both-halves"]),
-    "cannot-read-fallback-dropped": (
-        lambda s: s.replace("parked or dead", "probably parked"),
-        ["gate-vs-silent-both-halves"]),
-    "limit-kill-pairing-dropped": (
-        lambda s: s.replace("a limit-killed worker with a `plan:` HEAD", "a parked worker"),
-        ["gate-vs-silent-both-halves"]),
-    "unlabelled-ping-prose-read-allowed": (
-        lambda s: s.replace("Never read a status out of the prose", "Read the status from the prose"),
-        ["unlabelled-ping-is-derived"]),
-    "unlabelled-ping-mark-dropped": (
-        lambda s: s.replace("mark it `\u2020` like any other derived cell", "render it plainly"),
-        ["unlabelled-ping-is-derived"]),
-    "edge-states-dropped": (lambda s: s.replace("Zero live workers", "Some workers"),
-                            ["edge-states-stated"]),
-    # Moves the action line BELOW the table, which is the ordering the review corrected.
-    "quotes-stripped": (
-        lambda s: s.replace("'<branch>'", "<branch>").replace("'origin/<branch>'", "origin/<branch>")
-                   .replace("'<slug>'", "<slug>"),
-        ["sanitizes-repo-derived-refs"]),
-    "reduction-instruction-dropped": (
-        lambda s: s.replace("[A-Za-z0-9._/-]", "whatever you like"),
-        ["sanitizes-repo-derived-refs"]),
-    # The regression has two directions and each must be caught. Deleting a derived value from
-    # the digest is the one a well-meaning "cleanup" produces.
-    # Renamed: this one DELETES THE CLAIM. Keeping it (the claim is worth pinning) but no
-    # longer pretending it tests the regression.
-    "closure-claim-dropped": (
-        lambda s: s.replace("exactly four, closed, never a fifth", "four or so"),
-        ["two-vocabularies-not-unified"]),
-    # The three REAL regressions, each measured green against the prose-only pins.
-    "message-set-opened": (
-        lambda s: s.replace("`GATE` \u00b7 `DONE` \u00b7 `BLOCKED` \u00b7 `FYI`.",
-                            "`GATE` \u00b7 `DONE` \u00b7 `BLOCKED` \u00b7 `FYI` \u00b7 `WORKING`.", 1),
-        ["message-bullet-closed"]),
-    "digest-value-removed": (
-        lambda s: re.sub(r"^\| `SILENT` \| digest only \|[^\n]*\n", "", s, flags=re.M),
-        ["superset-relation"]),
-    "derived-value-reclassified-as-reported": (
-        lambda s: s.replace("| `WORKING` | digest only |", "| `WORKING` | message + digest |"),
-        ["superset-relation"]),
-    "unify-rationale-dropped": (
-        lambda s: s.replace("not a duplication to be deduplicated", "much the same thing"),
-        ["two-vocabularies-not-unified"]),
-    "do-not-unify-rule-dropped": (
-        lambda s: s.replace("Adding a derived value to the MESSAGE contract", "The sets align"),
-        ["two-vocabularies-not-unified"]),
-    "reclassification-clause-dropped": (
-        lambda s: s.replace("relabelling a derived row as", "nothing else is"),
-        ["two-vocabularies-not-unified"]),
-    "why-silent-matters-dropped": (
-        lambda s: s.replace("no turn in which to ping", "less to say"),
-        ["two-vocabularies-not-unified"]),
-    "derived-marker-stripped-from-template": (
-        lambda s: s.replace("WORKING\u2020", "WORKING"),
-        ["derived-states-marked"]),
-    "footnote-dropped": (
-        lambda s: s.replace("\u2020 derived by me", "x derived by me"),
-        ["derived-states-marked"]),
-    "no-default-guard-dropped": (
-        lambda s: s.replace("asymmetry bites", "usually right"),
-        ["gate-vs-silent-both-halves"]),
-    "dash-convention-dropped": (
-        lambda s: s.replace("An absent value in any cell", "Some value in a cell"),
-        ["edge-states-stated"]),
-    "needs-you-demoted": (
-        lambda s: s.replace("**Needs you:**", "**NEEDS-YOU-MOVED:**", 1) + "\n**Needs you:** x\n",
-        ["needs-you-leads"]),
+    "skip-rationale-dropped": (lambda s: s.replace("Skip steps 5 and 6", "Also run 5 and 6"), ["skips-5-and-6"]),
+    "reuse-claim-dropped": (lambda s: s.replace("no second derivation", "a fresh derivation"), ["reuses-0-4"]),
+    "store-rule-dropped": (lambda s: s.replace("Keep no table of your own", "Keep a table"), ["stores-no-table"]),
+    "writes-a-doc-slot": (lambda s: s + "\npython3 ask.py digest > dev-docs/status.md\n", ["stores-no-table"]),
+    "a-state-the-script-refuses": (lambda s: s.replace("| quiet |", "| silent |"), ["states-are-asks-states"]),
+    "a-state-dropped": (lambda s: re.sub(r"^\| can't tell \|.*\n", "", s, flags=re.M), ["states-are-asks-states"]),
+    "drawn-by-hand": (lambda s: s.replace("Send what it prints as it is", "Write it up as a table"), ["digest-is-rendered"]),
+    "gaps-hidden": (lambda s: s.replace("Put what you couldn't read in `gaps`", "Leave out what you couldn't read"),
+                    ["digest-is-rendered"]),
+    "git-first": (lambda s: s.replace("Read the worker's last message first", "Look at git first"), ["waiting-or-dead"]),
+    "limit-kill-dropped": (lambda s: s.replace("regardless of what it pushed", "unless it pushed a plan"), ["waiting-or-dead"]),
+    "cannot-read-dropped": (lambda s: s.replace("it's `can't tell`", "it's `running`"), ["waiting-or-dead"]),
+    "reassuring-default": (lambda s: s.replace("Never pick the reassuring state by default", "Otherwise assume it's fine"),
+                           ["waiting-or-dead"]),
+    "dead-example-dropped": (lambda s: s.replace("whose last commit is `plan:` is `quiet`", "is fine"), ["waiting-or-dead"]),
+    "parked-example-dropped": (lambda s: s.replace("hands over its plan is `waiting on you`", "is long is fine"), ["waiting-or-dead"]),
+    "status-read-from-prose": (lambda s: s.replace("not from its prose", "or from its prose"), ["waiting-or-dead"]),
+    "quotes-stripped": (lambda s: s.replace("'<branch>'", "<branch>").replace("'origin/<branch>'", "origin/<branch>")
+                        .replace("'<slug>'", "<slug>"), ["sanitizes-repo-derived-refs"]),
+    "reduction-instruction-dropped": (lambda s: s.replace("[A-Za-z0-9._/-]", "whatever you like"),
+                                      ["sanitizes-repo-derived-refs"]),
 }
 
 

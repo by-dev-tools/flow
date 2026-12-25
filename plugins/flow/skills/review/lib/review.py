@@ -230,8 +230,7 @@ class Change:
         files = {f for f in files if f in prose or not RECORD.is_doc(f, self.skip)}
         source = set(diff_scope.classify(self.cfg, files=sorted(files))["matched"])
         return {"behavior": source, "code": source | prose, "accessibility": {f for f in files if self.a11y.search(f)},
-                "design": {f for f in files
-                           if (self.seen.search(f) or self.asset.search(f)) and not VISUAL.FLOW_CAPTURED_FRAMES.search(f)}}
+                "design": {f for f in files if self.seen.search(f) or self.asset.search(f)}}
 
     def concerns(self, lens, files):
         """Those of `files` this lens reads. A lens that runs though no name matches its patterns reads all the code."""

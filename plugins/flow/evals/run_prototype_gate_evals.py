@@ -1079,11 +1079,13 @@ def test_lens_selfdescriptions_are_not_copypaste():
 
 
 def test_skill_gate1_message_has_a_budget():
-    """The artifact the human reads was the only one in this phase with no length
-    budget, in a feature whose thesis is "less to read" — while the brief, which only
-    reviewer agents read, carries a hard ~80-word cap."""
+    """`ask.py` refuses a message that is too long for a phone, so step 8 must send what it renders and nothing
+    of its own, with the costs from step 6 in it."""
     t = SKILL.read_text(encoding="utf-8")
-    check("gate1-has-word-budget", "~100 words" in t)
+    step8 = t[t.index("## 8. Present"):t.index("## 9. ")]
+    check("gate1-is-rendered-by-ask", "flow/lib/ask.py\" render" in step8 and "Send what it prints as it is" in step8)
+    check("gate1-names-the-costs", "must be in `notes`" in step8 and "must_surface[]" in step8)
+    check("gate1-shows-the-design-not-the-comment-layer", "Screenshot `prototype.html`" in step8)
     check("gate1-quotes-the-real-button-label", '"Copy all"' in t,
           "the control is labelled `Copy all`; telling a designer to press `Copy notes` "
           "sends them hunting a button that does not exist")

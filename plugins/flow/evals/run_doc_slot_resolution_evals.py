@@ -287,9 +287,9 @@ with tempfile.TemporaryDirectory() as d:
     (w / "flow.config.json").write_text(json.dumps({
         "feedbackPath": "docs/feedback", "specPath": "docs/spec.md",
         "historyPath": "docs/nowhere", "designLanguagePath": "docs/empty",
-        "visualHistoryPath": "docs/scaffolded", "planPath": "docs/truncated.md",
+        "changelogPath": "docs/scaffolded", "planPath": "docs/truncated.md",
     }))
-    out = run_resolver(w, "visualHistoryPath", "docs/visual-history.md")
+    out = run_resolver(w, "changelogPath", "docs/changelog.md")
     check("state 6", "⚠️" not in out and "scaffolded" in out and out.startswith("DIR "),
           f"a scaffolded-but-empty directory must resolve QUIETLY: {out!r}")
 

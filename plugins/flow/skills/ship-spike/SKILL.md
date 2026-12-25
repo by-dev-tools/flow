@@ -351,177 +351,34 @@ Co-Authored-By: Claude Opus 4.7 (1M context) <noreply@anthropic.com>
 
 ## 7. Push and open PR
 
-**PR-OPEN (re-ship into an existing spike PR):** push the new commits to the existing PR. If you update its body and `gh pr edit`/`gh pr ready` fails with a `GraphQL: Projects (classic) … projectCards` error (classic-projects repos on affected `gh` versions), use the **canonical `gh`-resilience fallback** — see `/flow:ship` Step 7 § "gh resilience" (REST `gh api -X PATCH …/pulls/N -F body=@file` for the body; `markPullRequestReadyForReview` / `convertPullRequestToDraft` mutations for draft state). Don't route around `gh pr` pre-emptively — only on the explicit `projectCards` error. **After any body/draft write, read-back-verify (FB-0067):** source `${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/verify-pr-body.sh` and call `flow_verify_pr_write "$N" --expect "<a substring you just wrote>" --forbid "{{rendered by" --forbid "{{provenance"` (run the write as its own checked statement first — never pipe it into a filter). A spike PR is not gated by the NOT-READY manifest, but the read-back still catches a silent write that never landed.
+**PR-OPEN (re-ship into an existing spike PR):** push the new commits to the existing PR. If you update its body and `gh pr edit`/`gh pr ready` fails with a `GraphQL: Projects (classic) … projectCards` error (classic-projects repos on affected `gh` versions), use the **canonical `gh`-resilience fallback** — see `/flow:ship` Step 7 § "gh resilience" (REST `gh api -X PATCH …/pulls/N -F body=@file` for the body; `markPullRequestReadyForReview` / `convertPullRequestToDraft` mutations for draft state). Don't route around `gh pr` pre-emptively — only on the explicit `projectCards` error. **After any body/draft write, read-back-verify (FB-0067):** source `${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/verify-pr-body.sh` and call `flow_verify_pr_write "$N" --expect "<a substring you just wrote>"` (run the write as its own checked statement first — never pipe it into a filter). A spike PR is not gated by the NOT-READY manifest, but the read-back still catches a silent write that never landed.
 
-**LOCAL-ONLY (new spike PR):** push with `-u` if needed. PR base from the resolved default branch:
+**Say what the person decides.** Same renderer, same contract as `/flow:ship` §7a and §7a.6: the decision and the picture first, everything else in one folded block.
 
 ```sh
+PB="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/pr-body.py"; [ -f "$PB" ] || PB="plugins/flow/skills/ship/lib/pr-body.py"
+python3 "$PB" path
+```
+
+Write the input to the path that prints, with the Write tool:
+
+- `ask`: what the answer leaves them to decide ("Go ahead with <approach>?"). `recommend` is proceed, pivot or abandon; `because` is the one-line reason; `confidence` is how sure you are.
+- `answer`: `Reply "yes" to accept.`, unless something else fits better. `scope` is `spike`.
+- `detail`: a markdown file with `## Summary` (one plain sentence: what you explored and what you found), `## Research question`, `## Answer`, `## Recommendation`, `## Disposability` (what happens to the code: deleted, flagged, gates the next PR), and `## Full writeup` naming the history entry.
+- `picture`, only if there is something to look at. A spike with nothing to show has none.
+- `skipped` and `verify`, when no behavior check ran.
+
+**LOCAL-ONLY (new spike PR):** push with `-u` if needed, then render and create:
+
+```sh
+PB="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/pr-body.py"; [ -f "$PB" ] || PB="plugins/flow/skills/ship/lib/pr-body.py"
+RECORD=""   # stays empty unless the record is a page or in this conversation: then, the file you copied its text into
+BODY=$(python3 "$PB" body --ci ci-pending ${RECORD:+--record "$RECORD"}) || { echo "⚠️ BLOCKER: the body was refused (reason above). Fix the input; don't write the body by hand." >&2; exit 1; }
 BASE=$(git symbolic-ref refs/remotes/origin/HEAD 2>/dev/null | sed 's@^refs/remotes/origin/@@' || cat flow.config.json 2>/dev/null | jq -r '.defaultBranch // "main"' 2>/dev/null || echo "main")
-gh pr create --base "$BASE" --label spike --title "spike: <answer>" --body "$(cat <<'EOF'
-## Summary
-**Scope:** spike (exploratory — code is disposable)
-
-<1 plain-language, non-technical sentence: what this spike explored and what it
-concluded, understandable at a glance without opening the diff; no internal
-codenames or jargon. Additive opener — the Research question / Answer /
-Recommendation detail below is kept in full, not replaced.>
-
-## Research question
-<the question>
-
-## Answer
-<short answer>
-
-## Recommendation
-proceed | pivot | abandon — <one-line reasoning>
-
-## Before / after
-{{rendered by lib/artifact-handoff.py frames — see "Render the visual hand-offs" below; paste its stdout here verbatim, replacing this line}}
-
-## Disposability
-<what happens to the code: deleted, flagged, gates next PR>
-
-## Flow run
-Spike mode runs a trimmed loop. Each step — ran or skipped — with any signal it
-produced; `—` when routine. Resolve every `<...>` placeholder before publishing.
-(Full per-step guidance: `/flow:ship` §7.)
-
-| Step | Status | Notable |
-|---|---|---|
-| Clarify | ✓ | — |
-| Plan (research question) | ✓ | <approach / —> |
-| Execute | ✓ | <smallest thing that answered the question / —> |
-| Preflight | ✓ | green / <what ran> |
-| /simplify | skipped (spike) | — |
-| /flow:review | ✓ | <its verdict: which lenses ran and what they found; which were not needed, and why; what the person decided about anything open> |
-
-### Which flow version ran this pipeline
-
-| Surface | Came from | What that means |
-|---|---|---|
-| Flow version that ran this pipeline | {{provenance}} | {{provenance}} |
-| Latest released version available to this machine | {{provenance}} | {{provenance}} |
-| Helper scripts — which copy ran | {{provenance}} | {{provenance}} |
-| Scripts Claude Code ran for itself | {{provenance}} | {{provenance}} |
-
-{{provenance-footnote-and-callout}}
-
-**Render the visual hand-offs — do NOT hand-author either one.** Same engine, same contract, same
-reasons: **`/flow:ship` § "Render the `## Before / after` section" is canonical — read it there, it
-is not restated here.** (Duplicating the rationale behind a pointer that asserts the two agree is
-how the copy goes stale invisibly; the shell block below is duplicated because resolve-and-call
-blocks are house style, the prose is not.)
-
-**Omit the whole section when the change is not visually significant** — the same gate `/flow:ship`
-applies, reading the same shared `verify-build/lib/visual-significance.py` verdict. A reason line for
-an absence nobody expected is noise; it earns its place only where a reader might have been looking
-for a picture.
-
-Spike-specific, and the only part that differs: **a spike with a `Visual-walk` block most often has
-nothing to show, and "no frames, and here is why" is the correct output** — not an empty section, and not a reason to skip
-the renderer. A spike is not exempt from the hand-off contract; leaving it out would make flow's
-two hand-off surfaces contradict each other on the same question.
-
-```sh
-AH="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/artifact-handoff.py"; [ -f "$AH" ] || AH="plugins/flow/skills/ship/lib/artifact-handoff.py"
-VH=$(jq -r '.visualHistoryPath // "core-docs/visual-history.html"' flow.config.json 2>/dev/null)
-# Pair the fallback with a WARN (general.md item 1): an empty read otherwise makes the
-# renderer print "there is no visual-history record at `core-docs/…`" into a published
-# body while a real record sits at the configured path.
-if [ -z "$VH" ]; then
-  echo "⚠️ [artifact-handoff] could not read visualHistoryPath from flow.config.json — falling back to core-docs/visual-history.html; the section may wrongly say there is no record." >&2
-  VH=core-docs/visual-history.html
-fi
-RPT=$(jq -r '.verifyReportPath // ".flow/verify-report.html"' flow.config.json 2>/dev/null); [ -z "$RPT" ] && RPT=.flow/verify-report.html
-# WHICH FRAME SOURCE, decided by the capture adapter's own EXIT CODE rather than by
-# grepping a render (general.md item 4, exit-code corollary). A spike does not run
-# /flow:ship §5d, so this reads whatever an earlier full ship on this branch committed,
-# and FALLS BACK to the curated record when there is none — which is the common spike
-# outcome, and the reason the value is `auto` and not `captures`: the adapter validating
-# says nothing about whether any frame exists. With no capture adapter configured this is
-# byte-identical to v1.60.0.
-SRC=record
-CF="${CLAUDE_PLUGIN_ROOT}/lib/capture_frames.py"; [ -f "$CF" ] || CF="plugins/flow/lib/capture_frames.py"
-python3 "$CF" check >/dev/null 2>&1 && SRC=auto
-if [ -f "$AH" ]; then
-  python3 "$AH" frames --source "$SRC" --visual-history "$VH" --branch "$(git branch --show-current)" --sha "$(git rev-parse HEAD)"
-  # Only if §5a rendered a walkthrough this run:
-  SP="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/serve-preview.sh"; [ -f "$SP" ] || SP="plugins/flow/skills/ship/lib/serve-preview.sh"
-  [ -f "$SP" ] && { . "$SP"; flow_serve_preview "$RPT"; } || PREVIEW_URL=""
-  python3 "$AH" local-line --kind walkthrough --path "$RPT" ${PREVIEW_URL:+--url "$PREVIEW_URL"} ${PREVIEW_AUDIENCE:+--audience "$PREVIEW_AUDIENCE"}
-else
-  echo "⚠️ [artifact-handoff] renderer absent at $AH — DELETE both placeholder lines rather than hand-composing them. A hand-written image URL is a broken image in the body, and a hand-written path claim is an unverified one." >&2
-fi
+gh pr create --base "$BASE" --label spike --title "spike: <answer>" --body-file "$BODY"
 ```
 
-**A served URL, if this project configured one.** `previewBackend` is optional and unset is
-correct — the hand-off then names the local file, exactly as v1.59.0 does. The block above sources
-`ship/lib/serve-preview.sh` and calls `flow_serve_preview`, which stages, serves, and composes
-`<url>/<file>`, setting `PREVIEW_URL` only when every step succeeded. Sourcing is load-bearing:
-shell state does not cross Bash tool calls, so the helper must run in the same block as the render.
-Spike-specific: a workspace has **one** preview URL, so a spike that serves its walkthrough
-re-points whatever a gate-1 prototype published earlier — both are staged into the one shared
-`.flow/preview/` directory under filenames stamped from their source path (not their content) rather than on two ports.
-
-Paste each stdout verbatim over its `{{…}}` line. If the renderer is absent, or if §5a produced no
-walkthrough, **delete the placeholder line and its heading/comment** — never publish a `{{…}}`
-marker, and never fill one in by hand.
-
-**Render those four rows — do NOT hand-author them (FB-0107).** A spike PR needs this *more*
-than a full ship, not less: a spike's deliverable is the history entry, i.e. a claim about what
-was learned, and "which version produced that learning" is part of the claim. A `/flow:*` skill
-invoked from a repo does not execute that repo's working tree — Claude Code resolves it from the
-**installed** plugin, so a stale install means the pipeline that reviewed the spike is an older
-release than the spike.
-
-Four rows and not one version number, because one run draws from two versions: **everything
-Claude Code resolves comes from the installed tree; everything the Bash tool resolves comes from
-the working tree** (`CLAUDE_PLUGIN_ROOT` is unset in Bash-tool calls, set in `!`-preprocessor
-blocks). A single line would be wrong, not merely ambiguous.
-
-```sh
-if [ -n "${CLAUDE_PLUGIN_ROOT:-}" ] && [ -f "${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/plugin-provenance.py" ]; then
-  PROV="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/plugin-provenance.py"
-else
-  PROV="plugins/flow/skills/ship/lib/plugin-provenance.py"
-fi
-# if/else, NOT `[ -f ] && python3` — with `&&` the guard is the LAST command on the
-# warn-and-continue path, so it exits non-zero and the tool call reports failure right
-# after prose promising this must never fail a ship.
-if [ -f "$PROV" ]; then
-  python3 "$PROV" report
-else
-  echo "⚠️ [provenance] reporter not found at $PROV — the version rows CANNOT be rendered. Replace all four with: 'UNKNOWN | ⚠️ provenance reporter absent; which flow version ran is UNKNOWN'. Reinstall the flow plugin, or run from the flow checkout." >&2
-fi
-```
-
-Paste its stdout verbatim: the rows in place of the `{{provenance}}` rows, and anything after
-them (a remedy footnote and any `<!-- flow:provenance -->` block) in place of
-`{{provenance-footnote-and-callout}}`. Reports; never gates.
-
-<!-- WALKTHROUGH HAND-OFF. Keep the line below only if §5a actually rendered a
-     walkthrough this run (a Visual-walk block was declared and frames were captured).
-     If it did not, delete this comment AND the line — an empty hand-off is worse than
-     none. Never hand-compose it; see "Render the visual hand-offs" below. -->
-{{rendered by lib/artifact-handoff.py local-line --kind walkthrough — paste its stdout here, or delete this line}}
-
-## Full writeup
-See the history doc entry "Spike: <title>".
-
-<!-- If $FLOW_ROOT/.flow/lesson-manifest.md exists and is non-empty, inline it HERE (FB-0102).
-     It carries its own flow:lesson-flush markers — replace the region if present, else append.
-     The marker is what /flow:contribute matches via `gh search prs`; omitting it silently
-     disables cross-repo lesson recovery. -->
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
-EOF
-)"
-```
-
-**After the create, read-back-verify (FB-0067):** same rule as the PR-OPEN path above — `gh pr create` can still land a truncated or unintended body. Note the PR number `gh pr create` returns, then source `${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/verify-pr-body.sh` and call `flow_verify_pr_write "$N" --expect "<a stable substring from the body just written>" --forbid "{{rendered by" --forbid "{{provenance"` before handing off. A spike PR isn't gated by the NOT-READY manifest, so no `--want-draft` assertion is needed — but the two marker-prefix forbids **are** needed now that this body carries two renderer slots: a published marker is a renderer that never ran, and nothing else would notice. Match the prefixes, not a bare `{{`, which would also reject a body quoting a template.
-
-`/simplify` is pre-marked `skipped (spike)`. Fill the `/flow:review` row from its verdict, reasons included;
-the script worked them out from the diff. **Notable** is genuine signal only — don't manufacture notes for a spike.
+**After the create, read-back-verify (FB-0067):** source `${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/verify-pr-body.sh` and call `flow_verify_pr_write "$N" --expect "## What you need to decide"` before handing off. After the CI gate below, render again with `--ci <its state> --pr <link>`, write that body and read it back.
 
 ### CI gate — report all three states; draft only on a red check (FB-0131 corollary 3, FB-0137)
 
@@ -572,7 +429,13 @@ The PR title MUST start with `spike:` and the PR MUST have the `spike` label. Bo
 
 ## 8. Hand off
 
-Output the PR URL and the recommendation (proceed / pivot / abandon). The user merges or closes.
+```sh
+PB="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/pr-body.py"; [ -f "$PB" ] || PB="plugins/flow/skills/ship/lib/pr-body.py"
+RECORD=""   # stays empty unless the record is a page or in this conversation: then, the file you copied its text into
+python3 "$PB" handoff --ci "<pass, ci-failing, ci-pending or ci-unknown>" --pr "<the pull request's link>" ${RECORD:+--record "$RECORD"}
+```
+
+Send what it prints as it is. The user merges or closes.
 
 **Do not merge. Do not approve.** The user handles merging.
 

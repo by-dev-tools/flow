@@ -232,8 +232,9 @@ print("\n§6  escalation format — FB-0090 triple + FB-0092 return address")
 base = dict(title="Pick A or B", recommendation="A", confidence="high",
             justification="B needs a migration", originating_session="sess-1")
 out, _ok = G.format_escalation(base)
-for label in ("**Recommendation:**", "**Confidence:**", "**Why:**"):
-    check(f"rendered escalation carries {label}", label in out)
+check("rendered escalation is the one ask shape, with recommendation, confidence and reason",
+      out.startswith('**Pick A or B** I recommend A (high), because B needs a migration. Reply "yes" to accept.\n')
+      and not G.ASK.line_problems(out.splitlines()[0]), out)
 check("rendered escalation names the return address", "sess-1" in out)
 check("rendered escalation promises the relay, not a workspace visit",
       "never need to open its workspace" in out)
@@ -263,20 +264,19 @@ check("unparseable confidence ⇒ BLOCKER", "BLOCKER" in G.format_escalation(d)[
 _redr = G.classify_plan(["src/auth/x.ts"], **GREEN)
 _txt, _ok = G.format_escalation({**base, "plan_result": _redr})
 check("an escalation fed the plan result renders `Escalated because:` verbatim from the engine",
-      _ok and "**Escalated because:**" in _txt and "stakes=red" in _txt, _txt[:200])
+      _ok and "- Escalated because: " in _txt and "stakes=red" in _txt, _txt[:200])
 _cor = G.classify_plan(SAFE_FILES, prototype_attached=True, **GREEN)
 _txt2, _ = G.format_escalation({**base, "plan_result": _cor})
 check("  ... and the carve-out variant renders the carve-out text",
-      "**Escalated because:**" in _txt2 and "prototype" in _txt2)
+      "- Escalated because: " in _txt2 and "prototype" in _txt2)
 _txt3, _ok3 = G.format_escalation(base)
-check("  ... while an escalation WITHOUT the artifact still renders complete (three labels)",
-      _ok3 and all(l in _txt3 for l in ("**Recommendation:**", "**Confidence:**", "**Why:**"))
-      and "**Escalated because:**" not in _txt3)
+check("  ... while an escalation WITHOUT the artifact still renders a whole ask",
+      _ok3 and not G.ASK.line_problems(_txt3.splitlines()[0]) and "Escalated because" not in _txt3)
 
 d = dict(base); d["other_threads"] = ["#1 at gate", "#2 shipping"]
 out, _ok = G.format_escalation(d)
 check("other threads render as ONE line, not a second ask (rule 4)",
-      "Also live (2)" in out and out.count("**Recommendation:**") == 1)
+      "Also live (2)" in out and len(G.ASK.asks_in(out)) == 1)
 
 print("\n§7  malformed input degrades without crashing")
 for bad in ({}, {"recommendation": None}, {"confidence": 3}):

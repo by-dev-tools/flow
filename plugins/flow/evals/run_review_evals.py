@@ -439,7 +439,7 @@ def aging():
         r.read_all()
         r.verdict()
         check("clean-before-ship-writes", r.code == 0, r.out)
-        commit(r.at, {"dev-docs/visual-history.html": "<h1>x</h1>\n", ".flow-lessons/a.json": "{}\n", "dev-docs/pr-frames/x.png": "png\n"}, "ship's own")
+        commit(r.at, {".flow-lessons/a.json": "{}\n", "dev-docs/plan/feature/after.png": "png\n"}, "ship's own")
         r.verdict()
         check("what-ship-writes-ages-nothing", r.code == 0 and ran(r.pick()) == [], r.out)
         commit(r.at, {"other/page.html": "<h1>x</h1>\n"}, "a page")

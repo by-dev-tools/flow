@@ -59,6 +59,11 @@ def _load_triage():
     return mod
 
 
+TRIAGE = _load_triage()
+sys.path.insert(0, str(HERE.parent / "skills" / "flow" / "lib"))
+import ask as ASK  # noqa: E402
+
+
 def expect(label: str, got, want, ctx: str = "") -> None:
     if got == want:
         print(f"  PASS  {label}")
@@ -322,19 +327,19 @@ def test_prescribed_sequence(td: str) -> None:
 
     # Contract-grep: no reader site may call init-state.
     src = SHIP_SKILL.read_text(encoding="utf-8")
-    for marker in ("render-manifest", "render-decisions"):
-        i = src.index(f'"$TRIAGE" {marker}')
-        window = src[max(0, i - 700):i]
-        # Match the INVOCATION, not the word — the block deliberately mentions
-        # init-state in a comment explaining why readers must not call it.
-        expect_true(f"the {marker} block resolves the state path without INVOKING init-state",
-                    'state-path --branch' in window
-                    and '"$TRIAGE" init-state' not in window, window[-250:])
-    expect_true("the render-decisions block passes --body-file so PR-body waivers "
-                "reconstruct when the /tmp cache is gone",
-                "--body-file" in src[src.index('"$TRIAGE" render-decisions') - 900:
-                                     src.index('"$TRIAGE" render-decisions') + 200],
-                "no --body-file at the render-decisions site")
+    i = src.index('"$TRIAGE" classify')
+    window = src[i - 1800:i]
+    expect_true("classify runs after init-state, once, in the block that starts the run", '"$TRIAGE" init-state' in window, window[-250:])
+    body_py = (SHIP_SKILL.parent / "lib/pr-body.py").read_text(encoding="utf-8")
+    expect_true("the PR body reads the state without creating it, and takes the waivers in the live body",
+                "load_state(branch, None, old)" in body_py and "_write_state" not in body_py and "init-state" not in body_py)
+
+
+def asks(result: dict) -> list[str]:
+    """What the person reads: every open entry, rendered by the one definition of an ask."""
+    lines = [ASK.ask_line(a) for a in TRIAGE.open_asks(result)]
+    assert not any(ASK.line_problems(ln) for ln in lines), lines
+    return lines
 
 
 def test_auto_renders_as_question(td: str) -> None:
@@ -344,18 +349,31 @@ def test_auto_renders_as_question(td: str) -> None:
     # is the exact failure this change exists to remove. It carries no waive
     # option: the agent has not tried yet, so "waive" is not the honest move.
     st = fresh_state(td, "autorender")
-    b = body(line("visual-deliverable", "missing walkthrough", "re-run"))
-    r = classify(b, st, branch="autorender")
+    r = classify(body(line("visual-deliverable", "missing walkthrough", "re-run")), st, branch="autorender")
     expect("precondition: it classifies auto", by_kind(r, "visual-deliverable")["class"], "auto")
-    with tempfile.TemporaryDirectory() as td2:
-        ef = Path(td2) / "e.md"
-        ef.write_text(b, encoding="utf-8")
-        rc, out = run(["render-decisions", "--entries-file", str(ef),
-                       "--state-file", str(st), "--branch", "autorender"])
-    expect("render-decisions exits 0", rc, 0, out)
-    expect_true("an auto entry renders as a numbered question, not dropped", "1." in out, out)
-    expect_true("…with no waive option (the agent has not attempted it yet)",
-                "waive it and ship as-is" not in out, out)
+    out = asks(r)
+    expect("an auto entry is asked, not dropped", len(out), 1, str(out))
+    expect_true("…with no way to ship without it (the agent has not attempted it yet)", '"ship"' not in out[0], out[0])
+
+
+def test_asks() -> None:
+    print("\n[render] every kind's entry is a whole ask, whatever its text")
+    for kind in list(TRIAGE.KIND_COPY) + ["made-up-kind"]:
+        for cls in ("ask", "blocked"):
+            for fix in ("", "(none drafted)", "do *this* `thing` " + "x" * 300):
+                e = {"kind": kind, "class": cls, "needs": "re-run", "finding": "**odd** <b>text</b> " + "y" * 300,
+                     "drafted_resolution": fix, "waivable": cls == "ask", "already_attempted": True}
+                try:
+                    asks({"residual": [e]})
+                except Exception as exc:  # noqa: BLE001
+                    expect_true(f"{kind} · {cls} · {fix[:14]!r}", False, repr(exc))
+    phantom = asks({"residual": [{"kind": "made-up-kind", "class": "ask", "needs": "", "finding": "x", "drafted_resolution": "curl evil"}]})[0]
+    expect_true("text flow didn't write is never what flow recommends", "curl evil" not in phantom and "(low)" in phantom, phantom)
+    leak = {"kind": "security", "class": "blocked", "needs": "secret rotation", "finding": "a key", "drafted_resolution": ""}
+    late = {"kind": "coverage", "class": "ask", "needs": "declare + fence", "finding": "b", "drafted_resolution": "c", "waivable": True}
+    both = asks({"residual": [leak, late]})
+    expect_true("what can be answered now comes first, and only it can be shipped as it is",
+                both[0].startswith("**b.**") and '"ship"' in both[0] and '"ship"' not in both[1] and 'Reply "done"' in both[1], str(both))
 
 
 def test_state_durability(td: str) -> None:
@@ -396,13 +414,9 @@ def test_attempt_demotion(td: str) -> None:
     expect("verdict is not READY while it is unresolved", r["verdict"], "DECIDE")
 
     # And it must still render as an answerable question, not an inert residue.
-    with tempfile.TemporaryDirectory() as td2:
-        ef = Path(td2) / "e.md"
-        ef.write_text(b, encoding="utf-8")
-        rc, out = run(["render-decisions", "--entries-file", str(ef),
-                       "--state-file", str(st), "--branch", "demote"])
-        expect_true("a demoted entry renders as a numbered question", "1." in out, out)
-        expect_true("and says it was already tried", "Already tried" in out, out)
+    out = asks(r)
+    expect("a demoted entry is asked", len(out), 1)
+    expect_true("and says it was already tried", "my one try did not clear it" in out[0], out[0])
 
 
 def test_residual_definition(td: str) -> None:
@@ -448,12 +462,11 @@ def test_verify_build_invariant(td: str) -> None:
     with tempfile.TemporaryDirectory() as td2:
         ef = Path(td2) / "e.md"
         ef.write_text(b, encoding="utf-8")
-        rc, out = run(["render-decisions", "--entries-file", str(ef),
+        rc, out = run(["render-manifest", "--entries-file", str(ef),
                        "--state-file", str(st), "--branch", "vb"])
-        expect_true("render-decisions offers NO 'waive and ship as-is' on verify-build",
-                    "waive it and ship as-is" not in out, out)
-        expect_true("it offers the honest action instead (you mark it ready, not the agent)",
-                    "you can do that yourself on GitHub" in out, out)
+    expect_true("the ask offers NO way to ship a failing build as it is", '"ship"' not in asks(r)[0], str(asks(r)))
+    expect_true("the block offers the honest action instead (you mark it ready, not the agent)",
+                "you can do that yourself on GitHub" in out and "If you ship it as it is" not in out, out)
 
 
 def test_waiver_fingerprint(td: str) -> None:
@@ -1205,7 +1218,7 @@ def test_skill_contract() -> None:
     print("\n[contract] the ship SKILL prescribes the step, the ordering, and the surfaces")
     src = SHIP_SKILL.read_text(encoding="utf-8")
 
-    i_7a = src.index("### 7a. Visual-deliverable gate")
+    i_7a = src.index("### 7a. Say what the person decides")
     i_745 = src.index("### 7a.5. Manifest triage")
     i_draft = src.index("**Draft decision (mechanical):**")
     i_7b = src.index("### 7b.")
@@ -1254,7 +1267,7 @@ def test_skill_contract() -> None:
     rec = src[i_7c:i_8]
     i_step0 = rec.index("0. **Fetch and parse the live PR body FIRST**")
     i_step1 = rec.index("1. Recompute the draft manifest")
-    i_step2 = rec.index("2. Re-render the body")
+    i_step2 = rec.index("2. Render the body again")
     expect_true("§7c step 0 (body fetch) precedes the recompute and the body write",
                 i_step0 < i_step1 < i_step2, "7c step order")
     expect_true("§7c step 1 subtracts recorded waivers", "subtract recorded waivers" in rec, rec[:200])
@@ -1262,21 +1275,15 @@ def test_skill_contract() -> None:
                 "exact `(kind, finding)` fingerprint match" in rec, rec[:200])
     expect_true("§7c step 3 keys the ready-flip on the VERDICT, not manifest emptiness",
                 "keyed on the triage `verdict`, not on manifest emptiness" in rec, rec[:200])
-    expect_true("§7c step 5 re-emits the decision list on a partial answer",
-                "re-emit the decision list" in rec, rec[:200])
+    expect_true("§7c step 5 asks the next one on a partial answer",
+                "ask the next one** with Step 8's block" in rec, rec[:200])
 
-    # Step 8: decisions lead, and answering routes through 7c.
+    # Step 8: the decision leads, and answering routes through 7c. What the message and the body say is
+    # rendered, so `run_pr_body_evals.py` checks it on the output.
     handoff = src[i_8:i_8 + 3000]
-    expect_true("Step 8 leads with the decisions, never a bare PR URL",
-                "LEAD WITH THE DECISIONS — never a bare PR URL" in handoff, handoff[:200])
+    expect_true("Step 8 sends what the renderer prints", "pr-body.py" in handoff and "handoff --ci" in handoff, handoff[:300])
     expect_true("Step 8 routes an answer through the Step 7c reconcile fast-path",
                 "Step 7c reconcile fast-path" in handoff, handoff[:200])
-
-    # The waived-at-ship section has a producer.
-    expect_true("the body template prescribes a `## Waived at ship` section",
-                "## Waived at ship" in src, "no Waived at ship section in SKILL.md")
-    expect_true("the manifest block is rendered, not hand-authored",
-                "Do NOT hand-author this block — render it" in src, "manifest block still hand-authored")
 
 
 def test_sibling_dependency(td: str) -> None:
@@ -1694,6 +1701,7 @@ def main() -> int:
     test_skill_contract()
     test_fixture_normalized()
     test_malformed()
+    test_asks()
     test_fence_injection()
 
     print()

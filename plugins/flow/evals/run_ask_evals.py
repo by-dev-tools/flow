@@ -1,0 +1,303 @@
+#!/usr/bin/env python3
+"""Everything flow asks a person has one shape (`skills/flow/lib/ask.py`), and every site that asks keeps it.
+
+What the scripts print is checked on their output. What a skill page writes out itself is read from the page, and a
+planted page that drifts has to be caught. The PR body and ship's hand-off are in `run_pr_body_evals.py`.
+"""
+
+import json
+import re
+import sys
+import tempfile
+from pathlib import Path
+
+from eval_utils import Asker, commit, git, load, png, png_rows
+
+FLOW = Path(__file__).resolve().parent.parent
+SKILLS = FLOW / "skills"
+ASK_PY = SKILLS / "flow/lib/ask.py"
+ASK = load(ASK_PY)
+failures, checks = [], []
+
+ONE = {"ask": "Keep the old export format too?", "recommend": "keeping it for one release", "confidence": "medium",
+       "because": "three people still use it"}
+WANT = ('**Keep the old export format too?** I recommend keeping it for one release (medium), because three people still '
+        'use it. Reply "yes" to accept.')
+
+
+def check(name, ok, detail=""):
+    checks.append(name)
+    if not ok:
+        failures.append(f"{name}: {detail}")
+
+
+# ------------------------------------------------------------------------------------- the shape
+
+def the_shape(w):
+    rc, out, err = w.run(ASK_PY, "render", data=ONE)
+    check("render", rc == 0 and out == WANT + "\n\n**Waiting on you:** only the question above.", (rc, out, err))
+    check("check-takes-what-render-prints", w.run(ASK_PY, "check", text=out)[0] == 0, out)
+    for part in ("ask", "recommend", "confidence", "because"):
+        for name, bad in (("missing", {k: v for k, v in ONE.items() if k != part}), ("empty", {**ONE, part: " "})):
+            got = w.run(ASK_PY, "render", data=bad)
+            check(f"no-{part}-{name}-is-refused", got[0] == 1 and got[1] == "" and part in got[2], got)
+    refused = {
+        "a-confidence-outside-the-three": {**ONE, "confidence": "certain"},
+        "an-answer-nobody-can-give-by-phone": {**ONE, "answer": "Open the workspace and edit the file."},
+        "too-long-for-a-phone": {**ONE, "because": "it is " + "very " * 60 + "long"},
+        "html-that-hides-the-rest": {**ONE, "because": "x <!-- y"},
+        "a-fold": {**ONE, "notes": ["<details>more"]},
+        "four-notes": {**ONE, "notes": ["a", "b", "c", "d"]},
+        "details-that-are-not-a-link": {**ONE, "more": "see .flow/x.md"},
+        "a-merge-with-no-link": {**ONE, "merge": "#7"},
+        "a-status-nobody-knows": {**ONE, "to": "[w:x] STUCK"},
+        "a-gate-that-asks-nothing": {"say": "The plan is ready.", "to": "[w:x] GATE"},
+        "not-an-object": [ONE],
+    }
+    for name, bad in refused.items():
+        got = w.run(ASK_PY, "render", data=bad)
+        check(f"refused-{name}", got[0] == 1 and got[1] == "", got)
+    rc, out, err = w.run(ASK_PY, "render", data={**ONE, "ask": "Ready to merge: the export button works offline.",
+                         "recommend": "merging", "merge": Asker.REPO + "/pull/7", "to": "[w:x] DONE",
+                         "notes": ["Old files still open."], "more": Asker.REPO + "/pull/7"})
+    check("merge-form", rc == 0 and f"Merge it here: [#7]({Asker.REPO}/pull/7). To change something first" in out
+          and out.startswith("[w:x] DONE\n") and "- Old files still open." in out, (out, err))
+    for name, bad in (("without-the-list", WANT), ("with-the-list-in-the-middle", WANT + "\n\n**Waiting on you:** nothing.\n\nBye"),
+                      ("with-two-asks", f"{WANT}\n\n{WANT}\n\n**Waiting on you:** nothing."),
+                      ("with-a-picture-that-goes-nowhere", WANT + "\n\n![x](a.png)\n\n**Waiting on you:** nothing."),
+                      ("in-other-words", "**Ship it?** Recommendation: yes. Reply \"yes\".\n\n**Waiting on you:** nothing.")):
+        check(f"check-refuses-a-message-{name}", w.run(ASK_PY, "check", text=bad)[0] == 1, bad)
+
+
+# --------------------------------------------------------------------------- every site that asks
+
+EMITTERS = ("flow/lib/ask.py", "ship/lib/pr-body.py", "gate/lib/gate-classify.py\" format", "autoplan/lib/gate.py\" render-decisions")
+SITES = ("ship", "ship-spike", "gate", "orchestrate", "spawn", "prototype", "autoplan")
+# Ways of asking that aren't the shape. Two of them are what flow's own skills used to print.
+OTHER = re.compile(r"\bI recommend\b|^\W*(?:my )?confidence\W*:|\bneeds you\W*:|\bshould (?:I|we)\b.*\?\W*$", re.I)
+
+
+def drift(page, asks=True):
+    """What a skill page says about asking that `ask.py` wouldn't."""
+    out = [] if not asks or any(e in page for e in EMITTERS) else ["it asks and calls no script that writes the shape"]
+    for line in re.sub(r"<high, medium or low>", "high", page).splitlines():
+        line = re.sub(r"^\s*(?:>\s*)?(?:- )?(?:\d+\.\s+)?", "", line).rstrip()
+        if OTHER.search(line):
+            out += ASK.line_problems(line)
+    return out
+
+
+def sites():
+    pages = {p.parent.name: p.read_text(encoding="utf-8") for p in sorted(SKILLS.glob("*/SKILL.md"))}
+    check("sites-exist", len(pages) > 20 and set(SITES) <= set(pages), sorted(pages))
+    for name, page in pages.items():
+        check(f"site-{name}", not drift(page, name in SITES), drift(page, name in SITES))
+    asked = [ln for ln in re.sub(r"<high, medium or low>", "high", pages["flow"]).splitlines() if "I recommend" in ln]
+    check("the-loop-page-shows-the-shape", len(asked) >= 2, asked)
+    good = 'Run `skills/flow/lib/ask.py render`.\n> ' + WANT + "\n"
+    check("a-page-that-keeps-it", drift(good) == [], drift(good))
+    for name, bad in (("no-script", "Ask them.\n"), ("no-confidence", good + "I recommend merging, because it works.\n"),
+                      ("split-over-lines", good + "**Recommendation:** merge it\n**Confidence:** high\n"),
+                      ("the-old-digest", good + "**Needs you:** approve the plan\n"), ("a-bare-question", good + "Should we merge this?\n")):
+        check(f"planted-drift-is-caught-{name}", drift(bad), bad)
+
+
+def emitters(w):
+    """The scripts other skills call print the same shape."""
+    f = w.at / ".flow/decision.json"
+    f.parent.mkdir(exist_ok=True)
+    f.write_text(json.dumps({"title": "Approve the importer's plan?", "recommendation": "approving it", "confidence": "high",
+                             "justification": "it touches one file", "originating_session": "s-1", "other_threads": ["search: running"]}))
+    rc, out, err = w.run(SKILLS / "gate/lib/gate-classify.py", "format", "--decision-file", f)
+    check("gate-keeps-the-shape", rc == 0 and ASK.problems(out) == [] and "Approve the importer's plan?" in out, (out, err))
+    f.write_text(json.dumps([{"text": "the export has no error state", "resolution": "add one"}, {"text": "no owner"}]))
+    rc, out, err = w.run(SKILLS / "autoplan/lib/gate.py", "render-decisions", "--entries-file", f)
+    asks = ASK.asks_in(out)
+    check("autoplan-keeps-the-shape", rc == 0 and len(asks) == 2 and not any(ASK.line_problems(a) for a in asks), (out, err))
+    rc, out, err = w.run(ASK_PY, "render", data={"say": "Started `importer` on the top tier, high effort: it changes the parser."})
+    check("spawn-report", rc == 0 and ASK.problems(out) == [], (out, err))
+    rc, out, err = w.run(ASK_PY, "render", data={**ONE, "ask": "Stalled on: the simulator won't start. Start over?", "to": "[w:x] BLOCKED"})
+    check("a-workers-message", rc == 0 and out.startswith("[w:x] BLOCKED\n\n**Stalled on:"), (out, err))
+
+
+# ----------------------------------------------------------------------------- the standing list
+
+def branches(w, **records):
+    """Other pushed branches, each with a record."""
+    for name, (next_line, more) in records.items():
+        git(w.at, "checkout", "-qb", name, "origin/main")
+        w.record(next_line, more, branch=name)
+        git(w.at, "update-ref", f"refs/remotes/origin/{name}", "HEAD")
+    git(w.at, "checkout", "-q", "feat/a")
+    w.push()
+
+
+def standing(tmp):
+    w = Asker(tmp + "/two", "waiting for Sam: approve the plan. [Picture](https://x.test/p.png)", "Waiting: Sam: renew the test key\n")
+    branches(w, search=("waiting for Sam: pick a logo", ""), quiet=("building", ""))
+    first = w.run(ASK_PY, "digest", "--all", data={"items": []})[1]
+    for name, item in (("own", "- approve the plan. [Picture](https://x.test/p.png)"), ("extra", "- renew the test key"),
+                       ("other-branch", "- pick a logo")):
+        check(f"list-has-{name}", item in first, first)
+    check("a-branch-that-waits-for-nobody-is-left-out", "building" not in first, first)
+    # `search` is answered between two messages; the key is not.
+    git(w.at, "checkout", "-q", "search")
+    w.record("building", branch="search")
+    git(w.at, "update-ref", "refs/remotes/origin/search", "HEAD")
+    git(w.at, "checkout", "-q", "feat/a")
+    w.push()
+    second = w.run(ASK_PY, "digest", "--all", data={"items": []})[1]
+    check("an-answered-item-is-reported-gone", second.endswith("Off the list: pick a logo."), second)
+    check("the-rest-stays", "- renew the test key" in second and "- approve the plan" in second
+          and "- pick a logo" not in second, second)
+    third = w.run(ASK_PY, "digest", "--all", data={"items": []})[1]
+    check("gone-is-said-once", "Off the list" not in third and "- renew the test key" in third, third)
+    own = w.run(ASK_PY, "render", data={**ONE, "ask": "Approve the plan."})[1]
+    check("the-question-isn't-listed-twice", own.count("pprove the plan") == 1 and "- renew the test key" in own, own)
+    check("one-branch-says-nothing-of-another", "logo" not in own and "Off the list" not in own, own)
+
+    for n, (line, shown) in enumerate((
+            ("Ben merges [the PR](https://x.test/7)", True), ("waiting on Sam to approve", True), ("the person decides", True),
+            ("building the importer", False), ("review, then ship", False), ("fix what the reviewer decided", False))):
+        o = Asker(f"{tmp}/odd{n}", line)
+        got = o.run(ASK_PY, "waiting")[1]
+        check(f"an-odd-line-{'is-shown' if shown else 'is-not-a-wait'}: {line}", ("- check `feat/a`" in got) == shown, got)
+
+    # A repo with no way to read its records says so. "Nothing" would be a guess.
+    none = Asker(tmp + "/none", home=True)
+    commit(none.at, {"dev-docs/plan/feat-a.md": None}, "no record")
+    check("no-record-is-not-nothing", "not checked, because" in none.run(ASK_PY, "waiting")[1], none.run(ASK_PY, "waiting"))
+    page = Asker(tmp + "/page", home=False, profile="https://notion.example/acme")
+    got = page.run(ASK_PY, "render", data=ONE)
+    check("records-on-a-page-must-be-passed", got[0] == 2 and got[1] == "" and "--records" in got[2], got)
+    copy = page.base / "export.md"
+    copy.write_text("# x\nNext: waiting for Sam: approve the export\n\n## Plan\nWaiting: Sam: not a head line\n")
+    got = page.run(ASK_PY, "waiting", "--records", copy)
+    check("records-passed-as-text", got[0] == 0 and got[1].endswith("- approve the export"), got)
+    check("a-missing-copy-is-an-error", page.run(ASK_PY, "waiting", "--records", page.base / "no.md")[0] == 2)
+    check("nothing-is-written-to-their-repo", git(page.at, "status", "--porcelain") == "", git(page.at, "status", "--porcelain"))
+
+    # A cloned branch can commit `.flow` as a link to somewhere it wants written.
+    linked = Asker(tmp + "/link", "waiting for Sam: x")
+    (linked.base / "victim").mkdir()
+    (linked.at / ".flow").symlink_to(linked.base / "victim")
+    got = linked.run(ASK_PY, "waiting")
+    check("a-planted-folder-link-is-refused", got[0] == 2 and not list((linked.base / "victim").iterdir()), got)
+    (linked.at / ".flow").unlink()
+    (linked.at / ".flow").mkdir()
+    (linked.base / "victim/f").write_text("mine")
+    (linked.at / ".flow/waiting.json").symlink_to(linked.base / "victim/f")
+    got = linked.run(ASK_PY, "waiting")
+    check("a-planted-file-link-is-replaced", got[0] == 0 and (linked.base / "victim/f").read_text() == "mine", got)
+
+
+# ---------------------------------------------------------------------------------- the pictures
+
+def pictures(tmp):
+    w = Asker(tmp + "/home", "building")
+    pic = png(w.at / "dev-docs/plan/feat-a/after.png", 1170, 2532)
+    got = w.run(ASK_PY, "picture", pic)
+    check("a-local-picture-has-no-lasting-link", got[0] == 1 and "isn't pushed" in got[2], got)
+    commit(w.at, {}, "picture")
+    got = w.run(ASK_PY, "picture", pic)
+    check("a-commit-nobody-pushed-has-none-either", got[0] == 1 and "isn't pushed" in got[2], got)
+    w.push()
+    sha = git(w.at, "rev-parse", "HEAD")
+    link = f"{Asker.REPO}/blob/{sha}/dev-docs/plan/feat-a/after.png"
+    got = w.run(ASK_PY, "picture", pic)
+    check("a-pushed-one-links-to-its-commit", got == (0, f"1170x2532 · {link}", ""), got)
+    ask = {**ONE, "picture": {"file": str(pic), "shows": "the export [new] button"}}
+    rc, out, err = w.run(ASK_PY, "render", data=ask)
+    m = re.search(r"^!\[the export \(new\) button\]\((\.flow/[^)]+)\)\n\[Full size\]\((.+)\)$", out, re.M)
+    check("a-message-shows-it-and-links-it", rc == 0 and m and m.group(2) == link, (out, err))
+    if m:
+        wide, tall, rows = png_rows(w.at / m.group(1))
+        check("the-chat-copy-is-the-top-of-the-original", wide == 1170 and tall < wide and len(rows) == tall
+              and rows[0] == b"\1" * wide and rows[-1] == b"\2" * wide and ASK.png(pic)[1] == 2532, (wide, tall))
+    check("the-whole-ask-and-picture-fit-above-the-list", out.index("**Waiting on you") > out.index("[Full size]"), out)
+    png(pic, 1170, 2532, top=3)
+    check("a-picture-changed-since-the-push-is-refused", w.run(ASK_PY, "picture", pic)[0] == 1)
+
+    desk = png(w.at / "dev-docs/plan/feat-a/desk.png", 2560, 1800)
+    commit(w.at, {}, "desk")
+    w.push()
+    out = w.run(ASK_PY, "render", data={**ONE, "picture": {"file": str(desk), "shows": "x"}})[1]
+    check("a-landscape-picture-is-shown-as-it-is", "](dev-docs/plan/feat-a/desk.png)" in out, out)
+    small = png(w.at / "small.png", 780, 1688)
+    got = w.run(ASK_PY, "picture", small)
+    check("too-small-is-refused", got[0] == 1 and "780x1688" in got[2] and "don't enlarge" in got[2], got)
+    (w.at / "photo.jpg").write_bytes(b"\xff\xd8\xff\xe0" + b"0" * 5000)
+    (w.at / "photo.png").write_bytes(b"\xff\xd8\xff\xe0" + b"0" * 5000)
+    for name in ("photo.jpg", "photo.png"):
+        got = w.run(ASK_PY, "picture", name)
+        check(f"a-jpeg-is-refused:{name}", got[0] == 1 and "not a PNG" in got[2], got)
+    check("a-missing-file-is-refused", w.run(ASK_PY, "picture", "no.png")[0] == 1)
+
+    # Under a profile nothing goes into the code repo.
+    page = Asker(tmp + "/page", home=False, profile="https://notion.example/acme")
+    pic, up = png(page.base / "after.png", 1170, 2532), "https://notion.example/acme/after.png"
+    got = page.run(ASK_PY, "picture", pic)
+    check("a-page-profile-needs-the-page's-link", got[0] == 1 and "https://notion.example/acme" in got[2], got)
+    check("and-takes-it", page.run(ASK_PY, "picture", pic, "--link", up) == (0, f"1170x2532 · {up}", ""))
+    for bad in (Asker.REPO + "/blob/main/after.png", Asker.REPO.upper().replace("HTTPS", "https") + "/x", "http://x.test/a.png", "file:///a.png"):
+        check(f"but-not-this-one:{bad}", page.run(ASK_PY, "picture", pic, "--link", bad)[0] == 1, bad)
+    inside = png(page.at / "after.png", 1170, 2532)
+    commit(page.at, {}, "oops")
+    got = page.run(ASK_PY, "picture", inside, "--link", up)
+    check("a-picture-committed-to-their-repo-is-refused", got[0] == 1 and "Remove it from the commit" in got[2], got)
+    for kind in ("folder", "none"):
+        far = Path(tmp) / kind / "notes"
+        far.mkdir(parents=True)
+        o = Asker(f"{tmp}/{kind}", home=False, profile=str(far) if kind == "folder" else "none")
+        records = [] if kind == "folder" else ["--records", str(o.base / "r.md")]
+        (o.base / "r.md").write_text("Next: building\n")
+        rc, out, err = o.run(ASK_PY, "render", *records, data={**ONE, "picture": {"file": str(png(o.base / "a.png", 1170, 2532)), "shows": "x"}})
+        check(f"{kind}-profile-says-it-opens-only-here", rc == 0 and ASK.LOCAL_ONLY in out and "Full size" not in out
+              and "blob/" not in out and git(o.at, "status", "--porcelain") == "", (out, err))
+
+
+# ------------------------------------------------------------------------------------ the digest
+
+def digest(w):
+    from datetime import datetime, timedelta, timezone
+    back = lambda **k: (datetime.now(timezone.utc) - timedelta(**k)).strftime("%Y-%m-%dT%H:%M:%SZ")  # noqa: E731
+    items = [{"name": "search", "state": "running"}, {"name": "import", "state": "in merge queue", "since": back(minutes=12, seconds=5),
+              "link": Asker.REPO + "/pull/8"}, {"name": "old one", "state": "quiet", "since": back(hours=5, minutes=1)},
+             {"name": "export", "state": "waiting on you", "since": back(days=3, minutes=1)}, {"name": "login", "state": "can't tell"}]
+    rc, out, err = w.run(ASK_PY, "digest", data={"items": items, "gaps": ["CI: `gh` is signed out"]})
+    lines = out.splitlines()
+    check("digest-lines", rc == 0 and lines[0] == "**1 waiting on you · 1 in merge queue · 1 can't tell · 1 quiet · 1 running**"
+          and lines[2:7] == ["- export · waiting on you 3 d", f"- [import]({Asker.REPO}/pull/8) · in merge queue 12 min",
+                             "- login · can't tell", "- old one · quiet 5 h", "- search · running"]
+          and "Couldn't check: CI: `gh` is signed out" in out and ASK.problems(out) == [], (out, err))
+    many = [{"name": f"feature number {n}", "state": "running"} for n in range(40)] + items
+    out = w.run(ASK_PY, "digest", data={"items": many})[1]
+    check("digest-fits-one-screen", len(out.splitlines()) <= ASK.ROWS and "- 41 running" in out and "- export · waiting on you" in out
+          and all(len(ASK.shown(ln)) <= 90 for ln in out.splitlines()), out)
+    check("digest-empty", "**Nothing is in flight.**" in w.run(ASK_PY, "digest", data={"items": []})[1])
+    blind = w.run(ASK_PY, "digest", data={"items": [], "gaps": ["the backend"]})[1]
+    check("digest-blind-is-not-empty", "couldn't see" in blind and "Nothing is in flight" not in blind, blind)
+    for name, bad in (("no-items", {}), ("another-state", {"items": [{"name": "x", "state": "SILENT"}]}),
+                      ("a-worker's-word", {"items": [{"name": "x", "state": "GATE"}]}),
+                      ("a-queue-with-no-time", {"items": [{"name": "x", "state": "in merge queue"}]}),
+                      ("a-time-nobody-can-read", {"items": [{"name": "x", "state": "quiet", "since": "yesterday"}]})):
+        check(f"digest-refuses-{name}", w.run(ASK_PY, "digest", data=bad)[0] == 1, bad)
+
+
+def main():
+    sites()
+    with tempfile.TemporaryDirectory() as t:
+        w = Asker(t + "/one")
+        the_shape(w)
+        emitters(w)
+        digest(w)
+        standing(t + "/list")
+        pictures(t + "/pics")
+    for f in failures:
+        print(f"[ask-evals] FAIL {f}")
+    print(f"[ask-evals] {'FAIL' if failures else 'PASS'} — {len(checks)} checks, {len(failures)} failed")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -8,8 +8,8 @@ could resolve itself, genuine decisions written in engineer shorthand, and items
 blocked on an out-of-session human action. Only the third deserves a draft.
 
 This engine is the mechanical half of the fix. It parses the normalized manifest
-line, classifies each entry, and renders both the PR-body block and the Step 8
-hand-off decision list. The classification is a fixed table keyed on `kind` (with
+line, classifies each entry, renders the PR-body block, and turns each open entry
+into an ask for `pr-body.py`. The classification is a fixed table keyed on `kind` (with
 one verb sub-split), NOT model judgment -- so the pass cannot be skipped by
 routing everything to draft.
 
@@ -58,7 +58,6 @@ Subcommands (stdlib only):
     parse          --body-file PATH|-
     classify       --entries-file PATH|-  [--state-file PATH] [--body-file PATH]
     render-manifest  --entries-file PATH|-
-    render-decisions --entries-file PATH|-
     init-run       --branch B          (truncate the manifest for a fresh run)
     manifest-path  --branch B
     init-state     --branch B [--path PATH]
@@ -124,6 +123,7 @@ from manifest_contract import (  # noqa: E402  (sibling-module import, house pat
     extract_manifest_region,
     slug as _slug,
 )
+import md_safe  # noqa: E402
 
 # --------------------------------------------------------------------------
 # Contract vocabulary. Both lists are closed; drift is caught by the fail-safe
@@ -184,7 +184,7 @@ KIND_COPY: dict[str, dict[str, str]] = {
         "means": "The feature's own record says a step is missing, failing or older than the code.",
         "needs_you": "Name anything on that list you can settle, or tell me to ship with it as it is.",
         "waive_cost": "this merges with that list still open",
-        "why": "I ran what I could, so what is left needs you or another reader",
+        "why": "I ran what I could, and what is left needs you or another reader",
     },
     "security": {
         "clears_when": "run /flow:review security again and confirm this item is gone",
@@ -192,7 +192,7 @@ KIND_COPY: dict[str, dict[str, str]] = {
         "blocked_means": "The security review found something only you can act on outside this session.",
         "needs_you": "Pick a fix, or tell me to ship as-is and accept it.",
         "blocked_needs_you": "Rotate the affected secret (or replace the dependency), then tell me and I re-check.",
-        "why": "more than one fix is defensible here, so picking one is a judgement call rather than a lookup",
+        "why": "more than one fix is defensible, so it is a judgement call",
     },
     "a11y": {
         "clears_when": "run /flow:review accessibility again and confirm this item is gone",
@@ -201,13 +201,13 @@ KIND_COPY: dict[str, dict[str, str]] = {
         "needs_you": "Pick a fix, or tell me to ship as-is and accept it.",
         "blocked_needs_you": "Do the change on your side, then tell me and I re-check.",
         "waive_cost": "the accessibility problem ships as-is",
-        "why": "more than one fix is defensible here, so picking one is a judgement call rather than a lookup",
+        "why": "more than one fix is defensible, so it is a judgement call",
     },
     "verify-build": {
         "clears_when": "re-run /flow:verify-build and confirm overall_verdict is PASS",
         "means": "The app was built and exercised, and it did not demonstrably do what the plan said it would.",
         "needs_you": "Tell me how to get a passing build, or that you accept it failing — I won't call a failing build shippable.",
-        "why": "I already tried the automatic fix and it did not hold, so the next attempt needs a different angle",
+        "why": "my own fix did not hold, so the next one needs a different angle",
         "then": ("I apply your answer and re-run the build check. A failing build never becomes a "
                  "ready PR automatically — if you accept the risk, you mark it ready yourself."),
         "check_only_option": ("leave it — I won't mark a failing build ready; you can do that "
@@ -218,7 +218,7 @@ KIND_COPY: dict[str, dict[str, str]] = {
         "means": "This change alters behavior that no declared test criterion covers, so nothing verified it.",
         "needs_you": "Approve the criterion I drafted, or tell me to ship without covering it.",
         "waive_cost": "this behavior ships with nothing verifying it",
-        "why": "I can write the test criterion, but declaring my own work covered is me grading my own homework",
+        "why": "calling my own work covered would be grading my own homework",
     },
     # The sibling gap `coverage` leaves open: coverage checks criterion
     # PRESENCE (is there one?), this checks criterion QUALITY (is the one
@@ -234,7 +234,7 @@ KIND_COPY: dict[str, dict[str, str]] = {
         "means": "This test criterion doesn't name anything an observer could check — it just claims the behavior 'works' or is 'correct'.",
         "needs_you": "Approve the more specific criterion I drafted, or tell me to ship with it as-is.",
         "waive_cost": "this behavior ships verified against a test that can't actually fail",
-        "why": "I can propose a specific rewrite, but declaring my own test coverage sufficient is the same self-grading problem",
+        "why": "a test I wrote and then called good enough proves nothing",
     },
     # Anything the review stage could not settle that has no kind of its own: a lens with no result, a bug, a gap
     # between the plan and the code, or a finding from a lens the profile added.
@@ -243,22 +243,22 @@ KIND_COPY: dict[str, dict[str, str]] = {
         "means": "The code review found this still open, or one of its checks has no result for the final code.",
         "needs_you": "Tell me how to settle it, or tell me to ship without it.",
         "waive_cost": "this merges with that review item still open",
-        "why": "I fixed what had one clear answer, so what is left needs you or another run",
+        "why": "I fixed what had one clear answer, and this did not",
     },
     "design": {
         "clears_when": "record the answer, run the design lens again and see this item gone",
         "means": "People will see something here that nobody approved, or that doesn't match what was approved.",
         "needs_you": "Say yes to what the picture shows, or tell me what it should be.",
         "waive_cost": "this look ships without your approval",
-        "why": "what people see is yours to decide, so I won't settle it for you",
+        "why": "what people see is yours to decide",
     },
     "visual-deliverable": {
         "clears_when": ("re-assert ship 7a: a fresh verify-build buffer for this HEAD with >=1 frame, "
-                        "plus a visual-history entry"),
-        "means": "This change is visual, but the visual walkthrough or its durable record is missing.",
-        "needs_you": "Approve capturing the walkthrough, or tell me to ship without it.",
-        "waive_cost": "this change ships with no visual record, so the next visual change has nothing to compare against",
-        "why": "without it nobody can see what the change actually looks like before merging",
+                        "plus a decision picture beside the record"),
+        "means": "This change is visual, but the walkthrough or the picture you would decide on is missing.",
+        "needs_you": "Approve taking the picture, or tell me to ship without it.",
+        "waive_cost": "you decide without seeing it, and the next visual change has nothing to compare against",
+        "why": "without it nobody can see the change before merging",
     },
     # The one kind whose blocker is a property of the MACHINE, not of the code:
     # the change is verifiable in principle, just not on this host (a cloud Linux
@@ -295,7 +295,7 @@ KIND_COPY: dict[str, dict[str, str]] = {
                       "un-verified — mark the PR ready and merge it yourself. The block stays in "
                       "the body either way, so flow will ask you once more to confirm that the "
                       "merge was deliberate."),
-        "why": "this machine cannot build the target at all, so there is no version of trying again here that works",
+        "why": "this machine can't build the project, so trying again here can't work",
         # The hazard this kind's `means` comment above already named: the shared fallback
         # said "I won't mark a failing BUILD ready" on a kind where nothing was built.
         "check_only_option": ("leave it — nothing here built your code, so I won't report it as "
@@ -322,7 +322,7 @@ KIND_COPY: dict[str, dict[str, str]] = {
                       "yourself; I will not call a PR with a red check shippable."),
         "check_only_option": ("leave it — a red check will never become a ready PR from me; mark it "
                              "ready on GitHub yourself if you accept the risk"),
-        "why": "a red check is the one readiness signal that is not my judgement — GitHub is the authority here",
+        "why": "GitHub blocks a merge over a failing check",
         "then": ("I apply the fix you approved, push, and re-read the checks. I never push a fix "
                  "to a red check without your approval — proposing is mine, applying is yours to "
                  "authorise. A failing check never becomes a ready PR automatically; if you accept "
@@ -336,8 +336,7 @@ KIND_COPY: dict[str, dict[str, str]] = {
                       "yourself once you have seen the checks go green."),
         "check_only_option": ("leave it — I won't call unfinished checks a pass; mark it ready "
                              "yourself once you've seen them go green"),
-        "why": ("\"nothing has failed yet\" and \"everything passed\" are different states, and only one "
-                "of them is shippable"),
+        "why": "nothing has failed, but nothing has passed yet either",
         "then": ("I re-read the checks. If they have all finished and passed, the PR becomes ready. "
                  "If your checks routinely take longer than this, raise `ciWaitSeconds` in "
                  "flow.config.json and I will wait that long next time."),
@@ -350,7 +349,7 @@ KIND_COPY: dict[str, dict[str, str]] = {
                       "so and mark the PR ready."),
         "check_only_option": ("leave it — I won't report a check I couldn't see as green; mark it "
                              "ready yourself if you know the project has no CI"),
-        "why": "not being able to look is not the same as there being nothing there, so I will not report it as green",
+        "why": "I could not look, and that is not the same as green",
         "then": "I look again. If every check reports and passes, the PR becomes ready.",
     },
 }
@@ -384,7 +383,7 @@ _UNKNOWN_COPY = {
                   "that was swept in, then tell me which."),
     "clears_when": ("you tell me whether it is a real blocker — no check produced it, so "
                     "there is nothing for me to re-run"),
-    "why": "I can't attribute this line to a gate, so I have no reasoning of my own to offer",
+    "why": "I can't tell which check it came from, so it may be quoted text",
     "waive_cost": ("costs you nothing if it is quoted prose, and drops a real blocker if it is "
                    "not — which is exactly what I can't tell you"),
     # REQUIRED, not optional. `_then()` falls through to DEFAULT_THEN without it, and
@@ -743,7 +742,7 @@ def _class_for(kind: str, needs: str, attempted: bool, auto_allowed: bool) -> tu
         if not auto_allowed:
             # Invariant 5: state lost => cannot prove no attempt was made.
             return "ask", "no recoverable record of a prior attempt; not re-attempting blind"
-        return "auto", "capture the walkthrough and author the visual-history entry, once"
+        return "auto", "capture the walkthrough and take the decision picture, once"
 
     if kind == "toolchain":
         # Verb-independent, unlike security/a11y: no resolution verb makes a
@@ -849,6 +848,11 @@ def render_manifest(result: dict[str, Any]) -> str:
         # the nesting) is what turns this into a wall at 6+ entries.
         if then != DEFAULT_THEN:
             lines.append(f"  - **What happens then:** {then}")
+        if e.get("waivable") and _copy(kind, "waive_cost"):
+            lines.append(f"  - **If you ship it as it is:** {_copy(kind, 'waive_cost')}")
+        elif kind in CHECK_ONLY:
+            # Per kind, with no fallback: `run_ship_readiness_evals.py` asserts every CHECK_ONLY kind has its own.
+            lines.append(f"  - **If you would rather not:** {_copy(kind, 'check_only_option')}")
     lines.append(
         "> **What happens when you answer:** " + DEFAULT_THEN + " Items that say otherwise "
         "above are the exceptions. You do not have to edit anything here — just tell me. "
@@ -864,94 +868,51 @@ def _then(entry: dict[str, Any]) -> str:
     return _copy(entry["kind"], "then", DEFAULT_THEN)
 
 
-def render_decisions(result: dict[str, Any]) -> str:
-    """The Step 8 hand-off. Questions first, never a bare PR URL."""
+# What to recommend when nobody drafted a fix, and how sure flow is: (recommendation, confidence).
+NEXT_MOVE = {
+    "ci-failing": ("letting me read the log and propose a fix", "high"),
+    "ci-pending": ("letting me read them again", "high"),
+    "ci-unknown": ("letting me look once more", "medium"),
+    "toolchain": ("running the check on a machine that can build this", "high"),
+    "visual-deliverable": ("letting me take the picture", "high"),
+    "verify-build": ("letting me try a different fix", "low"),
+    "secret rotation": ("replacing it at the service it belongs to, now", "high"),
+    "dep vetting": ("swapping that dependency for one you trust", "medium"),
+}
+
+
+def as_ask(e: dict[str, Any]) -> dict[str, str]:
+    """One open item as an ask, in the fields `ask.py` renders. The full text stays in the manifest."""
+    kind = e["kind"]
+    fix = (e.get("drafted_resolution") or "").replace("(none drafted)", "").strip()
+    answer = 'Reply "yes" to accept.'
+    if e["class"] == "blocked":
+        answer = 'Reply "done" once you have, and I check again.'
+    elif e.get("waivable"):
+        answer = 'Reply "yes" to accept, or "ship" to merge it as it is.'
+    because = ("my one try did not clear it, and " if e.get("already_attempted") else "") + _copy(kind, "why")
+    # An ask has to fit above a picture on a phone (ask.py's ASK_MAX), so the finding and the fix share what is left.
+    # A cut loses only words the manifest still has. `*` would close the bold early.
+    room = (270 - len(because) - len(answer)) // 2
+    plain = lambda t: md_safe.inline(str(t).replace("*", ""), room)  # noqa: E731
+    if kind not in KIND_COPY:
+        # Text flow didn't write and can't vouch for, so it is never what flow recommends.
+        recommend, confidence = "leaving this PR a draft until you have read that line", "low"
+    elif fix:
+        recommend, confidence = "this: " + plain(fix), "medium"
+    else:
+        recommend, confidence = NEXT_MOVE.get(e.get("needs") if e["class"] == "blocked" and kind != "toolchain" else kind, ("keeping this PR a draft until it is settled", "medium"))
+    return {"ask": plain(e["finding"]).rstrip(".") + ".", "recommend": recommend, "confidence": confidence,
+            "because": because, "answer": answer}
+
+
+def open_asks(result: dict[str, Any]) -> list[dict[str, str]]:
+    """Every open item as an ask: what can be answered now, then what needs the person elsewhere.
+
+    A leftover `auto` item is shown too. It means the attempt was skipped, and an item nobody sees is the failure this
+    exists to prevent."""
     residual = result.get("residual", [])
-    # A residual `auto` entry should not normally exist — §7a.5 attempts it and
-    # demotes to `ask` on failure. If one reaches here anyway (the attempt step
-    # was skipped), render it as a question rather than dropping it: an unanswered
-    # item the human never sees is the failure mode this whole change exists to
-    # remove. It carries no waive option (waivable is ask-only), which is correct
-    # — the agent has not yet tried, so "waive" is not the honest next move.
-    asks = [e for e in residual if e["class"] in ("ask", "auto")]
-    blocked = [e for e in residual if e["class"] == "blocked"]
-    if not asks and not blocked:
-        return ""
-
-    out: list[str] = []
-    if asks:
-        # Do NOT promise "and mark the PR ready" — a verify-build entry renders in
-        # this same list and by rule cannot reach ready this way. A header that
-        # overpromises is the thing this whole change exists to stop doing.
-        out.append("**Decisions for you** — answer by number. I apply your answer and re-run "
-                   "the check; if it passes, that takes the PR closer to ready.")
-        out.append("")
-        for i, e in enumerate(asks, 1):
-            kind = e["kind"]
-            out.append(f"{i}. {e['finding']}")
-            out.append(f"   - What this means: {_means(kind, e['class'])}")
-            if e.get("already_attempted"):
-                out.append("   - Already tried: I attempted this once and it did not clear.")
-
-            options: list[str] = []
-            rec = e.get("drafted_resolution", "")
-            if rec and kind not in KIND_COPY:
-                # ATTRIBUTE, never endorse, when the kind is unrecognized. For those entries
-                # the `candidate resolutions:` field was lifted verbatim out of a line the
-                # region swept in -- i.e. text flow did not author and cannot vouch for. The
-                # endorsing form ("**My recommendation: X**" + "do that (recommended)") put
-                # flow's name on attacker-supplied prose while the very next clause withdrew
-                # it ("no reasoning of my own to offer"), which is both incoherent to read and
-                # the wrong default in this mechanism's own threat model.
-                out.append(f"   - The line proposes: *{rec}* — not mine. "
-                           f"{_copy(kind, 'why')}.")
-                options.append("do what the line says — your call, not my recommendation")
-                options.append("it's prose, not a blocker — drop the line")
-            elif rec:
-                why = _copy(kind, "why")
-                out.append(f"   - **My recommendation: {rec}**" + (f" — {why}." if why else ""))
-                options.append("do that (recommended)")
-            elif kind not in KIND_COPY:
-                # No proposal AND an unrecognized kind: the only useful answer is the one the
-                # `needs_you` copy actually asks for, which the generic option list omits.
-                out.append("   - I don't have a fix to propose for this one.")
-                options.append("it's prose, not a blocker — drop the line")
-            else:
-                # No proposal means no "[a] do that" to point at. Asking someone to
-                # approve a placeholder is the round-trip this exists to remove.
-                out.append("   - I don't have a fix to propose for this one.")
-
-            if e.get("waivable"):
-                cost = _copy(kind, "waive_cost")
-                options.append("waive it and ship as-is" + (f" — {cost}" if cost else ""))
-            elif kind in CHECK_ONLY:
-                # REQUIRED per kind, with no shared fallback. The invariant is asserted
-                # positively in `run_ship_readiness_evals.py::
-                # test_every_check_only_kind_has_its_own_option` over `CHECK_ONLY` itself,
-                # NOT by the absence of a named constant — an earlier draft of this comment
-                # cited a `CHECK_ONLY_FALLBACK` that never existed, which is a contract with
-                # a name nothing defines. This is the ONLY line telling the reader what
-                # they can do instead, and one generic sentence was actively false for
-                # three of the five kinds: "I won't mark a failing build ready" over
-                # checks merely still running contradicts that kind's own `means` two rows
-                # above ("Nothing has failed — but nothing has passed either"), so the
-                # question argued with itself. A default would let the next CHECK_ONLY
-                # kind be silently wrong the same way, which is why there isn't one.
-                options.append(_copy(kind, "check_only_option"))
-            options.append("something else — tell me")
-            out.append("   - Options:")
-            for opt in options:
-                out.append(f"     - {opt}")
-            out.append("")
-    if blocked:
-        out.append("**Needs you outside this session** — I can't do these, and they can't be waived:")
-        out.append("")
-        for e in blocked:
-            out.append(f"- {e['finding']}")
-            out.append(f"  - What this means: {_means(e['kind'], 'blocked')}")
-            out.append(f"  - What I need from you: {_needs_you(e['kind'], 'blocked')}")
-        out.append("")
-    return "\n".join(out).rstrip() + "\n"
+    return [as_ask(e) for e in residual if e["class"] != "blocked"] + [as_ask(e) for e in residual if e["class"] == "blocked"]
 
 
 # --------------------------------------------------------------------------
@@ -1290,7 +1251,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("parse")
     p.add_argument("--body-file", required=True)
 
-    for name in ("classify", "render-manifest", "render-decisions"):
+    for name in ("classify", "render-manifest"):
         p = sub.add_parser(name)
         p.add_argument("--entries-file", required=True)
         p.add_argument("--state-file")
@@ -1424,17 +1385,15 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({"entries": parse_entries(_read(args.body_file))}, indent=2))
         return 0
 
-    if args.cmd in ("classify", "render-manifest", "render-decisions"):
+    if args.cmd in ("classify", "render-manifest"):
         entries = _load_entries(args.entries_file)
         body = _read(args.body_file) if args.body_file else None
         state = load_state(args.branch, args.state_file, body)
         result = classify(entries, state)
         if args.cmd == "classify":
             print(json.dumps(result, indent=2))
-        elif args.cmd == "render-manifest":
-            print(render_manifest(result))
         else:
-            print(render_decisions(result))
+            print(render_manifest(result))
         return 0
 
     # The empty-branch guard applies to EVERY branch-taking subcommand, not just manifest-path.

@@ -204,7 +204,7 @@ The state file carries one entry per arm with `ran`, `evidence`, `findings`, and
 - **`[decision-required]`** — **pause and escalate.** Print the engine's `escalation` block as emitted. It never proceeds silently.
 - **RED with blockers and no decisions** — the most likely red in practice (a 429, a tool failure, a missing reviewer). The engine renders a **Blockers** section for exactly this case; there is nothing for the human to answer, so do not ask them to. Say what did not run and what would clear it.
 
-**Do not re-typeset the escalation.** The engine hard-wraps it at 76 columns, derives sub-field indents from the item marker, and keeps multi-line drafted resolutions verbatim. If you re-flow it from the JSON string you will undo all three. To print it as bytes rather than as an escaped JSON field, run the engine's own renderer:
+**Send the escalation as the engine printed it.** It's a numbered list in the one shape every ask has (section 6 of the loop page, `skills/flow/SKILL.md`), with each fix kept word for word. To print it as text instead of an escaped JSON field:
 
 ```sh
 python3 "${CLAUDE_PLUGIN_ROOT}/skills/autoplan/lib/gate.py" render-decisions --entries-file <decisions.json>

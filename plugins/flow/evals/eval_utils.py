@@ -18,9 +18,15 @@ Stdlib only.
 from __future__ import annotations
 
 import hashlib
+import importlib.util
+import json
 import os
 import re
+import struct
 import subprocess
+import sys
+import zlib
+from pathlib import Path
 
 
 def file_id(path):
@@ -122,3 +128,71 @@ def installed_registry(version, install_path="/nonexistent", *, scope="user"):
         {"scope": scope, "installPath": str(install_path), "version": version,
          "gitCommitSha": "abcdef1234567890"}]}}
 
+
+
+def png(path, width, height, top=1, rest=2):
+    """A real greyscale PNG whose first third is `top` and the rest `rest`, so a crop can be told from a squeeze."""
+    def chunk(kind, body):
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+    rows = b"".join(b"\0" + bytes([top if y < height // 3 else rest]) * width for y in range(height))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0))
+                     + chunk(b"IDAT", zlib.compress(rows, 1)) + chunk(b"IEND", b""))
+    return path
+
+
+class Asker:
+    """A repo on branch `feat/a` with a record, an `origin` address and its own Claude config folder."""
+    REPO = "https://github.com/acme/app"
+
+    def __init__(self, tmp, next_line="building", more="", home=True, profile=""):
+        self.base = Path(tmp).resolve()
+        self.at = git_repo(self.base / "app", {"app.py": "a = 1\n", **({"flow.config.json": "{}\n"} if home else {})})
+        git(self.at, "remote", "add", "origin", self.REPO + ".git")
+        git(self.at, "update-ref", "refs/remotes/origin/main", "HEAD")
+        git(self.at, "checkout", "-qb", "feat/a")
+        self.env = {**os.environ, "CLAUDE_CONFIG_DIR": str(self.base / "claude"), "HOME": str(self.base),
+                    "GIT_CONFIG_GLOBAL": os.devnull}
+        if profile:
+            skill = self.base / "claude/skills/flow-profile-acme/SKILL.md"
+            skill.parent.mkdir(parents=True)
+            skill.write_text(f"---\nname: flow-profile-acme\nmatch: github.com/acme/*\n---\nformat: 1\nmatch: github.com/acme/*\n"
+                             f"docs: {profile}\ncommit: code only\n", encoding="utf-8")
+        if home:
+            self.record(next_line, more)
+
+    def record(self, next_line, more="", branch="feat-a"):
+        text = f"# {branch}\n\nBranch: {branch}\nDeliverable: a PR\nNext: {next_line}\n{more}\n## Approvals\n\n## Steps\n"
+        commit(self.at, {f"dev-docs/plan/{branch}.md": text}, "record")
+        self.push()
+
+    def push(self):
+        git(self.at, "update-ref", "refs/remotes/origin/feat/a", "HEAD")
+
+    def run(self, script, *args, **given):
+        p = subprocess.run([sys.executable, str(script), *map(str, args)], cwd=str(self.at), env=self.env,
+                           input=json.dumps(given["data"]) if "data" in given else given.get("text"),
+                           capture_output=True, text=True)
+        return p.returncode, p.stdout.strip(), p.stderr.strip()
+
+
+def png_rows(path):
+    """(width, height, rows) of a greyscale PNG written with no filtering, checksums verified."""
+    data, at, pixels, size = path.read_bytes(), 8, b"", None
+    while at < len(data):
+        n, kind = struct.unpack(">I4s", data[at:at + 8])
+        body, crc = data[at + 8:at + 8 + n], struct.unpack(">I", data[at + 8 + n:at + 12 + n])[0]
+        assert crc == zlib.crc32(kind + body), f"{kind} has a bad checksum"
+        size = struct.unpack(">II", body[:8]) if kind == b"IHDR" else size
+        pixels += body if kind == b"IDAT" else b""
+        at += 12 + n
+    raw, step = zlib.decompress(pixels), size[0] + 1
+    return size[0], size[1], [raw[i + 1:i + step] for i in range(0, len(raw), step)]
+
+
+def load(path):
+    """Import a script by path. Many of flow's have a hyphen in the name."""
+    spec = importlib.util.spec_from_file_location(Path(path).stem.replace("-", "_"), str(path))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod

@@ -113,7 +113,7 @@ Resolve every `decision-required` finding **with the human** before prototyping.
 
 Build an HTML prototype at `$PROTO_DIR/prototype.html`. Self-contained, no build step, openable via `file://`.
 
-**It MUST declare `<meta charset="utf-8">` in its `<head>`.** Not style — a measured defect. A page served without a charset *header* (`python3 -m http.server` sends none, and that is what `.claude/launch.json` uses) leaves the browser to guess, and Safari on iOS falls back to Latin-1: measured 2026-10-04, a `✓` rendered as `âœ“`. Step 8 then injects the annotation layer into this file, and both that layer's UI and flow's own copy are full of non-ASCII glyphs — so the page the human is asked to approve is the one that garbles. `verify-build/lib/render-report.py` and `ship/lib/visual-history-skeleton.html` already declare it; an agent-authored prototype is the one surface with nothing enforcing it.
+**It MUST declare `<meta charset="utf-8">` in its `<head>`.** Not style — a measured defect. A page served without a charset *header* (`python3 -m http.server` sends none, and that is what `.claude/launch.json` uses) leaves the browser to guess, and Safari on iOS falls back to Latin-1: measured 2026-10-04, a `✓` rendered as `âœ“`. Step 8 then injects the annotation layer into this file, and both that layer's UI and flow's own copy are full of non-ASCII glyphs — so the page the human is asked to approve is the one that garbles. `verify-build/lib/render-report.py` already declares it; an agent-authored prototype is the one surface with nothing enforcing it.
 
 - **Show the states the surface actually has** — empty, loading, error, focus — not only the happy path. Step 7's UX lens grades them, and a prototype that only shows the good case hides the decisions most worth a designer's opinion.
 - **Frame a mobile prototype at a realistic viewport.** FB-0113 makes HTML the first build medium for mobile too, so a desktop-width page can pass the feasibility read as an honest proxy while being a poor one. The feasibility read covers native *translation*; it does not cover viewport *fidelity*.
@@ -172,66 +172,32 @@ Give each the **absolute path** to `$PROTO_DIR/prototype.html`, the design-langu
 python3 ${CLAUDE_PLUGIN_ROOT}/skills/prototype/lib/prototype-gate.py present --file "$PROTO_DIR/prototype.html"
 ```
 
-This writes **`prototype.presented.html`** — the prototype plus the existing click-to-pin annotation layer, and **no markup of flow's own**. It does **not** modify `prototype.html`: the source stays byte-identical, because that is the file `approve` hashes and therefore the thing the human is approving. Give the human the *presented* path to open. All flow-authored chrome goes in your chat message instead — which is also why the message has to carry it:
+This writes **`prototype.presented.html`**: the prototype plus flow's click-to-pin comment layer. `prototype.html` stays as it is, because that is the file `approve` hashes and the person approves.
 
-**Budget: ~100 words.** This is the one message the human is guaranteed to read, and the complaint this whole phase answers is *"the messages I come to are too long and I don't really read them and I just end up approving anyway."* A gate that relocates the reading burden instead of removing it has not fixed anything. Link first, costs next, everything else on request. Note the asymmetry this corrects: the brief — which only reviewer agents read — carries a hard ~80-word cap, so applying no budget here would have disciplined the artifact the robots read and exempted the one the human reads.
+**Take the picture they'll decide from.** Screenshot `prototype.html` with whatever tool this host has, in the state that shows the design best, with realistic content:
 
-1. **Where the prototype is, and where it can be opened.** Render this line rather than composing one — a path presented as if it were a link is the defect this fixes, and flow's own wording must name no client.
+- a phone at 3x (at least 1170×2532 pixels) for a phone design, or a desktop at 2x (at least 2560×1800);
+- a PNG. Look at it before you send it: garbled text or a half-loaded page means taking it again.
 
-   **Serve it first if this project configured a preview adapter.** `previewBackend` is optional and **unset is correct** — the line then names the local file, exactly as v1.59.0 does. The serve/publish block is canonical in `/flow:ship` § "Serve it first, if this project has a preview adapter"; run it with `ARTIFACT="$PROTO_DIR/prototype.presented.html"`, which stages into the shared `$FLOW_ROOT/.flow/preview/` directory. **Run it and the render below in the SAME Bash call / same fenced block** — shell state does not survive between Bash tool calls, so a `$PREVIEW_URL` set in a separate call is empty when read, and the serve would succeed while its URL was silently dropped. **One directory on purpose:** a workspace has ONE preview URL, so publishing a second port for the walkthrough later would silently re-point this link while leaving it looking valid.
+Save it next to the feature record, in a folder with the record's name (`skills/flow/lib/record.py path` without `.md`). Commit it with the record and push. If the profile keeps docs out of this repo, put it where the profile says instead, and pass its link as `picture.link`.
 
-   The URL is **additive**, never a replacement: a served preview lives only as long as the process serving it, and the link can outlive that process, so a reader who finds the link dead still has the honest local path. And the URL is emitted as a bare autolink while the path stays a code span — deliberately opposite: on a measured touch client a code span renders as monospace text and is not tappable, so a code-spanned URL is unusable there. The rule is *render it the way the reader can act on it*; `artifact-handoff.py::render_local_line` carries the measurement.
+**Ask with `ask.py`.** Write this to `.flow/ask.json` with the Write tool:
 
-   **Capture a still frame too, if this project configured a capture adapter.** `captureBackend` is optional and **unset is correct** — the message then carries no image, byte-identical to v1.60.0. A still is the only route to the reader's eye that needs no server, no sign-in and no public repo, so it is the one that still works when the link is dead. **ONE image, the phone frame, deliberately:** the ~100-word budget exists because the messages were too long to read, and while image syntax costs no prose words, an image is not free attention — two frames is a scroll, which is the thing being fixed. The desktop frame is captured at ship and lives in the PR body.
+```json
+{"ask": "Build this <what it is>?", "recommend": "building it as shown", "confidence": "<high, medium or low>",
+ "because": "<one reason>", "answer": "Reply \"yes\", or say what to change.",
+ "picture": {"file": "<path>", "shows": "<what they're looking at>"},
+ "notes": ["<each expensive or infeasible thing in must_surface[], and what it costs>"],
+ "more": "<a link that opens the prototype itself, if there is one>"}
+```
 
-   `--chat-image` is accepted **only** for `--kind prototype`, and that is a guard rather than a convenience: the captured frame is a local, uncommitted file, so the same syntax in a PR body is a broken image. Run the capture in the **same fenced block** as the render, for the same reason the serve is in it.
+```sh
+python3 "${CLAUDE_PLUGIN_ROOT:-plugins/flow}/skills/flow/lib/ask.py" render .flow/ask.json
+```
 
-   **The capture targets `prototype.html`, not `prototype.presented.html`** — deliberately the opposite file from the one you serve and name in the line. The presented file is the prototype *plus* flow's click-to-pin dock, which is why item 1's line has to carry "the dock is flow's, not the design": a caption apologising for the picture. In the live page the dock earns its pixels because it is clickable; in a still it is furniture sitting on the one image a phone reader sees before they approve, and they cannot tell it from a floating affordance the design itself proposes. `prototype.html` is also the file `approve` hashes — literally the thing being approved.
+Send what it prints as it is. A cost you found in step 6 must be in `notes`; if there are more than three, name the costliest and say how many are left. Put the ask in the record's `Next` line too, and push.
 
-   **The mechanism, measured 2026-10-04:** a markdown image pointing at a file *inside the workspace* renders inline in the chat. That is what makes this route work with no server and no public repo. Stated as the property that was measured and **naming no client** — which app does this is recorded in the history entry, not here, for the same reason the hand-off line itself names none.
-
-   ```sh
-   AH="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/artifact-handoff.py"; [ -f "$AH" ] || AH="plugins/flow/skills/ship/lib/artifact-handoff.py"
-   SP="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/serve-preview.sh"; [ -f "$SP" ] || SP="plugins/flow/skills/ship/lib/serve-preview.sh"
-   CF="${CLAUDE_PLUGIN_ROOT}/lib/capture_frames.py"; [ -f "$CF" ] || CF="plugins/flow/lib/capture_frames.py"
-   [ -f "$SP" ] && { . "$SP"; flow_serve_preview "$PROTO_DIR/prototype.presented.html"; } || PREVIEW_URL=""
-   # Optional, and every failure path leaves CHAT_IMAGE empty so the line below is
-   # unchanged. `--only phone` is the budget expressed in the command, not in a comment.
-   #
-   # stderr is NOT suppressed, and that is the point: `chat-dir` and `capture` exist to
-   # STATE why a frame did not happen ("no `chatImagePath` slot, so the chat hand-off
-   # carries no image — that is the default and the line is still correct", the
-   # not-git-ignored note, the UTF-8 refusal). Swallowing them turns a stated reason into
-   # a silent skip, which is the one thing this repo's doctrine refuses. `$( )` captures
-   # stdout only, so letting stderr through costs nothing. Guard on `[ -f "$CF" ]` BEFORE
-   # the call so an absent engine is quiet rather than noisy.
-   CHAT_IMAGE=""
-   if [ -f "$CF" ]; then
-     CHAT_DIR=$(python3 "$CF" chat-dir)
-     if [ -n "$CHAT_DIR" ]; then
-       # Read the frame's path out of the engine's OWN output rather than re-deriving
-       # `<label>-<frame>.png` here. That filename is the engine's naming contract, and a
-       # second copy of it in a skill would fail silently — the `[ -f ]` guard below
-       # would simply blank CHAT_IMAGE and the message would quietly lose its image.
-       CHAT_IMAGE=$(python3 "$CF" capture --target "$PROTO_DIR/prototype.html" \
-         --out-dir "$CHAT_DIR" --label prototype --only phone \
-         | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["frames"][0]["path"] if d["frames"] else "")' 2>/dev/null)
-       [ -n "$CHAT_IMAGE" ] && [ -f "$CHAT_IMAGE" ] || CHAT_IMAGE=""
-     fi
-   fi
-   python3 "$AH" local-line --kind prototype --path "$PROTO_DIR/prototype.presented.html" \
-     ${PREVIEW_URL:+--url "$PREVIEW_URL"} ${PREVIEW_AUDIENCE:+--audience "$PREVIEW_AUDIENCE"} \
-     ${CHAT_IMAGE:+--chat-image "$CHAT_IMAGE"} \
-     || echo "⚠️ [artifact-handoff] renderer absent at $AH — say by hand that this is a local file that opens only where this session ran, and name no client." >&2
-   ```
-
-   **A frame is never claimed on a guess.** The engine refuses a page that declares no UTF-8 charset (a page without one renders non-ASCII as mojibake, and a screenshot of a garbled page is a picture that lies), refuses anything that is not a real PNG of exactly the requested size, and refuses when the adapter is unset or the command is missing. Every refusal states its reason on stderr and emits no image. It deliberately does **not** read the capture command's exit code or stderr as the verdict: a measured headless run writes `Failed to connect to the bus` to stderr on every invocation and still produces a correct frame.
-
-   **It still has to fit the ~100-word budget.** Measured: the served form is 48 words, the fallback 35, and the image adds **zero** prose words — markdown image syntax is not prose, which is exactly why one frame fits and a second one would still cost attention. If you are at the cap, drop detail from items 2–4, never the reachability clause — a reader who cannot open the artifact is the problem this phase exists to solve.
-   Unserved it is two sentences (the openable-only-here property and the path, then the dock note); served it is three (the link and its audience, the dock note, then the fallback). Paste all of it.
-2. **The feasibility summary**, leading, whenever `must_surface[]` is non-empty. Name each expensive/infeasible affordance and its cost.
-3. **What approval commits them to** — this look is what the technical plan gets written against.
-4. **How to send feedback** — click an element to pin a comment, press **"Copy all"**, paste back. Quote that label exactly; it is what the toolbar says. Each iteration round re-enters Step 5.
+**If they are at this machine**, add one line: they can open `prototype.presented.html`, click an element to pin a comment, press **"Copy all"** and paste it back. Quote that label exactly.
 
 **If `present` returned `injected: false`, say so and change the ask.** The overlay could not be loaded, so the page is view-only: tell them it takes no pins and ask for feedback in chat instead. Silently repeating "pin comments on the page" sends them clicking at a page that cannot respond, at the one moment their attention was budgeted for.
 

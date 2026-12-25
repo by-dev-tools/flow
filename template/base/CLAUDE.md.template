@@ -16,7 +16,7 @@ Pre-v1: scaffolding the first feature.
 
 Canonical loop reference: the [flow plugin's `docs/workflow.md`](https://github.com/by-dev-tools/flow/blob/main/plugins/flow/docs/workflow.md). In-session reminder: `/flow:workflow-help`. Setup verification: `/flow:doctor`.
 
-Project-specific configuration: [`flow.config.json`](./flow.config.json) at repo root. 39 slots; defaults documented in the [flow plugin's `schema/flow.config.schema.json`](https://github.com/by-dev-tools/flow/blob/main/plugins/flow/schema/flow.config.schema.json).
+Project-specific configuration: [`flow.config.json`](./flow.config.json) at repo root. 35 slots; defaults documented in the [flow plugin's `schema/flow.config.schema.json`](https://github.com/by-dev-tools/flow/blob/main/plugins/flow/schema/flow.config.schema.json).
 
 > **About `${CLAUDE_PLUGIN_ROOT}` references below:** that env var resolves at skill-invocation time inside the plugin (to the plugin's installed root). When you see it in this doc, it's the symbolic path the plugin uses internally. The corresponding browsable URLs are linked above and throughout. You don't need to set the env var yourself — it's plugin-side machinery.
 
@@ -78,7 +78,6 @@ Before that, `/flow:ship` runs hard pre-flight gates (Step 1a stale-base, Step 1
 | `core-docs/history.md` | Per-PR decision log: what + why + tradeoffs |
 | `core-docs/feedback.md` | User feedback synthesized to rules |
 | `core-docs/design-language.md` | (UI projects) Tokens, axioms, components, motion — read before any UI change |
-| `core-docs/visual-history.html` | (UI projects) Durable visual record — the picture companion to `history.md`; curated, reverse-chronological. Created-on-first-write + grown by `/flow:ship` Step 5c; never hand-edit the markers. |
 
 ## Quality bar
 

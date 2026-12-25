@@ -1,0 +1,291 @@
+#!/usr/bin/env python3
+"""The pull request's body, and the message that hands it over: the decision first, everything else folded.
+
+    pr-body.py path                           where to write the input, cleared of anything a cloned branch planted
+    pr-body.py picture                        0 when there is a picture good enough to decide on, 1 and why not
+    pr-body.py body    --ci STATE [--pr URL]  write the whole PR body to a file, and print its path
+    pr-body.py handoff --ci STATE --pr URL    the chat message that asks for the decision
+
+The agent writes the input, a JSON file:
+  what        what changed, in a few plain words ("the export button works offline")
+  because     why it is ready, or why you recommend what you recommend
+  confidence  high, medium or low
+  scope       docs-only, new feature, bugfix, refactor, test, chore, mixed or spike
+  detail      a markdown file with `## Summary` and whatever else a reviewer needs
+  ask, recommend, answer, notes, picture    as in ask.py. Leave `ask` out when merging is the only thing to decide
+  skipped     why no behavior check ran, when none did
+  verify      how a person can check it by hand, for that case
+
+What is open comes from triage, not from the input, and only this script writes "safe to merge": when triage has nothing open,
+the review is clean and the checks passed. The step table is copied from the feature record.
+
+Exit 1 means the input breaks a rule; 2 means something this needs couldn't be read. Stdlib only, Python 3.7+.
+"""
+
+from __future__ import annotations
+
+import argparse
+import html
+import importlib.util
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+SKILLS = HERE.parents[1]
+
+
+def load(name, path):
+    spec = importlib.util.spec_from_file_location(name, str(path))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+ASK = load("flow_ask", SKILLS / "flow/lib/ask.py")
+TRIAGE = load("flow_triage", HERE / "manifest-triage.py")
+RECORD, Bad, CantAsk = ASK.RECORD, ASK.Bad, ASK.CantAsk
+
+INPUT = "pr.json"
+SCOPES = ("docs-only", "new feature", "bugfix", "refactor", "test", "chore", "mixed", "spike")
+CI = {  # state: (words for the verdict line, what is open when nothing else says it)
+    "pass": ("CI green", ""),
+    "ci-pending": ("CI still running", "GitHub's checks are still running"),
+    "ci-failing": ("CI failing", "A GitHub check is failing"),
+    "ci-unknown": ("CI not confirmed", "Nobody could confirm that GitHub's checks pass"),
+}
+OWNED = re.compile(r"^#{1,6}\s+(What you need to decide|Test plan|Waived at ship|Flow run)\b", re.M | re.I)
+FOLD = re.compile(r"<(?=/?(?:details|summary)\b)", re.I)
+MADE_BY = "🤖 Generated with [Claude Code](https://claude.com/claude-code)"
+
+
+def run(*cmd):
+    return subprocess.run([str(c) for c in cmd], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                          cwd=str(RECORD.root()))
+
+
+class Facts:
+    """What the pipeline knows about this branch. None of it comes from the input."""
+
+    def __init__(self, args):
+        branch = RECORD.current_branch()
+        if not branch:
+            raise CantAsk("no branch is checked out, so there is nothing to describe")
+        if args.pr:
+            ASK.https(args.pr, "--pr")
+        self.pr, self.ci = args.pr, args.ci
+        old = Path(args.pr_body).read_text(encoding="utf-8") if args.pr_body else None
+        self.triage = TRIAGE.classify(TRIAGE._load_entries(TRIAGE._default_manifest_path(branch)),
+                                      TRIAGE.load_state(branch, None, old))
+        said = run(sys.executable, SKILLS / "review/lib/review.py", "verdict", *(["--record", args.record] if args.record else []))
+        first = re.match(r"REVIEW of .*: (.+)", said.stdout)
+        self.reviewed = said.returncode == 0
+        self.review = ("Review clean" if self.reviewed else f"Review: {first.group(1)}" if said.returncode == 3 and first
+                       else "Review not confirmed")
+        path = args.record or RECORD.record_path(args)
+        self.record = Path(path).read_text(encoding="utf-8") if path and Path(path).is_file() else ""
+        self.asks = TRIAGE.open_asks(self.triage)
+        self.draft = bool(self.asks)
+        if CI[self.ci][1] and not any(e["kind"].startswith("ci-") for e in self.triage["residual"]):
+            self.asks.append(TRIAGE.as_ask({"kind": self.ci, "class": "ask", "finding": CI[self.ci][1]}))
+        if self.triage["verdict"] != "READY" and not self.draft:
+            raise CantAsk(f"triage says {self.triage['verdict']} and names nothing open")
+
+    def verdict(self, scope):
+        n = len(self.triage["residual"])
+        waived = len(self.triage["waived"])
+        return " · ".join(filter(None, [f"Not ready: {n} open" if n else "", self.review,
+                                        f"{waived} waived by you" if waived else "", CI[self.ci][0], scope]))
+
+
+def own_ask(a):
+    """The choice the agent says is theirs besides the merge, or None."""
+    if "ask" in a and re.search(r"\b(safe|ready) to merge\b", str(a["ask"]), re.I):
+        raise Bad("leave `ask` out: only this script says it is safe or ready to merge")
+    return {k: a[k] for k in ("ask", "recommend", "confidence", "because", "answer") if k in a} if "ask" in a else None
+
+
+def the_ask(a, facts, chat):
+    """The one thing to decide on a PR with nothing open: a choice the agent names, or the merge."""
+    if not facts.pr:
+        raise Bad("nothing is open, so the decision is the merge: pass the pull request's link as `--pr`")
+    mine = own_ask(a)
+    if mine:
+        return mine if "answer" in mine else {**mine, "merge": facts.pr}
+    if not facts.reviewed:
+        raise Bad(f"{facts.review}, so this can't say it is safe to merge. Run the review again, or say in `ask` what the "
+                  "person has to decide")
+    what = ASK.text(a.get("what"), "what", 90).rstrip(".")
+    return {"ask": f"Ready to merge: {what}." if chat else "Nothing, safe to merge.", "recommend": "merging",
+            "confidence": a.get("confidence"), "because": a.get("because"), "merge": facts.pr}
+
+
+# -------------------------------------------------------------------------------------------- the body
+
+def visibility(link):
+    """`public` only when GitHub says so about the repo this link is in. Signed out, a private image is a 404."""
+    try:
+        said = json.loads(run("gh", "repo", "view", "--json", "nameWithOwner,isPrivate").stdout)
+        return "public" if said["isPrivate"] is False and link.lower().startswith(
+            f"https://github.com/{said['nameWithOwner']}/blob/".lower()) else "private"
+    except (OSError, ValueError, KeyError, TypeError):
+        return "unknown"
+
+
+def picture(a):
+    """The picture for the PR page, small enough to sit under the ask and linked to the full one."""
+    p = a.get("picture")
+    if not p:
+        return ""
+    if not isinstance(p, dict):
+        raise Bad("`picture` must be an object with `file` and `shows`")
+    shows = ASK.text(p.get("shows"), "picture.shows", ASK.NOTE_MAX)
+    link = checked_picture(p)
+    if not link:
+        return f"The picture ({TRIAGE.md_safe.inline(shows)}) is in chat. {ASK.LOCAL_ONLY}"
+    if visibility(link) != "public":
+        return f"[Picture: {TRIAGE.md_safe.inline(shows)}]({link})"
+    raw = re.sub(r"^https://github\.com/([^/]+/[^/]+)/blob/", r"https://raw.githubusercontent.com/\1/", link)
+    return f'<a href="{html.escape(link)}"><img src="{html.escape(raw)}" alt="{html.escape(shows)}" height="160"></a>'
+
+
+def checked_picture(p):
+    """Its lasting link (None when the profile has nowhere to put one). Raises Bad when nobody could decide on it."""
+    path = ASK.text(p.get("file"), "picture.file")
+    ASK.big_enough(path)
+    link = ASK.lasting(path, p.get("link"))
+    beside = Path(RECORD.record_dir(RECORD.config())) / RECORD.slug(RECORD.current_branch())
+    if ASK.home()[0] == "repo" and (RECORD.root() / beside).resolve() not in Path(path).resolve().parents:
+        raise Bad(f"keep the picture beside this branch's record, in {beside}/. Anywhere else it counts as new code, and "
+                  "the review goes out of date")
+    return link
+
+
+def detail(a):
+    body = Path(ASK.text(a.get("detail"), "detail")).read_text(encoding="utf-8").strip()
+    if not re.search(r"^## Summary\b", body, re.M):
+        raise Bad("`detail` needs a `## Summary`")
+    if OWNED.search(body):
+        raise Bad(f"this script writes the `{OWNED.search(body).group().lstrip('# ')}` section. Take it out of `detail`")
+    if TRIAGE.MANIFEST_HEADING in body or "<!--" in body or len(re.findall(r"^\s*(?:```|~~~)", body, re.M)) % 2:
+        raise Bad("`detail` holds a comment, a not-ready marker or a code block that never closes, which would hide what follows")
+    return body
+
+
+def test_plan(a):
+    cfg = RECORD.config()
+    out = run(sys.executable, HERE / "render-test-plan.py", cfg.get("verifyFindingsPath") or ".flow/verify-findings.json",
+              *(["--skipped", ASK.text(a["skipped"], "skipped")] if a.get("skipped") else [])).stdout.strip()
+    if "## Test plan" not in out:
+        raise CantAsk("render-test-plan.py printed no test plan")
+    todo = re.search(r"<how to verify[^>]*>", out)
+    if todo:
+        if not a.get("verify"):
+            raise Bad("no behavior check ran, so say in `verify` how a person can check this by hand")
+        out = out.replace(todo.group(), ASK.text(a["verify"], "verify"))
+    return out
+
+
+def flow_run(facts):
+    """The record's own table of passes, and which copy of flow ran them."""
+    parts, _ = RECORD.sections(facts.record.replace("\r\n", "\n").split("\n"), [])
+    rows = RECORD.rows(parts.get("steps", []), [])
+    cell = lambda t: re.sub(r"(?<!\\)\|", r"\\|", t)  # noqa: E731
+    table = ["| Step | Pass | Result | Evidence |", "|---|---|---|---|"] + [
+        f"| {cell(step)} | {cell(name)} | {cell(result)} | {cell(evidence)} |" for (step, name), (result, _, evidence) in rows.items()]
+    ran = run(sys.executable, HERE / "plugin-provenance.py", "report").stdout.strip().splitlines()
+    copies = [ln for ln in ran if ln.startswith("|")] or [
+        "| Flow version that ran this pipeline | UNKNOWN | ⚠️ the reporter printed nothing, so which flow ran is not known |"]
+    return "\n".join(["## Flow run", ""] + (table if rows else ["No feature record with a step table was found, so its passes aren't shown."])
+                     + ["", "| Which flow ran | Came from | What that means |", "|---|---|---|"] + copies
+                     + ["", *[ln for ln in ran if not ln.startswith("|")]]).rstrip()
+
+
+def waived(facts):
+    return "\n".join([TRIAGE.WAIVED_HEADING] + [f"- [{e['kind']}] {e['finding']} — waived by you" for e in facts.triage["waived"]]) \
+        if facts.triage["waived"] else ""
+
+
+def body(a, args):
+    facts = Facts(args)
+    if a.get("scope") not in SCOPES:
+        raise Bad(f"`scope` must be one of: {', '.join(SCOPES)}")
+    if facts.asks:
+        lines = [ASK.ask_line(x) for x in facts.asks + list(filter(None, [own_ask(a)]))]
+        lead = (["This is a draft, not ready to merge. Answer in chat, by number."] if facts.draft else []) + (
+            ["\n".join(f"{n}. {ln}" for n, ln in enumerate(lines, 1))] if len(lines) > 1 else lines)
+    else:
+        lead = [ASK.ask_line(the_ask(a, facts, chat=False))]
+        notes = [ASK.text(n, "notes", ASK.NOTE_MAX) for n in a.get("notes") or []]
+        if len(notes) > ASK.NOTES:
+            raise Bad(f"`notes` is a list of at most {ASK.NOTES} lines")
+        lead += ["\n".join(f"- {n}" for n in notes)] if notes else []
+    lead.insert(2 if facts.draft else 1, picture(a))
+    lessons = RECORD.root() / ".flow/lesson-manifest.md"
+    # The way back to the harvested lessons: /flow:contribute finds this PR by the marker in that file.
+    kept = lessons.read_text(encoding="utf-8").strip() if lessons.is_file() and not lessons.is_symlink() else ""
+    inside = [TRIAGE.render_manifest(facts.triage), detail(a), test_plan(a), waived(facts), flow_run(facts), kept]
+    folded = FOLD.sub("&lt;", "\n\n".join(filter(None, inside)))
+    return "\n\n".join(filter(None, ["## What you need to decide", *lead, f"<details>\n<summary>{html.escape(facts.verdict(a['scope']))}</summary>",
+                                     folded, "</details>", MADE_BY]))
+
+
+def handoff(a, args):
+    facts = Facts(args)
+    if not args.pr:
+        raise Bad("the message needs the pull request's link: `--pr`")
+    one = facts.asks[0] if facts.asks else the_ask(a, facts, chat=True)
+    more = len(facts.asks) - 1 + bool(facts.asks and own_ask(a))
+    notes = ((["The pull request stays a draft until this is settled"] if facts.draft else [])
+             + ([f"{more} more after this one, listed in the pull request"] if more > 0 else [])) or a.get("notes") or []
+    return ASK.message({**one, **{k: a[k] for k in ("to", "picture") if a.get(k)}, "notes": notes, "more": args.pr}, args)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="pr-body.py", description=__doc__.split("\n")[0])
+    sub = ap.add_subparsers(dest="cmd")
+    sub.add_parser("path")
+    sub.add_parser("picture")
+    for name in ("body", "handoff"):
+        p = sub.add_parser(name)
+        p.add_argument("--ci", choices=sorted(CI), required=True, help="what the CI gate said")
+        p.add_argument("--pr", help="the pull request's link")
+        p.add_argument("--pr-body", help="the PR's body as it is now, so an answer given earlier still counts")
+        p.add_argument("--record", help="a file holding the feature record's text, when it lives on a page")
+        p.add_argument("--docs-dir", help="the profile's docs folder for this repo")
+    args = ap.parse_args(argv)
+    if not args.cmd:
+        ap.error("pick one of: path, picture, body, handoff")
+    try:
+        source = ASK.scratch(INPUT)
+        if args.cmd == "path":
+            print(source)
+            return 0
+        a = json.loads(source.read_text(encoding="utf-8"))
+        if not isinstance(a, dict):
+            raise Bad(f"{source} must hold a JSON object")
+        if args.cmd == "picture":
+            if not isinstance(a.get("picture"), dict):
+                raise Bad("this change has no `picture`, so there is nothing to look at before deciding")
+            print(checked_picture(a["picture"]) or ASK.LOCAL_ONLY)
+        else:
+            args.all, args.records = False, [args.record] if args.record else None
+            if args.cmd == "handoff":
+                print(handoff(a, args))
+                return 0
+            out, whole = ASK.scratch("pr-body.md"), body(a, args)
+            out.write_text(whole + "\n", encoding="utf-8")
+            print(out)
+    except Bad as exc:
+        print(f"[pr-body] refused: {exc}", file=sys.stderr)
+        return 1
+    except (CantAsk, OSError, ValueError) as exc:
+        print(f"⚠️ [pr-body] {exc}", file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

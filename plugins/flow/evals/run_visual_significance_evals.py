@@ -298,13 +298,27 @@ def main() -> int:
         check("visual-walk-all-demoted-no-override",
               o.get("visual_significant") is False and o.get("override") is None and demoted_warn, f"{o}")
 
+        # --- the picture a person decides from is not a change to the app ------
+        # Measured on the VERDICT, not on the filter: the exclusion has to hold at both places that decide it.
+        web = {"uiSurface": True, "visualFilePatterns": r"\.(css|html)$", "planPath": "docs/records.md"}
+        moved = "R100\tsrc/old.css\tsrc/new.css\n"
+        for name, path, want in (
+                ("only-a-rename", None, False), ("the-picture-beside-the-record", "docs/records/feat-a/after.png", False),
+                ("an-app-picture", "src/img/hero.png", True), ("a-picture-loose-among-the-records", "docs/records/hero.png", True),
+                ("the-same-shape-elsewhere", "src/docs/records/feat-a/after.png", True),
+                ("a-page-beside-the-record", "docs/records/feat-a/after.html", True)):
+            _, o = run(tmp, config=web, files=moved + (f"A\t{path}\n" if path else ""), diff="")
+            check(f"decision-picture-{name}", o.get("visual_significant") is want, f"{o}")
+            if "beside-the-record" in name and not want:
+                check("decision-picture-is-named-in-the-report", path in " ".join(o.get("visual_signals", [])), f"{o}")
+
         # --- FB-0138: an explicit N/A declaration must not force --------------
         #
         # Being conscientious was punished and being careless rewarded: the override
         # keyed on `block_count >= 1` and never read the block, so
         # `**Visual-walk:** N/A — no UI in this change` flipped `visual_significant`
-        # to TRUE and ship §7a then demanded a walkthrough plus a visual-history
-        # entry for a diff with no UI — artifacts that cannot be produced. Omitting
+        # to TRUE and ship §7a then demanded a walkthrough plus a picture
+        # for a diff with no UI — artifacts that cannot be produced. Omitting
         # the block entirely gave the right verdict.
         #
         # FOUR cases, and they are a matrix rather than a case plus a sanity check.

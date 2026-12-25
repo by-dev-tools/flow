@@ -309,9 +309,8 @@ def render_template(tmpl, verb, required, known, values, prefix, manual, slot,
                     shell_operator_hint="", placeholder_hint=""):
     """The shared refusal policy: (argv, error). PUBLIC, and deliberately so.
 
-    `preview_backend.render` calls this too. Everything that varies between the two
-    adapters is a parameter — the verb table, the vocabulary, the log prefix, the
-    config slot name, the manual fallback — and everything that must NOT vary is the
+    What varies is a parameter: the verb table, the vocabulary, the log prefix, the
+    config slot name, the manual fallback. What must NOT vary is the
     control flow below: template present, no shell operator, no unknown placeholder,
     no missing required, no unsupplied value, every value inside the safe charset and
     not flag-shaped, then `shlex.split`.

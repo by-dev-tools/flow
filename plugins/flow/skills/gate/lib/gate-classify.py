@@ -63,10 +63,13 @@ from pathlib import Path
 # Import the shared stakes predicate. `plugins/flow/lib/` is two levels up from
 # `skills/gate/lib/`; resolve by path so this works from any cwd.
 _LIB = Path(__file__).resolve().parents[3] / "lib"
-if str(_LIB) not in sys.path:
-    sys.path.insert(0, str(_LIB))
+_ASK = _LIB.parent / "skills" / "flow" / "lib"        # ask.py: the one shape of every question to a person
+for _dir in (_LIB, _ASK):
+    if str(_dir) not in sys.path:
+        sys.path.insert(0, str(_dir))
 try:
     import sensitive_paths  # type: ignore
+    import ask as ASK  # type: ignore
 except ImportError as exc:  # pragma: no cover - exercised by the broken-install eval
     print(
         f"[gate-classify] ⚠️ BLOCKER: could not import the shared sensitivePaths predicate "
@@ -386,41 +389,27 @@ def _format_escalation_text(decision) -> str:
             f"human's answer cannot be relayed back and they end up opening the worker workspace "
             f"themselves, which is the cost the seat exists to remove."
         )
-    conf = str(decision["confidence"]).strip().lower()
-    if conf not in {"high", "medium", "low"}:
-        return (
-            f"{PREFIX} ⚠️ BLOCKER: confidence must be high / medium / low (got "
-            f"{decision['confidence']!r}). A confidence the reader has to interpret is not one."
-        )
-    lines = []
-    title = str(decision.get("title", "")).strip() or "Decision needed"
-    # Rule 3, progressive disclosure: lead with the decision, not the context.
-    lines.append(f"**{title}**")
-    lines.append("")
-    lines.append(f"- **Recommendation:** {str(decision['recommendation']).strip()}")
-    lines.append(f"- **Confidence:** {conf}")
-    lines.append(f"- **Why:** {str(decision['justification']).strip()}")
+    try:
+        # The shape has one owner. `title` is the question; the other two names are this file's older ones.
+        lines = [ASK.ask_line({"ask": str(decision.get("title") or "").strip() or "Decision needed.",
+                               "recommend": str(decision["recommendation"]), "because": str(decision["justification"]),
+                               "confidence": str(decision["confidence"]).strip().lower(), "answer": decision.get("answer"),
+                               "merge": decision.get("merge")})]
+    except ASK.Bad as exc:
+        return f"{PREFIX} ⚠️ BLOCKER: {exc}"
     # The one precise machine-computed fact — WHICH axis tripped — reached the human
     # only if the agent retyped it into `justification`. That is the same substitution
     # this module refuses on its INPUT side (`--plan-result` over a retyped verdict);
     # refusing it on the input and permitting it on the output would be half a rule.
-    for line in _axis_lines(decision.get("plan_result")):
-        lines.append(line)
+    lines += _axis_lines(decision.get("plan_result"))
     others = [str(o).strip() for o in (decision.get("other_threads") or []) if str(o).strip()]
     if others:
         # Rule 4: one decision at a time, plus a one-line lay-of-the-land — never
         # a flat dump of unrelated asks, and never silent about parallel threads.
-        lines.append("")
-        lines.append(f"Also live ({len(others)}), nothing needed from you on these: " + "; ".join(others) + ".")
-    lines.append("")
-    if origin == "self":
-        lines.append("_No worker to relay to — this decision is yours to make here._")
-    else:
-        lines.append(
-            f"_Answer here and it goes back to the worker ({origin}) "
-            f"from this seat — you never need to open its workspace._"
-        )
-    return "\n".join(lines)
+        lines.append(f"- Also live ({len(others)}), nothing needed from you on these: " + "; ".join(others) + ".")
+    lines.append("- No worker to relay to: this decision is yours to make here." if origin == "self" else
+                 f"- Answer here and it goes back to the worker ({origin}) from this seat. You never need to open its workspace.")
+    return lines[0] + "\n\n" + "\n".join(lines[1:])
 
 
 def _axis_lines(plan_result):
@@ -432,12 +421,12 @@ def _axis_lines(plan_result):
     if not isinstance(plan_result, dict) or plan_result.get("gate") != "plan":
         return []
     if plan_result.get("carve_out"):
-        return ["- **Escalated because:** " + plan_result["carve_out"]]
+        return ["- Escalated because: " + plan_result["carve_out"]]
     axes = plan_result.get("axes") or {}
     reds = [k for k in plan_result.get("red_axes", []) if k in axes]
     if not reds:
         return []
-    return ["- **Escalated because:** " + "; ".join(f"{k}={axes[k]['state']} — {axes[k]['why']}" for k in reds)]
+    return ["- Escalated because: " + "; ".join(f"{k}={axes[k]['state']} — {axes[k]['why']}" for k in reds)]
 
 
 def _read_files(path):
@@ -486,6 +475,8 @@ def main(argv=None) -> int:
     s.add_argument("--changes-gate-verdict", help="yes | no")
 
     f = sub.add_parser("format", help="render one escalation per FB-0090 + §4.8 rules 3/4/5")
+    f.add_argument("--records", nargs="+", metavar="FILE", help="records you copied from a page only you can open")
+    f.set_defaults(all=True, docs_dir=None)
     f.add_argument(
         "--plan-result",
         help="path to the JSON `gate-classify.py plan` emitted for this change. When given, "
@@ -563,6 +554,12 @@ def main(argv=None) -> int:
                 print(f"{PREFIX} ⚠️ could not read --plan-result ({exc}); the escalation will "
                       f"carry the agent's justification without the engine's axis line.", file=sys.stderr)
         rendered, ok = format_escalation(decision)
+        if ok:
+            try:
+                rendered += "\n\n" + "\n".join(ASK.list_lines(args, str(decision.get("title") or "")))
+            except ASK.CantAsk as exc:
+                print(f"{PREFIX} ⚠️ {exc}", file=sys.stderr)
+                return 2
         print(rendered)
         # The flag, not a substring sniff of the rendered text: a perfectly valid
         # escalation titled "Ship the BLOCKER fix?" rendered fine and exited 1.

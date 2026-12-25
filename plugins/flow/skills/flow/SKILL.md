@@ -50,6 +50,7 @@ If there is no record, work on a branch of your own and create one:
 Branch: <branch>
 Deliverable: <what they asked for>
 Next: <step> | waiting for <person>: <question>
+Waiting: <person>: <something else they have to do>
 
 ## Approvals
 
@@ -122,18 +123,25 @@ Each step is a list of passes. The profile can add, replace or remove one; other
 
 ## 6. Asking
 
-One question at a time, answerable with one word from a phone:
+One question at a time, answerable with one word from a phone. Every ask has this shape, and `lib/ask.py`, next to this page, writes it:
 
-> **<What you need to decide>** I recommend <X> (<confidence>), because <reason>. Reply "yes" to accept.
-> <a picture, if there is something to look at>
+> **<What you need to decide>** I recommend <X> (<high, medium or low>), because <reason>. Reply "yes" to accept.
+>
+> <the picture, when there is something to look at, and a link that opens when this machine is asleep>
+>
+> <up to three short lines: what they may care about, or what it costs. Then a link to the details>
+>
+> **Waiting on you**
+> - <everything else that needs them, or "nothing">
 
-For the merge:
+Write the parts as JSON and send what `ask.py render <file>` prints; `ask.py --help` lists the fields. It refuses an ask with a part missing, and a picture that is too small or that nobody could open later. A pull request's body leads with the same ask, and its details sit in one folded block.
 
-> **Ready to merge: <what changed>.** I recommend merging (<confidence>), because <reason>. Merge it here: <link>. To change something first, reply with what.
-> <the decisions they may care about, one line each>
+For the merge, the first line is **Ready to merge: <what changed>.** and the reply is a link to the pull request. When nobody could read it fresh:
 
-When nobody could read it fresh:
+> **Merge this without a second reader?** I recommend getting one first (high), because nobody but me has reviewed it. Reply "merge anyway" to skip that, or open a new agent session on branch `<branch>` and say "Continue <feature>".
 
-> **Not ready to merge: nobody else has reviewed it.** I recommend a second reader first. Open a new agent session on branch `<branch>` and say "Continue <feature>". Draft: <link>
+**The list comes from the records.** Put your ask in the record's `Next` line, and anything else you need from a person on its own `Waiting:` line. Push, then stop. Take a line out when it's done, and the next message says so. A list you can't read is reported as "not checked", never as "nothing".
 
-Put the ask in the record's `Next` line too, push, then stop. Before you ask for the merge, `record.py check --for merge` must pass.
+**Pictures** are PNGs at full size: at least 1170×2532 for a phone, or 2560×1800 for a desktop. Keep one in a folder beside the record, with the record's name, or where the profile says. Never commit one to a repo whose profile keeps docs out.
+
+Before you ask for the merge, `record.py check --for merge` must pass.

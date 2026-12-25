@@ -209,8 +209,8 @@ do not touch: <globs>          # omit this line entirely when no sibling holds a
 ## Contract
 - Mode: <feature | spike>. Run the loop for that mode.
 - <feature only> STOP at the plan gate: write the plan, push the branch, report, end your turn.
-- Surface every decision with a recommendation, a confidence (high/medium/low), and the
-  justification. Never make me ask for the confidence or the why.
+- Ask me for a decision only through flow's `skills/flow/lib/ask.py render`, with `to` set to the
+  opener below. It writes the ask in the one shape I read. Send what it prints as it is.
 - Claim no numbers: history, feedback and release notes are new files named `YYYY-MM-DD-<slug>.md`.
 - Ping me at <session-id> on completion, on a blocking question, and on a stall. Compose the
   message into a file and send it with the backend's message-file form — never as a quoted
@@ -220,9 +220,9 @@ do not touch: <globs>          # omit this line entirely when no sibling holds a
   `BLOCKED` · `FYI` — never a fifth value. The mapping is fixed:
   completion → `DONE` · blocking question → `BLOCKED` · stall → `BLOCKED` (same next action; the body carries the distinction) · parked at a plan gate → `GATE` · no action needed → `FYI`.
   I read these on a phone, so the sender comes first and survives truncation to one line.
-  **A stall and a block share `BLOCKED`, so your first body line must say which:** open it
-  `waiting on: <what you need>` or `stalled on: <what you were doing>`. The status gets me to
-  the message; that line tells me whether to answer you or re-dispatch you.
+  **A stall and a block share `BLOCKED`, so the ask must say which:** start it
+  `Waiting on: <what you need>` or `Stalled on: <what you were doing>`. That tells me whether to
+  answer you or re-dispatch you.
 - **If you serve anything locally** (a dev server, a rendered report, a health check):
   Report a localhost or loopback health check in **plain text, never inside a code span** — the message channel's firewall silently drops a message carrying a loopback URL in backticks, and the identical text without them delivers.
   The send reports success and nothing arrives, so the loss is invisible from your end.
@@ -279,6 +279,12 @@ So the brief's contract names the skill B should run first. Be specific — a na
 
 **And have B assert it exists first.** B resolves that skill from its *installed* plugin tree — not this checkout, and possibly several releases behind it; a skill added by an unmerged PR is installed nowhere. Without the assertion B receives an instruction naming a command that does not exist, and the failure is silent at both ends: B improvises, you read the ping as progress. Hence the contract's first line is a precondition with a named failure ping.
 
-## 6. Report the dispatch — one line
+## 6. Report the dispatch
 
-Name the worker, the item, and the routing line with its why. If any backend verb was missing and a step went unperformed, say which. Apply the same communication rules as the rest of the seat: one decision at a time, recommendation + confidence + justification on anything you need answered, and classify ships-or-paperwork before escalating at all.
+One line: the worker, the item, and the routing with its why. If a backend verb was missing and a step didn't run, say which. Write `{"say": "<that line>"}` to `.flow/ask.json` with the Write tool, then send what this prints:
+
+```sh
+python3 "${CLAUDE_PLUGIN_ROOT:-plugins/flow}/skills/flow/lib/ask.py" render .flow/ask.json --all
+```
+
+If you need a decision instead, `/flow:gate` step 4 formats it.

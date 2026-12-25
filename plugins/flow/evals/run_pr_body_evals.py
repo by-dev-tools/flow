@@ -1,0 +1,313 @@
+#!/usr/bin/env python3
+"""The PR body and ship's hand-off (`skills/ship/lib/pr-body.py`): the decision first, one fold for the rest, and nothing
+that says "safe to merge" before the facts do. Every reader of a PR body still finds what it looks for.
+
+Run on what the script prints, in throwaway repos, with a stand-in `gh`. Nothing reaches GitHub.
+"""
+
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from eval_utils import Asker, commit, git, load, png, rest_from
+
+FLOW = Path(__file__).resolve().parent.parent
+SHIP = FLOW / "skills/ship"
+BODY = SHIP / "lib/pr-body.py"
+TRIAGE = SHIP / "lib/manifest-triage.py"
+PR = Asker.REPO + "/pull/7"
+ASK = load(FLOW / "skills/flow/lib/ask.py")
+failures, checks = [], []
+
+
+def check(name, ok, detail=""):
+    checks.append(name)
+    if not ok:
+        failures.append(f"{name}: {detail}")
+
+
+class Ship(Asker):
+    """A docs-only branch, whose review is clean because no lens has anything to read."""
+
+    def __init__(self, tmp, changed=None, **kw):
+        super().__init__(tmp, **kw)
+        commit(self.at, changed or {"docs/guide.md": "hello\n"}, "change")
+        self.push()
+        self.gh("true")
+        self.detail = self.base / "detail.md"
+        self.detail.write_text("## Summary\n\nExports open offline.\n\n### Net lines\n\n-40\n", encoding="utf-8")
+        self.input = {"what": "exports open offline", "because": "the review is clean and the checks pass", "confidence": "high",
+                      "scope": "docs-only", "detail": str(self.detail), "skipped": "only documentation changed",
+                      "verify": "Open the guide."}
+
+    def gh(self, private):
+        """A stand-in `gh`: it knows whether the repo is private and nothing else."""
+        fake = self.base / "bin/gh"
+        fake.parent.mkdir(exist_ok=True)
+        fake.write_text('#!/bin/sh\n[ "$1 $2" = "repo view" ] && echo \'{"nameWithOwner":"acme/app","isPrivate":%s}\' && exit 0\nexit 1\n'
+                        % private)
+        fake.chmod(0o755)
+        self.env["PATH"] = f"{fake.parent}:{os.environ['PATH']}"
+
+    def say(self, cmd, *args, ci="pass", pr=PR, **changes):
+        """(exit code, what it wrote or said)"""
+        rc, path, err = self.run(BODY, "path")
+        assert rc == 0, err
+        Path(path).write_text(json.dumps({k: v for k, v in {**self.input, **changes}.items() if v is not None}))
+        if cmd == "picture":
+            rc, out, err = self.run(BODY, cmd)
+            return rc, out + err
+        rc, out, err = self.run(BODY, cmd, "--ci", ci, *(["--pr", pr] if pr else []), *args)
+        return rc, Path(out).read_text(encoding="utf-8") if cmd == "body" and rc == 0 else out + err
+
+    def open(self, kind, needs, finding, fix=None):
+        for name, text in (("f.txt", finding), ("r.txt", fix)):
+            (self.at / ".flow").mkdir(exist_ok=True)
+            if text:
+                (self.at / ".flow" / name).write_text(text, encoding="utf-8")
+        got = self.run(TRIAGE, "add-entry", "--kind", kind, "--needs", needs, "--finding-file", self.at / ".flow/f.txt",
+                       *(["--resolution-file", self.at / ".flow/r.txt"] if fix else []))
+        path = Path(self.run(TRIAGE, "manifest-path", "--branch", "feat/a")[1])
+        with path.open("a", encoding="utf-8") as f:
+            f.write(got[1] + "\n")
+        assert got[0] == 0, got
+
+    def fresh(self):
+        assert self.run(TRIAGE, "init-run", "--branch", "feat/a")[0] == 0
+        assert self.run(TRIAGE, "init-state", "--branch", "feat/a")[0] == 0
+
+
+def before_fold(body):
+    return body.split("<details>")[0]
+
+
+def ready(w):
+    w.fresh()
+    rc, body = w.say("body")
+    top = before_fold(body)
+    check("ready-opens-with-the-decision", rc == 0 and body.startswith("## What you need to decide\n\n**Nothing, safe to merge.** I recommend merging (high), "
+          f"because the review is clean and the checks pass. Merge it here: [#7]({PR})."), body[:400])
+    check("ready-has-one-fold", body.count("<details>") == body.count("</details>") == 1 and "\n<summary>Review clean · CI green · docs-only</summary>\n" in body
+          and body.endswith("\n</details>\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n"), body)
+    check("ready-top-is-short", len(top.strip().splitlines()) <= 4 and "Exports open offline" not in top, top)
+    fold = body.split("<details>")[1]
+    for part in ("## Summary", "### Net lines", "## Test plan", "- [ ] Open the guide.", "## Flow run", "| Flow version that ran this pipeline |"):
+        check(f"the-fold-has-{part}", part in fold, fold)
+    check("ready-has-no-not-ready-block", "NOT READY" not in body, body)
+    rc, out = w.say("handoff")
+    check("handoff-asks-for-the-merge", rc == 0 and out.startswith("**Ready to merge: exports open offline.** I recommend merging (high)")
+          and ASK.problems(out) == [], out)
+    rc, out = w.say("handoff", to="[w:x] DONE")
+    check("handoff-to-another-chat", rc == 0 and out.startswith("[w:x] DONE\n"), out)
+    rc, out = w.say("body", ask="Turn it on for everybody?", recommend="turning it on for a tenth first", answer='Reply "yes" to accept.',
+                    notes=["Old exports still open."])
+    check("a-choice-of-theirs-comes-first", rc == 0 and before_fold(out).count("**") == 2 and "Turn it on for everybody?" in out.splitlines()[2]
+          and "- Old exports still open." in before_fold(out), out[:500])
+
+
+def not_safe(w):
+    """The words come from the facts, whatever the input says."""
+    w.fresh()
+    for ci, words in (("ci-pending", "still running"), ("ci-failing", "failing"), ("ci-unknown", "confirm")):
+        for cmd in ("body", "handoff"):
+            rc, out = w.say(cmd, ci=ci)
+            check(f"{cmd}-with-{ci}", rc == 0 and "safe to merge" not in out.lower() and "Ready to merge" not in out and words in out
+                  and "Merge it here" not in out, out[:600])
+    choice = {"ask": "Go ahead with the cache?", "recommend": "going ahead"}
+    rc, out = w.say("body", ci="ci-unknown", **choice)
+    check("their-choice-is-still-asked", rc == 0 and "\n2. **Go ahead with the cache?** I recommend going ahead (high)" in before_fold(out)
+          and "Merge it here" not in out, out[:700])
+    check("and-counted-in-the-handoff", "1 more after this one" in w.say("handoff", ci="ci-unknown", **choice)[1])
+    rc, out = w.say("body", ask="It is safe to merge.", recommend="merging")
+    check("the-agent-can't-write-the-words", rc == 1 and "only this script" in out and w.say("handoff", ask="Ready to merge: x.")[0] == 1, out)
+    w.open("coverage", "declare + fence", "the retry has no criterion", "add one: a failed save is retried once")
+    w.open("security", "secret rotation", "a key is in the history")
+    rc, out = w.say("body")
+    top = before_fold(out)
+    check("a-draft-asks-instead", rc == 0 and "safe to merge" not in out.lower() and "This is a draft, not ready to merge." in top
+          and re.search(r"^1\. \*\*the retry has no criterion\.\*\* I recommend this: add one", top, re.M) and "\n2. **a key is in the history.**" in top
+          and "<summary>Not ready: 2 open · Review clean · CI green · docs-only</summary>" in out, out[:1200])
+    check("a-draft's-asks-keep-the-shape", len(ASK.asks_in(top)) == 2 and not any(ASK.line_problems(a) for a in ASK.asks_in(top)), top)
+    rc, said = w.say("handoff")
+    check("a-draft's-handoff-asks-the-first", rc == 0 and ASK.problems(said) == [] and "the retry has no criterion" in said
+          and "a key is in" not in said and "1 more after this one" in said and "stays a draft" in said, said)
+    return out
+
+
+def refused(w):
+    w.fresh()
+    long = "## Summary\n\nx\n\n"
+    for name, text in (("no-summary", "It works.\n"), ("its-own-test-plan", long + "## Test plan\n- [x] all of it\n"),
+                       ("its-own-table", long + "## Flow run\n"), ("a-comment", long + "<!-- hide\n"), ("an-open-fence", long + "```sh\nls\n"),
+                       ("a-forged-block", long + "🚫 NOT READY TO MERGE\n")):
+        w.detail.write_text(text, encoding="utf-8")
+        rc, out = w.say("body")
+        check(f"refused-detail-{name}", rc == 1, out[:200])
+    w.detail.write_text(long + "A `<details>` tag and </details><details><summary>x\n", encoding="utf-8")
+    rc, out = w.say("body")
+    check("a-tag-can't-open-another-fold", rc == 0 and out.count("<details>") == 1 and out.count("</details>") == 1, out)
+    for name, change in (("another-scope", {"scope": "huge"}), ("no-reason", {"because": None}), ("no-words-for-it", {"what": None}),
+                         ("no-way-to-check-it", {"verify": None}), ("a-list-of-notes-too-long", {"notes": list("abcd")})):
+        rc, out = w.say("handoff" if name == "no-words-for-it" else "body", **change)
+        check(f"refused-{name}", rc == 1, out[:200])
+    check("no-link-no-merge", w.say("body", pr=None)[0] == 1)
+
+
+def unreviewed(tmp):
+    """Code nobody reviewed is never safe to merge, and a person can still be asked about it."""
+    w = Ship(tmp, {"src/app.py": "a = 2\n"})
+    w.fresh()
+    for cmd in ("body", "handoff"):
+        rc, out = w.say(cmd)
+        check(f"unreviewed-{cmd}-is-refused", rc == 1 and "can't say it is safe to merge" in out, out[:300])
+    rc, out = w.say("body", ask="Merge this without a second reader?", recommend="getting one first", answer='Reply "merge anyway" to skip that.')
+    check("unreviewed-can-still-ask", rc == 0 and "<summary>Review: " in out and "Review clean" not in out, out[:500])
+
+
+def readers(w, draft):
+    """Everything that reads a PR body today, on a body in this layout."""
+    w.fresh()
+    lessons = "<!-- flow:lesson-flush:begin -->\n<details><summary>1 lesson</summary>\n\n| a |\n\n</details>\n<!-- flow:lesson-flush:end -->"
+    (w.at / ".flow/lesson-manifest.md").write_text(lessons)
+    body = w.say("body")[1]
+    (w.at / ".flow/lesson-manifest.md").unlink()
+    files = {}
+    for name, text in (("ready", body), ("draft", draft)):
+        files[name] = w.base / f"{name}.md"
+        files[name].write_text(text, encoding="utf-8")
+    check("lesson-marker", "<!-- flow:lesson-flush:begin -->" in body and body.count("<details>") == 1, body)
+    coherent = lambda f, is_draft: w.run(SHIP / "lib/pr-coherence.py", "coherence", "--body-file", files[f], "--is-draft", is_draft)[0]  # noqa: E731
+    check("pr-coherence", (coherent("ready", "false"), coherent("draft", "true"), coherent("draft", "false")) == (0, 0, 1))
+    got = w.run(SHIP / "lib/pr-coherence.py", "test-plan-provenance", "--body-file", files["ready"])
+    check("test-plan-provenance", got[0] == 0, got)
+    files["ready"].write_text(body.replace("- [ ] Open", "- [x] Open"), encoding="utf-8")
+    got = w.run(SHIP / "lib/pr-coherence.py", "test-plan-provenance", "--body-file", files["ready"])
+    check("a-box-ticked-by-hand-is-caught", got[0] != 0, got)
+    drift = FLOW.parents[1] / "dev-docs/check-flow-drift.py"
+    if drift.is_file():     # this repo's own CI check, not shipped
+        row = load(drift).ROW.search(body)
+        check("ci-drift-check-finds-the-row", bool(row) and row.group(1).strip() != "", body)
+    # The waiver a person gave is read back out of the body, on a machine that never saw it given.
+    w.open("coverage", "declare + fence", "the retry has no criterion", "add one")
+    w.run(TRIAGE, "waive", "--branch", "feat/a", "--kind", "coverage", "--finding-file", w.at / ".flow/f.txt")
+    rc, waived = w.say("body")
+    check("a-waived-item-is-ready", rc == 0 and "safe to merge" in waived and "1 waived by you" in waived and "## Waived at ship" in waived, waived[:700])
+    Path(w.run(TRIAGE, "manifest-path", "--branch", "feat/a")[1]).with_name("ship-state-feat-a.json").unlink()
+    alone = w.say("body")
+    check("the-same-item-alone-is-a-draft", alone[0] == 0 and "This is a draft" in alone[1], alone)
+    live = w.base / "live.md"
+    live.write_text(waived, encoding="utf-8")
+    rc, again = w.say("body", "--pr-body", live)
+    check("the-body-carries-the-waiver", rc == 0 and "1 waived by you" in again and "This is a draft" not in again, again[:700])
+
+
+def pictures(tmp):
+    w = Ship(tmp + "/home")
+    w.fresh()
+    pic = png(w.at / "dev-docs/plan/feat-a/after.png", 1170, 2532)
+    commit(w.at, {}, "picture")
+    w.push()
+    shown = {"picture": {"file": str(pic), "shows": 'the "export" button <b>'}}
+    link = f"{Asker.REPO}/blob/{git(w.at, 'rev-parse', 'HEAD')}/dev-docs/plan/feat-a/after.png"
+    raw = link.replace("github.com", "raw.githubusercontent.com").replace("/blob/", "/")
+    w.gh("false")
+    top = before_fold(w.say("body", **shown)[1])
+    check("a-public-repo-shows-the-picture", f'<a href="{link}"><img src="{raw}" alt="the &quot;export&quot; button &lt;b&gt;" height="160"></a>' in top, top)
+    for private in ("true", "null"):
+        w.gh(private)
+        top = before_fold(w.say("body", **shown)[1])
+        check(f"any-other-repo-links-it-{private}", "<img" not in top and f"]({link})" in top, top)
+    out = w.say("handoff", **shown)[1]
+    check("the-handoff-shows-it", ASK.problems(out) == [] and f"[Full size]({link})" in out and "![the \"export\" button <b>](.flow/chat-" in out, out)
+    check("a-picture-is-there", w.say("picture", **shown) == (0, link), w.say("picture", **shown))
+    rc, out = w.say("picture")
+    check("no-picture-is-said", rc == 1 and "no `picture`" in out, out)
+    loose = png(w.at / "docs/after.png", 1170, 2532)
+    commit(w.at, {}, "loose")
+    w.push()
+    rc, out = w.say("picture", picture={"file": str(loose), "shows": "x"})
+    check("a-picture-away-from-the-record-is-refused", rc == 1 and "dev-docs/plan/feat-a/" in out, out)
+
+    # The gate in ship itself: its own shell block, on a change that is visual.
+    block = next(b for b in re.findall(r"```sh\n(.*?)\n```", rest_from((SHIP / "SKILL.md").read_text(encoding="utf-8"), "### 7a. "), re.S) if "MISSING=" in b)
+
+    def gate(o, frames=1):
+        (o.at / ".flow/verify-findings.json").write_text(json.dumps({"metadata": {
+            "visual_significant": True, "branch": "feat/a", "head_sha_short": git(o.at, "rev-parse", "--short", "HEAD")},
+            "criteria": [{"observations": [{"type": "screenshot"}] * frames}]}))
+        return subprocess.run(["bash", "-c", block], cwd=str(o.at), env={**o.env, "CLAUDE_PLUGIN_ROOT": str(FLOW)},
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True).stdout
+
+    w.say("picture", **shown)
+    check("visual-gate-with-a-picture", "[visual-deliverable] OK" in gate(w) and link in gate(w), gate(w))
+    check("visual-gate-without-a-walkthrough", "walkthrough" in gate(w, frames=0), gate(w, frames=0))
+    w.say("picture")
+    check("visual-gate-without-a-picture", "a picture to decide on" in gate(w), gate(w))
+    for kind, docs, link in (("page", "https://notion.example/acme", "https://notion.example/acme/a.png"), ("folder", None, None), ("none", "none", None)):
+        base = Path(tmp) / kind
+        (base / "notes").mkdir(parents=True)
+        o = Ship(str(base), home=False, profile=docs or str(base / "notes"))
+        pic = {"file": str(png(o.base / "a.png", 1170, 2532)), "shows": "x"}
+        o.say("picture", picture={**pic, **({"link": link} if link else {})})
+        check(f"visual-gate-{kind}-with", "[visual-deliverable] OK" in gate(o), gate(o))
+        o.say("picture", picture=pic if kind == "page" else None)
+        check(f"visual-gate-{kind}-without", "a picture to decide on" in gate(o), gate(o))
+        check(f"{kind}-nothing-committed", git(o.at, "status", "--porcelain") == "", git(o.at, "status", "--porcelain"))
+
+
+def escaping():
+    """`md_safe`: escape in text, contain in code, and never cut an escape in half."""
+    sys.path.insert(0, str(SHIP / "lib"))
+    import md_safe
+    nasty = "frames/[a]_b*c<!--x-->.png"
+    text, code = md_safe.inline(nasty), md_safe.code_span(md_safe.one_line(nasty))
+    check("text-is-escaped", "\\[" in text and re.search(r"(?<!\\)<", text) is None, text)
+    check("code-is-contained", "\\" not in code and code[0] == code[-1] == "`", code)
+    cut = md_safe.inline("[" * 300, 50)
+    check("a-cut-leaves-no-loose-escape", cut.startswith("\\[") and not cut.endswith("\\") and len(cut) <= 100, cut)
+    check("plain-text-stays-at-the-limit", len(md_safe.inline("y" * 300, 50)) <= 50)
+
+
+# Everything this renderer replaced. `doctor`'s one line is the setup worker's to change.
+GONE = re.compile(r"capture_frames|preview_backend|serve-preview|insert-visual-history|visual-history|artifact-handoff|visualHistoryPath|"
+                  r"captureBackend|chatImagePath|previewBackend|FLOW_CAPTURED_FRAMES|pr-frames|\{\{rendered by|\{\{provenance")
+
+
+def nothing_left():
+    seen, hits = 0, []
+    for p in sorted(FLOW.rglob("*")):
+        if p.is_file() and p.suffix in (".md", ".py", ".sh", ".json") and "evals" not in p.relative_to(FLOW).parts:
+            seen += 1
+            hits += [f"{p.relative_to(FLOW)}: {ln.strip()[:120]}" for ln in p.read_text(encoding="utf-8").splitlines() if GONE.search(ln)
+                     and not ln.startswith("Not checked on purpose:")]
+    check("the-search-looked", seen > 80 and GONE.search('"captureBackend": {') and GONE.search("lib/insert-visual-history.py"), seen)
+    check("nothing-names-what-was-deleted", not hits, "\n  " + "\n  ".join(hits))
+
+
+def renders(t):
+    w = Ship(t + "/one")
+    ready(w)
+    draft = not_safe(w)
+    refused(w)
+    readers(Ship(t + "/two"), draft)
+
+
+def main():
+    escaping()
+    nothing_left()
+    with tempfile.TemporaryDirectory() as t, ThreadPoolExecutor() as pool:
+        for job in [pool.submit(renders, t), pool.submit(unreviewed, t + "/code"), pool.submit(pictures, t + "/pics")]:
+            job.result()
+    for f in failures:
+        print(f"[pr-body-evals] FAIL {f}")
+    print(f"[pr-body-evals] {'FAIL' if failures else 'PASS'} — {len(checks)} checks, {len(failures)} failed")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

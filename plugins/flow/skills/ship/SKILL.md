@@ -32,8 +32,8 @@ You are running the flow ship pipeline. Follow every step in order. **Never merg
 
 - Run every review, check and gate as written. The record, history and feedback go where the page says.
 - If the record is a page or stays in this conversation, §6 and §7a.5 need its text in a file. Before each, run `python3 "${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/manifest-triage.py" scratch-path --name record-text.txt`, copy the record's current text into the path it prints with the Write tool, and put that path in the block's `RECORD=`.
-- Commit only what its `commit:` rule allows. Unless it asks for them, skip §4c.iv, §5c, §5d, §7a and every doc in Step 5 except history, feedback and the record. If the rule limits what a commit may mention, that covers the co-author line too.
-- Write the PR title and body the way its guide says. If it names none, say what changed, why, and how it was tested. If the page keeps flow out of the PR, leave out `## Flow run`, the lesson manifest and every rendered block and `flow:` marker, leave `--expect "🚫 NOT READY TO MERGE"` out of §7a.6's read-back (keep `--want-draft`), skip §7b's test-plan check, and give the person what they would have said, open blockers included, in the hand-off. A PR that isn't ready is still a draft.
+- Commit only what its `commit:` rule allows. Unless it asks for them, skip §4c.iv and every doc in Step 5 except history, feedback and the record. If the rule limits what a commit may mention, that covers the co-author line too.
+- Write the PR title and body the way its guide says. If it names none, say what changed, why, and how it was tested. If the page keeps flow out of the PR, don't use §7a.6's renderer: write the body yourself with nothing of flow's in it, no `flow:` marker either. Leave `--expect` out of §7a.6's read-back (keep `--want-draft`), skip §7b's test-plan check, and let the hand-off (§8) carry what is open. A PR that isn't ready is still a draft.
 - Before you push, read `git diff --name-only` against the base and `git log --format=%B`, and check both against the rule.
 
 The `flow.config.json` slots referenced below have built-in fallbacks (see "Config slots" at the bottom of this skill). If a slot is unset and has no safe default, the pipeline prints a loud `⚠️` warning rather than silently no-op.
@@ -529,166 +529,27 @@ fi
 
 On a BLOCKER, write the missing doc. Don't route around the gate.
 
-### 5c. Distill the durable visual record (`visual-history.html`) — the picture companion to the history doc
+### 5c. Save the picture the person will decide on
 
-The history entry (Step 5) is the *written* timeline. **`visual-history.html`** is its **picture companion** (`flow.config.json.visualHistoryPath`): a single, curated, reverse-chronological record of the visual/UX decisions that changed how the product looks or feels (FB-0042). The per-run verify-build report (`verifyReportPath`) is **ephemeral** — regenerated each iteration, discarded after merge; without this durable target, the *decision-making* in each report dies. This step is the **distill bridge**: it converts the load-bearing visual decisions from this run's verify-build buffer into **one** curated entry.
-
-**It is heavily gated — most ships skip it.** Run the mechanical gate first; emit an explicit one-line reason on every skip (never a silent no-op):
+One verdict says whether this change is visual: the one verify-build stamped on its findings, or the shared script when it left none.
 
 ```sh
-# NOT `.uiSurface // true` — jq's `//` treats boolean false as empty, so an explicit
-# `uiSurface: false` would resolve to true and the §5c skip below would never fire,
-# running the visual-history distill on a non-UI project (FB-0058 boolean-slot footgun).
-UIS=$(jq -r 'if .uiSurface == false then "false" else "true" end' flow.config.json 2>/dev/null)
-VHPATH=$(jq -r '.visualHistoryPath // "core-docs/visual-history.html"' flow.config.json 2>/dev/null); [ -z "$VHPATH" ] && VHPATH="core-docs/visual-history.html"
-FINDINGS=$(jq -r '.verifyFindingsPath // ".flow/verify-findings.json"' flow.config.json 2>/dev/null); [ -z "$FINDINGS" ] && FINDINGS=".flow/verify-findings.json"
-REPORT=$(jq -r '.verifyReportPath // ".flow/verify-report.html"' flow.config.json 2>/dev/null); [ -z "$REPORT" ] && REPORT=".flow/verify-report.html"
-# The buffer's observations[].content paths are RELATIVE TO THE REPORT DIR (e.g. "assets/<slug>.jpg"),
-# the same convention §5a writes and render-report.py reads via --assets-dir. Resolve frame sources
-# against $REPORT_DIR — do NOT build a separate ".../assets" prefix (see the copy block in step 3).
-REPORT_DIR="$(dirname "$REPORT")"
-
-# Feature 1c — the ONE authoritative visual-significance verdict. Prefer the value
-# verify-build stamped into the buffer metadata (do NOT re-derive); fall back to the
-# shared helper only when there is no buffer (verify-build skipped/short-circuited).
-if [ -f "$FINDINGS" ]; then
-  VISSIG=$(jq -r '.metadata.visual_significant // empty' "$FINDINGS" 2>/dev/null)
-fi
-if [ -z "$VISSIG" ]; then
-  if [ -n "${CLAUDE_PLUGIN_ROOT:-}" ]; then VS="${CLAUDE_PLUGIN_ROOT}/skills/verify-build/lib/visual-significance.py"; else VS="plugins/flow/skills/verify-build/lib/visual-significance.py"; fi
-  VISSIG=$(python3 "$VS" --config flow.config.json --plan "$(python3 "${CLAUDE_PLUGIN_ROOT}/skills/flow/lib/record.py" path)" 2>/dev/null | jq -r '.visual_significant // false')
-fi
-
-if [ "$UIS" != "true" ]; then
-  echo "[visual-history] skipped (uiSurface:false) — non-UI project, no visual record."
-elif [ "$VISSIG" = "true" ]; then
-  # FAILURE-OPEN FIX (Feature 1c): a visually-significant change ALWAYS gets a durable
-  # entry — even with no buffer or no machine grounding. This is exactly the change that
-  # most needs the record, so the old "skip when short-circuited / no grounding" path is
-  # removed here. A hand-authored entry (the FB-0025 workaround) becomes the REQUIRED path.
-  echo "[visual-history] REQUIRED (visual_significant=true) — author ONE curated entry (hand-author if the buffer lacks grounding/frames). See the REQUIRED-path note below."
-elif [ ! -f "$FINDINGS" ]; then
-  echo "[visual-history] skipped (no verify-build buffer at $FINDINGS) — verify-build skipped or didn't run this loop."
-else
-  echo "[visual-history] gate open — inspect the buffer for a load-bearing visual decision (next paragraph)."
-fi
-```
-
-If the gate printed a `skipped` line, **stop here — do not author an entry.** If it printed the **`REQUIRED (visual_significant=true)`** line, you MUST author exactly one entry — jump to step 3 and hand-author it per the **REQUIRED-path note** below (do not take the hard-skip in step 2). Otherwise (the plain `gate open` line) proceed normally:
-
-1. **Read the buffer** at `$FINDINGS` (the same structured findings buffer Step 4a reads — shape at `${CLAUDE_PLUGIN_ROOT}/skills/verify-build/lib/findings-schema.json`). The distill source is the buffer's structured fields, **not** the rendered HTML.
-2. **Decide whether a visual decision is load-bearing this run.** A decision earns a durable entry only when it **changed the user's read of a surface** — judge against:
-   - a `criteria[].grounding` entry whose rationale explains a visible/experiential choice this PR made or changed. The grounding `type` enum is the full schema set — `need | design-language | craft-commitment | open-question` — but the **load-bearing trigger is a *decided* rationale: the first three.** An `open-question`-typed grounding is by definition unresolved, so on its own it does **not** earn a durable entry (it belongs in `questions_carried`, not as the entry's grounding); **and**
-   - optionally a **resolved** open question the human settled during Present, carried as `questions_carried` or folded into the grounding. Two routings, distinct meanings: a `this-iteration` question the human **answered with a decision** (e.g. "ship D-1f-A as planned") is a distill source once answered; a `future-planning` question is a forward call to revisit later (e.g. a declared design-language deviation recorded as a follow-up) — also worth carrying, and the correct routing when the question is genuinely "later," not "fix before shipping." **Schema gap (see `roadmap.md` § Next "Resolved-this-iteration open questions"):** the buffer has no explicit *resolved* flag, so distill a `this-iteration` question only after the person has answered it; one that went ahead on its default is a decision in the record, not a settled visual decision.
-
-   **Hard skip (mechanical floor against the per-PR-dump failure mode) — applies ONLY when `visual_significant` is false:** if the buffer carries **no** `grounding` of type `need`/`design-language`/`craft-commitment` tied to a visible change this run — a behavioral-only change, a no-visual-delta refactor, or only `Unknown`/`not_tested` visual criteria — **skip with a reason**: `echo "[visual-history] skipped (no load-bearing visual decision in this run's buffer)"`. This is the common case even on UI projects; the record is **curated, not a per-PR dump** (FB-0042). Do **not** manufacture an entry to fill the doc. **If multiple legitimate decided groundings are present, author ONE entry for the single most load-bearing one** (the decision that most changed the user's read) — do not log several, and do not spread them across runs.
-
-   **REQUIRED-path note (Feature 1c — `visual_significant` is true): the hard skip above does NOT apply.** A visually-significant change always earns exactly one durable entry, because that is precisely the change whose decision-making must not die with the ephemeral report. The old failure-open — §5c skipped when the buffer lacked grounding or when verify-build was spike/short-circuited (FB-0025) — is removed for this case: it skipped most on the changes that need it most. So:
-   - If the buffer carries a decided `grounding`, distill from it as usual (step 3).
-   - If it does **not** (no buffer, a short-circuited verify-build, or only `Unknown`/`not_tested` visual criteria), **hand-author** the entry (the FB-0025 workaround is now the REQUIRED path): supply real `before_after` frames (copy the captured frames per step 3's copy block; if NONE exist because frames were uncapturable, use the labelled CSS/SVG reconstruction fallback) and a `grounding` `statement` you write from the change itself. Set `entry.json`'s `branch` to the current branch (Step 7's dual-deliverable gate looks for a visual-history entry referencing THIS branch). Note in the ship log `[visual-history] hand-authored (visual_significant=true, no machine grounding)` so the provenance is honest.
-   - Keep the **one-entry** discipline regardless of path: ONE entry for the single most load-bearing decision, never a per-PR dump.
-
-3. **Author ONE curated entry** (the curation is your judgment — the helper enforces structure, not selection). Build an `entry.json` (shape documented at the top of `lib/insert-visual-history.py`):
-   - `title` — the decision, not the PR (e.g. "Empty-state for the activity feed"), **no italic/emphasis** (the helper strips it, but author it clean).
-   - `date` (`YYYY-MM-DD`), optional `pr` / `branch`.
-   - `grounding` — `type` + `statement` (the user-need or design-language/craft rationale that changed the read) + optional `decision_test` + `citations` resolved from `flow.config.json.specPath` / `designLanguagePath` (**never** hardcoded doc names — project-agnostic).
-   - `before_after` — **lean asset refs** preferred. **List order IS render order:** the
-     frames appear in the PR body's `## Before / after` section in exactly this order, and
-     nothing normalizes or infers it from the labels — so author before, then after, or the
-     section reads backwards under a heading that reads chronologically. Copy the cited persisted frames out of the ephemeral report's assets dir into a committed, sibling `visual-history-assets/` dir next to `$VHPATH`, then reference them by relative path:
-     ```sh
-     VHDIR="$(dirname "$VHPATH")"; mkdir -p "$VHDIR/visual-history-assets"
-     # Each cited frame's buffer observations[].content is RELATIVE TO THE REPORT DIR ($REPORT_DIR) —
-     # e.g. "assets/<slug>.jpg" — so the SOURCE is "$REPORT_DIR/<content>". Copy by basename into the
-     # committed assets dir. Do NOT prefix an extra "assets/" (e.g. "$REPORT_DIR/assets/<content>"):
-     # <content> already includes it, so that doubles the path to .../assets/assets/<slug> and the
-     # rendered <img> ref points at a missing file (the dogfound image-load bug, fixed v1.8.1):
-     #   for content in <cited observations[].content>; do
-     #     cp "$REPORT_DIR/$content" "$VHDIR/visual-history-assets/$(basename "$content")"   # resized keepers, not raw retina
-     #   done
-     # then set the entry item: {"label":"After","src":"visual-history-assets/<basename>","alt":"..."}
-     ```
-     When no real capture is available (e.g. a no-simulator container), supply an **inline CSS/SVG reconstruction** instead (`{"label":"After","html":"<svg…>","recon":true}`) — the honest, labelled fallback (FB-0042(c)). Never base64-embed (that is the ephemeral report's mechanism; the durable record references assets so git stays healthy).
-   - optional `questions_carried` — open questions the decision leaves for a future session.
-
-4. **Insert** (creates the file from the bundled skeleton on first write — no bootstrap scaffold, so non-UI projects never get an empty doc):
-   ```sh
-   printf '%s' "$ENTRY_JSON" | python3 "${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/insert-visual-history.py" --target "$VHPATH"
-   ```
-   The helper prepends the entry (reverse-chronological), regenerates the anchor-link TOC, and strips any heading emphasis. On a malformed target or invalid entry it fails loudly and writes nothing (your existing record is never corrupted) — fix the input, don't route around it.
-5. **Stage** `$VHPATH` + the copied `visual-history-assets/` frames with the rest of the commit (Step 6). The ephemeral `verifyReportPath` stays **un-committed** (distill-then-discard).
-
-> **Validation status (FB-0016): VALIDATED.** The entry shape was provisional only until a UI-surface cold-run exercised it; the health-tracker (iOS) run did (§5c fired, authored an editorially-sound curated entry, and caught a real `assets/`-path-doubling bug fixed in v1.8.1). Flow's own repo is **`uiSurface: true`** — since v1.24.0, not `false` — so this step is live here too and `dev-docs/visual-history.html` carries real entries. What flow's own entries do *not* exercise is the committed-frame path: every one of them is an inline CSS/SVG reconstruction, so `visual-history-assets/` does not exist in this repo and the `## Before / after` embed degrades to its no-frames branch on every flow ship. That branch is the one dogfooded here; the frame branch is pinned by `evals/run_artifact_handoff_evals.py` over a temp git repo.
-
-### 5d. Capture this PR's frames for the PR body (`captureBackend`, roadmap D7)
-
-The `## Before / after` section is the one place a reviewer is asked to *look* at something. v1.59.0 made it embed committed frames; this step produces them for a PR that has no curated visual-history record to draw on — a gate-1 prototype, or the verify-build walkthrough.
-
-**Optional, and skipping is the normal case.** `captureBackend` is unset by default; so is a UI surface on most PRs. Every skip prints its reason and nothing downstream changes — the section falls back to the visual-history source exactly as in v1.60.0.
-
-**Gated on the SAME authoritative verdict §5c and §7b read**, never a second opinion: `metadata.visual_significant` from the findings buffer, else `lib/visual-significance.py`. A non-visual change gets no frames and no section, because "no frames to show, and here is why" is an explanation for an absence nobody expected.
-
-**Committed under `<dir of visualHistoryPath>/pr-frames/<branch-slug>/`, NOT in `visual-history-assets/`.** §5c calls that record *curated, not a per-PR dump* and enforces a hard skip it describes as a mechanical floor against exactly that failure mode (FB-0042); writing every PR's screenshots there would defeat the one rule that keeps it readable. The per-PR directory also *is* the own-PR guard: another PR's frames are not excluded by a comparison, they are never listed. Budget, measured and accepted: **~20 KB per visual PR**, permanently.
-
-**One artifact, two widths, phone first.** The prototype wins when both exist — it is the surface the human approved, where the walkthrough is a verification report. 390×844 is the phone viewport the review actually happens on; 1280×900 is there because "works at exactly one width" is the defect a reviewer most wants to see and is invisible in a single frame.
-
-```sh
-CF="${CLAUDE_PLUGIN_ROOT}/lib/capture_frames.py"; [ -f "$CF" ] || CF="plugins/flow/lib/capture_frames.py"
-VHPATH=$(jq -r '.visualHistoryPath // "core-docs/visual-history.html"' flow.config.json 2>/dev/null); [ -z "$VHPATH" ] && VHPATH="core-docs/visual-history.html"
-REPORT=$(jq -r '.verifyReportPath // ".flow/verify-report.html"' flow.config.json 2>/dev/null); [ -z "$REPORT" ] && REPORT=".flow/verify-report.html"
 FINDINGS=$(jq -r '.verifyFindingsPath // ".flow/verify-findings.json"' flow.config.json 2>/dev/null); [ -z "$FINDINGS" ] && FINDINGS=".flow/verify-findings.json"
 VISSIG=""; [ -f "$FINDINGS" ] && VISSIG=$(jq -r '.metadata.visual_significant // empty' "$FINDINGS" 2>/dev/null)
 if [ -z "$VISSIG" ]; then
   VS="${CLAUDE_PLUGIN_ROOT}/skills/verify-build/lib/visual-significance.py"; [ -f "$VS" ] || VS="plugins/flow/skills/verify-build/lib/visual-significance.py"
-  # Quoted: an unquoted path from config would split into extra arguments.
   VISSIG=$(python3 "$VS" --config flow.config.json --plan "$(python3 "${CLAUDE_PLUGIN_ROOT}/skills/flow/lib/record.py" path)" 2>/dev/null | jq -r '.visual_significant // false')
 fi
-
-# The capture target. Prototype first; the walkthrough only if there is no prototype.
-#
-# `prototype.html`, NOT `prototype.presented.html`. The presented file is the prototype
-# plus flow's click-to-pin annotation layer, and §8's hand-off has to carry the sentence
-# "The small floating comment dock is flow's, not the design" — a caption apologising
-# for the picture. In the live page that dock earns its pixels because it is clickable;
-# in a still it is pure furniture on top of the one image a phone reader sees, and a
-# reviewer cannot tell it from a floating affordance the design itself proposes.
-# `prototype.html` is also the file `approve` hashes, i.e. literally the thing being
-# approved. The UTF-8 precondition still holds: §8 already requires the agent-authored
-# prototype to declare the charset.
-TARGET=""; LABEL=""
-PROTO=$(ls -1t .flow/prototypes/*/prototype.html 2>/dev/null | head -1)
-if [ -n "$PROTO" ] && [ -f "$PROTO" ]; then TARGET="$PROTO"; LABEL=prototype
-elif [ -f "$REPORT" ]; then TARGET="$REPORT"; LABEL=walkthrough
-fi
-
-# ONE composition of the per-PR directory, shared with the renderer that reads it back.
-# A shell literal here plus a Python constant there is the one contract both halves must
-# agree on, and its divergence would be SILENT — the reader's "committed no captured
-# frames" line is indistinguishable from a correct skip.
-FRAME_DIR=""
-[ -f "$CF" ] && FRAME_DIR=$(python3 "$CF" frames-dir --visual-history "$VHPATH" --branch "$(git branch --show-current)" 2>/dev/null)
-if [ "$VISSIG" != "true" ]; then
-  echo "[pr-frames] skipped (visual_significant=false) — no frames, and no Before/after section."
-elif [ ! -f "$CF" ]; then
-  # DISTINCT from the branch arm below. Collapsing them printed "a detached HEAD reads
-  # as empty" for a missing engine — a confident diagnosis of a condition nobody measured.
-  echo "⚠️ [pr-frames] capture engine not found at $CF, so nothing is captured. The Before/after section falls back to the visual-history record." >&2
-elif [ -z "$TARGET" ]; then
-  echo "[pr-frames] skipped — no prototype and no walkthrough to photograph."
-elif [ -z "$FRAME_DIR" ]; then
-  # A detached HEAD reads as an EMPTY branch name. Pair the fallback with a refusal,
-  # never a default directory: frames in a shared directory are another PR's frames.
-  echo "⚠️ [pr-frames] could not derive a per-PR directory from the branch name (a detached HEAD reads as empty), so nothing is captured — frames must never land in a directory another PR also writes to." >&2
-else
-  python3 "$CF" capture --target "$TARGET" --out-dir "$FRAME_DIR" --label "$LABEL" \
-    && git add "$FRAME_DIR" \
-    || echo "[pr-frames] no frames captured (see the reason above) — the Before/after section falls back to the visual-history record." >&2
-fi
+echo "[picture] visual_significant=$VISSIG · folder: $(python3 "${CLAUDE_PLUGIN_ROOT}/skills/flow/lib/record.py" path 2>/dev/null | sed 's/\.md$//')"
 ```
 
-`git add "$FRAME_DIR"` stages the whole directory, which includes the small `frames.json` the capture engine writes beside the frames. That sidecar carries the page's own `<title>`, and it is committed for one reason: it is what lets the PR body's **alt text** say what the frame shows. A PNG tells a reader nothing, the renderer never sees the HTML (it is ephemeral, and the renderer is deliberately a projection of the commit), and "prototype at phone width" is not a text alternative for someone at the merge gate who cannot see the image. Committing it keeps the projection discipline exactly: the renderer still refuses anything the named sha does not contain.
+`false` means no picture; say so in the ship log and go on. Otherwise take one of the finished change, with whatever browser or simulator this host has:
 
-**Stage them with Step 6's commit.** The PR body pins each frame to the *pushed* HEAD, and the renderer emits a row only for a path `git cat-file -t <sha>:<path>` reports as a blob — so an uncommitted frame is simply absent rather than a broken image. Measured and relied on: a raw URL pinned to a PR-branch SHA that a squash-merge discards **still returns 200**, so these links keep working after the branch is deleted at merge.
+- **Size:** a phone at 390×844 and 3× (1170×2532), or a desktop at 1280×900 and 2× (2560×1800). A lossless PNG, not enlarged. Before and after belong in one picture, side by side.
+- **Place:** the folder the block printed, beside the record. A PNG there doesn't make a review old; anywhere else it is new code. If a profile keeps docs on a page, upload it there, keep the link, and commit no picture.
+- **What it shows:** the state being decided, not an empty first screen. The history entry says why it looks that way.
+
+If this host can't take one, don't draw a stand-in. §7a files it as open.
 
 ## 6. Commit
 
@@ -701,7 +562,7 @@ Co-Authored-By: Claude Opus 4.7 (1M context) <noreply@anthropic.com>
 
 If safety-critical code changed, include `SAFETY` in the commit subject.
 
-**Then bring the record up to date.** Fill its `build`, `verify` and `review` rows with the ones the review's verdict printed, commit that (docs don't make a row old), and ask the record:
+**Then bring the record up to date.** Fill its `build`, `verify` and `review` rows with the ones the review's verdict printed. Set its `Next` line to `waiting for <person>: <what they will decide>`, with the picture's link when there is one (`skills/flow/lib/ask.py picture <file>` prints it once the picture is pushed). Commit that (docs don't make a row old), and ask the record:
 
 ```sh
 RECORD=""   # stays empty unless the record is a page or in this conversation: then, the file you copied its text into
@@ -732,10 +593,10 @@ Push with `-u` if the branch isn't tracking yet.
 > ```sh
 > if [ -n "${CLAUDE_PLUGIN_ROOT:-}" ]; then . "${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/verify-pr-body.sh"; else . "plugins/flow/skills/ship/lib/verify-pr-body.sh"; fi
 > # ... do the write as its OWN checked statement (see the HARD RULE below) ...
-> flow_verify_pr_write "$N" --expect "## Summary" --forbid "🚫 NOT READY TO MERGE" --forbid "{{rendered by" --forbid "{{provenance" --want-draft false \
+> flow_verify_pr_write "$N" --expect "## What you need to decide" --forbid "🚫 NOT READY TO MERGE" --want-draft false \
 >   || { echo "read-back failed — the PR body on GitHub is NOT what you wrote; re-apply + re-verify, do not proceed" >&2; exit 1; }
 > ```
-> `flow_verify_pr_write` re-fetches (with the same projectCards→REST fallback above) and asserts, via `lib/pr-coherence.py`, that every `--expect` substring is present, every `--forbid` substring is absent, the draft state matches `--want-draft`, AND the body↔draft coherence invariant holds. **The marker-prefix forbids are not decoration:** this body carries three renderer slots (`## Before / after`, `## Test plan`, the provenance rows), and an unreplaced marker published to GitHub is a slot whose renderer never ran — visible to a human, invisible to every other gate. They match the marker PREFIXES rather than a bare `{{`, because `--forbid` is a plain substring test and a bare `{{` would also reject a body that legitimately quotes a template. On mismatch it fails loud — **do not report success on an unverified write.** The `exit 1` is load-bearing, not decorative: a bare `|| { echo ...; }` with no exit lets the compound command return 0 regardless of the check's outcome, so the pipeline sails through to hand-off having "reported" the failure without actually stopping for it — the exact silent-no-op class this fix exists to close, one abstraction level up. Every `flow_verify_pr_write` / `flow_assert_pr_coherent` call in this skill must end its failure block in `exit 1` (or a retry-then-`exit 1`), never a log-only echo.
+> `flow_verify_pr_write` re-fetches (with the same projectCards→REST fallback above) and asserts, via `lib/pr-coherence.py`, that every `--expect` substring is present, every `--forbid` substring is absent, the draft state matches `--want-draft`, AND the body↔draft coherence invariant holds. On mismatch it fails loud — **do not report success on an unverified write.** The `exit 1` is load-bearing, not decorative: a bare `|| { echo ...; }` with no exit lets the compound command return 0 regardless of the check's outcome, so the pipeline sails through to hand-off having "reported" the failure without actually stopping for it — the exact silent-no-op class this fix exists to close, one abstraction level up. Every `flow_verify_pr_write` / `flow_assert_pr_coherent` call in this skill must end its failure block in `exit 1` (or a retry-then-`exit 1`), never a log-only echo.
 >
 > **HARD RULE — a gh write is its own checked statement; never pipe it into a filter.** `gh pr edit "$N" --body-file f | tail -1 && gh pr ready "$N"` is forbidden: the pipe makes the pipeline's exit status `tail`'s `0`, masking gh's non-zero, so a failed body write looks like it succeeded and the stale manifest survives (the original silent failure). Run the write, then read back — do not fold the two into one masked pipeline.
 
@@ -744,46 +605,39 @@ The PR base branch is resolved via this fallback chain:
 2. `flow.config.json.defaultBranch`
 3. literal `main`
 
-### 7a. Visual-deliverable gate (Feature 1d — assert BOTH artifacts before marking ready)
+### 7a. Say what the person decides, and check they can see it
 
-Before the draft decision, on a **visually-significant** change (`metadata.visual_significant=true` — the §2c verdict, the same authoritative value §5c reads), assert that **BOTH** visual deliverables exist for THIS run. If either is missing, add a `[visual-deliverable]` entry to the draft manifest so the PR opens as a draft naming the missing artifact — never a silent ready PR with no visual walkthrough.
+```sh
+PB="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/pr-body.py"; [ -f "$PB" ] || PB="plugins/flow/skills/ship/lib/pr-body.py"
+python3 "$PB" path
+```
+
+Write a JSON file to the path that prints, with the Write tool. The PR body and the hand-off message are both rendered from it (§7a.6, §8), and `ship/lib/pr-body.py` lists every field:
+
+- `what`, `because`, `confidence`, `scope`, and `detail`: a markdown file whose `## Summary` says in one or two plain sentences what changed, then why, with the specifics a reviewer needs.
+- `ask`, `recommend` and up to 3 `notes`, only when something besides the merge is theirs to decide. Leave `ask` out otherwise. What is still open comes from triage; don't repeat it.
+- `picture` (`file`, `shows`, and `link` when a profile keeps it on a page) from §5c.
+- `skipped` and `verify`, when the review's `behavior` line says it wasn't needed or couldn't run here.
+
+Then, on a visual change, check that both visual deliverables exist for THIS run: a fresh walkthrough, and a picture good enough to decide on whose link opens after this workspace is gone.
 
 ```sh
 FINDINGS=$(jq -r '.verifyFindingsPath // ".flow/verify-findings.json"' flow.config.json 2>/dev/null); [ -z "$FINDINGS" ] && FINDINGS=".flow/verify-findings.json"
-REPORT=$(jq -r '.verifyReportPath // ".flow/verify-report.html"' flow.config.json 2>/dev/null); [ -z "$REPORT" ] && REPORT=".flow/verify-report.html"
-VHPATH=$(jq -r '.visualHistoryPath // "core-docs/visual-history.html"' flow.config.json 2>/dev/null); [ -z "$VHPATH" ] && VHPATH="core-docs/visual-history.html"
-BRANCH=$(git branch --show-current)
-HEAD_SHA=$(git rev-parse --short HEAD)
-
-VISSIG=""
-[ -f "$FINDINGS" ] && VISSIG=$(jq -r '.metadata.visual_significant // empty' "$FINDINGS" 2>/dev/null)
+VISSIG=""; [ -f "$FINDINGS" ] && VISSIG=$(jq -r '.metadata.visual_significant // empty' "$FINDINGS" 2>/dev/null)
 if [ -z "$VISSIG" ]; then
-  if [ -n "${CLAUDE_PLUGIN_ROOT:-}" ]; then VS="${CLAUDE_PLUGIN_ROOT}/skills/verify-build/lib/visual-significance.py"; else VS="plugins/flow/skills/verify-build/lib/visual-significance.py"; fi
+  VS="${CLAUDE_PLUGIN_ROOT}/skills/verify-build/lib/visual-significance.py"; [ -f "$VS" ] || VS="plugins/flow/skills/verify-build/lib/visual-significance.py"
   VISSIG=$(python3 "$VS" --config flow.config.json --plan "$(python3 "${CLAUDE_PLUGIN_ROOT}/skills/flow/lib/record.py" path)" 2>/dev/null | jq -r '.visual_significant // false')
 fi
-
+PB="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/pr-body.py"; [ -f "$PB" ] || PB="plugins/flow/skills/ship/lib/pr-body.py"
 if [ "$VISSIG" = "true" ]; then
   MISSING=""
-  # (1) The ephemeral walkthrough rendered THIS run: buffer fresh (branch+sha match HEAD)
-  #     AND ≥1 captured screenshot frame.
-  BUF_OK=no
-  if [ -f "$FINDINGS" ]; then
-    BB=$(jq -r '.metadata.branch // ""' "$FINDINGS" 2>/dev/null)
-    BS=$(jq -r '.metadata.head_sha_short // ""' "$FINDINGS" 2>/dev/null)
-    FRAMES=$(jq '[.criteria[]?.observations[]? | select(.type=="screenshot")] | length' "$FINDINGS" 2>/dev/null)
-    if [ "$BB" = "$BRANCH" ] && [ "$BS" = "$HEAD_SHA" ] && [ "${FRAMES:-0}" -ge 1 ]; then BUF_OK=yes; fi
-  fi
-  [ "$BUF_OK" = yes ] || MISSING="$MISSING the rendered walkthrough (a fresh verify-build report for ${BRANCH}@${HEAD_SHA} with ≥1 captured frame at $REPORT);"
-  # (2) A NEW visual-history entry referencing this branch/PR.
-  if ! { [ -f "$VHPATH" ] && grep -qF "$BRANCH" "$VHPATH"; }; then
-    MISSING="$MISSING a visual-history entry referencing $BRANCH in $VHPATH (author it per Step 5c);"
-  fi
-  if [ -n "$MISSING" ]; then
-    echo "⚠️ [visual-deliverable] visually-significant change missing:$MISSING" >&2
-    echo "   → add a [visual-deliverable] entry to the draft manifest; the PR opens as a draft." >&2
-  else
-    echo "[visual-deliverable] OK — fresh walkthrough ($REPORT) + visual-history entry both present."
-  fi
+  HERE="$(git branch --show-current)@$(git rev-parse --short HEAD)"
+  RAN=$(jq -r '"\(.metadata.branch // "")@\(.metadata.head_sha_short // "")"' "$FINDINGS" 2>/dev/null)
+  FRAMES=$(jq '[.criteria[]?.observations[]? | select(.type=="screenshot")] | length' "$FINDINGS" 2>/dev/null)
+  { [ "$RAN" = "$HERE" ] && [ "${FRAMES:-0}" -ge 1 ]; } || MISSING="a verify-build walkthrough of $HERE with at least one frame; "
+  SAID=$(python3 "$PB" picture 2>&1) || MISSING="${MISSING}a picture to decide on ($SAID)"
+  if [ -n "$MISSING" ]; then echo "⚠️ [visual-deliverable] missing: $MISSING" >&2
+  else echo "[visual-deliverable] OK — walkthrough of $HERE, and a picture at $SAID"; fi
 fi
 ```
 
@@ -791,8 +645,8 @@ fi
 
 **The order is fixed, and getting it wrong wastes the attempt.** Step 7 pushed at Step 7's start, *before* this gate runs, and the assertion above compares the buffer's `head_sha_short` against `git rev-parse --short HEAD`. So:
 
-1. **Apply** the resolution — re-run `Skill("flow:verify-build")` to capture frames, and/or author the visual-history entry per Step 5c.
-2. **Commit** the resulting file changes (visual-history entry, any captured assets) as their own commit.
+1. **Apply** the resolution — re-run `Skill("flow:verify-build")` to capture frames, and/or take the picture per Step 5c.
+2. **Commit** the picture as its own commit.
 3. **Push** it, so the PR opens against a remote head that actually contains the resolution.
 4. **Re-run** the producing check against the new `HEAD` (the capture must be stamped with the SHA the PR will carry — re-running before the commit stamps a SHA the commit then invalidates).
 5. **A picture is not a pass.** The assertion above only counts frames. Step 7a.5 asks the review again and reads the fresh result, so a re-run that captures a frame and still fails is an entry there.
@@ -833,38 +687,9 @@ python3 "$TRIAGE" add-entry --kind visual-deliverable \
   --needs re-run \
   --finding-file "<absolute path CALL 1 printed, 1st>" --resolution-file "<absolute path CALL 1 printed, 2nd>" \
   >> "$MANIFEST" || { echo "⚠️ BLOCKER: add-entry failed — the visual-deliverable entry was NOT recorded." >&2; exit 1; }
-``` Because the attempt is recorded, Step 7a.5 classifies it `ask` rather than re-attempting — it becomes a question, not a silent second try. Because the walkthrough is **ephemeral/local (not committed)**, also record its local path in the PR-body handoff (the `## Flow run` table's visual row + the closing line) so the human can open it at the merge gate. **Do NOT hand-compose that line** — a hand-off that names a local path must say where that path can and cannot be opened, and must name no client (whether any given app opens a session-produced HTML file is unmeasured). Render it:
-
-**Serve it first, if this project has a preview adapter — optional, and unset is correct.**
-`previewBackend` is unset by default and that is a fully-supported state: the hand-off then names
-the local file and says where it can be opened, exactly as v1.59.0 does. When it IS configured the
-URL is **additive** — a served preview lives only as long as the process serving it, and the link can outlive that process, so a link can look live and be dead. (Measured on one host, where the
-backend dies on workspace sleep while the registration survives; the emitted line states the
-general property, not that host's policy.) The local line is the floor; the URL is the convenience
-on top.
-
-`flow_serve_preview` stages the artifact into one shared `.flow/preview/` directory, serves it,
-and composes `<url>/<file>` — **one directory because a workspace has ONE preview URL**, and
-pointing it at a second port *keeps* that URL, so publishing twice would silently re-point the
-first link while leaving it looking valid. It sets `PREVIEW_URL`/`PREVIEW_AUDIENCE` only when every
-step succeeded (artifact exists, staged, served, published, one https URL read); on any other path
-it sets nothing and the render below is byte-identical to v1.59.0.
-
-**It is SOURCED, and that is load-bearing.** Shell state does not survive between Bash tool calls,
-so a URL produced in one call cannot be read in the next — sourcing puts the whole sequence inside
-this one block by construction rather than by an instruction three skills have to remember.
-
-```sh
-AH="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/artifact-handoff.py"; [ -f "$AH" ] || AH="plugins/flow/skills/ship/lib/artifact-handoff.py"
-RPT=$(jq -r '.verifyReportPath // ".flow/verify-report.html"' flow.config.json 2>/dev/null); [ -z "$RPT" ] && RPT=.flow/verify-report.html
-SP="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/serve-preview.sh"; [ -f "$SP" ] || SP="plugins/flow/skills/ship/lib/serve-preview.sh"
-# Never let an optional convenience fail a ship: the helper always returns 0 and simply
-# leaves PREVIEW_URL empty when it cannot serve.
-[ -f "$SP" ] && { . "$SP"; flow_serve_preview "$RPT"; } || PREVIEW_URL=""
-python3 "$AH" local-line --kind walkthrough --path "$RPT" \
-  ${PREVIEW_URL:+--url "$PREVIEW_URL"} ${PREVIEW_AUDIENCE:+--audience "$PREVIEW_AUDIENCE"} \
-  || echo "⚠️ [artifact-handoff] renderer absent at $AH — write the hand-off by hand, and state that the file is NOT committed and opens only where this pipeline ran. Name no client." >&2
 ```
+
+Because the attempt is recorded, Step 7a.5 classifies it `ask` rather than re-attempting: it becomes a question, not a silent second try.
 
 ### 7a.5. Manifest triage — a draft PR is a last resort, not a deliverable (FB-0075)
 
@@ -943,360 +768,36 @@ Three classes come back:
 
 ### 7a.6. Create the PR
 
-**Draft decision (mechanical):** the decision reads the triage **`verdict`** — not the raw manifest, not a class, and **not manifest emptiness**. `verdict == READY` → a normal ready PR. Anything else → create the PR as a **draft** (`gh pr create --draft`) with the rendered manifest block pinned at the TOP of the body. (Keying on emptiness is what would let a waived `verify-build` entry flip a non-PASS build to merge-ready; the verdict already encodes every exemption.)
+**Draft decision (mechanical):** the decision reads the triage **`verdict`** — not the raw manifest, not a class, and **not manifest emptiness**. `verdict == READY` → a normal ready PR. Anything else → a **draft** (`gh pr create --draft`). (Keying on emptiness is what would let a waived `verify-build` entry flip a non-PASS build to merge-ready; the verdict already encodes every exemption.) Draft status is the signal the merge gate trusts; a not-ready PR can never *look* ready.
+
+**Render the body. Never write it by hand.** It opens with the decision and the picture. Everything else is one folded block whose summary line is the verdict: the not-ready list, your detail, the test plan, anything waived, the record's step table, which flow ran, and the lessons Step 4c saved.
 
 ```sh
-# Re-resolve — separate shell block, so §7a.5's variables are NOT in scope.
-# ($STATE/$BRANCH expanding empty would silently resolve to a nonexistent state
-# path, drop every recorded waiver, and still exit 0 — the FB-0010 silent-skip class.)
-# READERS use `state-path`, never `init-state`: creating an empty record makes a
-# LOST state look `present`, which re-enables `auto` and defeats invariant 5.
-TRIAGE="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/manifest-triage.py"; [ -f "$TRIAGE" ] || TRIAGE="plugins/flow/skills/ship/lib/manifest-triage.py"
-BRANCH=$(git branch --show-current)
-STATE=$(python3 "$TRIAGE" state-path --branch "$BRANCH")
-MANIFEST=$(python3 "$TRIAGE" manifest-path --branch "$(git branch --show-current)")
-python3 "$TRIAGE" render-manifest --entries-file "$MANIFEST" --state-file "$STATE" --branch "$BRANCH"
+PB="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/pr-body.py"; [ -f "$PB" ] || PB="plugins/flow/skills/ship/lib/pr-body.py"
+# The checks haven't run before the PR exists, so the first body says they are pending. §7a.7 renders it again.
+CI=ci-pending; PR=""; OLD=""       # after §7a.7: its state (pass, ci-failing, ci-pending or ci-unknown), and the PR's link
+RECORD=""   # stays empty unless the record is a page or in this conversation: then, the file you copied its text into
+if [ -n "$PR" ]; then
+  # The live body holds answers given in an earlier session. Rendering without it would ask them again.
+  VPB="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/verify-pr-body.sh"; [ -f "$VPB" ] || VPB="plugins/flow/skills/ship/lib/verify-pr-body.sh"
+  . "$VPB" && flow_fetch_pr_state "${PR##*/}" && OLD="$FLOW_PR_BODY_FILE" || { echo "⚠️ BLOCKER: the live PR body could not be read." >&2; exit 1; }
+fi
+python3 "$PB" body --ci "$CI" ${PR:+--pr "$PR"} ${OLD:+--pr-body "$OLD"} ${RECORD:+--record "$RECORD"} \
+  || { echo "⚠️ BLOCKER: the body was refused (reason above). Fix the input; don't write the body by hand." >&2; exit 1; }
 ```
 
-Draft status is the mechanical signal the human merge gate trusts; the manifest is the human-readable one. A not-ready PR can never *look* ready.
+It prints the file it wrote. It refuses to say "safe to merge" unless triage has nothing open, the review is clean and the checks passed. The test plan keeps the renderer's stamp (§7b checks it), an unchecked box is a real gap, and the version rows report without gating (FB-0107). On a project with nothing to run, the test plan's fallback block is expected.
 
-**LOCAL-ONLY**: `gh pr create --base $BASE_BRANCH` (add `--draft` iff `verdict != READY`; if this PR depends on another open PR its base is *that PR's branch* — see workflow.md § "Stacked PRs") with:
+**LOCAL-ONLY**: `gh pr create --base $BASE_BRANCH --title "<title>" --body-file <the file it printed>` (add `--draft` iff `verdict != READY`; if this PR depends on another open PR its base is *that PR's branch* — see workflow.md § "Stacked PRs"). Keep the title under 50 characters: two lines on a phone. A longer one pushes the picture off the first screen.
 
-> **After the create, read-back-verify (FB-0067).** `gh pr create` is unaffected by the projectCards deprecation, but a create can still land a body you didn't intend (a truncated `--body-file`, a race). Re-fetch and assert before handing off: source the helper and call `flow_verify_pr_write "$N"` — **always with `--forbid "{{rendered by" --forbid "{{provenance"`**, plus `--forbid "🚫 NOT READY TO MERGE" --want-draft false` when `verdict == READY`, or `--expect "🚫 NOT READY TO MERGE" --want-draft true` otherwise. Those two are not optional and not only illustrative: this body carries three renderer slots, a first publish is the likeliest place one survives unreplaced, and a published marker is a renderer that never ran — visible to a human, invisible to every other gate. **Forbid the marker PREFIXES, never a bare `{{`** — `--forbid` is a plain substring match, so a bare `{{` also fails a body that legitimately quotes a Handlebars/Jinja/Vue template, halting hand-off after a *successful* write. **Key on the verdict, not on manifest emptiness** — they diverge exactly in the case this change introduces: waive every non-`verify-build` entry and the manifest file is still non-empty while `verdict` is `READY` and `render-manifest` returns nothing, so an emptiness-keyed assertion would demand a manifest that is correctly absent and wedge Step 7. A mismatch means the body↔draft state on GitHub contradicts the manifest decision — fix it before Step 8, don't hand off a PR you never confirmed.
+> **After the create, read-back-verify (FB-0067).** A create can still land a body you didn't intend. Source the helper and call `flow_verify_pr_write "$N" --expect "## What you need to decide"`, plus `--forbid "🚫 NOT READY TO MERGE" --want-draft false` when `verdict == READY`, or `--expect "🚫 NOT READY TO MERGE" --want-draft true` otherwise. **Key on the verdict, not on manifest emptiness.**
 
-- Short title (under 70 chars).
-- **Harvested-lesson manifest (FB-0102).** If `$FLOW_ROOT/.flow/lesson-manifest.md` exists and is
-  non-empty, inline its contents into the body. It carries its own
-  `<!-- flow:lesson-flush:begin -->` / `<!-- flow:lesson-flush:end -->` markers — **replace the
-  region between them if present, else append**; never add a second marker pair. Place it after
-  `## Flow run`. **This is load-bearing:** the marker is what `/flow:contribute` Step 2 input 3
-  matches with `gh search prs`, so a body that never receives it silently disables cross-repo
-  lesson recovery — the whole reason the flush is not merely a local directory.
-
-- Body — if `verdict != READY`, prepend this block before `## Summary` (render it; see below):
-  **Do NOT hand-author this block — render it** (`lib/manifest-triage.py render-manifest`, Step 7a.6). Hand-authoring is how the engineer shorthand got there, and the renderer is what guarantees each item carries its plain-language triple. Its shape:
-  ```markdown
-  ## 🚫 NOT READY TO MERGE — unresolved blockers
-  <!-- flow:not-ready-manifest -->
-  - [<kind>] <finding> — needs: <secret rotation | design decision | dep vetting | regression fix | re-run | declare + fence | hand-author | human-waive> — candidate resolutions: <...>
-    - **What this means:** <plain language, no jargon — what actually did not pass>
-    - **What I need from you:** <the one decision, answerable in a word>
-    - **What happens then:** <ONLY when it differs from the default stated in the trailer>
-  > **What happens when you answer:** <the default, stated once> ...
-  <!-- /flow:not-ready-manifest -->
-  ```
-  (The `— confidence:` field is carried on the manifest *file* line, not rendered here — it is machine metadata, and printing it at the reader is the jargon this block exists to remove. The trailer sits INSIDE the fence so the one line telling the reader they need not edit anything is covered by the byte-preserved region.)
-  The `🚫 NOT READY TO MERGE` sentinel and both `<!-- flow:not-ready-manifest -->` fences are byte-preserved by the renderer, so `lib/pr-coherence.py` and `/flow:doctor` Check 2.10 keep matching (FB-0067 — do not "tidy" them).
-
-- **If anything was waived** (`.waived[]` in the triage output — do not hand-author it from memory), add a `## Waived at ship` section (after `## Test plan`). A waiver is a decision the human made, never a silent delete — and Step 7c re-reads this section to reconstruct waivers when the `/tmp` cache is gone (a cross-session or fresh-host reconcile), so it is the durable record, not decoration:
-  ```markdown
-  ## Waived at ship
-  - [<kind>] <finding, verbatim — the exact text the waiver was given for> — waived by you (<fixed anyway | shipped as-is>)
-  ```
-  A `verify-build` waiver is recorded here **and the PR stays a draft** — Step 2's no-merge-ready-on-a-non-PASS-build rule takes no carve-out.
-- Then:
-  ```markdown
-  ## Summary
-  **Scope:** <docs-only | new feature | bugfix | refactor | test | chore | mixed>
-
-  <1-2 plain-language, non-technical sentences: what changed, understandable at a
-  glance by someone who has not seen the diff. No internal codenames (FB-XXXX, PR
-  letters), no jargon. This is an ADDITIVE opener — it does not replace the detail below.>
-
-  - <why this exists + the specifics a reviewer needs — KEEP these; the plain-language
-    line is a new top layer, not a substitute. Never trim detail just because the opener exists.>
-
-  ## Before / after
-  {{rendered by lib/artifact-handoff.py frames — see "Render the `## Before / after` section" below; paste its stdout here verbatim, replacing this line}}
-
-  ## Test plan
-  {{rendered by lib/render-test-plan.py — see "Render the Test plan" below; paste its stdout here verbatim, replacing this line}}
-
-  ## Flow run
-  Each loop step — ran or skipped (mode-dependent) — and any significant
-  decision or finding it produced. `✓` = ran, `—` = nothing notable; resolve
-  every `<...>` placeholder (pick one side of an `a / b`) before publishing.
-
-  | Step | Status | Notable |
-  |---|---|---|
-  | Clarify | ✓ | — |
-  | Plan + /flow:critique-plan | ✓ | <critic findings that changed the plan / —> |
-  | Execute | ✓ | <load-bearing impl decisions / —> |
-  | Preflight | ✓ | green / <what ran> |
-  | /simplify | <✓ / skipped (spike·tiny)> | <what collapsed / —> |
-  | /flow:review | ✓ | <its verdict: which lenses ran and what they found or `clean`; which were not needed, and why; what is still open → draft> |
-  | Manifest triage (§7a.5) | <✓ / n/a (nothing on the manifest)> | <N entries: A auto-resolved, B decisions surfaced at hand-off, C need you outside the session / —> |
-  | Visual deliverable (§7a) | <✓ / n/a (not visually significant)> | <both present / draft: missing <walkthrough · visual-history entry> (the hand-off block below names the file) / —> |
-  | Doc synthesis | ✓ | <docs updated> |
-  | Visual history (§5c) | <✓ / skipped (reason)> | <curated entry: "<decision>" / hand-authored (visual_significant) / skipped (uiSurface:false · no load-bearing visual decision) / —> |
-
-  ### Which flow version ran this pipeline
-
-  | Surface | Came from | What that means |
-  |---|---|---|
-  | Flow version that ran this pipeline | {{provenance}} | {{provenance}} |
-  | Latest released version available to this machine | {{provenance}} | {{provenance}} |
-  | Helper scripts — which copy ran | {{provenance}} | {{provenance}} |
-  | Scripts Claude Code ran for itself | {{provenance}} | {{provenance}} |
-
-  {{provenance-footnote-and-callout}}
-
-  <!-- WALKTHROUGH HAND-OFF. Keep the line below only if §7a routed a
-       [visual-deliverable] draft, i.e. there IS a local walkthrough to open.
-       Otherwise delete this comment AND the line — never publish a {{…}} marker,
-       and never hand-compose the line (it must state where the file
-       can and cannot be opened while naming no client, and it is a rendered string,
-       not a sentence to compose). -->
-  {{rendered by lib/artifact-handoff.py local-line --kind walkthrough — paste its stdout here, or delete this line}}
-
-  If a not-ready blockers block is present above, this PR is a **draft** — the table's reviewer rows name the unresolved `[decision-required]` finding(s); resolve them per the manifest, not here.
-  <!-- Never write the literal 🚫 sentinel in this sentence. `pr-coherence.py::has_manifest`
-       substring-matches it (inline backticks do not exempt it), so on a READY PR the
-       explanatory line alone trips the §7b coherence gate and halts a clean ship. --> For a `[visual-deliverable]` draft, see the walkthrough hand-off block above — it names the file and why you may not be able to open it. Deferred follow-ups: see `### Follow-ups` in this PR's history entry.
-
-  🤖 Generated with [Claude Code](https://claude.com/claude-code)
-  ```
-
-  **Render the `## Before / after` section — do NOT hand-author it.** The
-  committed before/after frames belong IN the PR body: a merge gate that asks a
-  human to look at a picture, then hands them a page that shows the HTML file's
-  source, has not asked them to look at anything. But a hand-composed image URL
-  that is subtly wrong renders as a **broken image**, which is worse than
-  today's honest absence, and nothing downstream would catch it.
-
-  So the section is a projection of the **commit**, not of this session: the
-  renderer reads the committed `visualHistoryPath` record, requires the newest
-  entry's branch to be this one, and emits a row only for a frame that is
-  actually tracked at HEAD. It emits `raw.githubusercontent.com` images **only**
-  for a confirmed-public repo (measured: an unauthenticated raw fetch of a
-  private blob returns 404, against 200 for a public one), and `/blob/` links —
-  which an authorised viewer can open anywhere — in every other case, including
-  when `gh` cannot tell it. "No frames, and here is why" is a correct, common
-  output; a recon-only entry and a legitimately-skipped §5c both land there.
-
-  ```sh
-  AH="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/artifact-handoff.py"; [ -f "$AH" ] || AH="plugins/flow/skills/ship/lib/artifact-handoff.py"
-  VH=$(jq -r '.visualHistoryPath // "core-docs/visual-history.html"' flow.config.json 2>/dev/null)
-  # Pair the fallback with a WARN (general.md item 1). Without it, an empty jq read
-  # made the renderer print the plausible-but-FALSE "there is no visual-history record
-  # at `core-docs/visual-history.html`" into a published PR body, while a real record
-  # sat at the configured path. A wrong reason in the body is worse than no section.
-  if [ -z "$VH" ]; then
-    echo "⚠️ [artifact-handoff] could not read visualHistoryPath from flow.config.json — falling back to core-docs/visual-history.html. If your record lives elsewhere, the section below will say there is no record when there is one." >&2
-    VH=core-docs/visual-history.html
-  fi
-  # WHICH SOURCE. `auto` reads the per-PR frames §5d committed and FALLS BACK to the
-  # curated visual-history entry when there are none; `record` reads only the latter.
-  # Decided by the capture adapter's OWN EXIT CODE, not by grepping a render for image
-  # syntax — an exit code is a signal the engine's author maintains against their own
-  # output, where a grep is one more thing to keep correct (.claude/rules/general.md
-  # item 4, exit-code corollary). A project with no capture adapter keeps v1.60.0's
-  # behaviour exactly.
-  #
-  # `auto` rather than `captures`, and the difference is load-bearing: `check` only says
-  # the TEMPLATE is well-formed, which has nothing to do with whether §5d captured. Every
-  # §5d skip above still reaches this line, so `captures` would have replaced a
-  # consumer's real curated frames with "No frames to show" the moment they configured an
-  # adapter. The fall-through lives in the engine so two shell blocks do not each have to
-  # remember it.
-  SRC=record
-  CF="${CLAUDE_PLUGIN_ROOT}/lib/capture_frames.py"; [ -f "$CF" ] || CF="plugins/flow/lib/capture_frames.py"
-  python3 "$CF" check >/dev/null 2>&1 && SRC=auto
-  # The SHA is the PUSHED HEAD, after Step 6's commit + push — not the branch name
-  # (which 404s the moment the branch is deleted at merge, i.e. exactly when someone
-  # reads the PR back as history) and not `main` (which does not contain the asset yet).
-  #
-  # `--branch` means two different things across the two sources, deliberately and
-  # visibly: on `record` it is MATCHED against the branch recorded in the newest entry;
-  # on `captures` it is the SOURCE OF THE PER-PR DIRECTORY NAME. The engine binds them
-  # to different parameters (`branch_to_match` / `branch_for_dir`) so the collision is
-  # readable where it is used.
-  python3 "$AH" frames --source "$SRC" --visual-history "$VH" --branch "$(git branch --show-current)" --sha "$(git rev-parse HEAD)" \
-    || echo "⚠️ [artifact-handoff] renderer absent at $AH — omit the section rather than hand-composing image URLs; a wrong URL is a broken image in the body." >&2
-  ```
-
-  **OMIT the whole section when the change is not visually significant.** Read the
-  same authoritative verdict §5c and §7a read — `metadata.visual_significant` from the
-  findings buffer, else `lib/visual-significance.py` — and when it is `false`, delete
-  the heading and the placeholder and render nothing. "No frames to show, and here is
-  why" is the right output for a visual change that has no committed frames; on a
-  change with no visual surface at all it is an explanation for an absence nobody
-  expected, published on the majority of PRs. The reason line earns its place only
-  where a reader might have been looking for a picture.
-
-  ```sh
-  VS="${CLAUDE_PLUGIN_ROOT}/skills/verify-build/lib/visual-significance.py"; [ -f "$VS" ] || VS="plugins/flow/skills/verify-build/lib/visual-significance.py"
-  BUF=$(jq -r '.verifyFindingsPath // ".flow/verify-findings.json"' flow.config.json 2>/dev/null); [ -z "$BUF" ] && BUF=.flow/verify-findings.json
-  VISSIG=""
-  [ -f "$BUF" ] && VISSIG=$(jq -r '.metadata.visual_significant // empty' "$BUF" 2>/dev/null)
-  if [ -z "$VISSIG" ]; then
-    VISSIG=$(python3 "$VS" --config flow.config.json --plan "$(python3 "${CLAUDE_PLUGIN_ROOT}/skills/flow/lib/record.py" path)" 2>/dev/null | jq -r '.visual_significant // false')
-  fi
-  echo "[before-after] visual_significant=$VISSIG"
-  ```
-
-  **Placement — the rule is "the first thing the human wants to look at", and the
-  position it implies differs by PR kind.** Here that is the frames, so the section
-  sits directly after `## Summary`: the complaint this answers is scroll cost, and
-  the thing they came to look at must not sit below a 14-row provenance table.
-  `/flow:ship-spike` applies the same rule and lands elsewhere — a spike's
-  deliverable *is* the research question and its answer, so the section goes after
-  `## Recommendation`. One rule, two positions; do not "fix" the difference.
-
-  Paste its stdout verbatim in place of the `{{…}}` line. If the renderer is
-  absent, **delete the placeholder line and the heading** — do not hand-author
-  frames. `pr-coherence.py` parses only the `## Test plan` section and the
-  manifest markers, so adding or omitting this sibling heading does not move its
-  verdict either way (pinned by a paired eval, not by that reading alone).
-
-  **Render the `## Test plan` — do NOT hand-author it.** The Test plan is a
-  non-forgeable projection of the `/flow:verify-build` findings buffer:
-  checkbox state = the buffer's per-criterion `aggregated_verdict`, never your
-  own say-so. A criterion renders `[x]` only when an adversarial fresh-context
-  judge already returned PASS (verify-build Step 6/7). This is the enforcement
-  half of "the human verifies testing was done, then merges" — you cannot show
-  a criterion green without a real PASS in the buffer.
-
-  Run the renderer and paste its stdout verbatim as the `## Test plan` section:
-
-  ```sh
-  BUF=$(jq -r '.verifyFindingsPath // ".flow/verify-findings.json"' flow.config.json 2>/dev/null); [ -z "$BUF" ] && BUF=.flow/verify-findings.json
-  # Resolve the renderer with the same installed-else-checkout fallback every other
-  # helper call in this skill uses. This is load-bearing since FB-0074: an unresolved
-  # renderer used to degrade softly (the agent hand-wrote a Test plan); now Step 7b
-  # asserts provenance, so an unset CLAUDE_PLUGIN_ROOT would hard-fail the ship and
-  # tell the operator to run the command that just failed.
-  if [ -n "${CLAUDE_PLUGIN_ROOT:-}" ] && [ -f "${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/render-test-plan.py" ]; then
-    RTP="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/render-test-plan.py"
-  else
-    RTP="plugins/flow/skills/ship/lib/render-test-plan.py"
-  fi
-  # exit, don't warn-and-continue: Step 7b now hard-fails on a missing stamp, so falling
-  # through here just produces a second, less legible failure further down the pipeline.
-  [ -f "$RTP" ] || { echo "⚠️ [test-plan] renderer not found at $RTP — the Test plan CANNOT be rendered, and Step 7b will refuse to verify a hand-written one. Reinstall the flow plugin, or run from the flow checkout." >&2; exit 1; }
-  # If the review's `behavior` line said it wasn't needed or couldn't run here, pass --skipped "<reason>" so the renderer emits the honest
-  # manual-verification fallback instead of reading a stale/absent buffer:
-  #   python3 "$RTP" "$BUF" --skipped "platform library"
-  # Otherwise (verify-build RAN), let it read the buffer; it self-detects no-buffer + stale
-  # (buffer branch/sha ≠ current HEAD → manual fallback, never a stale render):
-  python3 "$RTP" "$BUF"
-  ```
-
-  **Render the "Which flow version ran this pipeline" rows — do NOT hand-author them (FB-0107).**
-  A `/flow:*` skill invoked from a repo does not execute that repo's working tree: Claude Code
-  resolves the skill from the **installed** plugin. So if the installed version is behind the
-  checkout, the pipeline that just reviewed a change is an older release than the change — and
-  nothing else in the PR says so.
-
-  There are **four** rows rather than one version number, because one run can draw from two
-  versions at once. The rule: **everything Claude Code resolves comes from the installed copy;
-  everything the Bash tool resolves comes from the working tree.** `CLAUDE_PLUGIN_ROOT` is unset
-  in Bash-tool calls and set in `!`-preprocessor blocks, so the same `${CLAUDE_PLUGIN_ROOT}/…`
-  string names different files depending on who expands it. A single version line would be
-  **wrong**, not merely ambiguous — it would report the installed version while fresh helper
-  scripts were in fact executing. Do not compress these back to one row for tidiness; the
-  ambiguity is the thing being removed. (Flow's own dogfooding is where this was measured; see
-  `dev-docs/feedback/FB-0107-*` in the flow repo for that history.)
-
-  ```sh
-  # Same installed-else-checkout fallback every other helper call in this skill uses. The
-  # fallback is not optional: CLAUDE_PLUGIN_ROOT is unset in Bash-tool calls, so a bare
-  # ${CLAUDE_PLUGIN_ROOT} path fails outright in the flow repo itself.
-  if [ -n "${CLAUDE_PLUGIN_ROOT:-}" ] && [ -f "${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/plugin-provenance.py" ]; then
-    PROV="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/plugin-provenance.py"
-  else
-    PROV="plugins/flow/skills/ship/lib/plugin-provenance.py"
-  fi
-  # Warn-and-continue, NOT exit: unlike the Test plan (which Step 7b refuses to verify if
-  # hand-written), a missing provenance reporter must not fail a ship. Losing the report is a
-  # loss of INFORMATION about the run, not a loss of a gate — but it is never silent, because a
-  # blank provenance row would read as "nothing to report" when the truth is "could not tell".
-  # if/else, NOT `[ -f ] && python3` — with `&&` the guard is the LAST command on the
-  # warn-and-continue path, so it exits non-zero and the tool call reports failure right
-  # after prose promising this must never fail a ship.
-  if [ -f "$PROV" ]; then
-    python3 "$PROV" report
-  else
-    echo "⚠️ [provenance] reporter not found at $PROV — the version rows CANNOT be rendered. Replace all four with: 'UNKNOWN | ⚠️ provenance reporter absent; which flow version ran is UNKNOWN'. Reinstall the flow plugin, or run from the flow checkout." >&2
-  fi
-  ```
-
-  Paste its stdout verbatim: the four table rows in place of the `{{provenance}}` rows, and
-  anything after them (a remedy footnote, and a `<!-- flow:provenance -->` block) in place of
-  `{{provenance-footnote-and-callout}}`. That block names surfaces this branch declares that were
-  absent from the installed copy, split by how each one fails: an absent **rule-skill** never
-  loads, so the rules meant to govern the run were simply not applied; an absent **command skill**
-  cannot be invoked at all.
-
-  **This reports; it never gates.** Drift does not route to the draft manifest and does not block
-  a ship. A *stable* reviewer is partly a feature — a ship pipeline with a bug that skips a
-  reviewer should not be the thing running its own ship, and a branch that breaks ship could not
-  ship itself.
-
-  The script always emits a complete, self-describing `## Test plan` block and
-  always exits 0 — paste it as-is. On the fallback path (skip / no buffer /
-  stale / malformed) it renders a `⚠️ No behavioral gate ran (<reason>); manual
-  verification required` block with an unchecked `- [ ] <how to verify>` line —
-  fill that one line in per the change. Do not re-check boxes by hand: an
-  unchecked box is a real, unresolved verification gap. **Flow's own repo is
-  `platform: library`, so verify-build self-skips and this PR takes the
-  fallback path — that is expected, not a coverage gap** (the renderer's own
-  behavior is pinned by `evals/run_render_evals.py`, the consumer-side
-  verification for this surface).
-
-  **Write the `## Summary` for a reader at the merge gate**, top-down. The Scope
-  label + plain-language line are an **additive** top layer — a glanceable first
-  read — **not** a replacement for detail. Adding the easy opener must never
-  reduce what the PR body would otherwise carry: keep every why-bullet and all
-  the specifics a reviewer needs.
-  - **Scope** — the primary category of the change, so a reviewer knows what
-    kind of review it needs: `docs-only`, `new feature`, `bugfix`, `refactor`,
-    `test`, `chore` (build/tooling/deps), or `mixed`. Pick the one that
-    dominates; use `mixed` only when two genuinely co-lead, and name the parts.
-  - **The plain-language line** — what changed, in one or two non-technical
-    sentences a reader can understand at a glance without opening the diff. No
-    internal codenames (FB-XXXX, PR letters), no jargon — this is the first thing
-    the human reads at the gate.
-  - **The why-bullets (retained)** — the existing context/motivation + the
-    specifics. Keep them in full; they carry the detail the plain-language line
-    intentionally omits for readability. Never drop or thin a bullet just because
-    the opener exists — the opener is *in addition to* the detail, not instead of it.
-
-  **Populate the `## Flow run` table from THIS session's loop history** — you
-  have that context at ship time (the same context you used to write the
-  Summary). For each row:
-
-  - **Status** — `✓` if the step ran; `skipped (<reason>)` if it didn't, and
-    always name the reason. The reasons are mode- and config-dependent:
-    - **spike and tiny mode** skip `/simplify` → `skipped (spike)` / `skipped (tiny)`.
-    - `/flow:review` always runs. Copy each lens's result and reason from its verdict; the script worked them out from the diff.
-    - **Visual deliverable (§7a)** is `n/a (not visually significant)` unless the §2c
-      verdict is true; when true, `✓` (both deliverables present) or the draft note
-      naming the missing artifact + the local walkthrough path.
-  - **Notable** — genuine signal only: a plan-critic catch that changed the
-    plan, a load-bearing design/impl decision, a real review finding you
-    fixed or filed, the docs you updated. A
-    routine step with nothing to report gets `—`. **Do not manufacture notes** —
-    an invented "improved error handling" line is worse than an honest `—`.
-
-  Honesty rules for Status, in priority order:
-  1. Never imply a step ran when it didn't, and never imply it was skipped when
-     it ran.
-  2. `skipped — not yet shipped` is reserved for the genuinely-absent case: a step
-     that does not exist in the flow version this project is running (e.g. a
-     reviewer gated behind a later release). Use it only when true; otherwise
-     drop the row entirely rather than marking it `✓`.
-
-  Follow-ups stay canonical in the history entry (Step 3 above); the
-  table's closing line only points at them. The PR is still never merged by
-  Claude (Step 8).
-
-**PR-OPEN**: push the new commits. If `verdict != READY`, ensure the PR is a draft (`gh pr ready --undo <num>` if it was marked ready) and refresh the `🚫 NOT READY TO MERGE` block; if `verdict == READY` (blockers since resolved), remove the block and `gh pr ready <num>` to mark it ready. Key on the verdict, never on manifest emptiness — same reason as §7a.6. Otherwise update the body only if the summary/test plan/Flow-run table needs to reflect the latest scope — and **re-render the `## Test plan` via `lib/render-test-plan.py`** (above), don't hand-edit it, so a re-ship after new commits reflects the fresh buffer (or correctly falls back if HEAD moved past the last verify-build run). **Leave `## Before / after` pinned to the SHA it was rendered at, and never hand-edit it** — its URLs are a record of what the merge gate was shown, so re-pinning them to a later HEAD would rewrite that record; re-render it only if the visual-history entry itself changed this re-ship.
+**PR-OPEN**: push the new commits and render the body again with the same block, `PR` set. If `verdict != READY`, make sure the PR is a draft (`gh pr ready --undo <num>`); if `verdict == READY`, `gh pr ready <num>`. Key on the verdict, never on manifest emptiness.
 
 **Every body/draft write on the PR-OPEN path is read-back-verified (FB-0067).** This path is where the recurring bug bit: the manifest scrub + `gh pr ready` is coupled to a full re-ship, and a masked write left a ready PR carrying the manifest. So each write is its own checked statement, followed by `flow_verify_pr_write` (source the helper per the § "gh resilience" read-back block above):
-- **`verdict == READY` → scrub + ready:** write the manifest-free body, run `gh pr ready <num>` (with the projectCards→`markPullRequestReadyForReview` fallback if it errors), then `flow_verify_pr_write "$N" --forbid "🚫 NOT READY TO MERGE" --forbid "{{rendered by" --forbid "{{provenance" --want-draft false`. The manifest `--forbid` + `--want-draft false` is the exact assertion that would have caught the original silent failure; the two marker-prefix forbids catch an unreplaced renderer slot, which a re-ship re-introduces every time it re-renders the body.
-- **`verdict != READY` → refresh + draft:** write the refreshed block, ensure draft, then `flow_verify_pr_write "$N" --expect "🚫 NOT READY TO MERGE" --forbid "{{rendered by" --forbid "{{provenance" --want-draft true`.
-- **Body-only refresh (manifest unchanged):** after the edit, `flow_verify_pr_write "$N" --expect "<a stable substring you just wrote>" --forbid "{{rendered by" --forbid "{{provenance"` so neither a no-op write nor an unreplaced renderer slot can pass silently.
+- **`verdict == READY` → scrub + ready:** write the manifest-free body, run `gh pr ready <num>` (with the projectCards→`markPullRequestReadyForReview` fallback if it errors), then `flow_verify_pr_write "$N" --forbid "🚫 NOT READY TO MERGE" --want-draft false`, the exact assertion that would have caught the original silent failure.
+- **`verdict != READY` → refresh + draft:** write the refreshed block, ensure draft, then `flow_verify_pr_write "$N" --expect "🚫 NOT READY TO MERGE" --want-draft true`.
+- **Body-only refresh (manifest unchanged):** after the edit, `flow_verify_pr_write "$N" --expect "<a stable substring you just wrote>"` so a no-op write can't pass silently.
 
 ### 7a.7. CI gate — flow never calls a PR "ready" that GitHub would block (FB-0131 corollary 3, FB-0137)
 
@@ -1330,7 +831,7 @@ form, it selects it.
 ```sh
 # SOURCED, not executed — shell state does not cross Bash tool calls, so a verdict
 # produced in one call cannot be read in the next. Sourcing puts the sequence in this
-# fence by construction. Same idiom as `serve-preview.sh` and `verify-pr-body.sh`.
+# fence by construction. Same idiom as `verify-pr-body.sh`.
 CG="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/ci-gate.sh"; [ -f "$CG" ] || CG="plugins/flow/skills/ship/lib/ci-gate.sh"
 if [ ! -f "$CG" ]; then
   # DEGRADE, do not halt. An earlier cut `exit 1`'d here — which fires AFTER §7a.6 has
@@ -1370,10 +871,12 @@ skills, and is the only part that should be.
 
 | `verdict` | `kind` | meaning | what happens |
 |---|---|---|---|
-| `PASS` | *(none)* | every reported check passed — or GitHub reports `CLEAN` with no checks configured | nothing is added; the PR stands as §7a.6 left it |
+| `PASS` | *(none)* | every reported check passed — or GitHub reports `CLEAN` with no checks configured | nothing is added; render the body again (below) |
 | `FAIL` | `ci-failing` | a check is red; **GitHub itself would block the merge** | manifest entry + draft |
 | `UNDECLARED` | `ci-pending` | checks have not finished. **Not failing is not passing** | manifest entry + draft |
 | `UNDECLARED` | `ci-unknown` | no checks reported while GitHub reports the PR blocked, an unclassifiable check state, or `gh` unreachable | manifest entry + draft |
+
+**On `PASS`,** render the body again with §7a.6's block, `CI=pass` and `PR` set, write it to the PR and read it back. The first body said the checks were still running; this one asks for the merge.
 
 **If `FLOW_CI_VERDICT` is not `PASS`, add the entry and re-run the draft decision.** The finding arrives as a
 **file**, like every other producer (Step 2) — never a shell argument, never a heredoc:
@@ -1505,37 +1008,27 @@ The manifest lifecycle above is correct only when `/flow:ship` re-runs end-to-en
 
    The `/tmp` state file is a same-session cache; **the PR body is the durable record** (it travels with the branch, across sessions and hosts). If neither is recoverable, the classifier refuses to emit `auto` — a question is the safe direction.
 1. Recompute the draft manifest from the current gate state (both of §7a.5's first two blocks, and §7a's visual-deliverable check) then **subtract recorded waivers** (step 0). Without the subtraction a recompute re-adds every entry the human just answered, and the manifest can never empty. A waiver is honored **only on an exact `(kind, finding)` fingerprint match** against an entry in this same recompute: an ambiguous or partial match is not subtracted, so an over-greedy body parse can never remove a real blocker. A `verify-build` waiver is never subtracted at all.
-2. Re-render the body (the manifest via `lib/manifest-triage.py render-manifest`, `## Test plan` via `lib/render-test-plan.py`, the `## Flow run` table from this session) and write it as a checked statement.
+2. Render the body again with §7a.6's block, `CI` and `PR` set, and write it as a checked statement. That block reads the live body itself, so step 0's answers carry over.
 3. Reconcile draft state — **keyed on the triage `verdict`, not on manifest emptiness**: `verdict == READY` → scrub + `gh pr ready`; anything else → refresh + ensure draft. Keying on emptiness is how a waived `verify-build` entry could flip a non-PASS build to merge-ready; the verdict already encodes every exemption.
 4. Read-back-verify (`flow_verify_pr_write`) and run **both** §7b asserts — `flow_assert_pr_coherent` *and* `flow_assert_test_plan_provenance` (a reconcile re-renders the Test plan, so its digest changes and must be re-verified).
-5. **If the post-reconcile residual is still non-empty, re-emit the decision list** (`lib/manifest-triage.py render-decisions`). A partial answer — two of four questions — otherwise hands back a refreshed draft with no in-session decision surface, which is strictly weaker than what Step 8 gives for the identical state. Round two gets the same surface as round one.
+5. **If the post-reconcile residual is still non-empty, ask the next one** with Step 8's block. Round two gets the same message as round one.
 
 Invoke it as a scoped `/flow:ship` (state "reconcile the PR body to current gate state — no reviewers/doc-synthesis") so the reconcile is one command and a blocker is never cleared by a silent hand-edit.
 
 ## 8. Hand off
 
-**If the residual manifest is empty:** output the PR URL and a one-line summary of what shipped.
-
-**If it is not empty, LEAD WITH THE DECISIONS — never a bare PR URL (FB-0075).** A draft PR handed back on its own is not a result the user can act on; it costs them a round-trip to ask you to fix it. Render the decision list and put it *first*, above the URL:
+The last message asks for the decision. Never a bare PR URL: it costs the person a round-trip to find out what you want (FB-0075).
 
 ```sh
-# Re-resolve every variable — §7a.5's shell state is long gone by Step 8.
-# `state-path` RESOLVES without creating (see §7a.6), and --body-file lets a
-# previously-waived entry be reconstructed from the live PR body when the /tmp
-# cache is gone — without it, waivers the human already gave re-appear in this list.
-TRIAGE="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/manifest-triage.py"; [ -f "$TRIAGE" ] || TRIAGE="plugins/flow/skills/ship/lib/manifest-triage.py"
-BRANCH=$(git branch --show-current)
-STATE=$(python3 "$TRIAGE" state-path --branch "$BRANCH")
-MANIFEST=$(python3 "$TRIAGE" manifest-path --branch "$(git branch --show-current)")
-BODY_ARG=""
-if [ -n "${N:-}" ]; then
-  if [ -n "${CLAUDE_PLUGIN_ROOT:-}" ]; then . "${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/verify-pr-body.sh"; else . "plugins/flow/skills/ship/lib/verify-pr-body.sh"; fi
-  flow_fetch_pr_state "$N" && BODY_ARG="--body-file $FLOW_PR_BODY_FILE"
-fi
-python3 "$TRIAGE" render-decisions --entries-file "$MANIFEST" --state-file "$STATE" --branch "$BRANCH" $BODY_ARG
+PB="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/pr-body.py"; [ -f "$PB" ] || PB="plugins/flow/skills/ship/lib/pr-body.py"
+CI="<pass, ci-failing, ci-pending or ci-unknown, from §7a.7>"; PR="<the pull request's link>"
+RECORD=""   # stays empty unless the record is a page or in this conversation: then, the file you copied its text into
+python3 "$PB" handoff --ci "$CI" --pr "$PR" ${RECORD:+--record "$RECORD"}
 ```
 
-Each `ask` entry becomes one numbered question carrying: what it means in plain language, the resolution **you drafted**, your recommendation first with its reasoning, what you already tried, and — on every entry except `verify-build` — "waive and ship as-is". Each `blocked` entry goes in a separate "needs you outside this session" list, never phrased as a question and never offered a waiver.
+Send what it prints as it is. It asks one thing: the first open item, or the merge when nothing is open. The rest are listed in the PR, and each answer brings the next question. The picture, and the "Waiting on you" list from the record, are already in it. When the person answers from another chat (an orchestrator), send it there and set `to` in the input.
+
+The record's `Next` line already holds the question (§6), so it stays on every "Waiting on you" list until it's answered. Push a new one only when the question changed: a push starts the checks again.
 
 **When the user answers, resolve it immediately via the Step 7c reconcile fast-path** — apply the answer, record any waiver, recompute, re-render, and `gh pr ready` once the verdict is `READY`. A waiver is honored only on an exact `(kind, finding)` fingerprint match, so the finding text must arrive verbatim — which means it arrives as a **file**, exactly like every other producer (Step 2):
 
@@ -1580,8 +1073,7 @@ If your project has a dev-server skill (e.g., a `/link`-style skill), invoke it 
 | `flow.config.json.sourceFilePatterns` | covers common source/config extensions | the review stage and Step 1c (docs-only early-exit) |
 | `flow.config.json.typecheckCmd` | unset → loud warning, never silent | Step 3 (post-reviewer-fix one-shot re-check) |
 | doc slots (`historyPath`, `feedbackPath`, `changelogPath`, `planPath`, `specPath`, `roadmapPath`) | `dev-docs/<name>` | the Step 5 table; Step 4a (`feedbackPath`); Step 5b (`historyPath`, `changelogPath`). `planPath` locates the folder of feature records beside it |
-| `flow.config.json.verifyFindingsPath` | `.flow/verify-findings.json` | Step 4a (FB candidates) + Step 5c (distill source) + Step 7 (`lib/render-test-plan.py` renders the `## Test plan`) |
-| `flow.config.json.visualHistoryPath` | `core-docs/visual-history.html` | Step 5c (durable visual record; created-on-first-write; gated on `uiSurface` + a load-bearing visual decision) |
+| `flow.config.json.verifyFindingsPath` | `.flow/verify-findings.json` | Step 4a (FB candidates) + Steps 5c and 7a (is it visual?) + Step 7 (`lib/render-test-plan.py` renders the `## Test plan`) |
 | `flow.config.json.lastHarvestedPath` | `~/.claude/plugins/data/flow/contributions/last_harvested.json` | Step 4c (lesson-harvest watermark; only new transcript since last harvest is analyzed) |
 | `flow.config.json.contributionsQueuePath` | `~/.claude/plugins/data/flow/contributions` | Step 4c (enqueue target) + `/flow:contribute` (drain source) |
 | `flow.config.json.flowRepoPath` | unset → `/flow:contribute` disabled | Step 4c (flow-repo nudge) + `/flow:contribute` (run-from guard + PR target) |

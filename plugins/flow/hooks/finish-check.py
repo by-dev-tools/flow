@@ -42,9 +42,10 @@ NEXT = {
 
 # Not waiting on a person: waiting on a machine, or saying there is no blocker. "Waiting on build approval" and
 # "waiting for CI and your review" are waits. /flow:flow ends every merge request with "To change something first,
-# reply with what", and "ready to merge" over failing CI is the claim to send back.
+# reply with what", then lists what else waits on the person. "Ready to merge" over failing CI is the claim to send back.
 NOT_A_WAIT = (
     r"\bto change something first, reply with what\b"
+    r"|\*\*waiting on you:\*\*[ \t]*(?:nothing|not checked|only the question above)[^\n]*"
     r"|\b(?:wait\w*|await\w*)\s+(?:for|on)\s+(?:the\s+)?(?:ci|checks?|builds?|tests?|github|merge queue)"
     r"(?=[ \t]*(?:$|[\n.;:!)]|to (?:finish|pass|complete|run|go|turn)\b))"
     r"|\b(?:no|zero|0|without(?:\s+any)?|not)\s+(?:\w+\s+)?block(?:ers?|ed|ing)\b")
@@ -60,6 +61,8 @@ WAIT = (
 
 def waiting(message):
     text = re.sub(r"```.*?(?:```|\Z)|`[^`\n]*`|https?://\S+", " ", message, flags=re.S)
+    if "Merge it here:" in text:    # the list under it is about other work
+        text = re.sub(r"^\*\*Waiting on you.*", " ", text, flags=re.S | re.M)
     return bool(re.search(WAIT, re.sub(NOT_A_WAIT, " ", text, flags=re.I), re.I))
 
 

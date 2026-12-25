@@ -134,9 +134,9 @@ python3 "${CLAUDE_PLUGIN_ROOT:-plugins/flow}/skills/gate/lib/gate-classify.py" f
   --decision-file .flow/gate-decision.json
 ```
 
-Write the JSON with the **Write tool** (`title`, `recommendation`, `confidence`, `justification`, `originating_session`, `other_threads[]`), never as a shell string — the justification is prose about code and routinely contains backticks.
+Write the JSON with the **Write tool**, never as a shell string: `title`, `recommendation`, `confidence`, `justification`, `originating_session` and `other_threads[]`.
 
-The renderer refuses to format an escalation that is missing the recommendation / confidence / justification triple, and refuses one with **no `originating_session`**. That second refusal is the one people skip: the seat is the single human-facing decision surface **in both directions**. An escalation is not finished when it is presented — it is finished when the human's answer has been **relayed back** to the worker that raised it, from this seat, via the backend's message verb. A human should never have to open N worker workspaces to keep N workstreams moving; that is the attention cost the seat exists to remove, and routing approvals through worker chats reintroduces it in full.
+It prints the ask in the one shape every ask has (section 6 of the loop page, `skills/flow/SKILL.md`), and ends with everything else that waits on them. **Send it as it is.** It refuses an ask with no recommendation, confidence or reason, and one with no `originating_session`: an escalation is finished only when the answer has been **relayed back** to the worker that raised it, from this seat.
 
 When the human answers, relay it back yourself — that is the return leg, and it is a command, not an intention:
 
@@ -152,7 +152,7 @@ The approval authority stays with the human. The *interaction surface* stays her
 
 ## 5. One decision at a time
 
-Surface the single most pressing item, plus **one line** naming the other live threads and their state. Never a flat dump of unrelated asks demanding simultaneous attention; never silence about parallel threads either. Lead with the decision; let the human pull detail by asking.
+Ask the most pressing one. `other_threads` names the other live work in one line, and the list at the end of the message holds the other decisions. Never several asks at once, and never silence about the rest.
 
 ## What this skill will not do
 
