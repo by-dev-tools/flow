@@ -10,7 +10,7 @@ Can't add files to the repo, at work for example? Don't use this guide. Install 
 
 After bootstrap, your project has:
 
-- The flow plugin installed (`/flow:*` skills available in Claude Code sessions: `ship`, `staff-review`, `security-review`, `accessibility-review`, `ship-spike`, `workflow-help`, `audit-plan`, `audit-completion`, `critique-plan`, `log-disagreement`).
+- The flow plugin installed (`/flow:*` skills available in Claude Code sessions: `ship`, `review`, `review-brief`, `ship-spike`, `workflow-help`, `audit-plan`, `audit-completion`, `critique-plan`, `log-disagreement`).
 - A `flow.config.json` declaring your project's paths + commands + conventions.
 - `core-docs/` with 5 scaffolded docs (spec, plan, roadmap, history, feedback).
 - `.claude/` with project-shaped safety rule, opt-in hooks for sensitive-file blocking, and (for UI stacks) a `link` skill for the dev server.
@@ -42,7 +42,7 @@ Two checks. **Both must pass** — silent failure on either is a real consumer f
 
 ```
 /plugin marketplace list | grep -E '^flow($|[[:space:]])'   # must return a line — word-anchored so a sibling marketplace like 'flow-experimental' doesn't false-positive
-/help | grep -E '/flow:(ship|staff-review|workflow-help)'   # must return matches
+/help | grep -E '/flow:(ship|review|workflow-help)'   # must return matches
 ```
 
 The `^flow` anchor assumes `/plugin marketplace list` outputs the marketplace name at column 0 (no leading bullet, indent, or status glyph). This matches Claude Code's current output format. If a future Claude Code version prefixes lines (e.g., `* flow`, `  flow`), adjust to `grep -E '(^|\s)flow($|[[:space:]])'`.
@@ -154,11 +154,11 @@ Open `CLAUDE.md`, `README.md`, `flow.config.json`, `.claude/rules/safety.md` and
 | `{{INSTALL_STEPS}}` | `npm install && npm run dev` |
 
 In `flow.config.json`: remove the `$comment-*` keys (they're docs for the bootstrap reader) and verify each slot value matches your project's reality:
-- `typecheckCmd` matches your `package.json` `scripts.typecheck` (or `tsc --noEmit` if no script). **Trust model:** this slot is shell-executed by `/flow:ship` and `/flow:staff-review` (via `sh -c`), at the same trust level as `package.json` `scripts` or pre-commit hooks. Treat your committed `flow.config.json` with the same care.
+- `typecheckCmd` matches your `package.json` `scripts.typecheck` (or `tsc --noEmit` if no script). **Trust model:** this slot is shell-executed by `/flow:ship` and `/flow:ship-spike` (via `sh -c`), at the same trust level as `package.json` `scripts` or pre-commit hooks. Treat your committed `flow.config.json` with the same care.
 - `preflightCmd` (optional but recommended) names a composite check — typecheck + lint + fast tests — that `/flow:ship` runs at Step 1c BEFORE invoking reviewers. On non-zero exit, the skill enters a bounded-retry loop (N≤3 total invocations, with diff-hash oscillation detection) to fix the failure and re-run. The loop only fires on this externally-verifiable exit signal; reviewer outputs at Step 2 are deliberately single-pass. Same trust model as `typecheckCmd`. Examples: `npm run preflight`, `npm run typecheck && npm run lint && npm test -- --bail`. Tip: point this at a FAST subset (typecheck + lint + critical tests); leave the full suite to CI. A 5-minute preflight × 3 retries = 15 minutes worst case.
 - `defaultBranch` matches your repo's primary branch.
 - Doc paths point to where you actually put `core-docs/`.
-- `uiSurface: false` if your project has no UI (set explicitly so `/flow:accessibility-review` skips early).
+- `uiSurface: false` if your project has no UI (set explicitly so `/flow:review` runs no accessibility or design check).
 
 In `.claude/rules/safety.md`: update the `paths:` frontmatter to match your project's actual safety-critical paths, and replace the commented-out example list with your real surfaces.
 
@@ -245,7 +245,7 @@ Flow's own repo (`by-dev-tools/flow`) and `by-dev-tools/md-manager` both use a G
 - **`/flow:*` skills missing from `/help`.** Check `~/.claude/settings.json` `enabledPlugins` has `"flow@flow": true`. Run `/plugin marketplace update flow && /plugin install flow@flow`.
 - **`flow.config.json` slot values not visible in `/flow:workflow-help`.** JSON parse error somewhere. Run `jq -e . flow.config.json` — if it errors, the slot reads in skill bodies will silently fall back to defaults.
 - **Preflight fails on a stack-specific gate** (e.g. `cargo` not installed for tauri overlay). The preflight runner skips with a loud warning, exit code 0. Install the missing tool, then re-run.
-- **`/flow:staff-review` produces empty findings.** That's valid (push-further lens explicitly preserves "Nothing to push" output). If multiple lenses produce nothing on a non-trivial diff, the lens prompts may need tuning for your project's idioms — file a feedback entry.
+- **`/flow:review` says a lens isn't needed and you think it is.** Its line names the fact that decided it, such as a file pattern in `flow.config.json`. Fix the pattern, or run `/flow:review <lens>` to add it for this change.
 - **`gh pr merge --auto` errors with `Auto merge is not allowed for this repository (enablePullRequestAutoMerge)`.** Repo-level prereq for the merge queue; see "Optional — GitHub merge queue" above. Enable with `gh api -X PATCH /repos/<owner>/<repo> -f allow_auto_merge=true`.
 
 Open issues + improvements: https://github.com/by-dev-tools/flow/issues

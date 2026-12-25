@@ -59,7 +59,8 @@ BOXLIKE = re.compile(rf"{MARK}(?:\[(?:\s*|\s*\S\s*)\](?!\()|☐)")
 # A LOW rating anywhere in the plan, then what else reads as one in the list of assumptions.
 LOW = re.compile(r"\b[Cc]onfidence\W{1,6}(?i:low)\b|\*\*LOW\*\*")
 LOW_HERE = re.compile(r"\bLOW\b(?!-)|\*\*Low\*\*|\*\*low\*\*|^[\s>]*(?:[-*+]|\d+[.)])\s+[Ll]ow\b(?!-)|^[\s>]*[Ll]ow\s*[·|]|\|\s*[Ll]ow\s*\|")
-DOC_FILES = (".md", ".html", ".png", ".jpg")   # in a docs slot, only these are docs
+PICTURES = ("visual-history-assets", "pr-frames")       # beside the visual history page
+LESSONS = ".flow-lessons"
 
 
 def warn(msg):
@@ -109,6 +110,12 @@ def record_dir(cfg):
         raw = DEFAULT_PLAN
     raw = posixpath.normpath(raw)       # `./docs/plan.md`: git prints paths without the `./`
     return raw[:-3] if raw.endswith(".md") else raw
+
+
+def mode(text):
+    """`spike`, `tiny` or `feature`. A plan that names two modes, or none, gets `feature`, which excuses nothing."""
+    said = {m.lower() for m in re.findall(r"^[\s>*-]*\*\*Mode:\*\*\s*`?(\w+)", text, re.M)}
+    return said.pop() if len(said) == 1 else "feature"
 
 
 def slug(branch):
@@ -264,21 +271,31 @@ def open_assumptions(plan, problems):
 
 @lru_cache(maxsize=None)
 def untracked():
-    return git("ls-files", "--others", "--exclude-standard")
+    return git("ls-files", "-z", "--others", "--exclude-standard")
 
 
 @lru_cache(maxsize=None)
 def differing(commit):
     """Every file that differs between `commit` and the working tree, or None when git can't say."""
-    diff = git("diff", "--name-only", "--no-renames", "--ignore-submodules=dirty", commit, "--") if re.fullmatch(r"[0-9a-f]{7,40}", commit) else None
+    diff = git("diff", "-z", "--name-only", "--no-renames", "--ignore-submodules=dirty", commit, "--") if re.fullmatch(r"[0-9a-f]{7,40}", commit) else None
     new = untracked()
-    return None if diff is None or new is None else (diff + new).splitlines()
+    return None if diff is None or new is None else [f for f in (diff + new).split("\0") if f]
+
+
+def is_doc(f, skip):
+    """What flow itself writes after its reviews: text in the docs slots, the visual history page, the pictures beside it, and
+    saved lessons. Anything else in those folders, such as a web page or a script, is part of the build."""
+    if posixpath.dirname(f) == LESSONS:
+        return f.endswith(".json")
+    slots = [s for s in skip if f == s or f.startswith(s + "/")]
+    return bool(slots) and (f.endswith(".md") or f in skip and f.endswith(".html") or
+                            f.endswith((".png", ".jpg")) and any(posixpath.basename(s) in PICTURES for s in slots))
 
 
 def changed_since(commit, skip):
     """The same, docs aside: writing the record or the history entry doesn't make a review old."""
     files = differing(commit)
-    return files and [f for f in files if not (f.endswith(DOC_FILES) and any(f == s or f.startswith(s + "/") for s in skip))]
+    return files and [f for f in files if not is_doc(f, skip)]
 
 
 def approvals(body, problems):
@@ -321,7 +338,7 @@ def check(text, gate, skip=()):
         problems.append("no `## Plan (revision N)` section")
     listed = open_assumptions(plan, problems)
     open_assumptions(parts.get("open questions", []), problems)
-    if revision is not None and not re.search(r"^\*\*Mode:\*\*\s*(tiny|spike)\b", "\n".join(plan), re.M):
+    if revision is not None and mode("\n".join(plan)) not in ("tiny", "spike"):
         if not ticks:
             problems.append("the plan has no \"Done means\" checkboxes")
         if not listed:
@@ -363,14 +380,20 @@ def check(text, gate, skip=()):
     return problems
 
 
-def cmd_check(args):
-    cfg = config()
-    skip = {record_dir(cfg)} | {posixpath.normpath(str(cfg.get(s) or default)) for s, default in DOC_SLOTS.items()}
+def doc_places(cfg, docs_dir=None):
+    """Where docs live. A change there never makes a review old."""
+    places = {s: posixpath.normpath(str(cfg.get(s) or default)) for s, default in DOC_SLOTS.items()}
+    skip = {record_dir(cfg)} | {p for s, p in places.items() if s == "visualHistoryPath" or not p.endswith(".html")}
     # The screenshots ship commits after its reviews sit beside the visual history page.
-    pictures = posixpath.dirname(posixpath.normpath(str(cfg.get("visualHistoryPath") or DOC_SLOTS["visualHistoryPath"])))
-    skip |= {posixpath.join(pictures, d) for d in ("visual-history-assets", "pr-frames")}
-    if args.docs_dir:
-        skip.add(os.path.relpath(os.path.realpath(args.docs_dir), str(root())))
+    pictures = posixpath.dirname(places["visualHistoryPath"])
+    skip |= {posixpath.join(pictures, d) for d in PICTURES}
+    if docs_dir:
+        skip.add(os.path.relpath(os.path.realpath(docs_dir), str(root())))
+    return skip
+
+
+def cmd_check(args):
+    skip = doc_places(config(), args.docs_dir)
     name = args.file or record_path(args)
     if name is None:
         return 2

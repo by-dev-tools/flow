@@ -4,8 +4,7 @@
 // Execute and /simplify) and again after /simplify applies any fixes.
 //
 // Per the flow workflow contract: preflight must be green before any
-// reviewer (simplify, staff-review, security-review, accessibility-
-// review) runs. Reviewers waste judgment on mechanical bugs a script
+// reviewer (/simplify, /flow:review) runs. Reviewers waste judgment on mechanical bugs a script
 // catches in milliseconds.
 //
 // Convention: print a loud ⚠️ warning for any unset config slot;

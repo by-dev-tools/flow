@@ -91,11 +91,11 @@ Each step is a list of passes. The profile can add, replace or remove one; other
 | Step | Passes | Green when | Flow skill |
 |---|---|---|---|
 | prototype | `design` | it shows the empty, loading, error and focus states, and a fresh reader found nothing that must change | `/flow:prototype` |
-| plan | `fresh read` | goal, scope and checkable "Done means" lines; a reader who didn't write it found no gap | `/flow:autoplan`, or `/flow:critique-plan` and `/flow:audit-plan` |
+| plan | `fresh read` | goal, scope and checkable "Done means" lines; a reader who didn't write it found no gap | `/flow:review-brief`, or `/flow:autoplan` after an approved prototype |
 | approval | the person | their words are quoted for this revision | |
 | build | `tests` | every "Done means" line is implemented on a branch, and the repo's tests pass | |
 | verify | `behavior` | each "Done means" line was exercised | `/flow:verify-build` |
-| review | `correctness`, `security`, `accessibility`, `design`, `coverage`, `plan match` | each was read with fresh eyes; findings are fixed or listed. `design`: what people see matches the approved design. `coverage`: nothing was built that no "Done means" line names. | `/flow:staff-review`, then `/flow:ship` |
+| review | `correctness`, `security`, `accessibility`, `design`, `coverage`, `plan match` | each was read with fresh eyes; findings are fixed or listed. `design`: what people see matches the approved design. `coverage`: nothing was built that no "Done means" line names. | `/flow:review`, then `/flow:ship` |
 | merge | the person | you ask. They merge. You never do. | |
 
 **Every pass leaves one row:** the result (`pass`, `fail`, `unknown` or `not needed`), the commit it covers, and the evidence.

@@ -206,8 +206,10 @@ def main() -> int:
     bare = _lint_module()._bare
     ship_calls = {bare(c["target"]) for c in table["calls"] if c["caller"] == "ship"}
     expect("ship still CALLS its reviewers rather than describing them",
-           0 if {"security-review", "accessibility-review", "verify-build"} <= ship_calls else 1, 0,
+           0 if "review" in ship_calls else 1, 0,
            f"fenced Skill() calls in ship: {sorted(ship_calls)}")
+    spike_calls = {bare(c["target"]) for c in table["calls"] if c["caller"] == "ship-spike"}
+    expect("and so does ship-spike", 0 if "review" in spike_calls else 1, 0, f"{sorted(spike_calls)}")
 
     # retro is model-invocable. The guard is its §2 gate (refuses unmerged PRs), pinned here and in
     # run_merge_status_evals; a WHEN clause replaces the flag, so pin that too, positively.

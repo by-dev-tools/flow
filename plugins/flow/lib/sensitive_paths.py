@@ -79,7 +79,7 @@ PREFIX = "[sensitive-paths]"
 # project-agnostic* — the universal one-way-door / exploitable / silently-failing
 # classes §4.8 names. A project's OWN gate machinery is project-shaped knowledge
 # and belongs in its `flow.config.json`, not here: flow's own repo adds
-# ship/manifest-triage/skip-audit/verify-build/pr-coherence that way. Hardcoding
+# ship/manifest-triage/review/verify-build/pr-coherence that way. Hardcoding
 # flow's filenames here would make the plugin's gate policy assume it was running
 # on flow, which is exactly the bar the adapter design exists to hold.
 DEFAULT_SENSITIVE_PATHS = [

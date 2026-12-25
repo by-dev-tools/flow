@@ -12,8 +12,5 @@ Gap: the brief explicitly declines to push past the literal request, but "whose 
 Why it matters: an accidental-deletion recovery feature that's easy to miss defeats its own purpose; a user who misses the window once learns not to trust delete at all.
 Suggested: extend the window or replace the timed disappearance with a dismissible toast, and consider whether the delete action itself should feel reversible-by-default rather than requiring the user to catch a 5-second link.
 
-PUSH-FURTHER (quality, not scope)
-Nothing to push — surface at ceiling for its scope.
-
 ---
 If a finding is wrong, just say so. Your pushback will be logged for prompt tuning.

@@ -22,15 +22,12 @@ The workflow is a progression of skills held together by two human gates — one
 | **Gate 1 · you approve the plan — or the prototype** | Nothing is built until you do. On UI work the thing you approve is the **prototype**, and the technical plan is written afterward against the design you signed off. Exactly one gate here either way. A low-confidence assumption forces a question first. |
 | **Execute** | Claude builds against the checkboxes, runs preflight (typecheck / build / test), and commits per phase. Pauses only if preflight is red. |
 | ↳ `/simplify` | Cold-reads the diff for duplication, dead code, and footguns; fixes in place. *(Built into Claude Code.)* |
-| ↳ `/flow:staff-review` | Four reviewers in parallel — engineer, UX, design-engineer, and a "push further" lens — triage findings and fix what's cheap. |
+| ↳ `/flow:review` | The one review of the finished change. A script picks what to check from the diff — tests, bugs, security, accessibility, design, behavior, coverage, plan match, and anything your profile adds — and fresh readers run it side by side. A check with nothing to show for it never counts as passed. A layout or flow change nobody approved comes to you as a question with a picture. |
 | **Present** | Claude confirms the work is genuinely done, fixes what isn't, and goes on to ship. It stops only for the [five reasons on the loop page](plugins/flow/skills/flow/SKILL.md). Your feedback loops back through the sequence. |
 | ↳ `/flow:audit-completion` | Vets "done / fixed / ready" claims for false-verification — a passing build is not a verified behavior. |
-| ↳ `/flow:ship` | Opens the PR after a final pass; updates the project docs; commits and pushes. **Never merges.** Runs its final-pass checks first: |
-| ↳ `/flow:security-review` | XSS, secrets, unsafe URLs, path traversal, dependency and persistence risk. Skips doc-only diffs. |
-| ↳ `/flow:accessibility-review` | WCAG 2.1 AA audit. Skips non-UI diffs. |
+| ↳ `/flow:ship` | Opens the PR after a final pass; updates the project docs; commits and pushes. **Never merges.** Reviews anything that changed since the last review first. Two of the review's checks can also run alone: |
 | ↳ `/flow:verify-build` | Runs the built artifact, adversarially tested against the plan's criteria. A failure keeps the PR a draft with a `🚫 NOT READY TO MERGE` manifest — and it is the one blocker you cannot waive to ready. On a visually-significant change, captured frames are required — zero frames is `Unknown`, never a pass. |
 | ↳ `/flow:audit-coverage` | Flags changed behavior no criterion covers — the gap between "what was tested" and "what changed." Pass a path (`/flow:audit-coverage <prototype>`) to run the same check over an approved prototype's source before any diff exists. If your repo ships **prose as deployed surface** (prompts, skill files, agent definitions), set `behaviorBearingDocPatterns` — a `.md` path never matches `sourceFilePatterns`, so those files are outside the behaviour diff by default, and a run says so rather than passing quietly. |
-| ↳ `/flow:audit-skips` | Audits every stage skip for legitimacy — on the spike path too, which produces the most skips — a skip is trusted only if the diff/config backs it, and a "ran" claim only if its output artifact exists for HEAD. A self-certified short-circuit becomes a decision you answer at hand-off. |
 | **Gate 2 · you merge the PR** | Claude never runs `gh pr merge`. |
 
 So the autonomous path narrows to two touchpoints: **approve the plan (or the prototype) → merge the PR.** The skills fire on their own once the loop is running; `/flow:flow <what you want>` starts it for certain — see [automation boundaries](docs/automation-boundaries.md) for exactly what runs on its own.
@@ -93,7 +90,7 @@ Adoption guides: [new project](docs/bootstrap.md) · [existing project](docs/mig
 
 ## Under the hood
 
-- **2 review agents** (`auditor`, `plan-critic`) + **4 staff-review lenses** (engineer, UX, design-engineer, push-further) + the **D1 `lens-experience` agent** (experience/ambition + push-further-on-quality, reached via `/flow:review-brief`).
+- **2 review agents** (`auditor`, `plan-critic`) + **5 plan-stage lenses** (engineer, UX, design-engineer, experience, push-further), all sent out together by `/flow:review-brief` before anything is built. The finished change is read by `/flow:review`, whose lenses are job files rather than agents.
 - **4 rule-skills** Claude loads by judgment from their descriptions — workflow discipline, plan requirements, doc format, exploration triggers. Model-invoked, not path-activated: a plugin cannot ship `.claude/rules/*.md`, so these raise the floor rather than acting as a gate.
 - **A 39-slot `flow.config.json`** ([schema](plugins/flow/schema/flow.config.schema.json)) so every doc path, command, and branch name is configurable, never hardcoded.
 - **A template directory** (`template/`) with per-stack overlays for web, Swift, and Tauri/Rust/TS — the scaffolding `bootstrap.sh` copies in.
@@ -108,10 +105,10 @@ The canonical reference — every step with its rationale, gate semantics, spike
 | `/flow:flow` | Ask for what you want: a prototype, a plan, a build from your design, or a finished PR. The loop starts where your input stops, keeps one record per branch, and any agent can continue it |
 | `/flow:workflow-help` | "What's the workflow?" — prints the loop + your config |
 | `/flow:doctor` | After bootstrap, or when something feels off |
-| `/flow:ship-spike` | Throwaway exploratory PRs — skips the craft reviews (`/simplify`, staff-review), keeps security, accessibility, the behavioral check, and the skip audit |
+| `/flow:ship-spike` | Throwaway exploratory PRs — skips `/simplify` and the read for bugs, keeps every other check `/flow:review` picks |
 | `/flow:retro` | After you merge — "anything left, or safe to archive?" Takes one PR, a list (`/flow:retro 151 153 154`), or nothing (everything merged since the last retro) and closes the group out in one run: confirms each merge (queue-safe), captures your merge-gate feedback, cleans up each branch, gives one safe-to-archive verdict. Type it, or just ask for a retro |
 | `/flow:log-disagreement` | Fires on its own when you dispute a finding |
-| `/flow:review-brief` | One review pass over a queued document — a design brief before a prototype (D1 Phase 1), or a technical plan before Execute (D1 Phase 3): one extraction fanned to `auditor` + `plan-critic` + `lens-experience`, one triaged verdict. The caller names the artifact and the next step. Wired into the loop at both points |
+| `/flow:review-brief` | One review pass over a queued document — a design brief before a prototype (D1 Phase 1), or a technical plan before Execute (D1 Phase 3): one extraction fanned to seven readers (evidence, scope, approach, UX, design, experience, push-further), one triaged verdict. The caller names the artifact and the next step. Wired into the loop at both points |
 | `/flow:autoplan` | D1 Phase 3 — after prototype approval, writes the technical plan against the approved prototype and gates it by **machine**: criterion quality (deterministic), completeness (coverage union, never passes on silence), conformance + experience. Clean proceeds to Execute; anything unresolved pauses and escalates an answerable question. Prototype-first path only |
 | `/flow:orchestrate` | Boot an orchestrator seat that drives several worker workspaces: re-derive who's live, sweep open branches and PRs, find workers that have gone *silent*, re-address the ping channel, load the gate policy. Ask it for **status** instead of a boot and it prints a derived, phone-sized digest of where everything stands — stored nowhere, so it can't go stale |
 | `/flow:spawn` | Dispatch one worker — admission control, model/effort routing with the reason logged, the brief, and the workspace |

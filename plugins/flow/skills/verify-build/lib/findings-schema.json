@@ -63,7 +63,7 @@
         "visual_signals": {
           "type": "array",
           "items": {"type": "string"},
-          "description": "Human-readable evidence lines behind `visual_significant` (the WHY: which UI/asset files matched, whether an override fired, whether a refactor was excluded). Surfaced in the ship log + the skip-audit. Additive in schema_version 1.0."
+          "description": "Human-readable evidence lines behind `visual_significant` (the WHY: which UI/asset files matched, whether an override fired, whether a refactor was excluded). Surfaced in the ship log and the review's design line. Additive in schema_version 1.0."
         },
         "vacuous_criteria_found": {
           "type": "array",

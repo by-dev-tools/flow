@@ -36,6 +36,7 @@ field rather than an inference from an empty `findings` list.
 """
 from __future__ import annotations
 
+import importlib.util
 import json
 import subprocess
 import sys
@@ -596,6 +597,15 @@ def union_passes(passes: list) -> dict:
 # --------------------------------------------------------------- the gate
 
 
+def _readers():
+    """/flow:review-brief's own list of who reads a plan, from this same copy of flow."""
+    path = Path(__file__).resolve().parents[2] / "review-brief" / "lib" / "readers.py"
+    spec = importlib.util.spec_from_file_location("flow_plan_readers", str(path))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def _why_arm_cannot_pass(arm: dict) -> str | None:
     """Why this arm cannot count as a pass — or None if it genuinely ran.
 
@@ -642,23 +652,32 @@ def _why_arm_cannot_pass(arm: dict) -> str | None:
         )
     reviewers = arm.get("reviewers") or {}
     # An ABSENT roster is not an implicit pass. `if reviewers:` alone made "no record
-    # of the fan-out" indistinguishable from "all three returned" — the same ambiguity
+    # of the fan-out" indistinguishable from "all of them returned" — the same ambiguity
     # this module exists to forbid, and the likeliest way a dead spawn disappears,
     # since a model writes this file and an omitted key is the cheapest omission.
     # The sibling rule one function up already says an arm missing from the list
     # cannot have run; this is that rule applied one level down.
     if name == "C" and not reviewers:
         return (
-            "Arm C reported no reviewer roster. Three dead spawns and three clean "
-            "spawns produce the same zero findings, so an absent record is RED, not "
-            "a pass. → Re-run Arm C and record each reviewer's outcome."
+            "Arm C reported no reviewer roster. A dead spawn and a clean one produce "
+            "the same zero findings, so an absent record is RED, not a pass. → Re-run "
+            "Arm C and record each reviewer's outcome."
+        )
+    # A roster of only the readers someone remembered to write down looks complete.
+    # The list of who should be on it comes from the config, not from this file.
+    absent = _readers().missing(reviewers) if name == "C" else []
+    if absent:
+        return (
+            "Arm C's roster leaves out %s. A reader nobody recorded never read the "
+            "plan, however clean the others are. → Start the missing reader(s) and "
+            "record what each returned." % ", ".join(absent)
         )
     if reviewers:
         missing = sorted(k for k, v in reviewers.items() if v != "returned")
         if missing:
             return (
-                "Arm %s is incomplete: %s did not return (%s). Three dead spawns and "
-                "three clean spawns produce the same zero findings, so a partial "
+                "Arm %s is incomplete: %s did not return (%s). A dead spawn and a "
+                "clean one produce the same zero findings, so a partial "
                 "fan-out is RED, not a pass. → Re-spawn the reviewer(s) that did not "
                 "return; the others need not re-run."
                 % (name, ", ".join(missing), ", ".join("%s=%s" % (k, reviewers[k]) for k in missing))

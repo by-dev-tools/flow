@@ -144,15 +144,16 @@ def _compile(pattern, label, warnings):
         return None
 
 
-def classify(cfg, explicit_base=None):
-    """Return a dict with `verdict` in {docs-only, source-touching, undetermined} + evidence."""
+def classify(cfg, explicit_base=None, files=None):
+    """Return a dict with `verdict` in {docs-only, source-touching, undetermined} + evidence. `files` judges that list
+    instead of the branch's own."""
     warnings: list = []
-    base = resolve_base(cfg, explicit_base)
-    if base is None:
+    base = explicit_base if files is not None else resolve_base(cfg, explicit_base)
+    if files is None and base is None:
         return {"verdict": "undetermined", "base": None, "files": [], "matched": [],
                 "reason": "no base ref resolved (neither origin/<branch> nor <branch> verifies)",
                 "warnings": warnings, "rulers": {}}
-    files = changed_files(base)
+    files = changed_files(base) if files is None else files
     if files is None:
         return {"verdict": "undetermined", "base": base, "files": [], "matched": [],
                 "reason": "a git enumeration command failed", "warnings": warnings, "rulers": {}}

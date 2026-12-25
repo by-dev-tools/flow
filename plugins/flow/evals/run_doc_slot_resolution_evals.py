@@ -135,6 +135,9 @@ check("neg 2", not quiet,
 # Paired with neg 1/neg 2: deleting a prelude satisfies the negatives but fails
 # these, so "satisfy the detector by removing the feature" is not available.
 # --------------------------------------------------------------------------
+# The three cold reviewers had ten of these. /flow:review replaced them, and its script names the docs in each job:
+# run_review_evals.py checks that a slot pointing nowhere is still said out loud there.
+#
 # The PINNED set of doc-slot context preludes. Hand-written on purpose: a derived
 # list cannot detect deletion, because deleting a prelude would shrink the derived
 # list and the check would pass. The `join` assertion below then guarantees the pin
@@ -145,16 +148,6 @@ check("neg 2", not quiet,
 # negative-satisfiable-by-deletion hole this harness exists to close, inside the
 # harness itself. The join is what makes the pin self-maintaining.
 EXPECTED = [
-    ("security-review", "specPath"),
-    ("security-review", "feedbackPath"),
-    ("security-review", "historyPath"),
-    ("accessibility-review", "designLanguagePath"),
-    ("accessibility-review", "feedbackPath"),
-    ("accessibility-review", "historyPath"),
-    ("staff-review", "specPath"),
-    ("staff-review", "designLanguagePath"),
-    ("staff-review", "feedbackPath"),
-    ("staff-review", "historyPath"),
     ("ship-spike", "historyPath"),
 ]
 
@@ -323,7 +316,7 @@ with tempfile.TemporaryDirectory() as d:
 # default start path), potentially deleting files in the working directory.
 # The same value in the printed `ls -r $P` and `grep -rl ... $P` suggestions
 # would be equally dangerous if the model ran them. Ship refuses such values
-# at its doc-gate for historyPath and changelogPath (lines 973-976 of
+# at its doc-gate for historyPath and changelogPath (in
 # ship/SKILL.md), but only from flow.config.json -- profile-derived paths are
 # not covered by that guard. Refusing here covers all callers and all sources.
 #
@@ -358,7 +351,6 @@ with tempfile.TemporaryDirectory() as _d2:
 # --------------------------------------------------------------------------
 FUNCTIONAL = [
     ("verify-build", 'PLAN_ARG=""'),
-    ("audit-skips", 'PLAN_ARG=""'),
     ("ship", 'PLAN_A=""'),
     ("audit-coverage", "no plan at"),
 ]

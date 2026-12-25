@@ -48,7 +48,7 @@ _GUARD_RE = re.compile(
 
 # Guards expected per skill — an exact count, not a floor. A floor (>= 2) lets a future
 # preamble be added WITHOUT a guard and still pass.
-EXPECTED_GUARDS = {"audit-coverage": 2, "audit-skips": 2, "critique-plan": 1}
+EXPECTED_GUARDS = {"audit-coverage": 2, "critique-plan": 1}
 
 # `context: fork` skills that legitimately need NO root anchor, with the reason. An
 # exemption must be explicit — silence is what let this class hide in the first place.
@@ -198,16 +198,6 @@ def main() -> int:
           "ROOT-UNRESOLVED` is NOT the skip case" in cov or
           "ROOT-UNRESOLVED** is NOT the skip case" in cov,
           "the skill must tell the agent not to emit the SKIPPED line on an unresolved root")
-
-    skips = (SKILLS / "audit-skips" / "SKILL.md").read_text(encoding="utf-8")
-    check("audit-skips prose: root_error routed like engine_error",
-          "root_error" in skips and "not a clean pass" in skips,
-          "root_error must route to the draft manifest, never a silent proceed")
-
-    ship = (SKILLS / "ship" / "SKILL.md").read_text(encoding="utf-8")
-    check("ship Step 2a: routes root_error to decision-required",
-          "root_error" in ship and "decision-required" in ship,
-          "ship must treat an unresolved-root audit as decision-required, never a clean pass")
 
     print()
     if _failures:

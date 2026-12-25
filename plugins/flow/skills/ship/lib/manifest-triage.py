@@ -16,8 +16,7 @@ routing everything to draft.
     class `auto`    -- a resolution is prescribed and has not been attempted yet.
                        Only `visual-deliverable` qualifies: every other producer
                        already makes its own bounded attempt before it writes an
-                       entry (rigor re-runs at 1.0a per #81, skip-audit re-runs
-                       at 2a, verify-build spends FB-0012's bounded retry), or is
+                       entry (the review stage makes up to three rounds), or is
                        doctrinally barred from one (coverage must not self-declare
                        a criterion).
     class `ask`     -- a decision the human can answer now. The agent drafts the
@@ -180,13 +179,6 @@ CHECK_ONLY = frozenset({"verify-build", "toolchain", "ci-failing", "ci-pending",
 #   needs_you   -- the one decision, phrased so it is answerable in a word.
 #   then        -- what the agent does with the answer.
 KIND_COPY: dict[str, dict[str, str]] = {
-    "rigor": {
-        "clears_when": "re-read the /flow:staff-review rigor marker for the current source (ship 1.0a)",
-        "means": "The deep code review either did not run on the final version of this code, or its record went stale.",
-        "needs_you": "Either let me re-run the review, or tell me to ship without it.",
-        "waive_cost": "this code merges without a deep review of its final version",
-        "why": "re-running it is quick and tells us whether anything was actually missed",
-    },
     "record": {
         "clears_when": "run `record.py check --for merge` again and see it pass",
         "means": "The feature's own record says a step is missing, failing or older than the code.",
@@ -195,7 +187,7 @@ KIND_COPY: dict[str, dict[str, str]] = {
         "why": "I ran what I could, so what is left needs you or another reader",
     },
     "security": {
-        "clears_when": "re-run /flow:security-review and confirm the BLOCKER is gone",
+        "clears_when": "run /flow:review security again and confirm this item is gone",
         "means": "The security review found something it will not fix on its own because more than one fix is defensible.",
         "blocked_means": "The security review found something only you can act on outside this session.",
         "needs_you": "Pick a fix, or tell me to ship as-is and accept it.",
@@ -203,7 +195,7 @@ KIND_COPY: dict[str, dict[str, str]] = {
         "why": "more than one fix is defensible here, so picking one is a judgement call rather than a lookup",
     },
     "a11y": {
-        "clears_when": "re-run /flow:accessibility-review and confirm the BLOCKER is gone",
+        "clears_when": "run /flow:review accessibility again and confirm this item is gone",
         "means": "The accessibility review found something it will not fix on its own because more than one fix is defensible.",
         "blocked_means": "The accessibility review found something only you can act on outside this session.",
         "needs_you": "Pick a fix, or tell me to ship as-is and accept it.",
@@ -222,7 +214,7 @@ KIND_COPY: dict[str, dict[str, str]] = {
                              "yourself on GitHub if you accept the risk"),
     },
     "coverage": {
-        "clears_when": "declare the criterion in the plan's Spec-walk block, then re-run /flow:audit-coverage clean",
+        "clears_when": "declare the criterion in the plan's Spec-walk block, then run /flow:review coverage again and see it clean",
         "means": "This change alters behavior that no declared test criterion covers, so nothing verified it.",
         "needs_you": "Approve the criterion I drafted, or tell me to ship without covering it.",
         "waive_cost": "this behavior ships with nothing verifying it",
@@ -244,12 +236,21 @@ KIND_COPY: dict[str, dict[str, str]] = {
         "waive_cost": "this behavior ships verified against a test that can't actually fail",
         "why": "I can propose a specific rewrite, but declaring my own test coverage sufficient is the same self-grading problem",
     },
-    "skip-audit": {
-        "clears_when": "re-run the named stage, then re-run /flow:audit-skips and confirm LEGITIMATE",
-        "means": "A pipeline stage was skipped, and the skip could not be justified against the actual diff.",
-        "needs_you": "Approve running the stage, or tell me the skip is fine.",
-        "waive_cost": "that check stays un-run for this change",
-        "why": "the skip may well be fine — I just can't confirm it from the change itself",
+    # Anything the review stage could not settle that has no kind of its own: a lens with no result, a bug, a gap
+    # between the plan and the code, or a finding from a lens the profile added.
+    "review": {
+        "clears_when": "run /flow:review again and see this item gone",
+        "means": "The code review found this still open, or one of its checks has no result for the final code.",
+        "needs_you": "Tell me how to settle it, or tell me to ship without it.",
+        "waive_cost": "this merges with that review item still open",
+        "why": "I fixed what had one clear answer, so what is left needs you or another run",
+    },
+    "design": {
+        "clears_when": "record the answer, run the design lens again and see this item gone",
+        "means": "People will see something here that nobody approved, or that doesn't match what was approved.",
+        "needs_you": "Say yes to what the picture shows, or tell me what it should be.",
+        "waive_cost": "this look ships without your approval",
+        "why": "what people see is yours to decide, so I won't settle it for you",
     },
     "visual-deliverable": {
         "clears_when": ("re-assert ship 7a: a fresh verify-build buffer for this HEAD with >=1 frame, "
@@ -261,9 +262,8 @@ KIND_COPY: dict[str, dict[str, str]] = {
     },
     # The one kind whose blocker is a property of the MACHINE, not of the code:
     # the change is verifiable in principle, just not on this host (a cloud Linux
-    # workspace on an iOS project). Emitted by ship Step 2a.3 when /flow:audit-skips
-    # returns a verify-build skip whose toolchain-absence claim it VERIFIED against
-    # the host (see audit-skips/lib/skip-audit-checks.py). It is deliberately NOT
+    # workspace on an iOS project). Filed by the review stage, which asks the host
+    # itself (verify-build/lib/toolchain.py). It is deliberately NOT
     # `verify-build`: that kind's copy says the app was built and exercised and did
     # not do what the plan said -- actively wrong here, where nothing ran at all.
     #
@@ -585,14 +585,14 @@ def parse_entries(body: str) -> list[dict[str, Any]]:
     # `classify()` derives class and waivability from, i.e. exactly the field an attacker
     # wants to change. Including it can only ever ADD an entry, never drop one, which is the
     # direction this whole function is built around; on ordinary input both passes yield
-    # identical lines, so it changes nothing there. (/flow:security-review caught the
+    # identical lines, so it changes nothing there. (/flow:review caught the
     # narrower key.)
     def _key(e: dict[str, Any]) -> tuple[str, str, bool]:
         # EVERY field `classify()` reads, so a collision can never discard an entry that
         # would classify differently. `_class_for(kind, needs, attempted, ...)` reads three:
         # kind+finding (inside the fingerprint), needs, and already_attempted. `needs` was
-        # added by /flow:security-review; `already_attempted` was still missing, and
-        # /flow:staff-review measured the consequence — a narrow-pass entry colliding on the
+        # added by /flow:review; `already_attempted` was still missing, and
+        # /flow:review measured the consequence — a narrow-pass entry colliding on the
         # shorter key was discarded WITH its attempted flag, so a `[visual-deliverable]` pair
         # parsed to one entry at class `auto`, the single class that triggers a silent
         # re-run -> commit -> push (invariant 4). Widening can only ever ADD an entry.
@@ -1075,7 +1075,7 @@ _DEFANGED = {
 }
 
 # The FIELD separators are matched as a REGEX, not as literals, because `_LINE_RE` matches
-# them as a regex. That asymmetry was itself the bug (found by /flow:security-review on the
+# them as a regex. That asymmetry was itself the bug (found by /flow:review on the
 # FB-0109 branch, measured end to end):
 #
 #   `_LINE_RE` reads the separator as `\s+—\s*needs:` -- a whitespace CLASS. The defang read
@@ -1136,6 +1136,20 @@ def _defang_fences(text: str, source: str = "") -> str:
     if fired:
         text += _DEFANG_NOTE.format(src=source or "the finding file")
     return text
+
+
+def clean_text(text: str, source: str = "") -> str:
+    """Free text made safe for one entry line: one line, with nothing in it that reads as the entry's own structure."""
+    return _defang_fences(_collapse_newlines(text.strip()), source=source)
+
+
+def entry_line(kind: str, needs: str, finding: str, resolution: str = "",
+               confidence: str = "decision-required") -> str:
+    """The one place that owns the line shape. Its text must already be `clean_text`."""
+    if kind not in KINDS or needs not in VERBS:
+        raise ValueError(f"not a manifest entry: kind {kind!r}, needs {needs!r}")
+    return (f"- [{kind}] {finding} — needs: {needs} — confidence: {confidence}"
+            f" — candidate resolutions: {resolution or '(none drafted)'}")
 
 
 def _read_text_arg(path: str, flag: str) -> str:
@@ -1206,7 +1220,7 @@ def _read_text_arg(path: str, flag: str) -> str:
               f"is nothing to record -- and an empty finding would reach the human as "
               f"a blank question. Nothing was recorded.", file=sys.stderr)
         raise SystemExit(2)
-    return _defang_fences(_collapse_newlines(raw.strip()), source=path)
+    return clean_text(raw, source=path)
 
 
 class _RemovedTextFlag(argparse.Action):
@@ -1403,9 +1417,7 @@ def main(argv: list[str] | None = None) -> int:
         # --kind/--needs) nor file-delivered (like the two free-text fields), so it went in raw.
         # Only literal values ship today, but it is one call away from the same rule.
         confidence = _defang_fences(_collapse_newlines(args.confidence), source="--confidence")
-        print(f"- [{args.kind}] {finding} — needs: {args.needs}"
-              f" — confidence: {confidence}"
-              f" — candidate resolutions: {resolution or '(none drafted)'}")
+        print(entry_line(args.kind, args.needs, finding, resolution, confidence))
         return 0
 
     if args.cmd == "parse":

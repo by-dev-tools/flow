@@ -17,17 +17,17 @@ prompt contract, not benchmark-grade scoring of live judgment).
      orchestrator's reuse of --plan-file against a brief still works.
 
   2. Lens contract (structural, against the hand-authored .expected.txt
-     fixtures) — pins the two cases the handoff's Phase 1 checklist calls
-     out by name: a conformant-but-low-ambition brief must carry an
-     Ambition-ceiling finding; a genuinely-tight brief must render both
-     clean states ("Ambition bar met." + "Nothing to push..."). Also pins
-     the shared contract every lens-experience.md output must satisfy
-     (both section headers present, the standard reviewer footer verbatim).
+     fixtures) — a conformant-but-low-ambition brief must carry an
+     Ambition-ceiling finding; a genuinely-tight brief must read "Ambition
+     bar met." Also pins the shape of every lens-experience output (its
+     header, the standard reviewer footer verbatim). The push-further half
+     that used to share this file is its own reader now, and
+     run_push_further_evals.py pins it.
 
   3. Orchestrator composition (grep-based, positive assertions per
      FB-0010's "pair every prohibition with what it protects") —
-     review-brief/SKILL.md actually names all three reviewer
-     subagent_types, and both triage outcomes (decision-required routing
+     every reader the readers script names is an agent that exists, the
+     skill starts the script's list, and both triage outcomes (decision-required routing
      to a question list, and the clean-pass proceed line) are present, not
      just one of the two. Also pins the six design-brief field names into
      workflow.md's template section, so the doc and the fixtures can't
@@ -41,8 +41,11 @@ Exits non-zero on any failure (CI gate).
 from __future__ import annotations
 
 import importlib.util
+import os
+import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -126,10 +129,8 @@ def test_lens_contract(fixture_stem: str, required_substrings: list[str]) -> Non
         return
     text = expected.read_text(encoding="utf-8")
     check(f"lens-{fixture_stem}-has-experience-header", "EXPERIENCE LENS" in text)
-    check(
-        f"lens-{fixture_stem}-has-pushfurther-header",
-        "PUSH-FURTHER (quality, not scope)" in text,
-    )
+    # One reader, one question: a push-further section here would be that lens reviewed twice.
+    check(f"lens-{fixture_stem}-stays-in-its-lane", "PUSH-FURTHER" not in text)
     check(f"lens-{fixture_stem}-has-footer", FOOTER in text)
     for s in required_substrings:
         check(f"lens-{fixture_stem}-contains {s!r}", s in text, f"missing {s!r}")
@@ -155,8 +156,19 @@ def test_orchestrator_composition() -> None:
     if not SKILL.is_file():
         return
     text = SKILL.read_text(encoding="utf-8")
-    for subagent in ("flow:auditor", "flow:plan-critic", "flow:lens-experience"):
-        check(f"skill-names-{subagent}", subagent in text, f"missing {subagent} subagent_type")
+    # The names moved out of this page and into the script that prints them, so check the printed list, through the
+    # command the page tells the agent to run.
+    command = re.search(r"```sh\n(python3 [^\n]*readers\.py[^\n]*)\n```", text, re.S)
+    check("skill-runs-the-readers-script", bool(command), "Step 2 has no command that prints the readers")
+    with tempfile.TemporaryDirectory() as d:     # no flow.config.json here: the documented default is every reader
+        subprocess.run(["git", "init", "-q", d], check=True)
+        out = subprocess.run(["sh", "-c", command.group(1) if command else "true"], cwd=d, capture_output=True, text=True,
+                             env=dict(os.environ, CLAUDE_PLUGIN_ROOT=str(REPO))).stdout
+    for subagent in ("flow:auditor", "flow:plan-critic", "flow:lens-experience", "flow:lens-staff-engineer",
+                     "flow:lens-ux-designer", "flow:lens-design-engineer", "flow:lens-push-further"):
+        check(f"readers-start-{subagent}", f"| {subagent} |" in out, f"the readers script did not print it: {out!r}")
+        check(f"{subagent}-exists", (REPO / "agents" / f"{subagent.split(':')[1]}.md").is_file())
+    check("skill-starts-every-reader", "**Start every one it names, in a single tool message**" in text)
     # Positive-pair the two triage outcomes (FB-0010): a skill that only ever
     # escalates, or only ever proceeds, is not doing triage.
     check("skill-has-decision-required-routing", "decision-required" in text)
@@ -231,7 +243,7 @@ def main() -> int:
     )
     test_lens_contract(
         "brief_tight_scope",
-        ["Ambition bar met.", "Nothing to push — surface at ceiling for its scope."],
+        ["Ambition bar met."],
     )
     test_lens_agent_frontmatter()
     test_orchestrator_composition()

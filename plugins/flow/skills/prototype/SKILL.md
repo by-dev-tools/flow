@@ -23,7 +23,7 @@ So for a UI-surface change the gate **moves**. It does not multiply.
 
 > **The invariant, and you are the part of the loop that holds it: exactly ONE pre-execution human gate, always.** Prototype approval XOR plan approval. Never both — that is the ceremony this removes. Never neither — that is a gate silently deleted. And a plan always exists before Execute.
 
-**Iteration is the point.** No ship pipeline, no evals, no doc synthesis, no commits, no PR. The six-round annotation-layer rebuild is the reference case. If you find yourself running `/flow:ship`, `/flow:staff-review`, `/simplify`, an eval harness, or writing a history entry, you have left this phase.
+**Iteration is the point.** No ship pipeline, no evals, no doc synthesis, no commits, no PR. The six-round annotation-layer rebuild is the reference case. If you find yourself running `/flow:ship`, `/flow:review`, `/simplify`, an eval harness, or writing a history entry, you have left this phase.
 
 ## 0. No jq required — and that is deliberate
 
@@ -160,7 +160,7 @@ Spawn both in **one tool message**, fresh context, against the rendered prototyp
 | Design engineer | `flow:lens-design-engineer` | geometry, spacing rhythm, palette fidelity, motion quality, token use vs hardcoded values |
 | UX designer | `flow:lens-ux-designer` | empty/loading/error states, keyboard reachability, focus, contrast, copy |
 
-Give each the **absolute path** to `$PROTO_DIR/prototype.html`, the design-language doc path, **`$PROTO_DIR/brief.md`**, and the workspace identity (`repo=… branch=… head=…`). The brief matters: it holds *Constraints* and *Deliberately excluded*, and without it the UX lens will flag states the brief deliberately scoped out — the same noise the "prototype under iteration" calibration exists to suppress, arriving through a different door. Iterate on what they find, then present.
+Give each the **absolute path** to `$PROTO_DIR/prototype.html`, the design-language doc path, **`$PROTO_DIR/brief.md`**, and the workspace identity (`repo=… branch=… head=…`). The brief matters: it holds *Constraints* and *Deliberately excluded*, and without it the UX lens will flag states the brief deliberately scoped out on purpose. Iterate on what they find, then present.
 
 **This is not a verdict, and the distinction matters.** FB-0066 forbids an implementer *self-certifying* shipped visual work from frames it read itself. Nothing here is certified: the verdict at gate 1 is the **human's**. This pass exists to raise the floor before spending their attention. Run it once on the candidate you intend to present — not once per edit.
 
@@ -281,7 +281,7 @@ python3 ${CLAUDE_PLUGIN_ROOT}/skills/prototype/lib/prototype-gate.py gate-execut
 
 - **Arm A — criterion quality.** Deterministic: `extract-criteria.py` + `criterion-specificity.py` (vacuity) and `walk-pin-lint.py` (pinning), scoped to the active block, read by output rather than exit status.
 - **Arm B — completeness.** `/flow:audit-coverage` **in source mode** against the approved prototype's source, run at the declared union depth and unioned.
-- **Arm C — conformance + experience.** `/flow:review-brief` pointed at the plan: `auditor` + `plan-critic` + `lens-experience` over one extraction.
+- **Arm C — conformance + experience.** `/flow:review-brief` pointed at the plan: evidence, scope, approach, UX, design, experience and push-further readers over one extraction.
 
 **Arm B has a measured limitation, on a different axis from the gate you just moved.** It answers *"did the implementation declare everything it built?"*, not *"did the human see the design?"* — the limitation is pre-existing and orthogonal, not the price of the move. Tell the human this much and no more:
 
@@ -289,7 +289,7 @@ python3 ${CLAUDE_PLUGIN_ROOT}/skills/prototype/lib/prototype-gate.py gate-execut
 
 **Separately, and larger: it cannot see `.md` files at all.** Its behaviour-diff filter excludes `\.md$` along with `evals/` and `docs/`. On a plugin that ships mostly prompts that is not weak recall, it is a **blind spot** — on this PR, **4 of 63 changed files** reached the reviewer, and the excluded set included `prototype/SKILL.md`, the main deployed artifact here. A fourth run (#159) returned "no issues" over five real gaps that all lived in a `.md`; that run measures the filter, not the judgment, and **no prompt change could have moved it**, so it is not in the series above.
 
-Silence is weak evidence for a structural reason too: **behaviour added after a plan is written — during `/simplify` and staff-review — is exactly the behaviour least likely to be declared**, and coverage runs after those stages. That is why `/flow:autoplan` is **GREEN only when every arm RAN**, and never on silence alone.
+Silence is weak evidence for a structural reason too: **behaviour added after a plan is written — during `/simplify` and review fixes — is exactly the behaviour least likely to be declared**, and coverage runs after those stages. That is why `/flow:autoplan` is **GREEN only when every arm RAN**, and never on silence alone.
 
 The backstop is unchanged: `/flow:audit-coverage` against a real diff at `/flow:ship` Step 2, so a gap is caught **late, not never**.
 
@@ -297,7 +297,7 @@ The backstop is unchanged: `/flow:audit-coverage` against a real diff at `/flow:
 
 ## Gotchas
 
-- **Never run the ship pipeline from this phase.** No `/flow:ship`, no `/flow:ship-spike`, no `/flow:staff-review`, no `/simplify`, no eval harness, no history or feedback entry. Iteration is the point, and each of those turns a cheap artifact into an expensive one.
+- **Never run the ship pipeline from this phase.** No `/flow:ship`, no `/flow:ship-spike`, no `/flow:review`, no `/simplify`, no eval harness, no history or feedback entry. Iteration is the point, and each of those turns a cheap artifact into an expensive one.
 - **Never approve on the human's behalf.** The one rule with no exception.
 - **A `collapsed` or `classic` verdict is a success, not a failure.** Proportionality is a first-class constraint: three review passes and a prototype cost more than a small change is worth. Hand back cleanly.
 - **Don't skip the brief because the change "seems obviously visual."** The brief is where `Mode` and `Surface` are declared; skipping it leaves the trigger with nothing to read, and it fails closed to the classic plan gate.

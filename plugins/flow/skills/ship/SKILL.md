@@ -1,10 +1,8 @@
 ---
 name: ship
 description: >
-  Final-pass pipeline for a completed workstream. Runs security-review and
-  accessibility-review as a final safety net (assuming staff-review already
-  ran during the feature work), applies any blocker/cheap-nit fixes, then
-  synthesizes session feedback, updates project docs (history, plan,
+  Final-pass pipeline for a completed workstream. Runs the review stage on whatever
+  it hasn't read yet, fixes what it finds, then synthesizes session feedback, updates project docs (history, plan,
   spec, feedback, release note) with the rationale, commits, pushes, and opens
   a PR. Never merges. Trigger phrases: "ship it", "ship this", "/flow:ship",
   "push and open the PR", "wrap this up".
@@ -42,124 +40,9 @@ The `flow.config.json` slots referenced below have built-in fallbacks (see "Conf
 
 ## 1. Pre-flight
 
-### 1.0. Workflow-step assumptions (informational)
-
-Print the loop steps `/flow:ship` ASSUMES have already run during the feature work. Skips become visible at the next ship rather than weeks later. This is informational only — does not gate; just surfaces. See `dev-docs/feedback/` FB-0033-style discipline (cross-repo with md-manager): "don't skip /critique-plan or /simplify, even on docs-only diffs."
-
-Emit (verbatim, single block — do NOT customize per project; the consistency IS the value):
-
-```
-[ship] ASSUMES the loop has already executed:
-  ⚠️ Step 2 (Plan)       — /flow:critique-plan ran on the per-PR plan (workflow.md § "Step 2"); even on docs-only.
-  ⚠️ Step 6 (/simplify)  — bundled-Claude-Code /simplify ran post-commit; even on docs-only.
-  ⚠️ Step 7 (/flow:staff-review) — 4 lenses ran with substantive findings OR explicit N/A per lens with documented reason.
-
-  REMINDER: /flow:ship's own Step 2 below spawns /flow:security-review and
-  /flow:accessibility-review automatically. If you reached this surface by invoking
-  /flow:ship, you do NOT need to spawn those separately — that's what /flow:ship
-  is for. If you skipped /flow:ship and ran `gh pr create` directly, you bypassed
-  the entire security + a11y pipeline — that's the FB-0010 workflow-step silent-skip
-  class; see workflow.md Step 10. Always invoke /flow:ship, never `gh pr create`.
-
-  If any Step 2/6/7 above was skipped without recorded reason, stop here and run it now.
-  Skipped reviews compound into discovery cost at ship time — what a 30-second critique
-  would have caught becomes a multi-lens-spawn forensic exercise.
-
-  This block itself is informational; it does not gate. The pre-flight gates that DO
-  block (Step 1a stale-base, Step 1.5 external-CLI, etc.) run after this surface and
-  will exit 1 if any fail — in which case ship stops there, regardless of the assumption
-  state surfaced above. The surface is here pre-emptively so you notice when the loop
-  got short-circuited, whether or not subsequent gates allow ship to complete.
-```
-
-### 1.0a. Rigor-gate evidence check (mechanical — re-run staff-review on stale evidence; draft only if unresolvable)
-
-The Step 1.0 block above is informational; THIS is the gate. For a **source-touching** diff
-that is NOT an explicit spike/tiny-mode ship (where `/simplify` + `/flow:staff-review` are
-legitimately skipped), confirm there is **mechanical evidence** those steps actually ran on
-the current source — FB-0047 "enforce, don't attest." `/flow:staff-review` writes a
-commit-invariant marker (its Step 5a) after its lenses + fixes land; this reads it. A missing
-or stale marker is **auto-resolvable by default** — re-run `/flow:staff-review` now on the
-final tree (it re-reviews the post-fix source and refreshes the marker), exactly as Step 2a
-re-runs a stage classified `SHOULD-RE-RUN · auto-resolvable`. It becomes a
-**`[decision-required]`** draft-manifest finding *only* when the re-run can't happen in this
-context, or the re-run itself surfaces an unresolved `[decision-required]`. **Do not route a
-merely-stale marker to a draft PR** — a draft is reserved for genuine open decisions, not a
-re-runnable step. (The common stale case is exactly this: staff-review ran, then its own
-prescribed fixes — or a later `/flow:accessibility-review`'s fixes — landed *after* the marker,
-moving the source; the correct resolution is to re-run staff-review on the final tree, not to
-hand the user a draft to clear by hand.) Docs-only, spike, and tiny-mode ships skip this check
-(those modes don't expect staff-review).
-
-```sh
-# Source-touching? (reuse the Step 1c three-way sourceFilePatterns check.)
-DEFAULT_BRANCH=$(git symbolic-ref refs/remotes/origin/HEAD 2>/dev/null | sed 's@^refs/remotes/origin/@@')
-[ -z "$DEFAULT_BRANCH" ] && DEFAULT_BRANCH=$(jq -r '.defaultBranch // "main"' flow.config.json 2>/dev/null)
-[ -z "$DEFAULT_BRANCH" ] && DEFAULT_BRANCH=main
-SOURCE_PATTERN=$(jq -r '.sourceFilePatterns // empty' flow.config.json 2>/dev/null)
-[ -z "$SOURCE_PATTERN" ] && SOURCE_PATTERN='\.(ts|tsx|js|jsx|mjs|cjs|py|rs|swift|go|rb|java|kt|sh|bash|tf|tfvars|sql|proto|graphql|gql)$|\.(json|ya?ml|toml)$|(^|/)(Dockerfile|Makefile)(\.|$)'
-SRC=$( { git diff "origin/${DEFAULT_BRANCH}..HEAD" --name-only 2>/dev/null; git diff HEAD --name-only 2>/dev/null; git ls-files --others --exclude-standard 2>/dev/null; } | grep -E "$SOURCE_PATTERN" || true)
-
-RIGOR=ok
-if [ -n "$SRC" ]; then
-  BRANCH=$(git branch --show-current)
-  SRC_SHA=$(python3 "${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/rigor-marker.py" source-sha --source-pattern "$SOURCE_PATTERN")
-  RIGOR=$(python3 "${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/rigor-marker.py" check --branch "$BRANCH" --source-sha "$SRC_SHA")
-  if [ "$RIGOR" != "ok" ]; then
-    echo "⚠️ [rigor-gate] no fresh /flow:staff-review marker for this source (reason: $RIGOR)." >&2
-    echo "   /simplify + /flow:staff-review have no mechanical evidence of running on the current source." >&2
-    echo "   → auto-resolve: re-run /flow:staff-review now on the final tree (refreshes the marker), then re-check." >&2
-    echo "     Route a [decision-required] draft-manifest entry ONLY if it can't be re-run here or the re-run surfaces one." >&2
-  else
-    echo "[rigor-gate] ok — /flow:staff-review marker matches the current source."
-  fi
-else
-  # A THIRD STATE, because `ok` is the INITIALIZED value and this branch reads no marker at all.
-  # On a diff touching no `sourceFilePatterns` file — a prose-only PR, which on a repo that
-  # ships prompts is a real shape — `$SRC` is empty, the check never runs, and the gate printed
-  # nothing while `$RIGOR` stayed `ok`. That is the same "reads less than it reports" class this
-  # step exists to catch, so it says so. Verdict-neutral: a prose-only diff is still not gated
-  # (the TRIGGER union is a separate, deferred change — see roadmap § Next), but the blind spot
-  # is now stated rather than silently green, the same way DOC-BLIND states its own.
-  RIGOR=not-applicable
-  echo "[rigor-gate] NOT APPLICABLE — this diff touches no sourceFilePatterns file, so no staff-review marker was read and this gate did NOT check anything. On a repo whose deployed surface is prose, that is a real blind spot, not a pass."
-fi
-```
-
-**`$RIGOR` has exactly three values, and only one of them escalates:** `ok` (a fresh marker matched), `not-applicable` (the diff touches no `sourceFilePatterns` file, so nothing was read — see the branch above), and any other value (`missing` / `branch-mismatch` / `source-drift`), which is the escalating case. **`not-applicable` must NOT escalate**: it reports a stated blind spot on a diff this gate does not cover, and routing it to the draft manifest would hand the human a decision about a check that never ran. Spelled out because the sentence below carries that exclusion in a qualifier ("on a source-touching … ship") that a reader has to notice.
-
-If `$RIGOR` was not `ok` on a source-touching, non-spike/tiny ship, **first re-run
-`/flow:staff-review`** on the final tree and re-read the marker (auto-resolvable — the same
-discipline as Step 2a's `SHOULD-RE-RUN · auto-resolvable`; re-run once, don't loop). Only if the
-re-run is impossible in this context — or itself yields an unresolved `[decision-required]` —
-**add to the draft manifest** (Step 2), in the canonical line shape (Step 2):
-Resolve the two scratch paths and **Write** the finding + resolution into them first (Step 2's canonical three-call form — the text never enters a shell word). Then:
-
-```sh
-TRIAGE="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/manifest-triage.py"; [ -f "$TRIAGE" ] || TRIAGE="plugins/flow/skills/ship/lib/manifest-triage.py"
-python3 "$TRIAGE" scratch-path --name rigor-finding.txt --name rigor-resolution.txt || exit 1
-```
-
-Now **use the Write tool** to write the raw finding to the first path printed above and the resolution to the second — verbatim, no added quoting, never a heredoc. Then, as a SEPARATE Bash call (shell state does not survive between calls, so `$TRIAGE` is re-resolved):
-
-```sh
-TRIAGE="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/manifest-triage.py"; [ -f "$TRIAGE" ] || TRIAGE="plugins/flow/skills/ship/lib/manifest-triage.py"
-# rigor-finding.txt ← why the /simplify + staff-review evidence is unresolvable for this source, in plain language
-# rigor-resolution.txt ← what would make it resolvable, and what you already tried
-MANIFEST=$(python3 "$TRIAGE" manifest-path --branch "$(git branch --show-current)") || exit 1
-python3 "$TRIAGE" add-entry --kind rigor --needs human-waive \
-  --finding-file "<absolute path CALL 1 printed for rigor-finding.txt>" --resolution-file "<absolute path CALL 1 printed for rigor-resolution.txt>" \
-  >> "$MANIFEST" || { echo "⚠️ BLOCKER: add-entry failed — the rigor entry was NOT recorded." >&2; exit 1; }
-```
-. This keeps the gating
-half of the Step 1.0 assumption block intact — a source-touching diff can't reach a *ready* PR
-without the reviews genuinely running — while keeping the resolution auto-resolvable, so a
-merely-stale marker never forces a draft PR the human must clear by hand (a draft is reserved for
-genuine open decisions, not a re-runnable step).
-
 ### 1.0b. Reset the run's draft manifest
 
-Producers append to a branch-scoped manifest file from §1.0a onward. Reset it here, once, before any of them fires — otherwise a previous run's entries survive into this one, and a stale `[verify-build]` entry among them is never subtractable (`CHECK_ONLY`), so the PR could never reach `verdict == READY` over a blocker from another branch.
+Steps below append to a branch-scoped manifest file. Reset it here, once, before any of them fires — otherwise a previous run's entries survive into this one, and a stale `[verify-build]` entry among them is never subtractable (`CHECK_ONLY`), so the PR could never reach `verdict == READY` over a blocker from another branch.
 
 ```sh
 TRIAGE="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/manifest-triage.py"; [ -f "$TRIAGE" ] || TRIAGE="plugins/flow/skills/ship/lib/manifest-triage.py"
@@ -242,57 +125,21 @@ git checkout -b "${PREFIX}<descriptive-slug>"
 
 ### 1c. Mechanical preflight (bounded retry — N ≤ 3)
 
-Run the project's mechanical preflight (typecheck + lint + fast tests) BEFORE invoking reviewers. On non-zero exit, fix and retry — up to 3 total invocations, with oscillation detection via diff-hash. **Loop only on this externally-verifiable exit signal.** Reviewer outputs at Step 2 are deliberately single-pass; iterating LLM-judgment outputs is reward-hackable. Per Anthropic's evaluator-optimizer guidance (Building Effective Agents): agent loops require mechanical stopping conditions and explicit success criteria; preflight exit code is the only loop-exit signal flow trusts.
+Run the project's own typecheck, lint and tests before anyone reads the code. On a non-zero exit, fix and retry, up to 3 runs in total, and stop if a fix brings back an earlier diff. **Loop only on this exit code.** It is the one signal here that a judgment can't talk its way past.
 
 ```sh
-# Resolve preflightCmd. Unset/whitespace-only → loud warning, proceed without retry (never silent).
-PREFLIGHT_CMD=$(jq -r '.preflightCmd // empty' flow.config.json 2>/dev/null)
-# Treat whitespace-only as unset (jq returns the literal whitespace string for "  " slot values;
-# `[ -z "$VAR" ]` doesn't catch that — would `sh -c "   "` silently pass and skip the loop).
-if [ -z "$(printf '%s' "$PREFLIGHT_CMD" | tr -d '[:space:]')" ]; then
-  echo "⚠️ flow.config.json.preflightCmd not set; skipping mechanical preflight. Set this slot to enable bounded-retry typecheck/lint/test on /flow:ship."
-  # Continue to Step 2 without running the loop.
-else
-  # Docs-only early-exit: reuse sourceFilePatterns (PR D lineage). DEFAULT_BRANCH
-  # is NOT in scope from earlier Bash invocations — re-resolve via the 3-tier chain.
-  DEFAULT_BRANCH=$(git symbolic-ref refs/remotes/origin/HEAD 2>/dev/null | sed 's@^refs/remotes/origin/@@')
-  [ -z "$DEFAULT_BRANCH" ] && DEFAULT_BRANCH=$(jq -r '.defaultBranch // "main"' flow.config.json 2>/dev/null)
-  [ -z "$DEFAULT_BRANCH" ] && DEFAULT_BRANCH=main
-  SOURCE_PATTERN=$(jq -r '.sourceFilePatterns // empty' flow.config.json 2>/dev/null)
-  [ -z "$SOURCE_PATTERN" ] && SOURCE_PATTERN='\.(ts|tsx|js|jsx|mjs|cjs|py|rs|swift|go|rb|java|kt|sh|bash|tf|tfvars|sql|proto|graphql|gql)$|\.(json|ya?ml|toml)$|(^|/)(Dockerfile|Makefile)(\.|$)'
-
-  # Validate sourceFilePatterns BEFORE using it — invalid regex would cause grep to exit 2,
-  # `|| true` would swallow it, and SOURCE_FILES would be empty → docs-only branch taken
-  # silently. Exactly the FB-0010 silent-skip class. Capture grep's raw exit code: 0=match,
-  # 1=no match (both fine), 2=regex error (fall back loud).
-  echo "" | grep -qE "$SOURCE_PATTERN" 2>/dev/null
-  GREP_RC=$?
-  if [ "$GREP_RC" -gt 1 ]; then
-    echo "⚠️ [preflight] flow.config.json.sourceFilePatterns is invalid as an extended regex (grep exit $GREP_RC); falling back to default." >&2
-    SOURCE_PATTERN='\.(ts|tsx|js|jsx|mjs|cjs|py|rs|swift|go|rb|java|kt|sh|bash|tf|tfvars|sql|proto|graphql|gql)$|\.(json|ya?ml|toml)$|(^|/)(Dockerfile|Makefile)(\.|$)'
-  fi
-
-  # Three checks (PR D pattern): committed diff, uncommitted modifications, untracked files.
-  # The common 'iterate locally then /flow:ship' loop hits uncommitted/untracked — must catch
-  # all three or the docs-only branch fires on a source-touching PR.
-  SOURCE_FILES_COMMITTED=$(git diff "origin/${DEFAULT_BRANCH}..HEAD" --name-only 2>/dev/null | grep -E "$SOURCE_PATTERN" || true)
-  SOURCE_FILES_MODIFIED=$(git diff HEAD --name-only 2>/dev/null | grep -E "$SOURCE_PATTERN" || true)
-  SOURCE_FILES_UNTRACKED=$(git ls-files --others --exclude-standard 2>/dev/null | grep -E "$SOURCE_PATTERN" || true)
-  if [ -z "$SOURCE_FILES_COMMITTED" ] && [ -z "$SOURCE_FILES_MODIFIED" ] && [ -z "$SOURCE_FILES_UNTRACKED" ]; then
-    echo "[preflight] no source files in diff (committed+uncommitted+untracked); skipping mechanical preflight (docs-only PR)."
-    # Continue to Step 2 without running the loop.
-  fi
-  # If PREFLIGHT_CMD is set AND source files exist anywhere, follow the retry contract below.
-fi
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/review/lib/review.py" tests
 ```
+
+It runs `flow.config.json.preflightCmd`, passes its exit code through, warns when the slot is unset, and runs nothing when only documentation changed.
 
 **Retry contract** (followed by the agent executing this skill — the iteration discipline is in the prompt, not in shell):
 
 For each attempt `N` in 1..3:
 
-1. Run `sh -c "$PREFLIGHT_CMD"`. Capture exit code and stderr.
+1. Run the block above. Capture exit code and stderr.
 2. If **exit 0**: log `[preflight] attempt N of 3: PASSED.` → proceed to Step 2.
-3. If **exit 127** (command not found): abort with `BLOCKER: preflightCmd resolved to a command not found on PATH ($PREFLIGHT_CMD). Fix the slot or install the script. Halting before Step 2.` → exit 1. Do NOT count this against the retry budget; a missing command isn't a fixable test failure.
+3. If **exit 127** (command not found): abort with `BLOCKER: preflightCmd names a command that is not on PATH. Fix the slot or install the script. Halting before Step 2.` → exit 1. Do NOT count this against the retry budget; a missing command isn't a fixable test failure.
 4. If **any other non-zero exit**: log `[preflight] attempt N of 3: FAILED (exit code <N>).` Capture the diff hash via `git diff HEAD | sha256sum | cut -d' ' -f1`. Record it for oscillation detection. Proceed to step 5.
 5. If `N == 3`: abort with `BLOCKER: preflight failed 3 attempts without convergence. Last error: <stderr>. All attempted fixes preserved in tree; inspect with 'git diff origin/${DEFAULT_BRANCH}..HEAD'. Halting before Step 2.` → exit 1.
 6. **Fix the failure.** Read the stderr; identify the specific failure (test name, type error, lint rule, build error). Make the **minimal** fix:
@@ -304,109 +151,41 @@ For each attempt `N` in 1..3:
 
 The contract reads top-to-bottom; the cap is 3 invocations of the preflight command total (1 initial + up to 2 retries). The oscillation check compares `git diff HEAD` hashes — pure A↔B↔A oscillation aborts before attempt 3 is wasted. Drift (A→B→C, each different but each broken) is caught by N=3 exhaustion.
 
-If Step 1c passes (or is skipped via unset/docs-only), proceed to Step 2. The Step 3 `typecheckCmd` re-run is unaffected — it still fires after reviewer-applied BLOCKER fixes as a one-shot check.
+If it passes, or says there was nothing to run, go on to Step 2. The result is written down for the review's `tests` line.
 
-## 2. Final-pass reviews
+## 2. Review
 
-Sequentially invoke `/flow:security-review`, `/flow:accessibility-review`, `/flow:verify-build`, and `/flow:audit-coverage` via the Skill tool. Each reviewer cold-reads the workspace diff vs the default branch (or runs the built artifact, for verify-build), and returns findings for routing.
+### 2.1. Commit the build
 
-**Findings resolve into exactly one of three outcomes — never a silent proceed, never a hard mid-loop halt:**
-- **`[auto-fixable]` BLOCKER + cheap NIT** → fix in-tree, continue (today's happy path).
-- **`[decision-required]` BLOCKER** (security/a11y tag the axis; see their output contracts) → do NOT best-effort it. Add it to the **draft manifest** (an in-memory list this run accumulates) in the canonical line shape (Step 2):
-**draft manifest**.   Resolve the two scratch paths and **Write** the finding + resolution into them first — Step 2's canonical form, in this same step. Then:
-  ```sh
-  TRIAGE="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/manifest-triage.py"; [ -f "$TRIAGE" ] || TRIAGE="plugins/flow/skills/ship/lib/manifest-triage.py"
-  python3 "$TRIAGE" scratch-path --name security-finding.txt --name security-resolution.txt || exit 1
+Commit what you built, if it isn't committed yet: add the files by name, never `git add -A`, and follow the profile's `commit:` rule if there is one. A review is about a commit, so uncommitted code can't be reviewed. Step 6 commits only what comes after this.
+
+### 2.2. Run the review stage
+
+```
+Skill("flow:review")
 ```
 
-Now **use the Write tool** to write the raw finding to the first path printed above and the resolution to the second — verbatim, no added quoting, never a heredoc. Then, as a SEPARATE Bash call (shell state does not survive between calls, so `$TRIAGE` is re-resolved):
+Follow it to its verdict. If the review already ran on this code it is quick: every line says `current`. Fix what it lists under Fix and run it again, up to its three rounds. Leave what it lists under Ask; you file it next. **Never answer one of those yourself, and never drop a lens because you checked by hand.** Only a report for this code counts.
+
+**A secret never leaves this machine.** The build is committed by now, so a later commit that deletes the line still pushes it. If any lens reports one, run the verdict first: that makes the stage remember it. Then take it out of every commit that isn't pushed yet, and run the review again on what is left. The question stays open until the person says the real key was replaced. If you can't take it out, stop and ask instead of pushing.
+
+### 2.3. File what is still open
 
 ```sh
-  TRIAGE="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/manifest-triage.py"; [ -f "$TRIAGE" ] || TRIAGE="plugins/flow/skills/ship/lib/manifest-triage.py"
-  # security-finding.txt ← the reviewer's finding, in plain language
-  # security-resolution.txt ← the reviewer's candidate fixes, and the human input each needs
-  MANIFEST=$(python3 "$TRIAGE" manifest-path --branch "$(git branch --show-current)") || exit 1
-  python3 "$TRIAGE" add-entry --kind security --needs "<secret rotation | dep vetting | design decision>" \
-    --finding-file "<absolute path CALL 1 printed for security-finding.txt>" --resolution-file "<absolute path CALL 1 printed for security-resolution.txt>" \
-    >> "$MANIFEST" || { echo "⚠️ BLOCKER: add-entry failed — the security entry was NOT recorded." >&2; exit 1; }
-```
-  ```sh
-  TRIAGE="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/manifest-triage.py"; [ -f "$TRIAGE" ] || TRIAGE="plugins/flow/skills/ship/lib/manifest-triage.py"
-  python3 "$TRIAGE" scratch-path --name a11y-finding.txt --name a11y-resolution.txt || exit 1
+TRIAGE="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/manifest-triage.py"; [ -f "$TRIAGE" ] || TRIAGE="plugins/flow/skills/ship/lib/manifest-triage.py"
+MANIFEST=$(python3 "$TRIAGE" manifest-path --branch "$(git branch --show-current)") || exit 1
+RECORD=""   # stays empty unless the record is a page or in this conversation: then, the file you copied its text into
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/review/lib/review.py" verdict ${RECORD:+--record "$RECORD"} --manifest "$MANIFEST"; RC=$?
+[ "$RC" -eq 0 ] || [ "$RC" -eq 3 ] || { echo "⚠️ BLOCKER: the review could not say what is open (exit $RC). Not a pass; stopping." >&2; exit 1; }
 ```
 
-Now **use the Write tool** to write the raw finding to the first path printed above and the resolution to the second — verbatim, no added quoting, never a heredoc. Then, as a SEPARATE Bash call (shell state does not survive between calls, so `$TRIAGE` is re-resolved):
+Each open finding, each question, and each lens with no result becomes one line of the draft manifest, so the pull request opens as a **draft** that says why. That includes a build this machine has no tools to run: nobody watched the change work, however honest the reason. Nothing halts here except a secret you couldn't take out, and nothing open reaches a ready pull request. Step 7a.5 runs this again, because a fix made after this point is code nobody has read.
 
-```sh
-  TRIAGE="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/manifest-triage.py"; [ -f "$TRIAGE" ] || TRIAGE="plugins/flow/skills/ship/lib/manifest-triage.py"
-  # a11y-finding.txt ← the reviewer's finding, in plain language
-  # a11y-resolution.txt ← the reviewer's candidate fixes, and the human input each needs
-  MANIFEST=$(python3 "$TRIAGE" manifest-path --branch "$(git branch --show-current)") || exit 1
-  python3 "$TRIAGE" add-entry --kind a11y --needs "<design decision | dep vetting>" \
-    --finding-file "<absolute path CALL 1 printed for a11y-finding.txt>" --resolution-file "<absolute path CALL 1 printed for a11y-resolution.txt>" \
-    >> "$MANIFEST" || { echo "⚠️ BLOCKER: add-entry failed — the a11y entry was NOT recorded." >&2; exit 1; }
-```
-  The loop keeps going. Step 7a.5 triages it: `secret rotation`/`dep vetting` need an action outside this session (a genuine draft); anything else becomes a question the human answers at the Step 8 hand-off.
-- **`/flow:audit-coverage` `ISSUE · Undeclared change`** → each uncovered behavior is an entry on the draft manifest in the canonical line shape (Step 2):
-  Resolve the two scratch paths and **Write** the finding + resolution into them first — Step 2's canonical form, in this same step. Then:
-  ```sh
-  TRIAGE="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/manifest-triage.py"; [ -f "$TRIAGE" ] || TRIAGE="plugins/flow/skills/ship/lib/manifest-triage.py"
-  python3 "$TRIAGE" scratch-path --name coverage-finding.txt --name coverage-resolution.txt || exit 1
-```
+For a coverage question, draft the missing "Done means" line as the resolution, but don't add it to the plan yourself: that would be grading your own homework.
 
-Now **use the Write tool** to write the raw finding to the first path printed above and the resolution to the second — verbatim, no added quoting, never a heredoc. Then, as a SEPARATE Bash call (shell state does not survive between calls, so `$TRIAGE` is re-resolved):
+### 2a. How a later step adds to the draft manifest
 
-```sh
-  TRIAGE="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/manifest-triage.py"; [ -f "$TRIAGE" ] || TRIAGE="plugins/flow/skills/ship/lib/manifest-triage.py"
-  # coverage-finding.txt ← the uncovered behavior, in plain language
-  # coverage-resolution.txt ← the criterion you DRAFTED for the plan's Spec-walk block — drafting it is your job, declaring it is not
-  MANIFEST=$(python3 "$TRIAGE" manifest-path --branch "$(git branch --show-current)") || exit 1
-  python3 "$TRIAGE" add-entry --kind coverage --needs "declare + fence" \
-    --finding-file "<absolute path CALL 1 printed for coverage-finding.txt>" --resolution-file "<absolute path CALL 1 printed for coverage-resolution.txt>" \
-    >> "$MANIFEST" || { echo "⚠️ BLOCKER: add-entry failed — the coverage entry was NOT recorded." >&2; exit 1; }
-```
-  Do NOT auto-add the criterion yourself — that is the agent grading its own homework; the resolution is to declare the criterion in the plan's `**Spec-walk:**` block and let `/flow:verify-build` verify it (or the human waives it at the merge gate). A clean `No issues flagged.` adds nothing.
-- **`/flow:verify-build` `metadata.no_plan_fallback: true` on a source-touching diff** → a draft-manifest entry.
-  Resolve the two scratch paths and **Write** the finding + resolution into them first — Step 2's canonical form, in this same step. Then:
-  ```sh
-  TRIAGE="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/manifest-triage.py"; [ -f "$TRIAGE" ] || TRIAGE="plugins/flow/skills/ship/lib/manifest-triage.py"
-  python3 "$TRIAGE" scratch-path --name verify-build-noplan-finding.txt --name verify-build-noplan-resolution.txt || exit 1
-```
-
-Now **use the Write tool** to write the raw finding to the first path printed above and the resolution to the second — verbatim, no added quoting, never a heredoc. Then, as a SEPARATE Bash call (shell state does not survive between calls, so `$TRIAGE` is re-resolved):
-
-```sh
-  TRIAGE="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/manifest-triage.py"; [ -f "$TRIAGE" ] || TRIAGE="plugins/flow/skills/ship/lib/manifest-triage.py"
-  # verify-build-noplan-finding.txt ← ran without a governing plan (no Spec-walk block), in plain language
-  # verify-build-noplan-resolution.txt ← the criteria you DRAFTED, for the human to approve into the Spec-walk block
-  MANIFEST=$(python3 "$TRIAGE" manifest-path --branch "$(git branch --show-current)") || exit 1
-  python3 "$TRIAGE" add-entry --kind verify-build --needs "declare + fence" \
-    --finding-file "<absolute path CALL 1 printed for verify-build-noplan-finding.txt>" --resolution-file "<absolute path CALL 1 printed for verify-build-noplan-resolution.txt>" \
-    >> "$MANIFEST" || { echo "⚠️ BLOCKER: add-entry failed — the verify-build entry was NOT recorded." >&2; exit 1; }
-```
-  The verdicts may be real (the §2b judged path produces genuine `adversarial-judged` PASSes over diff-derived criteria), but a plan was *expected* and absent: a production diff shouldn't reach a ready PR via the no-plan path. Resolve by declaring the criteria in the plan's `**Spec-walk:**` block (so the next run is full mode) or waiving at the merge gate. A docs-only run does not route here: since v1.52.0 it exits at /flow:verify-build § 1.2 as N/A (nothing to verify), so there is no no-plan verdict to route.
-- **`/flow:verify-build` `metadata.vacuous_criteria_found: [...]` non-empty** → one draft-manifest entry PER flagged criterion, in the canonical line shape (Step 2): the finding file must open with `Declared criterion (too vague): "<the criterion, verbatim>"` — prefix and quotes included. The "Declared criterion (too vague):" prefix + quotes matter — the finding text renders as the headline of a numbered question at Step 8, and an un-prefixed, unquoted vague claim ("Rate limiting works correctly") momentarily reads as the agent asserting something true rather than flagging it as too vague to mean anything. This is the sibling gap `/flow:audit-coverage` leaves open: coverage checks whether a criterion exists at all (presence); `criterion-specificity.py` (run inside verify-build Step 3, deterministic — never an LLM judgment) checks whether the one declared is falsifiable (quality). A criterion so vague it plausibly maps to the changed hunk satisfies coverage and lets verify-build judge it PASS against equally vague narration — this closes that composition. Resolve by rewriting the criterion in the plan's `**Spec-walk:**` block to name an observable predicate, then re-run verify-build, or waive at the merge gate.
-
-  ```sh
-  TRIAGE="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/manifest-triage.py"; [ -f "$TRIAGE" ] || TRIAGE="plugins/flow/skills/ship/lib/manifest-triage.py"
-  python3 "$TRIAGE" scratch-path --name vacuous-criterion-finding.txt --name vacuous-criterion-resolution.txt || exit 1
-  ```
-  Then **Write tool**: the first path gets `Declared criterion (too vague): "<the criterion, verbatim>"`; the second gets the specific rewrite you drafted. Never a heredoc (Step 2).
-  ```sh
-  TRIAGE="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/manifest-triage.py"; [ -f "$TRIAGE" ] || TRIAGE="plugins/flow/skills/ship/lib/manifest-triage.py"
-  MANIFEST=$(python3 "$TRIAGE" manifest-path --branch "$(git branch --show-current)") || exit 1
-  python3 "$TRIAGE" add-entry --kind vacuous-criterion --needs "declare + fence" \
-    --finding-file "<absolute path CALL 1 printed, 1st>" --resolution-file "<absolute path CALL 1 printed, 2nd>" \
-    >> "$MANIFEST" || { echo "⚠️ BLOCKER: add-entry failed — this vacuous-criterion entry was NOT recorded." >&2; exit 1; }
-  ```
-  The invocation is spelled out here rather than pointing at Step 2's template, deliberately: a producer an author must assemble from a distant template is a producer that drifts (FB-0075), and the prescribed examples are what an agent actually copies.
-
-  **Why the criterion text never touches a command line — this is the site the rule was written for.** The criterion is plan-author-controlled, and `criterion-specificity.py`'s own escape hatch treats backticks and quotes as *specificity signals*, so a criterion containing `"`, `` ` `` or `$(...)` is the **common** case here, not an edge case (its canonical "specific" example is `` `GET /users/:id` returns 404… ``). v1.41.0 first tried a quoted heredoc and it was **measurably wrong**: the delimiter is a fixed, guessable string, so a criterion containing a bare `FLOWEOF` line terminates the heredoc early and hands everything after it to the shell as commands. Every text-based boundary can appear inside the text, which is why the interface takes a **path** and no heredoc appears anywhere in this file.
-- **FOLLOW-UP** → Step 3 routing.
-
-**How a producer writes an entry — never hand-compose the line, and never put the text on a command line.** The line shape lives in exactly one place (`lib/manifest-triage.py add-entry`), which validates `--kind` and `--needs` against the closed vocabularies at write time. Hand-composing an em-dash format across 8 sites is how four of them drifted off-vocabulary before FB-0075.
-
-**The finding and resolution arrive as a FILE PATH, never as a shell argument (FB-0108).** They carry untrusted text — a plan-authored criterion, a reviewer's finding, a status doc's stale line — and a quoting convention that every future author must remember is not a fix. Three Bash calls with a **Write tool** between the first and the third; shell variables do NOT survive between Bash tool calls, so the paths are re-stated as literals rather than carried in `$F`.
+**Never hand-compose the line, and never put the text on a command line.** The line shape lives in one place (`lib/manifest-triage.py add-entry`), which checks `--kind` and `--needs` against its vocabularies. The finding and resolution arrive as a **file path** (FB-0108): they carry text someone else wrote, and any quote or heredoc delimiter can appear inside that text and hand the rest to the shell. Shell variables don't survive between Bash calls, so paste the two paths as literals.
 
 ```sh
 # CALL 1 — resolve + sanitize the two scratch paths. Prints one absolute path per line.
@@ -414,7 +193,7 @@ TRIAGE="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/manifest-triage.py"; [ -f "$TRIAGE
 python3 "$TRIAGE" scratch-path --name <kind>-finding.txt --name <kind>-resolution.txt || exit 1
 ```
 
-Then **use the Write tool** to write the raw finding to the first path and the resolution to the second — verbatim, no prefix, no added quoting, no shell. **Never a heredoc and never a quoted string:** every text-based boundary can appear inside the text, so a payload containing the delimiter escapes it (measured — see the note at the `[vacuous-criterion]` site).
+Then **use the Write tool** to write the raw finding to the first path and the resolution to the second: verbatim, no prefix, no shell.
 
 ```sh
 # CALL 2 — paste the two paths CALL 1 printed, as literals.
@@ -425,292 +204,13 @@ python3 "$TRIAGE" add-entry --kind <kind> --needs "<verb>" \
   >> "$MANIFEST" || { echo "⚠️ BLOCKER: add-entry failed — this entry was NOT recorded. Do not proceed to Step 7a.5." >&2; exit 1; }
 ```
 
-**The `|| exit 1` is not decoration.** `add-entry` exits 2 on an unknown `--kind`/`--needs`, a missing or empty finding file (i.e. the Write never ran), or a symlinked one — and an unchecked failure appends nothing, so Step 7a.5 would classify an **empty** manifest, the verdict would be `READY`, and §7a.6 would open a **non-draft** PR over an unresolved blocker. That is a gate going quiet precisely when the risk is highest (FB-0062). A producer that cannot record its entry must stop, not continue.
+**The `>>` and the `|| exit 1` both matter.** `add-entry` prints the line and doesn't write it, and it exits 2 on a bad kind or an empty finding file. Lose either and the manifest stays empty, the verdict is `READY`, and a pull request with an open blocker is marked ready (FB-0062).
 
-`--kind` and `--needs` stay as ordinary arguments: both come from closed vocabularies the engine validates at write time, so neither is attacker-controlled.
-
-The manifest is that file — append to it as each producer fires, rather than carrying 8 lines in your context from §1.0a to §7a.5. The `--kind`/`--needs` values each producer passes are named at its own site below.
-
-**Write the `--finding-file` and `--resolution-file` CONTENT in plain language.** They are rendered verbatim to a human who has not read the diff — the finding text becomes the headline of a numbered question at Step 8. "criterion 3 FAIL/Unknown unresolved" and "visually-significant change is missing the rendered walkthrough" are the shorthand this whole step exists to remove; "the offline-retry behaviour didn't hold up when I ran it" and "this change is visible in the app and no screenshots were captured" say the same thing to the person who has to answer. No internal vocabulary (Spec-walk, buffer, HEAD, manifest, verdict, criterion N), no FB-XXXX.
-
-The draft manifest starts empty. Anything added to it makes the eventual PR a **draft** (Step 7). This is how an unresolved blocker reaches the human at the merge gate they were hitting anyway, instead of halting the loop or shipping a merge-ready-looking PR that isn't ready.
-
-```
-Skill("flow:security-review")
-Skill("flow:accessibility-review")
-Skill("flow:verify-build")
-Skill("flow:audit-coverage")
-```
-
-Skip behavior:
-- `/flow:security-review`: skip if the diff is doc-only or trivially safe (a copy tweak). The reviewer self-detects this and exits early with a clean message.
-- `/flow:accessibility-review`: skip if `flow.config.json.uiSurface` is `false` (the reviewer self-detects this and exits early), or if the diff is non-UI (data layer, build config, doc-only).
-- `/flow:verify-build`: skip if `flow.config.json.verifyEnabled` is `false` (project-wide opt-out), if `flow.config.json.platform` resolves to `library` or `none` (no runnable target), or if `platform` is toolchain-gated and **every** binary its build needs is absent from this host (verifiable in principle, not here — e.g. a Linux cloud workspace on a `platform: ios` project). The skill self-detects all three and exits early with a clean `[verify-build] ...skipping.` message. The third is not a free pass: `/flow:audit-skips` validates the claim against the host and routes a `toolchain` entry to the draft manifest, so the PR still opens as a draft. Unlike security + a11y, verify-build does NOT auto-skip on doc-only diffs — the user may have shipped a behavioral change in a non-code file (e.g., a config-driven feature toggle); the run-and-observe loop is cheap enough to attempt and fall through to Unknown if there's nothing to observe.
-- `/flow:audit-coverage`: self-skips (prints `[audit-coverage] SKIPPED — ...`) when the diff has no behavior-bearing source files (doc/test/refactor-only) or the plan has no `**Spec-walk:**` block (spike/tiny/no plan) — there's nothing to compare. Runs on **all platforms** (under-declaration is not platform-specific — unlike verify-build, it does NOT skip on `platform: library|none`).
-
-The first two reviewers are tuned for the in-flow ship context; the bundled Claude Code `/security-review` is fine for out-of-band deep audits but `/flow:security-review` carries the config-slot doc-path resolution this pipeline needs. Verify-build catches the Potemkin-interface / hallucinated-success class no static reviewer catches; it wraps bundled `/verify` with plan-driven criteria. At ship it's a confirmation re-run (discovery happened at the Step 8/9 readiness boundary); a non-converging FAIL/Unknown regression routes to the draft manifest, not a hard halt. **Audit-coverage** closes the complementary gap verify-build can't: verify-build tests the criteria that were *declared*; audit-coverage checks the diff for behavior that was *never declared* (so verify-build never tested it). Together: declared criteria are verified (verify-build → rendered Test plan) AND the declared set is complete (audit-coverage). It is best-effort LLM judgment — it raises the completeness bar, it does not deterministically guarantee it (false negatives possible); a flagged gap routes to draft, never a hard halt.
-
-After all four Skill calls return, emit one consolidated user-facing line so the user can see what actually ran vs skipped:
-
-```
-Final-pass reviews: security=[ran|skipped: <reason>], accessibility=[ran|skipped: <reason>], verify-build=[ran|skipped: <reason>], coverage=[ran|skipped: <reason>], skip-audit=[all-legitimate|all-legitimate (K owe the manifest: <kind>)|N should-re-run].
-```
-
-Example: `Final-pass reviews: security=ran (3 NITs, 1 FOLLOW-UP), accessibility=skipped (uiSurface:false), verify-build=ran (overall_verdict:PASS, all criteria PASS), coverage=ran (no undeclared changes), skip-audit=all-legitimate.` On a host that could not run the behavioral gate: `… verify-build=skipped (toolchain absent: xcodebuild, xcrun not on PATH), coverage=ran, skip-audit=all-legitimate (1 owes the manifest: toolchain).`
-
-(The `skip-audit=` field is filled by **Step 2a** below — `/flow:audit-skips` runs AFTER the four reviewers report and BEFORE Step 3.)
-
-**Verify-build at ship time is a CONFIRMATION re-run, not discovery.** The behavioral discovery/iteration loop happens earlier, at the Present/Iterate boundary (loop steps 8–9; see `docs/workflow.md`). By the time ship runs, verify-build should already be PASS — ship re-runs it to confirm nothing regressed between the readiness check and now (a bad rebase, a doc/config edit that broke a path).
-
-**On `exit_code: 1` (FAIL or Unknown per FB-0011) at ship time** — this means a *regression since readiness*. Handle it, do NOT hard-halt the loop:
-1. Attempt the FB-0012 bounded mechanical fix (≤3, oscillation-checked, same contract as Step 1c — loop only on the verify-build exit code, never on judge prose). Re-run verify-build.
-2. If it converges to PASS → continue.
-3. If it does NOT converge → add an entry to the **draft manifest** in the canonical line shape (Step 2): Resolve the two scratch paths and **Write** the finding + resolution into them first (Step 2's canonical three-call form — the text never enters a shell word). Then:
-
-```sh
-TRIAGE="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/manifest-triage.py"; [ -f "$TRIAGE" ] || TRIAGE="plugins/flow/skills/ship/lib/manifest-triage.py"
-python3 "$TRIAGE" scratch-path --name verify-build-regression-finding.txt --name verify-build-regression-resolution.txt || exit 1
-```
-
-Now **use the Write tool** to write the raw finding to the first path printed above and the resolution to the second — verbatim, no added quoting, never a heredoc. Then, as a SEPARATE Bash call (shell state does not survive between calls, so `$TRIAGE` is re-resolved):
-
-```sh
-TRIAGE="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/manifest-triage.py"; [ -f "$TRIAGE" ] || TRIAGE="plugins/flow/skills/ship/lib/manifest-triage.py"
-# verify-build-regression-finding.txt ← the criterion, plus the evidence it failed on
-# verify-build-regression-resolution.txt ← what you already tried, and the different approach you would take next
-MANIFEST=$(python3 "$TRIAGE" manifest-path --branch "$(git branch --show-current)") || exit 1
-python3 "$TRIAGE" add-entry --kind verify-build --needs "regression fix" \
-  --finding-file "<absolute path CALL 1 printed for verify-build-regression-finding.txt>" --resolution-file "<absolute path CALL 1 printed for verify-build-regression-resolution.txt>" \
-  >> "$MANIFEST" || { echo "⚠️ BLOCKER: add-entry failed — the verify-build entry was NOT recorded." >&2; exit 1; }
-```
- — then continue to Step 3. The PR opens as a **draft** (Step 7) — never a merge-ready PR on a non-PASS build.
-
-**No merge-ready PR is ever produced on a build whose checks did not pass.** A failure inside ship opens a draft, which is mechanically NOT-READY, and the person sees the manifest at the merge gate.
-
-### 2a. Skip-legitimacy audit (`/flow:audit-skips`) — runs AFTER the four reviewers, BEFORE Step 3
-
-No stage skip is accepted on its own say-so, and **"the agent did it manually" never substitutes for a stage's real pipeline output.** After the four reviewers above report, audit every stage's skip (and every "ran" claim) against ground truth. The load-bearing rule: **a stage's claimed verdict is trusted only if its canonical artifact EXISTS and matches HEAD** — a verify-build PASS with no fresh findings buffer is the "confirmed manually + self-certified" failure, and the missing buffer is the tell.
-
-1. **Write the per-stage report** (you have every stage's status from this loop run) to the handoff file the skill reads.
-
-   The handoff goes in the **repo-local** scratch dir, never `/tmp` (FB-0082). Two reasons, both load-bearing: a forked skill **cannot see** a `/tmp` file this shell writes — which silently disabled this entire gate from v1.13.0 until FB-0082 — and `/tmp/flow-*` is one global namespace shared with every other project, so a concurrent session on another repo would clobber it. A repo-relative path fixes both, the second by construction. The `flow_stamp` is written **in shell, not via a helper script**, so this step carries no plugin-root dependency (`CLAUDE_PLUGIN_ROOT` is unset in Bash-tool calls).
-
-```sh
-# NOTE: this fence is deliberately NOT indented. A heredoc terminator must sit at
-# column 0 — an indented `EOF` is treated as CONTENT, so the redirect swallows the
-# rest of the script and the handoff is written as invalid JSON. That failure is
-# invisible until something reads the file, which is exactly what FB-0082 made
-# happen: every ship would then emit `stamp_error` and draft. Keep column 0.
-FLOW_ROOT=$(git rev-parse --show-toplevel 2>/dev/null)
-if [ -z "$FLOW_ROOT" ]; then
-  # exit, don't warn-and-continue: with FLOW_ROOT empty the next line becomes
-  # `mkdir -p /.flow` (read-only filesystem) and the raw errors bury this message.
-  # A handoff a fork cannot read is not a degraded gate, it is no gate.
-  echo "⚠️ BLOCKER: not inside a git repository, so no handoff can be written where a forked skill can read it. The skip-legitimacy gate CANNOT run — do NOT record it as legitimate. Re-run /flow:ship from inside the repo worktree." >&2
-  exit 1
-fi
-# No `${TMPDIR:-/tmp}/flow-detached` fallback here BY DESIGN — state the PROPERTY, not
-# a count of the other copies (that count was already wrong for review-brief, and
-# /flow:ship-spike Step 2a.1 has since made the same deliberate omission): the two
-# HANDOFF writers omit it, the reviewer copies keep it. A fork cannot see /tmp at all,
-# so a detached run must fail loudly rather than write a handoff nothing will ever read.
-FLOW_SCRATCH="$FLOW_ROOT/.flow"
-# SECURITY (CWE-59): refuse to write scratch through a symlink. `.flow` is an ordinary
-# repo path with none of git's .git/.gitmodules special-casing, so an untrusted clone can
-# ship `.flow` as a symlink; `mkdir -p` on an existing symlink-to-dir exits 0 and FOLLOWS
-# it, so every write below would land in an attacker-chosen directory outside the repo
-# (e.g. truncating a `.gitignore` in ~ or a sibling repo). Moving the sink into
-# repo-controlled namespace is what introduced this, so the guard ships with it.
-if [ -L "$FLOW_SCRATCH" ]; then
-  echo "⚠️ BLOCKER: $FLOW_SCRATCH is a symlink — refusing to write flow scratch through it, because writes would land outside the repo (CWE-59). Replace it with a real directory." >&2
-  exit 1
-fi
-mkdir -p "$FLOW_SCRATCH" || { echo "⚠️ BLOCKER: cannot create $FLOW_SCRATCH — the skip-legitimacy gate cannot run." >&2; exit 1; }
-STAGES="$FLOW_SCRATCH/skip-audit-stages.json"
-# CWE-59, second half: the guard above protects the scratch DIRECTORY; these lines
-# protect the FILES written inside it. `.flow` can be a real directory that CONTAINS
-# `skip-audit-stages.json` as a symlink to ~/.claude/settings.json, .git/config, or a
-# sibling repo's file — git checks symlinks out happily, `[ -L "$FLOW_SCRATCH" ]` passes,
-# and `cat > "$STAGES"` then FOLLOWS the link and truncates the victim. `.tmp` is a
-# second, independently plantable name, and `[ -f ]` is false for a DANGLING symlink so
-# the .gitignore redirect would create an attacker-named file. rm -f unlinks the symlink
-# itself rather than writing through it, which is why it is safe to do unconditionally:
-# every file here is ephemeral scratch this block is about to rewrite anyway.
-#
-# ORDER IS LOAD-BEARING: these unlinks must precede the `.gitignore` creation below.
-# Placed after it, the guard prevents nothing (the redirect already followed a dangling
-# symlink) AND regresses the self-ignore — a symlink to an EXISTING file makes `[ -f ]`
-# true, so nothing is written, and removing the link afterwards leaves .flow with no
-# .gitignore at all, making the stamped handoff git-visible.
-rm -f "$STAGES" "$STAGES.tmp"
-[ -L "$FLOW_SCRATCH/.gitignore" ] && rm -f "$FLOW_SCRATCH/.gitignore"
-[ -f "$FLOW_SCRATCH/.gitignore" ] || printf '# Created by flow. Ephemeral scratch; never committed.\n*\n' > "$FLOW_SCRATCH/.gitignore"
-FLOW_BR=$(git branch --show-current 2>/dev/null); FLOW_HEAD=$(git rev-parse --short HEAD 2>/dev/null)
-
-# Build the stamp with `jq -n --arg` rather than interpolating into the heredoc: a branch
-# name may legally contain a double quote (`git check-ref-format --branch 'feat"x'` exits 0),
-# which would close the JSON string early. The jq read-back below would catch the damage, but
-# soundly escaping here removes the class instead of merely detecting it.
-STAMP=$(jq -nc --arg repo "$FLOW_ROOT" --arg branch "$FLOW_BR" --arg head "$FLOW_HEAD" \
-  '{repo:$repo, branch:$branch, head:$head}')
-# Quoted terminator: the stage rows are literal, and the stamp is spliced in by jq below.
-cat > "$STAGES" <<'EOF'
-{"stages": [
-  {"name": "simplify",            "status": "<ran|skipped>", "skip_reason": "<spike|tiny|doc-only|null>"},
-  {"name": "staff-review",        "status": "<ran|skipped>", "skip_reason": "<spike|tiny|doc-only|null>"},
-  {"name": "security",            "status": "<ran|skipped>", "skip_reason": "<doc-only|null>"},
-  {"name": "accessibility",       "status": "<ran|skipped>", "skip_reason": "<uiSurface:false|no UI in diff|null>"},
-  {"name": "verify-build",        "status": "<ran|skipped>", "verdict": "<PASS|FAIL|Unknown|null>", "skip_reason": "<platform library|verifyEnabled:false|toolchain absent: <binaries> not on PATH|null>"},
-  {"name": "audit-coverage",      "status": "<ran|skipped>", "skip_reason": "<no Spec-walk|no behavior in diff|null>"},
-  {"name": "visual-verification", "status": "<ran|skipped>", "skip_reason": "<null>"}
-]}
-EOF
-# Splice the soundly-escaped stamp in (jq rewrites the file from its own parse, so this
-# doubles as a syntax check on the rows above).
-TMP_STAGES="$STAGES.tmp"
-jq --argjson stamp "$STAMP" '{flow_stamp:$stamp} + .' "$STAGES" > "$TMP_STAGES" && mv "$TMP_STAGES" "$STAGES" \
-  || { echo "⚠️ BLOCKER: could not stamp the handoff at $STAGES — the skip-legitimacy gate cannot run." >&2; rm -f "$TMP_STAGES"; exit 1; }
-
-# Read-back the write (FB-0067: never trust a write's own exit status). An unparseable
-# handoff is refused downstream as `invalid`, which reads as a gate failure rather than
-# as the malformed-heredoc bug it actually is — so assert it here, at the write site.
-jq . "$STAGES" >/dev/null 2>&1 || { echo "⚠️ BLOCKER: the handoff at $STAGES is not valid JSON — the skip-legitimacy gate cannot run. Check that the heredoc terminator is at column 0." >&2; exit 1; }
-```
-
-   Fill every `<…>` from what actually happened this run — do NOT leave placeholders. `verify-build`'s `verdict` is its `overall_verdict`; `visual-verification` is the Present-step visual sign-off (ran iff you captured + reviewed frames this run).
-
-2. **Invoke the audit** (fresh-context, read-only — it classifies, it never fixes):
-
-   ```
-   Skill("flow:audit-skips")
-   ```
-
-   It returns a `SKIP-AUDIT SUMMARY` with one line per stage — `LEGITIMATE` or `SHOULD-RE-RUN` (with `auto-resolvable: re-run` or `decision-required`). The mechanical engine (`lib/skip-audit-checks.py`) backs every verdict; trust it. If it reports a **`root_error`** / `ROOT UNRESOLVED` (FB-0074 — the forked skill could not locate the repo under review from its inherited cwd, so it read no config and no diff), treat that as a `[decision-required]` draft-manifest entry (Resolve the two scratch paths and **Write** the finding + resolution into them first (Step 2's canonical three-call form — the text never enters a shell word). Then:
-
-  ```sh
-  TRIAGE="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/manifest-triage.py"; [ -f "$TRIAGE" ] || TRIAGE="plugins/flow/skills/ship/lib/manifest-triage.py"
-  python3 "$TRIAGE" scratch-path --name skip-audit-root-finding.txt --name skip-audit-root-resolution.txt || exit 1
-```
-
-Now **use the Write tool** to write the raw finding to the first path printed above and the resolution to the second — verbatim, no added quoting, never a heredoc. Then, as a SEPARATE Bash call (shell state does not survive between calls, so `$TRIAGE` is re-resolved):
-
-```sh
-  TRIAGE="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/manifest-triage.py"; [ -f "$TRIAGE" ] || TRIAGE="plugins/flow/skills/ship/lib/manifest-triage.py"
-  # skip-audit-root-finding.txt ← the gate never looked at this repo — say which root it did look at
-  # skip-audit-root-resolution.txt ← re-run from the repo root
-  MANIFEST=$(python3 "$TRIAGE" manifest-path --branch "$(git branch --show-current)") || exit 1
-  python3 "$TRIAGE" add-entry --kind skip-audit --needs "re-run" \
-    --finding-file "<absolute path CALL 1 printed for skip-audit-root-finding.txt>" --resolution-file "<absolute path CALL 1 printed for skip-audit-root-resolution.txt>" \
-    >> "$MANIFEST" || { echo "⚠️ BLOCKER: add-entry failed — the skip-audit entry was NOT recorded." >&2; exit 1; }
-```
-), **never** a clean pass: an unanchored fork validates every unverifiable skip as LEGITIMATE, so its confident "all legitimate" is exactly the output you must not trust. If it instead reports an **`engine_error`** (the handoff was present but `skip-audit-checks.py` failed on it — the engine now exits non-zero on a malformed/unreadable report rather than collapsing to a silent `stages:[]`), treat that as a `[decision-required]` draft-manifest entry (Resolve the two scratch paths and **Write** the finding + resolution into them first (Step 2's canonical three-call form — the text never enters a shell word). Then:
-
-```sh
-TRIAGE="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/manifest-triage.py"; [ -f "$TRIAGE" ] || TRIAGE="plugins/flow/skills/ship/lib/manifest-triage.py"
-python3 "$TRIAGE" scratch-path --name skip-audit-engine-finding.txt --name skip-audit-engine-resolution.txt || exit 1
-```
-
-Now **use the Write tool** to write the raw finding to the first path printed above and the resolution to the second — verbatim, no added quoting, never a heredoc. Then, as a SEPARATE Bash call (shell state does not survive between calls, so `$TRIAGE` is re-resolved):
-
-```sh
-TRIAGE="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/manifest-triage.py"; [ -f "$TRIAGE" ] || TRIAGE="plugins/flow/skills/ship/lib/manifest-triage.py"
-# skip-audit-engine-finding.txt ← the engine failed on a handoff that was present — quote the engine's error
-# skip-audit-engine-resolution.txt ← fix the engine input, or human-waive
-MANIFEST=$(python3 "$TRIAGE" manifest-path --branch "$(git branch --show-current)") || exit 1
-python3 "$TRIAGE" add-entry --kind skip-audit --needs "human-waive" \
-  --finding-file "<absolute path CALL 1 printed for skip-audit-engine-finding.txt>" --resolution-file "<absolute path CALL 1 printed for skip-audit-engine-resolution.txt>" \
-  >> "$MANIFEST" || { echo "⚠️ BLOCKER: add-entry failed — the skip-audit entry was NOT recorded." >&2; exit 1; }
-```
-), **never** a clean pass. (A `no stage report` result when you DID write a handoff at 2a.1 is **not** benign and is no longer a known limitation: FB-0082 moved the handoff to a repo-local `.flow/` path both sides can see, so an absent handoff there means the transport broke again. Route it exactly like `stamp_error` — see 2a.3 — never as a clean pass.)
-
-3. **Resolve — mirror audit-coverage's routing; never a hard mid-loop halt:**
-   - **`SHOULD-RE-RUN · auto-resolvable`** → re-invoke that stage's Skill **now** (e.g. a stale/absent verify-build buffer → re-run `Skill("flow:verify-build")`; a contradicted security/a11y skip → run the reviewer), then **re-run `Skill("flow:audit-skips")` ONCE** over the refreshed report. Loop only this one re-audit cycle — do not iterate LLM judgment (reward-hackable; same discipline as Step 2's single-pass reviewers).
-   - **`SHOULD-RE-RUN · decision-required`** (cannot be auto-resolved — e.g. a missing visual-history entry, a visual-deliverable gap on a no-sim host) → add a **`[decision-required]`** entry to the **draft manifest** (Resolve the two scratch paths and **Write** the finding + resolution into them first (Step 2's canonical three-call form — the text never enters a shell word). Then:
-
-  ```sh
-  TRIAGE="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/manifest-triage.py"; [ -f "$TRIAGE" ] || TRIAGE="plugins/flow/skills/ship/lib/manifest-triage.py"
-  python3 "$TRIAGE" scratch-path --name skip-audit-stage-finding.txt --name skip-audit-stage-resolution.txt || exit 1
-```
-
-Now **use the Write tool** to write the raw finding to the first path printed above and the resolution to the second — verbatim, no added quoting, never a heredoc. Then, as a SEPARATE Bash call (shell state does not survive between calls, so `$TRIAGE` is re-resolved):
-
-```sh
-  TRIAGE="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/manifest-triage.py"; [ -f "$TRIAGE" ] || TRIAGE="plugins/flow/skills/ship/lib/manifest-triage.py"
-  # skip-audit-stage-finding.txt ← the stage name and the reason its skip could not be justified against the diff
-  # skip-audit-stage-resolution.txt ← re-run the named stage, or declare it, or human-waive
-  MANIFEST=$(python3 "$TRIAGE" manifest-path --branch "$(git branch --show-current)") || exit 1
-  python3 "$TRIAGE" add-entry --kind skip-audit --needs "<re-run | declare | human-waive>" \
-    --finding-file "<absolute path CALL 1 printed for skip-audit-stage-finding.txt>" --resolution-file "<absolute path CALL 1 printed for skip-audit-stage-resolution.txt>" \
-    >> "$MANIFEST" || { echo "⚠️ BLOCKER: add-entry failed — the skip-audit entry was NOT recorded." >&2; exit 1; }
-```
-). The PR opens as a draft (Step 7).
-   - **`⚠️ SKIP-AUDIT COULD NOT VERIFY …` (`stamp_unverifiable`)** → the stamp checker itself could not run (missing helper, no `python3`/`jq`). Do **not** re-run 2a.1 — that cannot fix a toolchain problem. Add a **`[decision-required]`** entry (Resolve the two scratch paths and **Write** the finding + resolution into them first (Step 2's canonical three-call form — the text never enters a shell word). Then:
-
-  ```sh
-  TRIAGE="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/manifest-triage.py"; [ -f "$TRIAGE" ] || TRIAGE="plugins/flow/skills/ship/lib/manifest-triage.py"
-  python3 "$TRIAGE" scratch-path --name skip-audit-unverified-finding.txt --name skip-audit-unverified-resolution.txt || exit 1
-```
-
-Now **use the Write tool** to write the raw finding to the first path printed above and the resolution to the second — verbatim, no added quoting, never a heredoc. Then, as a SEPARATE Bash call (shell state does not survive between calls, so `$TRIAGE` is re-resolved):
-
-```sh
-  TRIAGE="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/manifest-triage.py"; [ -f "$TRIAGE" ] || TRIAGE="plugins/flow/skills/ship/lib/manifest-triage.py"
-  # skip-audit-unverified-finding.txt ← flow could not verify the handoff belongs to this workspace, so NO stage skip was checked
-  # skip-audit-unverified-resolution.txt ← re-run ship Step 2a.1 from this workspace
-  MANIFEST=$(python3 "$TRIAGE" manifest-path --branch "$(git branch --show-current)") || exit 1
-  python3 "$TRIAGE" add-entry --kind skip-audit --needs "re-run" \
-    --finding-file "<absolute path CALL 1 printed for skip-audit-unverified-finding.txt>" --resolution-file "<absolute path CALL 1 printed for skip-audit-unverified-resolution.txt>" \
-    >> "$MANIFEST" || { echo "⚠️ BLOCKER: add-entry failed — the skip-audit entry was NOT recorded." >&2; exit 1; }
-```
-).
-   - **`⚠️ SKIP-AUDIT REFUSED …` (`stamp_error`)** → the handoff present at the scratch path did not belong to this repo/branch/HEAD, so the gate did **not** run. Re-run 2a.1 to rewrite the handoff and re-invoke the skill **once**. If it refuses again, add a **`[decision-required]`** entry (Resolve the two scratch paths and **Write** the finding + resolution into them first (Step 2's canonical three-call form — the text never enters a shell word). Then:
-
-  ```sh
-  TRIAGE="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/manifest-triage.py"; [ -f "$TRIAGE" ] || TRIAGE="plugins/flow/skills/ship/lib/manifest-triage.py"
-  python3 "$TRIAGE" scratch-path --name skip-audit-foreign-finding.txt --name skip-audit-foreign-resolution.txt || exit 1
-```
-
-Now **use the Write tool** to write the raw finding to the first path printed above and the resolution to the second — verbatim, no added quoting, never a heredoc. Then, as a SEPARATE Bash call (shell state does not survive between calls, so `$TRIAGE` is re-resolved):
-
-```sh
-  TRIAGE="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/manifest-triage.py"; [ -f "$TRIAGE" ] || TRIAGE="plugins/flow/skills/ship/lib/manifest-triage.py"
-  # skip-audit-foreign-finding.txt ← the skip-check refused a handoff from another workspace — name the reason, and say plainly that NO stage skip was checked
-  # skip-audit-foreign-resolution.txt ← re-run ship Step 2a.1 in this workspace
-  MANIFEST=$(python3 "$TRIAGE" manifest-path --branch "$(git branch --show-current)") || exit 1
-  python3 "$TRIAGE" add-entry --kind skip-audit --needs "re-run" \
-    --finding-file "<absolute path CALL 1 printed for skip-audit-foreign-finding.txt>" --resolution-file "<absolute path CALL 1 printed for skip-audit-foreign-resolution.txt>" \
-    >> "$MANIFEST" || { echo "⚠️ BLOCKER: add-entry failed — the skip-audit entry was NOT recorded." >&2; exit 1; }
-```
-). Never record this as `all-legitimate`.
-   - **`SKIP-AUDIT: no stage report to audit` on a run you launched from 2a.1** → you *did* write a handoff, so an "absent" verdict means the fork could not see it — the transport regression FB-0082 fixed. Treat it exactly like `stamp_error` above; do **not** proceed as if the skips were audited.
-   - **`LEGITIMATE · manifest: <kind>`** → the skip was honest **and** the check still never ran, so this is **not** a clean pass. The engine — not you — decided it owes the PR an entry (today the only kind is `toolchain`: a validated toolchain absence on this host). Add it through the validated write path, never a hand-composed line:
-     ```sh
-     TRIAGE="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/manifest-triage.py"; [ -f "$TRIAGE" ] || TRIAGE="plugins/flow/skills/ship/lib/manifest-triage.py"
-     BRANCH=$(git branch --show-current)
-     python3 "$TRIAGE" scratch-path --name toolchain-finding.txt --name toolchain-resolution.txt || exit 1
-```
-
-   Now **use the Write tool** to write the raw finding to the first path printed above and the resolution to the second — verbatim, no added quoting, never a heredoc. Then, as a SEPARATE Bash call (shell state does not survive between calls, so `$TRIAGE` is re-resolved):
-
-```sh
-     TRIAGE="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/manifest-triage.py"; [ -f "$TRIAGE" ] || TRIAGE="plugins/flow/skills/ship/lib/manifest-triage.py"
-     MANIFEST=$(python3 "$TRIAGE" manifest-path --branch "$(git branch --show-current)") || exit 1
-     python3 "$TRIAGE" add-entry --kind toolchain \
-       --needs re-run --confidence decision-required \
-       --finding-file "<absolute path CALL 1 printed, 1st>" --resolution-file "<absolute path CALL 1 printed, 2nd>" \
-       >> "$MANIFEST" || { echo "⚠️ BLOCKER: add-entry failed — the toolchain entry was NOT recorded." >&2; exit 1; }
-```
-     **The `>>` redirect is the whole point** — `add-entry` validates and PRINTS the line, it does not write it. Without the redirect the entry goes to stdout, Step 7a.5 classifies an empty manifest, the verdict is `READY`, and §7a.6 opens a **non-draft** PR: a validated-unverifiable skip reaching a ready PR with no behavioral gate, which is exactly what this bullet exists to prevent. Same reason the `TRIAGE` fallback is not optional: `CLAUDE_PLUGIN_ROOT` is unset in Bash-tool calls, so a bare `${CLAUDE_PLUGIN_ROOT}/…` path fails outright in the flow repo itself.
-     Then continue. The entry makes the triage verdict `≠ READY`, so §7a.6 opens a **draft** through machinery that already exists — no special-casing there. Do **not** re-invoke verify-build: re-running a stage on a host that cannot run it is the wasted cycle this whole path removes.
-   - **All `LEGITIMATE`, and none carrying a `manifest:` field** → emit a one-line confirmation (`skip-audit: all N stage skips legitimate`) and proceed. The qualifier is load-bearing: an unqualified "all legitimate → proceed" is exactly how a validated-but-unverifiable skip would reach a **ready** PR with no behavioral gate.
-
-4. **Record the consolidated result** in the Step-2 `Final-pass reviews:` line (`skip-audit=all-legitimate` / `skip-audit=all-legitimate (K owe the manifest: <kind>)` / `skip-audit=N should-re-run`) and in the PR `## Flow run` table (the `/flow:audit-skips` row).
-
-A docs-only or backend-only PR must rule clean here: those stage skips ARE legitimate (the diff/config back them), so the audit confirms them without noise — no false positives. The audit validates the skip; it does not ban skipping. Skips stay honest, not impossible.
+**Write both files in plain language.** A person who hasn't read the diff sees them as they are, and the finding becomes the headline of a question: "the offline retry didn't hold up when I ran it", not "criterion 3 FAIL unresolved". No internal vocabulary, no FB-XXXX.
 
 ## 3. Route follow-ups
 
-Write every FOLLOW-UP from the reviews, every `future-planning` open question from verify-build, and anything `/simplify` or `/flow:staff-review` deferred earlier in the loop, into **this PR's own history entry** under a `### Follow-ups` heading: one bullet each, saying what and why it was deferred. Create the entry now if it doesn't exist; Step 5 completes the same file. If a follow-up should come back when someone touches certain files, end its bullet with `Surfaces when: <paths>` so the `exploration` rule-skill can find it.
+Write every follow-up the review listed, every `future-planning` open question from verify-build, and anything `/simplify` deferred, into **this PR's own history entry** under a `### Follow-ups` heading: one bullet each, saying what and why it was deferred. Create the entry now if it doesn't exist; Step 5 completes the same file. If a follow-up should come back when someone touches certain files, end its bullet with `Surfaces when: <paths>` so the `exploration` rule-skill can find it.
 
 Don't add follow-ups to the roadmap or plan. Two open PRs would write at the same spot and collide. Mention them in the PR body too, but **never only in the PR body**: the history entry is canonical.
 
@@ -752,7 +252,7 @@ R="${CLAUDE_PLUGIN_ROOT}/lib/resolve-doc-slot.sh"; [ -f "$R" ] || { [ -f plugins
 
 **One file per entry, named by date.** For a `DIR`, write a NEW FILE there named `YYYY-MM-DD-<slug>.md`, starting with a `### YYYY-MM-DD — <summary>` heading. Cite an entry by its filename. There is no number to pick: two open PRs that each took "the next number" would collide. Older entries named `FB-<number>-…` keep their names and their citations. Never append to a rollup or add an index; `ls` is the index. For a `FILE`, append with the same heading.
 
-**Read verify-build findings buffer (if verify-build ran at Step 2).** When Step 2's `Skill("flow:verify-build")` invocation completed (ran, not skipped), read the structured findings at the path resolved from `flow.config.json.verifyFindingsPath` (default `.flow/verify-findings.json`). The buffer's JSON shape is documented at `${CLAUDE_PLUGIN_ROOT}/skills/verify-build/lib/findings-schema.json` with a canonical example at `findings-example.json`.
+**Read verify-build's findings, if the review ran it.** When its `behavior` line isn't `not needed`, read the structured findings at the path resolved from `flow.config.json.verifyFindingsPath` (default `.flow/verify-findings.json`). The buffer's JSON shape is documented at `${CLAUDE_PLUGIN_ROOT}/skills/verify-build/lib/findings-schema.json` with a canonical example at `findings-example.json`.
 
 For each criterion in `findings.criteria[]` with `aggregated_verdict ∈ {FAIL, Unknown}`:
 
@@ -764,7 +264,7 @@ Single-source verify-build findings without pairing source do NOT earn a feedbac
 
 **Also derive candidates from resolved open questions.** For each `open_questions[]` entry with `routing = this-iteration` that the human **answered with a correction** during Present (Step 8/9) — i.e. they overruled the `recommended_default` — treat it as a candidate feedback entry: that *is* a user correction, the canonical feedback source (blueprint § 4). The question + the human's answer form the candidate's "What was said"; the synthesized rule is the corrected direction. This pairs the visual-decision loop with the feedback pipeline (the same answered questions feed the durable record's "questions carried forward" at Step 5c). The source-diversity bar still applies — a human correction is itself one strong source; pair it as usual before writing.
 
-If verify-build was skipped at Step 2 (`verifyEnabled=false`, `platform=library|none`, a toolchain absent from this host, or doc-only diff per the skill's self-detection), no buffer read; skip this paragraph. If verify-build ran but the buffer is absent or unreadable, emit a `⚠️ verify-build ran but findings buffer at <path> is missing/unreadable; skipping feedback synthesis from verify-build` warning and continue — don't block ship on a missing diagnostic artifact (verify-build's verdict was already resolved at Step 2 — a non-converging regression would already be in the draft manifest).
+If the review's `behavior` line says it wasn't needed or couldn't run here, no buffer read; skip this paragraph. If verify-build ran but the buffer is absent or unreadable, emit a `⚠️ verify-build ran but findings buffer at <path> is missing/unreadable; skipping feedback synthesis from verify-build` warning and continue — don't block ship on a missing diagnostic artifact (verify-build's verdict was already resolved at Step 2 — a non-converging regression would already be in the draft manifest).
 
 ### 4b. Agent self-feedback → failure-pattern memory
 
@@ -782,7 +282,7 @@ If output shows AT/OVER CAP, curate (archive or merge an existing entry) before 
 
 **4b.ii — Apply the source-diversity bar to this PR's findings.**
 
-For each finding from /simplify, /flow:staff-review (4 lenses), /flow:security-review, /flow:accessibility-review, ask: *would this same pattern recur on a similar surface, and is it not already mechanically checkable?* If yes AND 2-of-3 evidence sources support it, the finding earns a memory entry. Single-source findings do NOT earn an entry — that's the bar protecting against memory-amplification slop.
+For each finding from /simplify and from /flow:review, ask: *would this same pattern recur on a similar surface, and is it not already mechanically checkable?* If yes AND 2-of-3 evidence sources support it, the finding earns a memory entry. Single-source findings do NOT earn an entry — that's the bar protecting against memory-amplification slop.
 
 **4b.iii — Resolve contradictions with the feedback doc.**
 
@@ -834,7 +334,7 @@ MARKER="$(jq -r '.lastHarvestedPath // empty' flow.config.json 2>/dev/null | sed
 python3 "$S/harvest_lesson.py" prescan --marker-file "$MARKER"   # exit 0 = signal; exit 1 = none
 ```
 
-If the pre-scan exits 1 (no correction / symptom / human-overrule / endorsed-reviewer signal in the transcript since the last harvest), **STOP Step 4c here** — do not spend tokens on the analysis. Print `[analyze] pre-scan: no candidate signal — skipped` and continue to Step 5. Also skip 4c entirely on a docs-only/trivial diff (reuse the Step 1c source-file detection). Only run the analysis below when the pre-scan trips.
+If the pre-scan exits 1 (no correction / symptom / human-overrule / endorsed-reviewer signal in the transcript since the last harvest), **STOP Step 4c here** — do not spend tokens on the analysis. Print `[analyze] pre-scan: no candidate signal — skipped` and continue to Step 5. Also skip 4c entirely on a docs-only/trivial diff (`${CLAUDE_PLUGIN_ROOT}/skills/verify-build/lib/diff_scope.py` says which). Only run the analysis below when the pre-scan trips.
 
 **Step 4c.ii — Analyze + route (only if the pre-scan tripped).**
 
@@ -1191,7 +691,7 @@ fi
 
 ## 6. Commit
 
-Stage code changes + doc updates together (or in two commits if cleaner). Never stage `.env`, secrets, or credentials.
+Commit what came after Step 2.1: the docs, and any fix the review led to. Never stage `.env`, secrets, or credentials.
 
 Commit message style: explain **why**, not what. Short subject line, blank line, body if needed. End with:
 ```
@@ -1200,7 +700,7 @@ Co-Authored-By: Claude Opus 4.7 (1M context) <noreply@anthropic.com>
 
 If safety-critical code changed, include `SAFETY` in the commit subject.
 
-**Then bring the record up to date.** Fill its `verify` and `review` rows with this commit and what each reviewer returned, commit that (docs don't make a row old), and ask the record:
+**Then bring the record up to date.** Fill its `build`, `verify` and `review` rows with the ones the review's verdict printed, commit that (docs don't make a row old), and ask the record:
 
 ```sh
 RECORD=""   # stays empty unless the record is a page or in this conversation: then, the file you copied its text into
@@ -1213,7 +713,7 @@ What it names is work left, not a question for the person: run the pass, fill th
 
 Push with `-u` if the branch isn't tracking yet.
 
-> **`gh` resilience — Projects-classic GraphQL deprecation (canonical fallback; staff-review references this).** On repos with classic projects + affected `gh` versions, `gh pr edit`, `gh pr ready`, `gh pr view --json`, and the PR-OPEN body-update path fail with `GraphQL: Projects (classic) is being deprecated … projectCards` — they query `projectCards` even when you only want to touch the body or draft state. `gh pr create` is unaffected. When a PR-write `gh pr <edit|ready|view>` fails with a `projectCards` / Projects-classic error, fall back to the API directly (these endpoints don't query `projectCards`):
+> **`gh` resilience — Projects-classic GraphQL deprecation (canonical fallback).** On repos with classic projects + affected `gh` versions, `gh pr edit`, `gh pr ready`, `gh pr view --json`, and the PR-OPEN body-update path fail with `GraphQL: Projects (classic) is being deprecated … projectCards` — they query `projectCards` even when you only want to touch the body or draft state. `gh pr create` is unaffected. When a PR-write `gh pr <edit|ready|view>` fails with a `projectCards` / Projects-classic error, fall back to the API directly (these endpoints don't query `projectCards`):
 > ```sh
 > R=$(gh repo view --json nameWithOwner -q .nameWithOwner)   # owner/repo
 > # Set the PR body (replaces `gh pr edit --body`): pass the body via a file to avoid quoting issues.
@@ -1286,7 +786,7 @@ if [ "$VISSIG" = "true" ]; then
 fi
 ```
 
-**If `$MISSING` is non-empty, ATTEMPT the resolution before you gate (FB-0075).** §7a is the one producer that historically drafted without ever trying — every other one makes a bounded attempt first (§1.0a re-runs staff-review per #81, §2a re-runs the stage + re-audits once, §2 spends FB-0012's bounded retry). Both missing artifacts are agent work, so try once:
+**If `$MISSING` is non-empty, ATTEMPT the resolution before you gate (FB-0075).** §7a is the one producer that historically drafted without ever trying — the review stage makes up to three rounds first (§2.2). Both missing artifacts are agent work, so try once:
 
 **The order is fixed, and getting it wrong wastes the attempt.** Step 7 pushed at Step 7's start, *before* this gate runs, and the assertion above compares the buffer's `head_sha_short` against `git rev-parse --short HEAD`. So:
 
@@ -1294,7 +794,7 @@ fi
 2. **Commit** the resulting file changes (visual-history entry, any captured assets) as their own commit.
 3. **Push** it, so the PR opens against a remote head that actually contains the resolution.
 4. **Re-run** the producing check against the new `HEAD` (the capture must be stamped with the SHA the PR will carry — re-running before the commit stamps a SHA the commit then invalidates).
-5. **Re-apply Step 2's verify-build accounting to the fresh buffer.** This is load-bearing, not ceremony: the assertion above is *artifact-shaped* (`branch`, `sha`, `FRAMES >= 1`) and never reads `overall_verdict`. A re-run that captures a frame but returns FAIL/Unknown would overwrite the buffer Step 2 already blessed and satisfy this gate anyway — a ready PR on a non-PASS build, produced by the step meant to reduce drafts. If the fresh verdict is not PASS, add a `[verify-build]` entry (Step 2's line shape).
+5. **A picture is not a pass.** The assertion above only counts frames. Step 7a.5 asks the review again and reads the fresh result, so a re-run that captures a frame and still fails is an entry there.
 6. **Re-assert** the `$MISSING` check above.
 
 **Attempt ONCE.** Record it either way so the attempt survives a later reconcile:
@@ -1371,7 +871,15 @@ This is the step between accumulating the manifest and acting on it. Without it,
 
 **This step NEVER halts before the PR.** The pipeline always completes and the PR is always created. That is FB-0034 (three outcomes, escalation routes into an *existing* gate) and FB-0044 (stop-before-PR is reserved for genuine one-way-doors); a mid-loop question would be a third human gate the two-gate thesis forbids. What changes is the *shape of the hand-off*, at Step 8 — not when the question is asked.
 
-**First, let the record have its say.** Run this every time you classify; it replaces its own earlier entry.
+**First, ask the review and the record again.** Run both blocks every time you classify; each replaces its own earlier entries. The review's answer covers everything changed since Step 2, so a fix nobody read is an entry here rather than a ready pull request. If a lens says the code changed after it ran, go back to Step 2.2 once.
+
+```sh
+TRIAGE="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/manifest-triage.py"; [ -f "$TRIAGE" ] || TRIAGE="plugins/flow/skills/ship/lib/manifest-triage.py"
+MANIFEST=$(python3 "$TRIAGE" manifest-path --branch "$(git branch --show-current)") || exit 1
+RECORD=""   # stays empty unless the record is a page or in this conversation: then, the file you copied its text into
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/review/lib/review.py" verdict ${RECORD:+--record "$RECORD"} --manifest "$MANIFEST"; RC=$?
+[ "$RC" -eq 0 ] || [ "$RC" -eq 3 ] || { echo "⚠️ BLOCKER: the review could not say what is open (exit $RC). Not a pass; stopping." >&2; exit 1; }
+```
 
 ```sh
 TRIAGE="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/manifest-triage.py"; [ -f "$TRIAGE" ] || TRIAGE="plugins/flow/skills/ship/lib/manifest-triage.py"
@@ -1469,7 +977,7 @@ Draft status is the mechanical signal the human merge gate trusts; the manifest 
   ```markdown
   ## 🚫 NOT READY TO MERGE — unresolved blockers
   <!-- flow:not-ready-manifest -->
-  - [<rigor|security|a11y|verify-build|coverage|skip-audit|visual-deliverable|toolchain>] <finding> — needs: <secret rotation | design decision | dep vetting | regression fix | re-run | declare + fence | hand-author | human-waive> — candidate resolutions: <...>
+  - [<kind>] <finding> — needs: <secret rotation | design decision | dep vetting | regression fix | re-run | declare + fence | hand-author | human-waive> — candidate resolutions: <...>
     - **What this means:** <plain language, no jargon — what actually did not pass>
     - **What I need from you:** <the one decision, answerable in a word>
     - **What happens then:** <ONLY when it differs from the default stated in the trailer>
@@ -1515,12 +1023,7 @@ Draft status is the mechanical signal the human merge gate trusts; the manifest 
   | Execute | ✓ | <load-bearing impl decisions / —> |
   | Preflight | ✓ | green / <what ran> |
   | /simplify | <✓ / skipped (spike·tiny)> | <what collapsed / —> |
-  | /flow:staff-review | <✓ / skipped (spike·tiny)> | <BLOCKERs fixed, real findings / —> |
-  | /flow:security-review | <✓ / skipped (reason)> | <result, incl. any [decision-required] blocker / —> |
-  | /flow:accessibility-review | <✓ / skipped (reason)> | <result, incl. any [decision-required] blocker / —> |
-  | /flow:verify-build | <✓ / skipped (reason)> | <overall_verdict; a non-converging regression → draft / —> |
-  | /flow:audit-coverage | <✓ / skipped (reason)> | <undeclared changes → draft / "no undeclared changes" / —> |
-  | /flow:audit-skips | ✓ | <all N stage skips legitimate / all N legitimate, K owe the manifest (toolchain) → draft / N should-re-run → re-ran M, K → draft> |
+  | /flow:review | ✓ | <its verdict: which lenses ran and what they found or `clean`; which were not needed, and why; what is still open → draft> |
   | Manifest triage (§7a.5) | <✓ / n/a (nothing on the manifest)> | <N entries: A auto-resolved, B decisions surfaced at hand-off, C need you outside the session / —> |
   | Visual deliverable (§7a) | <✓ / n/a (not visually significant)> | <both present / draft: missing <walkthrough · visual-history entry> (the hand-off block below names the file) / —> |
   | Doc synthesis | ✓ | <docs updated> |
@@ -1670,8 +1173,7 @@ Draft status is the mechanical signal the human merge gate trusts; the manifest 
   # exit, don't warn-and-continue: Step 7b now hard-fails on a missing stamp, so falling
   # through here just produces a second, less legible failure further down the pipeline.
   [ -f "$RTP" ] || { echo "⚠️ [test-plan] renderer not found at $RTP — the Test plan CANNOT be rendered, and Step 7b will refuse to verify a hand-written one. Reinstall the flow plugin, or run from the flow checkout." >&2; exit 1; }
-  # If verify-build SKIPPED at Step 2 (verifyEnabled=false, platform=library|none, toolchain absent — see the
-  # Step 2 consolidated line), pass --skipped "<reason>" so the renderer emits the honest
+  # If the review's `behavior` line said it wasn't needed or couldn't run here, pass --skipped "<reason>" so the renderer emits the honest
   # manual-verification fallback instead of reading a stale/absent buffer:
   #   python3 "$RTP" "$BUF" --skipped "platform library"
   # Otherwise (verify-build RAN), let it read the buffer; it self-detects no-buffer + stale
@@ -1765,34 +1267,20 @@ Draft status is the mechanical signal the human merge gate trusts; the manifest 
 
   - **Status** — `✓` if the step ran; `skipped (<reason>)` if it didn't, and
     always name the reason. The reasons are mode- and config-dependent:
-    - **spike mode** skips `/simplify` and `/flow:staff-review` → `skipped (spike)`.
-    - **tiny mode** skips the spec-walk, `/simplify`, and `/flow:staff-review` → `skipped (tiny)`.
-    - `/flow:security-review` skips on a doc-only / trivially-safe diff → `skipped (doc-only)`.
-    - `/flow:accessibility-review` skips when `flow.config.json.uiSurface` is
-      `false`, or when the diff touches no UI files → `skipped (uiSurface:false)` / `skipped (no UI in diff)`.
-    - `/flow:verify-build` skips when `flow.config.json.verifyEnabled` is `false`
-      or `platform` is `library`/`none` → `skipped (verifyEnabled:false)` / `skipped (platform library|none)`; or the platform's toolchain is absent from this host → `skipped (toolchain absent)`.
-    - `/flow:audit-coverage` skips on a doc/test/refactor-only diff or a plan with no
-      `**Spec-walk:**` block → `skipped (no behavior in diff)` / `skipped (no Spec-walk)`. Runs on all platforms.
-    - `/flow:audit-skips` always runs at Step 2a (it audits the OTHER stages' skips) →
-      `✓`; its Notable cell carries the consolidated verdict (`all N legitimate` /
-      `all N legitimate, K owe the manifest (<kind>) → draft` / `N should-re-run →
-      re-ran M, K → draft`).
+    - **spike and tiny mode** skip `/simplify` → `skipped (spike)` / `skipped (tiny)`.
+    - `/flow:review` always runs. Copy each lens's result and reason from its verdict; the script worked them out from the diff.
     - **Visual deliverable (§7a)** is `n/a (not visually significant)` unless the §2c
       verdict is true; when true, `✓` (both deliverables present) or the draft note
       naming the missing artifact + the local walkthrough path.
   - **Notable** — genuine signal only: a plan-critic catch that changed the
-    plan, a load-bearing design/impl decision, a `/flow:staff-review` BLOCKER you
-    fixed, a real security/a11y/verify-build finding, the docs you updated. A
+    plan, a load-bearing design/impl decision, a real review finding you
+    fixed or filed, the docs you updated. A
     routine step with nothing to report gets `—`. **Do not manufacture notes** —
     an invented "improved error handling" line is worse than an honest `—`.
 
   Honesty rules for Status, in priority order:
   1. Never imply a step ran when it didn't, and never imply it was skipped when
-     it ran. In flow v1.4.x, `/flow:security-review`, `/flow:accessibility-review`,
-     and `/flow:verify-build` all ship and run from Step 2 — so their Status is
-     `✓` unless one of the *runtime-config* skip reasons above actually applied
-     this run. Do NOT write "not yet shipped" for them.
+     it ran.
   2. `skipped — not yet shipped` is reserved for the genuinely-absent case: a step
      that does not exist in the flow version this project is running (e.g. a
      reviewer gated behind a later release). Use it only when true; otherwise
@@ -2015,7 +1503,7 @@ The manifest lifecycle above is correct only when `/flow:ship` re-runs end-to-en
    ```
 
    The `/tmp` state file is a same-session cache; **the PR body is the durable record** (it travels with the branch, across sessions and hosts). If neither is recoverable, the classifier refuses to emit `auto` — a question is the safe direction.
-1. Recompute the draft manifest from the current gate state (re-read the `verifyFindingsPath` buffer, the security/a11y/skip-audit findings, and §7a's visual-deliverable check) — the same accounting Step 2 + Step 7a do, nothing more — then **subtract recorded waivers** (step 0). Without the subtraction a recompute re-adds every entry the human just answered, and the manifest can never empty. A waiver is honored **only on an exact `(kind, finding)` fingerprint match** against an entry in this same recompute: an ambiguous or partial match is not subtracted, so an over-greedy body parse can never remove a real blocker. A `verify-build` waiver is never subtracted at all.
+1. Recompute the draft manifest from the current gate state (both of §7a.5's first two blocks, and §7a's visual-deliverable check) then **subtract recorded waivers** (step 0). Without the subtraction a recompute re-adds every entry the human just answered, and the manifest can never empty. A waiver is honored **only on an exact `(kind, finding)` fingerprint match** against an entry in this same recompute: an ambiguous or partial match is not subtracted, so an over-greedy body parse can never remove a real blocker. A `verify-build` waiver is never subtracted at all.
 2. Re-render the body (the manifest via `lib/manifest-triage.py render-manifest`, `## Test plan` via `lib/render-test-plan.py`, the `## Flow run` table from this session) and write it as a checked statement.
 3. Reconcile draft state — **keyed on the triage `verdict`, not on manifest emptiness**: `verdict == READY` → scrub + `gh pr ready`; anything else → refresh + ensure draft. Keying on emptiness is how a waived `verify-build` entry could flip a non-PASS build to merge-ready; the verdict already encodes every exemption.
 4. Read-back-verify (`flow_verify_pr_write`) and run **both** §7b asserts — `flow_assert_pr_coherent` *and* `flow_assert_test_plan_provenance` (a reconcile re-renders the Test plan, so its digest changes and must be re-verified).
@@ -2086,9 +1574,9 @@ If your project has a dev-server skill (e.g., a `/link`-style skill), invoke it 
 
 | Slot | Default | Used by |
 |---|---|---|
-| `flow.config.json.defaultBranch` | falls back to `git symbolic-ref` then literal `main` | Step 1 (NOTHING-TO-SHIP check), Step 1c (docs-only diff base), Step 7 (PR base) |
-| `flow.config.json.preflightCmd` | unset → loud warning, never silent | Step 1c (bounded-retry mechanical preflight, N≤3) |
-| `flow.config.json.sourceFilePatterns` | covers common source/config extensions | Step 1c (docs-only early-exit) |
+| `flow.config.json.defaultBranch` | falls back to `git symbolic-ref` then literal `main` | Step 1 (NOTHING-TO-SHIP check), Step 7 (PR base) |
+| `flow.config.json.preflightCmd` | unset → loud warning, never silent | Step 1c (bounded-retry mechanical preflight, N≤3) and the review's `tests` line |
+| `flow.config.json.sourceFilePatterns` | covers common source/config extensions | the review stage and Step 1c (docs-only early-exit) |
 | `flow.config.json.typecheckCmd` | unset → loud warning, never silent | Step 3 (post-reviewer-fix one-shot re-check) |
 | doc slots (`historyPath`, `feedbackPath`, `changelogPath`, `planPath`, `specPath`, `roadmapPath`) | `dev-docs/<name>` | the Step 5 table; Step 4a (`feedbackPath`); Step 5b (`historyPath`, `changelogPath`). `planPath` locates the folder of feature records beside it |
 | `flow.config.json.verifyFindingsPath` | `.flow/verify-findings.json` | Step 4a (FB candidates) + Step 5c (distill source) + Step 7 (`lib/render-test-plan.py` renders the `## Test plan`) |

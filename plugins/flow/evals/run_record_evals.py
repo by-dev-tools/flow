@@ -15,7 +15,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from eval_utils import commit, fenced_block, git, git_repo
+from eval_utils import commit, git, git_repo, record_block
 
 FLOW = Path(__file__).resolve().parent.parent
 RECORD = FLOW / "skills/flow/lib/record.py"
@@ -208,6 +208,9 @@ RECORDS = [
     ("no-next-line", sub(r"^Next: build$", ""), "build", "where to continue"),
     ("no-plan", sub(r"## Plan \(revision 1\)", "## Plan"), "build", "no `## Plan (revision N)`"),
     ("no-checkboxes", sub(r"^- \[x\].*?$", "It works."), "build", "no \"Done means\" checkboxes"),
+    ("a-spike-needs-none", lambda t: sub(r"^- \[x\].*?$", "It works.")(sub(r"^\*\*Mode:\*\* feature", "**Mode:** `spike`")(t)), "build", None),
+    ("two-modes-excuse-nothing", lambda t: sub(r"^- \[x\].*?$", "It works.")(sub(r"^\*\*Mode:\*\* feature", "**Mode:** spike\n**Mode:** feature")(t)),
+     "build", "no \"Done means\" checkboxes"),
     ("missing-pass", sub(r"^\| review \| security.*?\n", ""), "merge", "review: no row for `security`"),
     ("fail", sub(r"tests \| pass", "tests | fail"), "merge", "`tests` is fail"),
     ("unknown", sub(r"tests \| pass", "tests | unknown"), "merge", "`tests` is unknown"),
@@ -284,6 +287,24 @@ def test_check():
         rc = run(root, "check", "--for", "merge", "--docs-dir", "handbook")
         check("any-other-picture-does", rc[0] == 1 and "logo.png" in rc[1], rc)
         (root / "logo.png").unlink()
+        # The lessons ship saves are its own writing too. A name git would print in quotes is still the file it is.
+        (root / ".flow-lessons").mkdir()
+        (root / ".flow-lessons/a.json").write_text("{}\n")
+        rc = run(root, "check", "--for", "merge", "--docs-dir", "handbook")
+        check("saved-lessons-do-not-make-a-row-old", rc[0] == 0, rc)
+        (root / ".flow-lessons/run.py").write_text("x\n")
+        rc = run(root, "check", "--for", "merge", "--docs-dir", "handbook")
+        check("a-script-beside-them-does", rc[0] == 1 and ".flow-lessons/run.py" in rc[1], rc)
+        (root / ".flow-lessons/run.py").unlink()
+        (root / "changelog/index.html").write_text("x\n")
+        rc = run(root, "check", "--for", "merge", "--docs-dir", "handbook")
+        check("so-does-a-web-page-in-a-docs-folder", rc[0] == 1 and "changelog/index.html" in rc[1], rc)
+        (root / "changelog/index.html").unlink()
+        for odd in ('ch"ange.py', "changelog/é \"x\".md"):
+            (root / odd).write_text("x\n")
+            rc = run(root, "check", "--for", "merge", "--docs-dir", "handbook")
+            check(f"an-odd-name-is-read-as-it-is-{odd}", (rc[0] == 1 and odd in rc[1]) if odd.endswith(".py") else rc[0] == 0, rc)
+            (root / odd).unlink()
         # Only doc files count as docs there.
         (root / "changelog/run.py").write_text("x\n")
         rc = run(root, "check", "--for", "merge", "--docs-dir", "handbook")
@@ -336,7 +357,7 @@ def test_a_hostile_record():
 def test_ship_drafts_when_the_record_says_no():
     """The record's answer has to reach the PR, not only the terminal: "no" is an entry on ship's draft manifest."""
     ship = (FLOW / "skills/ship/SKILL.md").read_text(encoding="utf-8")
-    block, triage = fenced_block(ship, "### 7a.5."), FLOW / "skills/ship/lib/manifest-triage.py"
+    block, triage = record_block(ship), FLOW / "skills/ship/lib/manifest-triage.py"
     other = "- [coverage] retry isn't covered — needs: declare + fence — confidence: LOW — candidate resolutions: none\n"
     with tempfile.TemporaryDirectory() as t:
         root = git_repo(Path(t) / "r", {"app.py": "1\n", "flow.config.json": "{}"})
@@ -426,7 +447,7 @@ def test_list():
 # --------------------------------------------- nobody works out the plan's path another way
 
 INLINE = re.compile(r"\.planPath\b(?!`)|[\"']planPath[\"']|resolve-doc-slot\.sh[^\n]*\bplanPath\b|\bsh \"\$R\" planPath\b")
-READERS = ("ship", "ship-spike", "verify-build", "audit-coverage", "audit-skips", "critique-plan", "autoplan", "prototype",
+READERS = ("ship", "ship-spike", "verify-build", "audit-coverage", "critique-plan", "autoplan", "prototype",
            "gate", "orchestrate", "general", "plan-discipline", "documentation")
 
 

@@ -105,7 +105,7 @@ def main():
     # its own tally keyed (arm, model, scen) while report() keys (model, arm, scen), so the two
     # paths printed different column orders and only one of them printed the plugin-scope
     # total — two implementations of the same table, which is the fan-out class this repo
-    # names (found by /flow:staff-review's delta re-review).
+    # names (found by a delta re-review).
     report(tally_rows(scored), len(scored), len(discarded),
            collections.Counter((r["model"] or r["requested_model"]) for r in scored))
     if discarded:

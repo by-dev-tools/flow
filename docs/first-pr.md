@@ -92,7 +92,7 @@ node tools/preflight/check.mjs
 # or, for swift: bash tools/preflight/check.sh
 ```
 
-Typecheck + build + test run. **MUST be green before `/simplify` or `/flow:staff-review` run** — those are judgment-heavy reviews; wasting them on mechanical bugs is anti-pattern.
+Typecheck + build + test run. **MUST be green before `/simplify` or `/flow:review` run** — those are judgment-heavy reviews; wasting them on mechanical bugs is anti-pattern.
 
 For a docs-only change, preflight will likely all-pass quickly OR the gate scripts will gracefully skip irrelevant steps (typecheck on a docs change is a no-op).
 
@@ -131,19 +131,15 @@ If it finds anything: fix in-tree + re-run preflight + commit.
 
 ---
 
-## Step 7 — `/flow:staff-review`
+## Step 7 — `/flow:review`
 
 ```
-/flow:staff-review
+/flow:review
 ```
 
-Four parallel lens agents (engineer / UX-designer / design-engineer / push-further) spawn via `subagent_type: lens-*`. Each reads the diff and returns BLOCKER / NIT / FOLLOW-UP / EXPLORATION findings.
+A script reads the diff and prints one line per check: run it, already current, or not needed and why. For this one-sentence doc change it says nothing is needed. For a code change, fresh readers look for bugs, security problems, accessibility, design drift and anything built that the plan doesn't name, and one verdict lists what is open.
 
-For docs-only diffs: the lens agents recognize the surface and either run substantively OR return "Nothing to push — surface at ceiling for its scope" (push-further) / "skip with reason: no UI surface" (UX + design-engineer).
-
-**Don't skip a lens** because "scope is tight" or "it's just docs." Document the skip-with-reason if a lens truly doesn't apply, OR run it and let it return empty cleanly.
-
-Apply BLOCKER + cheap NIT fixes in-tree. Put FOLLOW-UPs in this PR's history entry, under `### Follow-ups`.
+Fix what it lists under Fix. Put follow-ups in this PR's history entry, under `### Follow-ups`.
 
 ---
 
@@ -178,17 +174,16 @@ Claude runs this itself. Type it only if it stopped before opening the PR.
 
 This is the final-pass pipeline. It will:
 
-1. **Step 1.0** — Print workflow-step assumptions (informational; you should see `Step 2 critique-plan ran, Step 6 simplify ran, Step 7 staff-review ran` per the loop you just walked).
-2. **Step 1.5** — Verify `gh` + `jq` installed (fail-fast if not).
-3. **Step 1a** — Stale-base check. Will exit 1 BLOCKER if branch is behind `origin/<defaultBranch>`. **Fix: `git fetch origin && git rebase origin/<defaultBranch>`.**
-4. **Step 1b** — Confirm there's something to ship; classify PR-OPEN vs LOCAL-ONLY.
-5. **Step 2** — Sequentially invoke `Skill('flow:security-review')` then `Skill('flow:accessibility-review')`. Both will early-exit cleanly on docs-only (the per-diff source/UI file detection from FB-0006 + FB-0007).
-6. **Step 3** — List any FOLLOW-UPs in this PR's history entry.
-7. **Step 4a** — Synthesize user-feedback entries to `core-docs/feedback/` (one dated file each). For this example, you probably have no new user-direction entries to capture — skill skips gracefully.
-8. **Step 4b** — Failure-pattern memory entry to `~/.claude/projects/<canonical>/memory/feedback_*.md` (if source-diversity bar holds — usually NOT on a trivial change).
-9. **Step 5** — Write the history entry as a new file, add a release note if users would notice the change, and bring this branch's feature record up to date. The roadmap isn't touched.
-10. **Step 6** — Commit doc updates.
-11. **Step 7** — Push with `-u` if branch not tracking; open PR via `gh pr create --base <defaultBranch>` (with `flow.config.json.branchPrefix` honored). Never merges.
+1. **Step 1.5** — Verify `gh` + `jq` installed (fail-fast if not).
+2. **Step 1a** — Stale-base check. Will exit 1 BLOCKER if branch is behind `origin/<defaultBranch>`. **Fix: `git fetch origin && git rebase origin/<defaultBranch>`.**
+3. **Step 1b** — Confirm there's something to ship; classify PR-OPEN vs LOCAL-ONLY.
+4. **Step 2** — Run `/flow:review` on anything it hasn't read yet, and list what is still open. On a docs-only change nothing is needed.
+5. **Step 3** — List any FOLLOW-UPs in this PR's history entry.
+6. **Step 4a** — Synthesize user-feedback entries to `core-docs/feedback/` (one dated file each). For this example, you probably have no new user-direction entries to capture — skill skips gracefully.
+7. **Step 4b** — Failure-pattern memory entry to `~/.claude/projects/<canonical>/memory/feedback_*.md` (if source-diversity bar holds — usually NOT on a trivial change).
+8. **Step 5** — Write the history entry as a new file, add a release note if users would notice the change, and bring this branch's feature record up to date. The roadmap isn't touched.
+9. **Step 6** — Commit doc updates.
+10. **Step 7** — Push with `-u` if branch not tracking; open PR via `gh pr create --base <defaultBranch>` (with `flow.config.json.branchPrefix` honored). Never merges.
 
 **You'll see a PR URL.** Open it. Verify the PR body, the history entry, the plan update.
 
@@ -215,7 +210,7 @@ You review the PR. CI runs (your project's `.github/workflows/ci.yml` from the b
 |---|---|---|
 | `/flow:critique-plan` returns "no reference docs loaded" | `flow.config.json.referenceGlob` doesn't match any files on disk | `ls -la $(jq -r '.referenceGlob' flow.config.json)` — confirm the path exists; bootstrap.sh defaults to `core-docs/*.md` |
 | `/flow:ship` Step 1a fires BLOCKER on first PR | Branch is stale vs `origin/main` (common immediately after PR-opening another change) | `git fetch origin && git rebase origin/main` then re-run `/flow:ship` |
-| `/flow:staff-review` lens agent fails to spawn | `subagent_type: lens-*` resolution failed — likely flow plugin not enabled at project scope OR plugin install incomplete | `/flow:doctor` to confirm install. Re-run `/plugin install flow@flow` if needed. |
+| A `/flow:review-brief` lens agent fails to spawn | `subagent_type: lens-*` resolution failed — likely flow plugin not enabled at project scope OR plugin install incomplete | `/flow:doctor` to confirm install. Re-run `/plugin install flow@flow` if needed. |
 | `/flow:ship` Step 4a writes nothing to feedback.md | No new user-feedback to synthesize (correct behavior on trivial PRs) | None — confirm by re-reading the conversation since branch-start; if you DID say something direction-shifting, prompt `/flow:ship` to re-scan |
 | Memory entry not written at Step 4b | Source-diversity bar didn't hold (only one finding source — normal on trivial PRs) | None — memory entries earn entries on the SECOND occurrence of a pattern, not the first |
 | CI fails on `evals` or `security` job | Project doesn't have these workflows OR scripts they invoke are missing | `bash bootstrap.sh --stack <yours>` ships the stack-specific ci.yml; if you have a custom CI setup, adapt those jobs to your pipeline |
@@ -223,6 +218,6 @@ You review the PR. CI runs (your project's `.github/workflows/ci.yml` from the b
 ## Next steps after your first PR
 
 - Read `${CLAUDE_PLUGIN_ROOT}/docs/workflow.md` end-to-end. The 11-step loop has rationale, gate semantics, spike/tiny modes, and feedback-loop discipline that this walkthrough only touched.
-- Configure `core-docs/design-language.md` if your project ships UI. It's load-bearing for `/flow:staff-review`'s UX + design-engineer + push-further lenses.
+- Configure `core-docs/design-language.md` if your project ships UI. It's load-bearing for `/flow:review-brief`'s UX, design-engineer and push-further lenses and `/flow:review`'s design check.
 - Run `/flow:doctor` and decide on its safety rules. If you add them, Claude refuses force pushes, `git reset --hard` and `.env` reads in every repo, even when you ask.
 - File any rough edges to flow's `dev-docs/feedback/` via a follow-up PR in `by-dev-tools/flow`. Real-consumer signal is how the plugin compounds quality.

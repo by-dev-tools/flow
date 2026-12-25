@@ -49,13 +49,15 @@ Flow is a managed-autonomy loop: the agent does the work it can do well; you sta
  5. Commit           "why" not "what"; co-author trailer; per-phase
  6. /simplify        (bundled with Claude Code) cold-read for reuse,
                      clarity, efficiency; fix in-tree; re-run preflight
- 7. /flow:staff-review four lenses in parallel (engineer / UX / design-eng /
-                     push-further); BLOCKER + cheap NIT in-tree;
+ 7. /flow:review     a script picks the lenses from the diff (tests, bugs,
+                     security, accessibility, design, behavior, coverage,
+                     plan match, your profile's own); fresh readers run
+                     them side by side; one verdict, at most 5 nits;
                      FOLLOW-UP → this PR's history entry
  8. Present          is it ready? Fix what the record says is missing, then
                      go on. Only the five stops in /flow:flow pause the work
  9. Iterate          apply user feedback (sub-loop of 1–7)
-10. /flow:ship       /flow:security-review + /flow:accessibility-review →
+10. /flow:ship       /flow:review on whatever it hasn't read yet →
                      synthesize feedback → update docs → commit → push →
                      open PR
 11. STOP             the user merges; Claude never does
@@ -63,7 +65,7 @@ Flow is a managed-autonomy loop: the agent does the work it can do well; you sta
 
 **Two load-bearing human gates** (non-negotiable): the **pre-execution gate** (step 2) and Merge (step 11). The pre-execution gate is **plan approval**, or **prototype approval** when `/flow:prototype` routes a UI change down the prototype-first path — exactly one of the two, never both and never neither. A third automatic gate fires on LOW-confidence assumptions in the plan.
 
-**Mode flags** declared in the plan: `feature` (default, full loop), `spike` (skips /simplify + /flow:staff-review; uses /flow:ship-spike), `tiny` (1–3 line fix; skips spec-walk + confidence verdict + reviews; /flow:ship skips synthesis). A **design brief** also declares `Mode`, scoping the pre-prototype phase only — it is not inherited by the technical plan, and `Mode: tiny` there means "this surface doesn't earn a prototype".
+**Mode flags** declared in the plan: `feature` (default, full loop), `spike` (skips /simplify and the read for bugs; uses /flow:ship-spike), `tiny` (1–3 line fix; skips spec-walk + confidence verdict + /simplify; `/flow:review` still runs; /flow:ship skips synthesis). A **design brief** also declares `Mode`, scoping the pre-prototype phase only — it is not inherited by the technical plan, and `Mode: tiny` there means "this surface doesn't earn a prototype".
 
 Long-form rationale with gate semantics, why-the-PR-opens-last, continuous-improvement loop, confidence-gate worked examples, and anti-patterns: `${CLAUDE_PLUGIN_ROOT}/docs/workflow.md`.
 
@@ -73,18 +75,18 @@ Below are the project's flow.config.json values (with built-in defaults shown fo
 
 | Slot | This project | Built-in default | Used by |
 |---|---|---|---|
-| `defaultBranch` | _(see Project context above)_ | discovered via `git symbolic-ref` then literal `main` | `/flow:ship`, `/flow:ship-spike`, `/flow:staff-review` |
-| `typecheckCmd` | _(see Project context)_ | unset → loud `⚠️` warning | `/flow:ship`, `/flow:ship-spike`, `/flow:staff-review` |
+| `defaultBranch` | _(see Project context above)_ | discovered via `git symbolic-ref` then literal `main` | `/flow:ship`, `/flow:ship-spike`, `/flow:review` |
+| `typecheckCmd` | _(see Project context)_ | unset → loud `⚠️` warning | `/flow:ship`, `/flow:ship-spike` |
 | `historyPath` | _(see Project context)_ | `dev-docs/history.md` — file or one-file-per-entry directory | `/flow:ship`, `/flow:ship-spike` |
 | `planPath` | _(see Project context)_ | `dev-docs/plan.md` | the folder of feature records, one per branch, sits beside it (`dev-docs/plan/<branch>.md`); every skill that reads the plan |
-| `roadmapPath` | _(see Project context)_ | `dev-docs/roadmap.md` | `/flow:ship`, `/flow:staff-review` |
-| `specPath` | _(see Project context)_ | `dev-docs/spec.md` | `/flow:ship`, `/flow:security-review` |
+| `roadmapPath` | _(see Project context)_ | `dev-docs/roadmap.md` | `/flow:ship` |
+| `specPath` | _(see Project context)_ | `dev-docs/spec.md` | `/flow:ship`, `/flow:review` |
 | `feedbackPath` | _(see Project context)_ | `dev-docs/feedback.md` — file or one-file-per-entry directory | `/flow:ship`, every reviewer (context) |
 | `changelogPath` | _(see Project context)_ | `CHANGELOG.md` — file or one-file-per-release directory | `/flow:ship` |
-| `designLanguagePath` | _(see Project context)_ | `dev-docs/design-language.md` | `/flow:staff-review`, `/flow:accessibility-review` |
+| `designLanguagePath` | _(see Project context)_ | `dev-docs/design-language.md` | `/flow:review-brief`, `/flow:review` |
 | `referenceGlob` | _(see Project context)_ | `core-docs/*.md` (or override per project) | `/flow:critique-plan` |
-| `uiSurface` | _(see Project context)_ | `true` | `/flow:accessibility-review` (skip-early if false) |
-| `reviewLenses` | _(see Project context)_ | `["staff-engineer","ux-designer","design-engineer","push-further"]` | `/flow:staff-review` |
+| `uiSurface` | _(see Project context)_ | `true` | `/flow:review` (no accessibility or design lens if false), `/flow:review-brief` |
+| `reviewLenses` | _(see Project context)_ | `["staff-engineer","ux-designer","design-engineer","push-further"]` | `/flow:review-brief` |
 
 To customize: edit `flow.config.json` at the project root. The schema lives at `${CLAUDE_PLUGIN_ROOT}/schema/flow.config.schema.json` for editor validation (point your IDE at it).
 
@@ -97,12 +99,11 @@ To customize: edit `flow.config.json` at the project root. The schema lives at `
 | `/flow:audit-plan` | Audit a plan for unverified assumptions / unverified recall (evidence-vs-claims; complementary to critique-plan) |
 | `/flow:audit-completion` | Audit a completion claim for false-verification proxies (evidence-vs-claims) |
 | `/flow:log-disagreement` | (Auto-invoked) capture user pushback on a reviewer finding |
-| `/flow:staff-review` | Four-lens parallel review (engineer / UX / design-eng / push-further) |
-| `/flow:security-review` | Diff-focused security audit |
-| `/flow:accessibility-review` | Diff-focused WCAG 2.1 AA audit (skip if `uiSurface: false`) |
+| `/flow:review-brief` | One review of a plan, brief or prototype before it is built: approach, UX, design, experience, push-further, scope and evidence, side by side |
+| `/flow:review` | The one review of a finished change: a script picks the lenses from the diff and refuses any without a report; one verdict |
 | `/flow:verify-build` | Plan-driven behavioral gate: tests declared `**Spec-walk:**` criteria via bundled `/verify` |
 | `/flow:audit-coverage` | Coverage auditor: flags behavior no declared `**Spec-walk:**` criterion covers (under-declaration). No argument → the workspace diff; `<path>` → an approved prototype's source tree |
-| `/flow:ship` | Final-pass reviews → synthesize feedback → update docs → push → open PR |
+| `/flow:ship` | `/flow:review` → synthesize feedback → update docs → push → open PR |
 | `/flow:ship-spike` | Lightweight ship pipeline for `mode: spike` PRs |
 | `/flow:workflow-help` | (This skill) print the loop and project config |
 | `/flow:doctor` | Verify flow is installed + configured (PASS/FAIL/WARN punch-list) |

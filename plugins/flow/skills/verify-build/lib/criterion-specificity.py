@@ -89,7 +89,7 @@ _VACUOUS_PREDICATE_RE = re.compile(
 # verify: manual QA"), so the arrow is a VERIFICATION-METHOD marker, not a
 # claim-specificity signal -- and every pinned criterion in this repo, the
 # dominant real-world population, would have silently defeated the checker.
-# Caught by /flow:staff-review's staff-engineer lens against the checker's own
+# Caught by /flow:review's staff-engineer lens against the checker's own
 # documented counter-example. See _strip_pin_suffix for the actual fix: the pin
 # suffix is removed before either regex runs, so the CLAIM alone is judged --
 # consistent with the walk-pin-lint split (that script judges the method; this

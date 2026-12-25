@@ -14,16 +14,15 @@ contract spelled in two places where a change touches one):
   - `/flow:audit-coverage`'s evidence block, which unions doc matches back into the file list
     after the source filter so behaviour-bearing prose reaches the reviewer (CV1, v1.55.0).
     That reader is a shell block and keeps its own `DOC_BUILTIN=` literal, with
-    `evals/run_rigor_marker_evals.py` asserting the two are byte-identical. **The reason is
+    `evals/run_coverage_docblind_evals.py` asserting the two are byte-identical. **The reason is
     fail-safe direction, not inability** -- that block already invokes `python3` twice, and the
     sibling `sensitive_paths.py` ships a `--print-defaults` CLI for exactly this. But a shelled-out
     read degrades to an EMPTY pattern when python3 is missing, and `grep -E ""` matches every line,
     so the gate would announce every changed file as deployed prose. The literal fails safe where
     a subprocess fails open; that is why it is duplicated rather than fetched.
-  - `/flow:ship`'s rigor fingerprint via `skills/ship/lib/rigor-marker.py` (CV1 follow-up),
-    which was computed through `sourceFilePatterns` alone — so on #172, 0 of 13 changed `.md`
-    files were in it and both changed SKILL.md files could have been rewritten after
-    staff-review with the gate still reading "ok".
+  - the review stage (`skills/review/lib/review.py`), which routes a changed prompt or skill to its
+    readers, and makes their reports stale when one changes. A fingerprint built from
+    `sourceFilePatterns` alone missed 13 of 13 changed `.md` files on #172.
 
 **What `DOC_BUILTIN` does and does not mean — measured, because the name oversells it.** It is
 three directory NAMES matched anywhere in a path, not "every shipped prose surface". On #172's
@@ -31,7 +30,7 @@ three directory NAMES matched anywhere in a path, not "every shipped prose surfa
 
   - it MISSES `plugins/flow/docs/workflow.md`, which is shipped consumer documentation, and
     `README.md`, which is the marketplace page. Under-inclusion is the unsafe direction: those
-    files can still change after staff-review without moving the fingerprint.
+    files can change after the review without making it stale.
   - it MATCHES `.claude/rules/general.md` and would match `.claude/skills/*/SKILL.md` — this
     repo's project-dev infra, which is not shipped at all. Over-inclusion only costs an extra
     human decision at the gate, so it is the safe direction, and a rule file genuinely does

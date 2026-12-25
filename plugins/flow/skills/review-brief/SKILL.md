@@ -1,11 +1,10 @@
 ---
 name: review-brief
 description: >
-  One review pass over a queued document — a design brief before a prototype
-  (D1 Phase 1, FB-0081 step 3) or a technical plan before Execute (D1 Phase 3,
-  via /flow:autoplan). One extraction of the artifact + reference docs, fanned
-  to auditor + plan-critic + the experience/ambition lens in a single tool
-  message, returning one triaged verdict. BLOCKER / decision-required findings
+  One review of a plan or a design brief before anything is built from it, while a
+  mistake still costs one edited paragraph. One extraction of the document and the
+  reference docs, read side by side by up to seven fresh readers: evidence, scope,
+  approach, UX, design, experience and push-further. One triaged verdict. BLOCKER / decision-required findings
   route to a human question, never a document to read. The CALLER names the
   artifact and the next step on a clean pass. Pass a file path argument
   (/flow:review-brief path/to/doc.md); without one, reviews the session's most
@@ -16,13 +15,13 @@ allowed-tools: Read, Write, Bash, Agent
 
 # Task: Review this artifact before the work it authorises begins
 
-D1's loop (`dev-docs/handoffs/d1-prototype-first-gate.md`, FB-0081) moves a UI change's first human gate from the plan to the prototype. Two points in that loop want the same thing: **one review pass over a document, before the work it authorises begins.** This skill is that pass, at both of them: `auditor` (assumptions invented rather than asked), `plan-critic` (scope drift, spec violation, incoherence vs. the reference docs — including *absent elements the user explicitly requested*), and `lens-experience` (is this the right problem, is the ambition high enough) all `Read` the **same extracted scratch file**, spawned together, and you return one triaged verdict.
+D1's loop (`dev-docs/handoffs/d1-prototype-first-gate.md`, FB-0081) moves a UI change's first human gate from the plan to the prototype. Two points in that loop want the same thing: **one review pass over a document, before the work it authorises begins.** This skill is that pass, at both of them: up to seven readers all `Read` the **same extracted scratch file**, spawned together, and you return one triaged verdict. Approach, UX and design are read here and not again on the finished code (`/flow:review`), so a mistake missed here is found by whoever uses the result.
 
 **Two call sites, one harness.** `/flow:prototype` Step 4 passes a **design brief** and proceeds, on a clean pass, to the prototype phase. `/flow:autoplan` Arm C passes a **technical plan** and proceeds, on a clean pass, to Execute. The reviewers, the single extraction and the triage are identical; only the artifact and the next step differ, and **the caller supplies both** (see `## Call context`).
 
 **This is not gate machinery.** There is no draft-PR manifest at either stage — no PR exists yet. A `decision-required` finding becomes an answerable question in your reply, not a routed artifact.
 
-**Not a `context: fork` skill.** Unlike `/flow:critique-plan` (which forks straight into `plan-critic`), this skill fans out to *three* parallel `Agent` calls from the live conversation — a single-agent fork is structurally incompatible with that. That means its config reads follow the **blocking**, not fork-routed, jq-absence shape (jq-absence-handling-2026-06): a real `command -v jq` check that exits non-zero, run explicitly via the `Bash` tool as Step 0 below — not an auto-injected `!`-context span, which can't abort a non-forked skill's turn.
+**Not a `context: fork` skill.** Unlike `/flow:critique-plan` (which forks straight into `plan-critic`), this skill fans out to several parallel `Agent` calls from the live conversation — a single-agent fork is structurally incompatible with that. That means its config reads follow the **blocking**, not fork-routed, jq-absence shape (jq-absence-handling-2026-06): a real `command -v jq` check that exits non-zero, run explicitly via the `Bash` tool as Step 0 below — not an auto-injected `!`-context span, which can't abort a non-forked skill's turn.
 
 ## 0. External CLI dependency check (BLOCKING for jq)
 
@@ -39,7 +38,7 @@ if [ -n "$MISSING" ]; then
 fi
 ```
 
-(This carries the same `MISSING=""` accumulator shape `/flow:ship`/`/flow:staff-review` use for their multi-tool checks, even though this skill only ever checks one tool — kept for consistency with the canonical BLOCKING policy shape `run_jq_guard_evals.py` mechanically extracts and executes, not for its own sake.)
+(This carries the same `MISSING=""` accumulator shape `/flow:ship` uses for their multi-tool checks, even though this skill only ever checks one tool — kept for consistency with the canonical BLOCKING policy shape `run_jq_guard_evals.py` mechanically extracts and executes, not for its own sake.)
 
 If this exits non-zero, stop — report the message to the user and do not proceed to Step 1. Do not degrade to a hardcoded `referenceGlob` default; that is exactly the silent-wrong-config failure mode this check exists to prevent.
 
@@ -111,13 +110,13 @@ This skill is artifact-neutral, and three things differ per call site. **Your ca
 
 **Never emit a next step your caller did not name.** A verdict pointing back into a phase that is already complete is worse than no verdict: at the plan call site, "proceed to the prototype phase" names a step that finished before you were invoked.
 
-**A clean pass is a report, not a decision.** You say what the three reviewers found; what a clean pass *authorises* is the caller's rule, not yours — and the two call sites differ sharply. At the brief site a clean pass proceeds to building a throwaway prototype that a human then looks at. At the plan site it proceeds to Execute with no human after. Same review, different consequence, so the consequence belongs to whoever owns it. `/flow:autoplan` applies its own additional rule (a clean pass counts only when every arm *ran*); that is not a contradiction of this skill, it is the caller's half of the contract.
+**A clean pass is a report, not a decision.** You say what the readers found; what a clean pass *authorises* is the caller's rule, not yours — and the two call sites differ sharply. At the brief site a clean pass proceeds to building a throwaway prototype that a human then looks at. At the plan site it proceeds to Execute with no human after. Same review, different consequence, so the consequence belongs to whoever owns it. `/flow:autoplan` applies its own additional rule (a clean pass counts only when every arm *ran*); that is not a contradiction of this skill, it is the caller's half of the contract.
 
 ## 1. Extract the artifact + reference docs, stamp it to repo-local scratch — one extraction, reused verbatim by every reviewer
 
 Invoked with an argument (`/flow:review-brief <path>`), this reviews that **document** — it renders under the heading `## Plan under review (from file: <path>)` (the extractor's plan-file mode is deliberately generic, which is why one harness serves both call sites: a design brief is reviewed the same way a queued technical plan is). Without an argument, the extractor looks for the session's most recent plan-shaped assistant turn. **Both callers always pass the path explicitly** — `/flow:prototype` writes the brief to `.flow/prototypes/<branch>/brief.md`, `/flow:autoplan` passes the plan file it just wrote — so the no-argument path is for direct human invocation only, and it is best-effort: a brief that doesn't start with a recognizable plan heading may not be found, and the output below will say so rather than silently reviewing the wrong thing.
 
-Run this via the `Bash` tool (same ROOT-anchor rationale as `critique-plan/SKILL.md`: a spec/design-language violation cannot be flagged without quoting the reference doc it violates, and this skill has no reliable inherited cwd). It also writes the extracted context to **repo-local `.flow/` scratch**, stamped with workspace identity — the same idiom `/flow:staff-review` uses for its diff file (FB-0082), for the same reason: three reviewers reading one file, not one copy-pasted into three prompts, is what makes "all three reviewed the same artifact" verifiable rather than merely asserted, and the stamp lets a reviewer detect a stale or foreign scratch file instead of silently reviewing the wrong brief.
+Run this via the `Bash` tool (same ROOT-anchor rationale as `critique-plan/SKILL.md`: a spec/design-language violation cannot be flagged without quoting the reference doc it violates, and this skill has no reliable inherited cwd). It also writes the extracted context to **repo-local `.flow/` scratch**, stamped with workspace identity — for one reason (FB-0082): every reader reading one file, not a copy pasted into each prompt, is what makes "they all reviewed the same artifact" verifiable rather than merely asserted, and the stamp lets a reviewer detect a stale or foreign scratch file instead of silently reviewing the wrong brief.
 
 ```sh
 ROOT=$(git rev-parse --show-toplevel 2>/dev/null)
@@ -127,8 +126,7 @@ if [ -z "$ROOT" ] || ! cd "$ROOT" 2>/dev/null; then
   exit 0
 fi
 REFGLOB=$(cat flow.config.json 2>/dev/null | jq -r '.referenceGlob // empty' 2>/dev/null); [ -z "$REFGLOB" ] && REFGLOB="core-docs/*.md"
-# Repo-local scratch (FB-0082) — same idiom as staff-review/SKILL.md, kept in sync with
-# scripts/flow_scratch.py; pinned by evals/run_scratch_isolation_evals.py.
+# Repo-local scratch (FB-0082) — kept in sync with scripts/flow_scratch.py; pinned by evals/run_scratch_isolation_evals.py.
 FLOW_SCRATCH="$ROOT/.flow"
 if [ -L "$FLOW_SCRATCH" ]; then
   echo "⚠️ BLOCKER: $FLOW_SCRATCH is a symlink — refusing to write flow scratch through it (CWE-59)." >&2
@@ -179,31 +177,31 @@ echo "Context written to $FLOW_SCRATCH/review-brief-context.txt (repo=$ROOT bran
 
 If this prints `ROOT-UNRESOLVED`, **stop** — report the message and do not proceed to Step 2; no reference documents were loaded and no scratch file was written, so a review from here would judge nothing. Otherwise, note the printed `repo=`/`branch=`/`head=` values — you'll pass them to each reviewer below as **Workspace identity**.
 
-## 2. Fan out — three reviewers, one tool message
+## 2. Fan out — every reader, one tool message
 
-Spawn all three in a **single tool message** with the `Agent` tool. Each gets the **absolute path** to `$FLOW_SCRATCH/review-brief-context.txt` from Step 1 and the **Workspace identity** line (`repo=… branch=… head=…`) printed there — never a literal `/tmp` guess. Each reviewer is instructed to `Read` that path and, if the file's own header disagrees with the Workspace identity it was given, **stop and say so** rather than reviewing a stale or foreign brief (FB-0082):
+```sh
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/review-brief/lib/readers.py"
+```
 
-| Reviewer | `subagent_type` | Checks |
-|---|---|---|
-| Auditor | `flow:auditor` | Unverified assumption, unverified recall (plan-audit categories only — see `audit-plan/SKILL.md` for the same scoping) |
-| Plan-critic | `flow:plan-critic` | Scope drift (incl. absent elements the user explicitly requested), spec violation vs. the loaded reference docs, internal incoherence |
-| Experience lens | `flow:lens-experience` | Right problem / ambition ceiling / experience gaps, plus push-further-on-quality with its anti-scope-creep guard |
+It prints one line per reader: name, `subagent_type`, what it checks. **Start every one it names, in a single tool message**, with the `Agent` tool. The list comes from `flow.config.json` (`reviewLenses`, `uiSurface`), never from your view of what this document needs: a reader with nothing to say costs one short reply.
 
-Each `Agent` call's prompt: "Task: [audit / critique / lens-review] this design brief. [reviewer-specific scoping from the table above.] Read `<absolute path to review-brief-context.txt>` — that is the brief plus any reference docs. Workspace identity: repo=… branch=… head=… — if the file's own header disagrees, stop and say so instead of reviewing it."
+Each gets the **absolute path** to `$FLOW_SCRATCH/review-brief-context.txt` from Step 1 and the **Workspace identity** line (`repo=… branch=… head=…`) printed there — never a literal `/tmp` guess. Each is instructed to `Read` that path and, if the file's own header disagrees with the identity it was given, **stop and say so** rather than reviewing a stale or foreign document (FB-0082).
+
+Each `Agent` call's prompt: "Task: review this <artifact>. Look for: <what its line says it checks>. Read `<absolute path to review-brief-context.txt>` — that is the <artifact> plus any reference docs. Workspace identity: repo=… branch=… head=… — if the file's own header disagrees, stop and say so instead of reviewing it." If the project has a profile page, add its path to the UX, design-engineer and push-further prompts: it may name design references.
 
 ## 3. Triage
 
-Map every reviewer's output onto one of two outcomes — there is no `[auto-fixable]` tier at this stage (nothing is mechanically fixable pre-prototype; the artifact is prose, not code):
+Two readers naming the same problem is one finding; keep the clearer wording and credit both. Then map every output onto one of two outcomes — there is no `[auto-fixable]` tier at this stage (nothing is mechanically fixable pre-prototype; the artifact is prose, not code):
 
-- **decision-required** — any of: an auditor `ISSUE` (any category); a plan-critic `ISSUE` at `BLOCKER` or `REDIRECT`; a lens-experience Lens-A finding at `BLOCKER` or `REDIRECT`.
-- **captured, non-blocking** — plan-critic `FOLLOW-UP`; any lens-experience Lens-B (push-further) finding, regardless of bucket (push-further is generative by design and never blocks — see `lens-push-further`'s own restraint-first framing, which this lens inherits).
+- **decision-required** — any of: an auditor `ISSUE` (any category); an `ISSUE` at `BLOCKER` or `REDIRECT` from the plan-critic or from the experience, staff-engineer, UX or design-engineer lens.
+- **captured, non-blocking** — any `FOLLOW-UP`; any push-further finding, regardless of bucket (`artifact-revision`, `prototype-target`, `future-exploration`): push-further is generative by design and never blocks.
 
 Default to **decision-required** when a finding's tier is ambiguous — over-escalating costs the human a moment's attention; silently proceeding on a brief that solves the wrong problem costs a discarded prototype.
 
 ## 4. Resolve
 
-- **All three reviewers returned, all three clean** (`No issues flagged.` / `APPROVED` / `Ambition bar met.` + `Nothing to push...`): say so plainly and state `<artifact> cleared review — proceed to <the next step your caller named>.` Name the caller's next step, never a hardcoded one. Your caller resumes; when a human invoked you directly, tell them which skill owns that step.
-- **A reviewer that did not return** (an error, a rate limit, an empty output): report it as `DID NOT RETURN`, explicitly, on its own line. **Never omit it and never count it as clean** — three dead spawns and three clean spawns produce the same zero findings, and the caller cannot tell them apart unless you say so. This is a report, not a verdict: `/flow:autoplan` treats a partial fan-out as RED, and it can only do that if you surface the absence.
+- **Every reader returned and nothing needs a decision** (clean reads `No issues flagged.` / `APPROVED` / `Ambition bar met.` / `Nothing to change.` / `Nothing to push...`): say so plainly and state `<artifact> cleared review — proceed to <the next step your caller named>.` Name the caller's next step, never a hardcoded one. Your caller resumes; when a human invoked you directly, tell them which skill owns that step.
+- **A reviewer that did not return** (an error, a rate limit, an empty output): report it as `DID NOT RETURN`, explicitly, on its own line. **Never omit it and never count it as clean** — a dead spawn and a clean one produce the same zero findings, and the caller cannot tell them apart unless you say so. This is a report, not a verdict: `/flow:autoplan` treats a partial fan-out as RED, and it can only do that if you surface the absence.
 - **Any decision-required finding(s):** render as a **numbered, answerable question list** — never as "see the findings above" or a document to go read (FB-0075's shape; mirrors how `/flow:ship` Step 8 hands off open decisions). One question per finding, each with: the reviewer + category, a one-line restatement of the conflict, and what a yes/no or short answer would resolve. Do not proceed to a proceed-recommendation while any decision-required item is open.
 - **Non-blocking findings** (FOLLOW-UP / push-further): list them separately, clearly labeled as non-blocking, so they aren't lost — but they never gate the "proceed" verdict.
 
@@ -211,9 +209,8 @@ Default to **decision-required** when a finding's tier is ambiguous — over-esc
 
 ```
 ARTIFACT REVIEW ([the artifact your caller named])
-Auditor: [No issues flagged. | N issues | DID NOT RETURN — reason]
-Plan-critic: [APPROVED | N findings | DID NOT RETURN — reason]
-Experience lens: [Ambition bar met. + Nothing to push... | N findings | DID NOT RETURN — reason]
+[one line for each reader Step 2 printed, none left out:]
+<reader>: [its clean line | N findings | DID NOT RETURN — reason]
 
 [if any decision-required:]
 DECISIONS NEEDED (answer to proceed)
@@ -224,12 +221,12 @@ DECISIONS NEEDED (answer to proceed)
 NON-BLOCKING (captured, not gating)
 - [reviewer/category] — [one line]
 
-VERDICT: [proceed to <the next step your caller named> | blocked on N decision(s) above | incomplete — N reviewer(s) did not return]
+VERDICT: [proceed to <the next step your caller named> | blocked on N decision(s) above | incomplete — N reader(s) did not return]
 ```
 
 ## Gotchas
 
 - **Don't paraphrase a reviewer's finding when triaging it.** Quote enough of the original `ISSUE`/finding that the human can tell the question is grounded in something specific, not your summary of it.
-- **An artifact with zero findings across all three is a legitimate, common outcome** for a well-scoped small change — don't manufacture a decision to look thorough.
+- **An artifact with zero findings from every reader is a legitimate, common outcome** for a well-scoped small change — don't manufacture a decision to look thorough.
 - **This skill never fixes the artifact itself.** It reviews and triages; revising it in response to a decision is a separate turn, same as how `/flow:critique-plan` never edits the plan it critiques.
 - **Don't invoke your caller.** Whoever invoked you — `/flow:prototype` at its Step 4, `/flow:autoplan` at Arm C — is your *caller*, not your callee, and resumes when you return. Calling back into it would recurse. Name the next step; let the caller run it.

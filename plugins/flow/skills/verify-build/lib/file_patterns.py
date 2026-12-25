@@ -4,8 +4,7 @@ Shared UI-file-pattern resolution for the flow reviewers (FB-0079).
 
 ONE source of truth for the question *"which files does THIS reviewer care
 about?"* — imported by `visual-significance.py` (same dir) and by
-`audit-skips/lib/skip-audit-checks.py`, which already puts this directory on
-`sys.path` for `walk_extract`. The underscore filename is deliberate: a module
+`skills/review/lib/review.py`. The underscore filename is deliberate: a module
 named `visual-significance.py` is not importable, which is why the constant this
 module now owns used to exist as a hand-synced copy in both consumers — exactly
 the FB-0010 fan-out class.
@@ -17,7 +16,7 @@ same diff:
 
   visual  — /flow:verify-build's visual-significance predicate asks
             "does this change what the app DRAWS?"
-  a11y    — /flow:accessibility-review's per-diff early exit asks
+  a11y    — the review stage's accessibility lens asks
             "does this change something with an ACCESSIBILITY SURFACE?"
 
 Those sets overlap heavily but are not equal, so a single `uiFilePatterns` slot
@@ -38,19 +37,7 @@ exactly what it resolved to before the split, for both consumers. The
 per-consumer slots are purely additive; no existing project's behavior changes
 without an explicit opt-in.
 
-The shell mirror of this chain lives in `accessibility-review/SKILL.md` (see the
-NOTE above its `UI_PATTERN` assignment for why the jq form is the long one and
-not the obvious `.a // .b // empty`).
-
-That mirror is a genuine cross-runtime fan-out — one contract, two languages —
-so it is checked mechanically rather than by comment: `run_visual_significance_evals.py`
-extracts the live jq expression from the SKILL and asserts it agrees with
-`resolve()` across every config shape. This docstring deliberately does NOT
-transcribe the jq, because the first version of it did, transcribed the rejected
-form, and shipped a "single source of truth" that contradicted itself in the same
-commit. A comment saying "keep these in sync" is the failure mode, not the fix.
-
-Stdlib only. Python 3.7+.
+The same default literal is `uiFilePatterns.default` in the JSON Schema; evals compare the two.
 """
 
 from __future__ import annotations
@@ -71,10 +58,9 @@ SHARED_SLOT = "uiFilePatterns"
 #: Reported as the `source` when neither slot supplied a pattern.
 DEFAULT_SOURCE = "built-in default"
 
-# The SAME literal appears in two other runtimes: the `UI_PATTERN='...'` fallback in
-# accessibility-review/SKILL.md, and `uiFilePatterns.default` in the JSON Schema.
+# The SAME literal is `uiFilePatterns.default` in the JSON Schema.
 # (The two per-consumer slots deliberately have NO schema default — they fall back to
-# uiFilePatterns, and a stated default would imply otherwise.) All three are compared
+# uiFilePatterns, and a stated default would imply otherwise.) Both are compared
 # mechanically by run_visual_significance_evals.py; this note points at the check
 # rather than asking a reader to keep them in sync by hand.
 DEFAULT_UI_PATTERN = r"\.(tsx|jsx|vue|svelte|astro|mdx|css|scss|sass|less|html|njk|hbs|ejs)$"

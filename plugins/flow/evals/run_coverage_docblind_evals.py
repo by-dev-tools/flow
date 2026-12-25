@@ -51,7 +51,7 @@ from eval_utils import bang_blocks, commit, git_repo  # noqa: E402  the shared h
 _failures: list = []
 sys.path.insert(0, str(PLUGIN / "lib"))
 import doc_patterns  # noqa: E402  the ONE definition; the shell literal is pinned
-                     # byte-identical to it in run_rigor_marker_evals.py
+                     # byte-identical to it below
 BUILTIN = doc_patterns.DOC_BUILTIN
 
 
@@ -479,6 +479,8 @@ def main() -> int:
                                          .read_text(encoding="utf-8")) if "DOC_BUILTIN=" in b]
         check("exactly one bang block carries the doc selection (the replay has one target)",
               len(blocks) == 1, f"found {len(blocks)}")
+        check("the block's own literal is byte-identical to doc_patterns.DOC_BUILTIN",
+              f"DOC_BUILTIN='{BUILTIN}'" in blocks[0], "two readers of one boundary, and only one was changed")
         mutated = blocks[0].replace("""'|(^|/)docs?/|\.md$'""", """'|(^|/)docs?/'""")
         check("...and the replay actually removed the clause (the mutation is not a no-op)",
               mutated != blocks[0],

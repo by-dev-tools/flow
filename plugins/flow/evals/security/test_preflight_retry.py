@@ -7,7 +7,8 @@ construction. This fixture asserts the SHAPE of the contract that the agent
 reads:
 
   (a) `preflightCmd` slot validates against the schema.
-  (b) Unset slot path emits the loud-warning string (never silent no-op).
+  (b) Each skill's own Step 1c block runs the command, passes its exit code on, and
+      warns loudly when the slot is unset (never silent no-op).
   (c) Malicious `preflightCmd` value READ via jq is opaque string (no exec).
   (d) `sh -c "$PREFLIGHT_CMD"` IS shell-eval — documented trust model
       paralleling typecheckCmd. Asserts the behavior matches docs.
@@ -24,6 +25,7 @@ Exit code 0 if all asserts pass; 1 if any assert fails.
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -32,6 +34,8 @@ from pathlib import Path
 
 # PLUGIN_ROOT = .../plugins/flow/ — matches test_cwd_constraint.py convention
 PLUGIN_ROOT = Path(__file__).resolve().parent.parent.parent
+sys.path.insert(0, str(PLUGIN_ROOT / "evals"))
+from eval_utils import commit, git, git_repo  # noqa: E402
 SHIP_SKILL = PLUGIN_ROOT / "skills" / "ship" / "SKILL.md"
 SHIP_SPIKE_SKILL = PLUGIN_ROOT / "skills" / "ship-spike" / "SKILL.md"
 SCHEMA = PLUGIN_ROOT / "schema" / "flow.config.schema.json"
@@ -60,20 +64,32 @@ def test_schema_declares_preflightCmd() -> None:
     print("  [PASS] schema declares preflightCmd with full description + examples")
 
 
-def test_unset_slot_emits_loud_warning_text() -> None:
-    """When preflightCmd is unset, both SKILL.md bodies emit the documented warning string."""
+def test_both_skills_run_the_one_script() -> None:
+    """The command, its warning and its docs-only exit moved into `review.py tests`. Run both skills' own Step 1c block, so a
+    skill that stops calling it, or loses its exit code, fails here."""
     for skill_path in (SHIP_SKILL, SHIP_SPIKE_SKILL):
-        body = skill_path.read_text()
-        # The warning must include the slot name, the 'not set' phrase, AND
-        # name the affected skill (so users can grep for it).
-        assert "flow.config.json.preflightCmd not set" in body, (
-            f"{skill_path.name}: missing loud-warning emission for unset slot"
-        )
-        # Per FB-0006/0007 lineage: never silently no-op
-        assert "skipping mechanical preflight" in body, (
-            f"{skill_path.name}: missing 'skipping mechanical preflight' guidance text"
-        )
-    print("  [PASS] unset preflightCmd emits loud warning in ship + ship-spike (FB-0006/0007 lineage)")
+        step = re.search(r"### 1c\..*?(?=\n###\s|\n##\s)", skill_path.read_text(), re.DOTALL).group(0)
+        block = re.search(r"```sh\n(.*?)\n```", step, re.DOTALL).group(1)
+        where = skill_path.parent.name
+        with tempfile.TemporaryDirectory() as td:
+            repo = git_repo(Path(td) / "r", {"a.py": "1\n"})
+            git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+            git(repo, "checkout", "-qb", "work")
+            commit(repo, {"a.py": "2\n"}, "code")
+
+            def step_1c(cfg):
+                (repo / "flow.config.json").write_text(json.dumps(cfg))
+                p = subprocess.run(["sh", "-c", block], cwd=repo, capture_output=True, text=True,
+                                   env={**os.environ, "CLAUDE_PLUGIN_ROOT": str(PLUGIN_ROOT), "CLAUDE_CONFIG_DIR": td})
+                return p.returncode, p.stdout + p.stderr
+            rc, out = step_1c({})
+            assert rc == 0 and "⚠️" in out and "preflightCmd is not set" in out, f"{where}, unset: exit {rc}, {out}"
+            for want in (0, 1, 7, 127):
+                rc, out = step_1c({"preflightCmd": f"echo ran-it; exit {want}"})
+                assert rc == want and "ran-it" in out, f"{where}, exit {want}: got {rc}, {out}"
+            rc, out = step_1c({"preflightCmd": "no-such-command-here"})
+            assert rc == 127, f"{where}: a missing command must read as 127, got {rc}"
+    print("  [PASS] ship + ship-spike Step 1c run preflightCmd, pass its exit code on, and warn loudly when it is unset")
 
 
 def test_malicious_preflightCmd_jq_read_is_safe() -> None:
@@ -151,43 +167,17 @@ def test_ship_skill_contains_load_bearing_contract_language() -> None:
             # push-further NIT — covers TS / Python (flake8 + mypy/pyright) / ESLint /
             # Biome (rising ESLint replacement) / Rust / Java conventions.
             "do-not-add-suppressors rule": r"@ts-ignore|noqa|type:\s*ignore|eslint-disable|biome-ignore|#\[allow|SuppressWarnings",
-            # The reviewer-non-loop principle (load-bearing design call)
-            "reviewers-stay-single-pass": r"(?i)single[- ]pass|never iterate on reviewer",
+            # Only the exit code drives this loop, never a reviewer's words
+            "loops-on-the-exit-code-only": r"(?i)loop(s)? (only on this exit code|fires only on their exit code)|loop fires only on their exit code",
             # The docs-only early-exit (PR D lineage)
-            "docs-only early-exit": r"docs[- ]only|no source files in diff",
+            "docs-only early-exit": r"only documentation changed",
         }
         for label, pattern in contract_markers.items():
             assert re.search(pattern, body), (
                 f"{skill_path.name}: contract language missing for {label!r} "
                 f"(regex: {pattern})"
             )
-    print("  [PASS] ship + ship-spike SKILL.md contain all 7 load-bearing contract markers")
-
-
-def test_default_branch_fallback_chain_present_in_step_1c() -> None:
-    """Step 1c needs to re-resolve DEFAULT_BRANCH because Bash invocations don't share scope.
-
-    Asserting this here protects against a future edit that drops the 3-tier
-    fallback chain in Step 1c (which would silently degrade to literal 'main'
-    on first-clone repos — exactly the FB-0008 stale-base failure mode).
-    """
-    for skill_path in (SHIP_SKILL, SHIP_SPIKE_SKILL):
-        body = skill_path.read_text()
-        # Extract Step 1c block (between "### 1c." and the next "###" or "## ")
-        m = re.search(r"### 1c\..*?(?=\n###\s|\n##\s)", body, re.DOTALL)
-        assert m, f"{skill_path.name}: Step 1c section not found"
-        step_1c = m.group(0)
-        # 3-tier fallback: git symbolic-ref → jq .defaultBranch → literal main
-        assert "git symbolic-ref" in step_1c, (
-            f"{skill_path.name}: Step 1c missing git symbolic-ref (tier 1 of FB-0008 chain)"
-        )
-        assert "defaultBranch" in step_1c, (
-            f"{skill_path.name}: Step 1c missing defaultBranch fallback (tier 2)"
-        )
-        assert "DEFAULT_BRANCH=main" in step_1c or "=main\n" in step_1c, (
-            f"{skill_path.name}: Step 1c missing literal 'main' fallback (tier 3)"
-        )
-    print("  [PASS] Step 1c re-resolves DEFAULT_BRANCH via the full 3-tier FB-0008 chain")
+    print("  [PASS] ship + ship-spike SKILL.md contain every load-bearing contract markers")
 
 
 def main() -> int:
@@ -195,11 +185,10 @@ def main() -> int:
     failed = 0
     for fn in (
         test_schema_declares_preflightCmd,
-        test_unset_slot_emits_loud_warning_text,
+        test_both_skills_run_the_one_script,
         test_malicious_preflightCmd_jq_read_is_safe,
         test_sh_c_preflightCmd_executes_as_documented,
         test_ship_skill_contains_load_bearing_contract_language,
-        test_default_branch_fallback_chain_present_in_step_1c,
     ):
         try:
             fn()

@@ -1,32 +1,30 @@
 ---
 name: verify-build
 description: >
-  Plan-driven behavioral verification gate at /flow:ship Step 2. Wraps
+  Plan-driven behavioral check, and the behavior lens of /flow:review. Wraps
   bundled /verify (and transitively /run + /run-skill-generator) with
   flow-specific orchestration: extracts acceptance criteria from the
   current PR plan's Spec-walk checkboxes, adversarially transforms each
   criterion into "what would break this" cases the implementer didn't
   author, drives bundled /verify against the criteria list, judges
-  observations per-dimension with an Unknown-aware rubric, and blocks
-  ship on Unknown or FAIL. Catches the Potemkin-interface /
+  observations per-dimension with an Unknown-aware rubric, and keeps the
+  review open on Unknown or FAIL. Catches the Potemkin-interface /
   hallucinated-success class no static reviewer catches. Use during
-  /flow:ship's final-pass review; invokable directly via /flow:verify-build
+  /flow:review; invokable directly via /flow:verify-build
   for mid-iterate behavioral checks (though bundled /verify is the
-  preferred ad-hoc tool for that — see workflow.md). Composes with
-  /flow:red-team (static adversarial code review, PR K) at different
-  layers — both fire from /flow:ship Step 2.
+  preferred ad-hoc tool for that — see workflow.md).
 allowed-tools: Read, Glob, Grep, Bash, Skill, Agent
 ---
 
 # Behavior verification (verify-build)
 
-Cold-runs the built artifact against the plan's Spec-walk acceptance criteria and judges observations against intent, returning a PASS / FAIL / Unknown verdict (exit 1 on FAIL/Unknown). Two callers consume that verdict differently: at the **Step 8/9 readiness boundary** it's the *discovery* gate (only a positive PASS counts as ready — FB-0018); inside **`/flow:ship` Step 2** it's a *confirmation* re-run — a non-converging FAIL/Unknown regression routes to a draft PR + manifest rather than hard-halting (`/flow:ship-spike` still halts — spike scope). Invocable directly when the user wants flow's plan-criteria verdict vs bundled `/verify`'s freeform observation.
+Cold-runs the built artifact against the plan's Spec-walk acceptance criteria and judges observations against intent, returning a PASS / FAIL / Unknown verdict (exit 1 on FAIL/Unknown). Two callers consume that verdict differently: at the **Step 8/9 readiness boundary** it's the *discovery* gate (only a positive PASS counts as ready — FB-0018); inside **`/flow:review`** its result is one line of the verdict: anything but PASS stays open, so `/flow:ship` opens a draft and `/flow:ship-spike` stops and asks. Invocable directly when the user wants flow's plan-criteria verdict vs bundled `/verify`'s freeform observation.
 
 ## When to invoke
 
-- `/flow:ship` invokes this automatically as one of the four final-pass reviewers (security + accessibility + verify-build + audit-coverage).
+- `/flow:review` names it as the behavior lens, on its own or inside `/flow:ship`.
 - The user asks: "verify the build", "verify against the plan", "/flow:verify-build", "does this actually work end-to-end".
-- A feature touched behavior the static reviewers (security, accessibility, staff-review) can't catch — e.g. "button now triggers correct API call", "form validates per spec", "state transitions match plan".
+- A feature touched behavior reading the code can't catch — e.g. "button now triggers correct API call", "form validates per spec", "state transitions match plan".
 
 Skip if `flow.config.json.verifyEnabled` is `false` (project-wide opt-out) or `flow.config.json.platform` resolves to `library` / `none` (no runnable target).
 
@@ -131,7 +129,7 @@ esac
 #
 # ORDER IS LOAD-BEARING: this MUST precede the toolchain check below. Measured on
 # health-tracker#118, a docs-only PR: on a toolchain-less host the toolchain check claimed
-# the diff first, emitted a `toolchain` skip reason, and /flow:audit-skips filed a
+# the diff first, emitted a `toolchain` skip reason, and ship filed a
 # `toolchain` manifest entry. `manifest-triage.py`'s CHECK_ONLY set makes that kind
 # never-waivable-to-ready and never-subtracted, and the entry's own re-check can never pass
 # because no Mac on earth can build behaviour a docs diff does not contain. The PR could not
@@ -163,7 +161,6 @@ if [ -n "$DS" ]; then
       # docs-only. The message names the counts and the base it decided against, so an
       # operator who believes source changed has something to reconcile rather than a verdict.
       echo "[verify-build] docs-only diff — no behavior to verify; skipping. This is N/A, not an unverified build: nothing in this change can be exercised by a build, so there is no gap for a human to close. ($DS_OUT)"
-      echo "[verify-build] Hand this to /flow:ship Step 2a.1 as: skip_reason=\"docs-only diff — no behavior to verify\""
       exit 0
       ;;
     1) : ;;  # source-touching — run the gate.
@@ -185,8 +182,7 @@ fi
 # call: exit 0 + the canonical `skip_reason` on stdout when EVERY binary the platform's
 # build needs is missing; exit 1 and no output otherwise (a partially-equipped host
 # still runs the gate, deliberately). The sentence is owned by that module because
-# /flow:audit-skips matches it before it will consult the host — phrasing it here and
-# keeping the matching needles there is the FB-0010 fan-out, applied to prose.
+# the review stage prints the same one, from the same probe.
 #
 # Guarded on a DECLARED platform: an undeclared project can never be toolchain-gated,
 # so skip the interpreter spawn entirely rather than starting python to be told the
@@ -219,7 +215,6 @@ if [ -n "$PLATFORM" ]; then
     case "$TC_RC" in
       0)
         echo "[verify-build] This machine cannot build the $PLATFORM target — $TC_REASON; skipping."
-        echo "[verify-build] Hand this to /flow:ship Step 2a.1 as: skip_reason=\"$TC_REASON\""
         exit 0
         ;;
       1) : ;;  # toolchain present, or platform not toolchain-gated — run the gate.
@@ -267,8 +262,8 @@ if [ "$MODE" != "spike" ]; then
   fi
 fi
 
-# When MODE=no-plan, classify the diff (reuse ship Step 1c's sourceFilePatterns three-way
-# check — committed + uncommitted + untracked — so source-touching is detected identically).
+# When MODE=no-plan, classify the diff with diff_scope.py, which the review stage uses too (committed + uncommitted +
+# untracked files), so source-touching is detected identically.
 if [ "$MODE" = "no-plan" ]; then
   # NO_PLAN_SCOPE is source-touching BY CONSTRUCTION now: a docs-only diff exits at S 1.2 as
   # N/A and never reaches Step 2. The five lines this replaces re-derived the classification
@@ -301,13 +296,13 @@ A production diff that simply lacks a plan artifact gets a **real judged verific
 - Run **Step 4 (adversarial transformation) + Step 6 (per-dimension fresh-context judges)** over them exactly as full mode, EXCEPT `scope-creep` is undefined without a plan to bound scope → emit it as the canonical Unknown placeholder (same shape spike uses). Judge `correctness` (and `regression` where a baseline exists).
 - Stamp every derived criterion **`provenance: "adversarial-judged"`** — a green here is still a real fresh-context-judge PASS, never the implementer's say-so.
 - At Step 8: `metadata.no_plan_fallback=true`, `metadata.spike_mode=false`.
-- This routes to the draft manifest at `/flow:ship` Step 2 (a plan was *expected* but absent): the verdicts are real, but the human must declare the criteria in a `**Spec-walk:**` block (so the next run is full mode) or waive at the merge gate.
+- `/flow:review` keeps this open, and `/flow:ship` files it in the draft manifest (a plan was *expected* but absent): the verdicts are real, but the human must declare the criteria in a `**Spec-walk:**` block (so the next run is full mode) or waive at the merge gate.
 
 Every mode applies the same evidence + Unknown discipline (Unknown ⇒ ESCALATE per FB-0011 ⇒ exit 1). **The implementing agent never hand-authors verdicts** — if neither a judged nor a smoke-rubric path can run, the criterion's verdict is `Unknown` (provenance stays the un-judged default `hand-authored`, which the renderers surface as `[~]` self-report — see Step 8), never a fabricated PASS.
 
 ### 2c. Visual-significance verdict (Feature 1a — the ONE authoritative value)
 
-Compute the visual-significance verdict **once, here**, via the shared helper — then stamp it into the findings buffer metadata at Step 8 so every downstream step (`/flow:ship` Step 5c distill + Step 7 dual-deliverable gate, `/flow:audit-skips`) reads ONE authoritative value instead of re-deriving it (FB-0010 fan-out defense). This is the SAME helper `/flow:ship` falls back to when there is no buffer to read.
+Compute the visual-significance verdict **once, here**, via the shared helper — then stamp it into the findings buffer metadata at Step 8 so every downstream step (`/flow:review`'s design lens, `/flow:ship` Step 5c distill + Step 7 dual-deliverable gate) reads ONE authoritative value instead of re-deriving it (FB-0010 fan-out defense). This is the SAME helper `/flow:ship` falls back to when there is no buffer to read.
 
 ```sh
 if [ -n "${CLAUDE_PLUGIN_ROOT:-}" ]; then VS="${CLAUDE_PLUGIN_ROOT}/skills/verify-build/lib/visual-significance.py"; else VS="plugins/flow/skills/verify-build/lib/visual-significance.py"; fi
@@ -339,9 +334,9 @@ cat "$FLOW_SCRATCH/visual-significance.json"
 
 A change is visually significant when ALL of: `uiSurface != false`; the diff (committed + uncommitted + untracked) touches files matching the resolved visual pattern (**`visualFilePatterns` → `uiFilePatterns` → built-in default**) OR adds/modifies image/font/asset files; and it is NOT a pure no-render-delta refactor (rename-only / comment-only / whitespace-only). A plan `Visual-walk` block or your explicit `--flag-significant` forces `visual_significant = true` (but `uiSurface:false` always wins — a project with no UI surface is never significant; an override there is recorded as suppressed). Carry the helper's `visual_significant` + `visual_signals` forward to Step 8.
 
-> **This slot answers a different question than the a11y one (FB-0079).** `visualFilePatterns` asks *"does this change what the app DRAWS?"*; `/flow:accessibility-review`'s `a11yFilePatterns` asks *"does this change something with an ACCESSIBILITY SURFACE?"*. Those sets overlap but are not equal — a store that builds the string a screen reader announces has an a11y surface and no render path; a mock-data file that decides a chart's shape has a render path and no a11y surface. Both slots fall back to the shared `uiFilePatterns`, so a project that sets only that one behaves exactly as it did before the split. Reach for the per-consumer slots the moment one pattern starts forcing you to mis-scope the other reviewer.
+> **This slot answers a different question than the a11y one (FB-0079).** `visualFilePatterns` asks *"does this change what the app DRAWS?"*; the accessibility lens's `a11yFilePatterns` asks *"does this change something with an ACCESSIBILITY SURFACE?"*. Those sets overlap but are not equal — a store that builds the string a screen reader announces has an a11y surface and no render path; a mock-data file that decides a chart's shape has a render path and no a11y surface. Both slots fall back to the shared `uiFilePatterns`, so a project that sets only that one behaves exactly as it did before the split. Reach for the per-consumer slots the moment one pattern starts forcing you to mis-scope the other reviewer.
 
-> **Shared-extension languages need directory-scoped patterns.** In Swift (`.swift`) / Kotlin (`.kt`), UI and non-UI code share one extension, so an extension-only pattern (`\.swift$`) mislabels data-layer code as UI — a headless, no-render change then trips `visual_significant` and demands frames it can't produce. Scope to conventional UI dirs instead (e.g. `(^|/)(App|Views|DesignSystem)/.*\.swift$`). Same caveat is documented in `/flow:accessibility-review`.
+> **Shared-extension languages need directory-scoped patterns.** In Swift (`.swift`) / Kotlin (`.kt`), UI and non-UI code share one extension, so an extension-only pattern (`\.swift$`) mislabels data-layer code as UI — a headless, no-render change then trips `visual_significant` and demands frames it can't produce. Scope to conventional UI dirs instead (e.g. `(^|/)(App|Views|DesignSystem)/.*\.swift$`).
 
 **When `visual_significant` is true, the capture→buffer→render path (Steps 5a / 8 / 10) is MANDATORY, not best-effort** — see the bolded gate in each of those steps. A visually-significant change with ZERO captured frames is `Unknown`, never `PASS`.
 
@@ -388,7 +383,7 @@ Bundled `/verify` calls `/run` internally for launch, drives the running app per
 
 ## 5a. Capture-and-persist visual frames (V2)
 
-**Activation (V2.1 — §5a gates on its OWN predicate, decoupled from Spec-walk).** Run `extract-visual-states.py` against the plan, then activate §5a iff **both**: (a) `flow.config.json.uiSurface` is `true`; (b) a `Visual-walk` block is present *for the active PR* (`block_count ≥ 1`, `all_demoted` is not `true`, `declared_na` is not `true`, **and** `co_located` is not `false`). The block's assertion count then drives the state-set (≥1 → one capture-target per assertion; 0 assertions in a present block → capture the primary/launch state only). The `all_demoted` guard is the same lifecycle predicate `visual-significance.py` and `skip-audit-checks.py` key on: when every `Visual-walk` heading is qualified (merged/shipped), the active section declares none, so the just-demoted block must not be adopted as active and captured — the docs-only post-merge case (`extract-visual-states.py` emits `all_demoted`). Note what changed: §5a no longer depends on mode or on clean Spec-walk extraction — a malformed `**Spec-walk:**` heading sends *behavioral* judging to the no-plan fallback but no longer silently drops visual capture (the cold-run routing fragility). Non-UI / no `Visual-walk` block / fully-demoted block / **declared N/A** → skip, and **say so explicitly** (`[§5a] skipped: uiSurface=false` / `[§5a] skipped: no Visual-walk block in plan` / `[§5a] skipped: Visual-walk fully demoted (all headings merged/shipped)` / `[§5a] skipped: Visual-walk declared N/A`), never a silent gap.
+**Activation (V2.1 — §5a gates on its OWN predicate, decoupled from Spec-walk).** Run `extract-visual-states.py` against the plan, then activate §5a iff **both**: (a) `flow.config.json.uiSurface` is `true`; (b) a `Visual-walk` block is present *for the active PR* (`block_count ≥ 1`, `all_demoted` is not `true`, `declared_na` is not `true`, **and** `co_located` is not `false`). The block's assertion count then drives the state-set (≥1 → one capture-target per assertion; 0 assertions in a present block → capture the primary/launch state only). The `all_demoted` guard is the same lifecycle predicate `visual-significance.py` keys on: when every `Visual-walk` heading is qualified (merged/shipped), the active section declares none, so the just-demoted block must not be adopted as active and captured — the docs-only post-merge case (`extract-visual-states.py` emits `all_demoted`). Note what changed: §5a no longer depends on mode or on clean Spec-walk extraction — a malformed `**Spec-walk:**` heading sends *behavioral* judging to the no-plan fallback but no longer silently drops visual capture (the cold-run routing fragility). Non-UI / no `Visual-walk` block / fully-demoted block / **declared N/A** → skip, and **say so explicitly** (`[§5a] skipped: uiSurface=false` / `[§5a] skipped: no Visual-walk block in plan` / `[§5a] skipped: Visual-walk fully demoted (all headings merged/shipped)` / `[§5a] skipped: Visual-walk declared N/A`), never a silent gap.
 
 **`declared_na` vs a bare 0-assertion block — the distinction is load-bearing and they are NOT the same skip.** `declared_na` is true only when the heading declares non-applicability (`**Visual-walk:** N/A — no UI here`) **and** the block lists no assertions: the author said there is no visual surface, so capturing a launch frame for it is work nobody asked for and a report nobody can read. A **bare** `**Visual-walk:**` with no assertions still activates §5a and still captures the primary/launch state, exactly as the assertion-count rule above says — that shape means "a visual surface, states unenumerated", not "no visual surface". Keying the skip on emptiness alone would retire the launch-state behaviour by reinterpreting it. **Honest caveat:** this shape is rare, so the contract is so far largely untested by real authoring in either direction — it is retained because reinterpreting a documented behaviour is the wrong way to remove one, and because the error polarity favours capturing (a false skip ships an unseen surface). The first real instance is the evidence for revisiting it. The same `declared_na` field drives `visual-significance.py`'s override suppression, so the two surfaces cannot drift (one predicate, two readers — FB-0010).
 
@@ -467,7 +462,7 @@ The schema pins these properties (binding — consumers depend on them):
 - **`metadata`**: branch, head SHA short, plugin version, platform hint (`web`/`ios`/`android`/`tauri`/`cli`/`library`/`none`/`unknown`), verify budget used + overrun flag, **`spike_mode`** (explicit `/flow:ship-spike` ONLY), **`no_plan_fallback`** (Step 2 triggers 2/3 — no governing plan), **`vacuous_criteria_found`** (Step 3's `criterion-specificity.py` output — verbatim text of each declared criterion with no observable predicate; empty/absent when none were flagged), **`visual_significant`** (the §2c verdict — the ONE authoritative value downstream steps read) + **`visual_signals`** (the evidence lines behind it). Stamp both from `<repo-root>/.flow/visual-significance.json` (written at §2c).
 - **`overall_verdict`**: `"PASS"` / `"FAIL"` / `"Unknown"` — aggregated per Step 7.
 - **`exit_code`**: `0` (PASS) or `1` (FAIL or Unknown). Pins the gate-blocking contract.
-- **`criteria[]`**: per-criterion entries with `text`, **`provenance`** (see next bullet), `adversarial_cases`, `observations[]` (each with `type` discriminator: `screenshot` | `a11y_snapshot` | `network` | `console` | `log` | `stdout` | `exit_code` | `narrative`), `verdicts.{correctness,regression,scope-creep}` (each with verdict + exactly-2 evidence quotes + notes), and per-criterion `aggregated_verdict`.
+- **`criteria[]`**: per-criterion entries with `text` (the plan's line, word for word: `/flow:review` looks each one up here), **`provenance`** (see next bullet), `adversarial_cases`, `observations[]` (each with `type` discriminator: `screenshot` | `a11y_snapshot` | `network` | `console` | `log` | `stdout` | `exit_code` | `narrative`), `verdicts.{correctness,regression,scope-creep}` (each with verdict + exactly-2 evidence quotes + notes), and per-criterion `aggregated_verdict`.
 - **`criteria[].provenance`** *(non-forgeability signal — set by the JUDGING step, NEVER the implementer)*: `adversarial-judged` (Step 6 fresh-context judges ran — full mode + the §2b no-plan source-touching path) | `spike-rubric` (a fresh-context correctness judge ran the 3-check rubric — explicit spike + §2a docs-only no-plan) | `hand-authored` (no fresh-context judge produced the verdict). **LOAD-BEARING CONTRACT: a consumer MUST treat an absent/unrecognized provenance as `hand-authored`** (the untrusting default). The renderers (`render-test-plan.py`, `render-report.py`) render a machine `[x]` ONLY for `adversarial-judged`/`spike-rubric` PASSes; a `hand-authored`/absent PASS renders `[~]` + a "not adversarially judged — implementer self-report" banner, so a buffer the implementer wrote by hand can never masquerade as a machine verdict. If you cannot judge a criterion, its verdict is `Unknown` — never a hand-authored PASS.
 - **`not_tested[]`**: closed-form per-platform checklist from `lib/not-tested-checklist.md` with `item` text, `tested` boolean, optional `rationale`.
 - **`frame_integrity[]`** *(optional, top-level; FB-0066)*: one entry per captured `screenshot`, written by the Step-6 frame-integrity pass (`lib/frame-integrity-checklist.md`). Each entry: `frame` (relative path), the required `edges.{top,bottom,left,right}` + `corners` + `background_continuity` literal descriptions (the described evidence that makes a bare "looks fine" impossible), `verdict` (`PASS`/`FAIL` — never Unknown for a readable frame), `failing_items[]` (non-empty iff FAIL), optional `state` + `notes`. **A single `FAIL` here forces `overall_verdict: "FAIL"` (Step 7)** — the must-pass frame-integrity gate, independent of the per-criterion verdicts. Absent when no frames were captured. Additive in `schema_version` 1.0; older consumers ignore it.

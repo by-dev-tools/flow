@@ -1,6 +1,6 @@
 # Design language
 
-The project's visual/interaction rulebook — grounding for `/flow:staff-review` (UX, design-engineer, push-further lenses) and `/flow:accessibility-review`. Optional: a project with no UI surface (`flow.config.json.uiSurface: false`) doesn't need this file.
+The project's visual/interaction rulebook — grounding for `/flow:review-brief` (UX, design-engineer, push-further lenses) and `/flow:review`'s design and accessibility checks. Optional: a project with no UI surface (`flow.config.json.uiSurface: false`) doesn't need this file.
 
 This template ships **shape only** — sections every design-language doc needs to be usable by an agent, no content. Fill in your project's actual taste; delete any placeholder text you don't replace.
 

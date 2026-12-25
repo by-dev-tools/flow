@@ -3,7 +3,8 @@
 
 The contract, in Ben's words: "i dont want a regular feature to get held up in
 staff review because it doesn't have fidgetability - not every single thing in
-an app can have that." Before this harness the guarantee held only by
+an app can have that." (The lens reads plans and briefs now, where the same rule keeps it from holding
+up a prototype.) Before this harness the guarantee held only by
 construction (the lens has no BLOCKER bucket) and was written down nowhere, so
 an edit giving the lens a blocking verdict would have passed silently.
 
@@ -17,14 +18,14 @@ What is pinned, each with its own mutation in --selftest:
                   polarity lesson, a blacklist would default to the dangerous
                   answer).
   triage-never-blocks
-                  In /flow:staff-review's triage, no bucket name appears on the
-                  BLOCKER line. Paired with:
+                  In /flow:review-brief's triage, neither the lens nor any of
+                  its buckets appears on the decision-required line. Paired with:
   triage-routes-every-bucket
-                  every bucket appears on some non-BLOCKER triage line, so
-                  deleting the buckets from triage cannot turn the negative
-                  green (general.md item 3).
+                  every bucket appears on the non-blocking line, so deleting
+                  the buckets from triage cannot turn the negative green
+                  (general.md item 3).
   brief-never-blocks
-                  /flow:review-brief's non-blocking class names push-further.
+                  that line says push-further never blocks.
   absence-rule    The lens states that a missing quality the surface doesn't
                   call for is not a finding, and that it never blocks. This one
                   is prompt text by nature: the sentence IS the mechanism a
@@ -33,9 +34,8 @@ What is pinned, each with its own mutation in --selftest:
                   interaction-feel questions (exact name, with a closing
                   boundary) and its install line, and no other bucket mentions
                   deep-dives at all: it is a routing hint, not a fourth bucket.
-  lens-b-buckets-exact, lens-b-absence-rule
-                  The same two contracts for lens-experience's Lens B, which
-                  runs push-further at the brief/plan gate with its own labels.
+  asked-once      Only this lens carries push-further: lens-experience used to
+                  hold a second copy with its own labels.
 
 Every run also runs the selftest: each check must go red under its own
 mutation, or the harness fails. Offline, stdlib only. Run:
@@ -51,12 +51,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 FLOW = HERE.parent
 LENS = FLOW / "agents" / "lens-push-further.md"
-STAFF = FLOW / "skills" / "staff-review" / "SKILL.md"
 BRIEF = FLOW / "skills" / "review-brief" / "SKILL.md"
 EXPERIENCE = FLOW / "agents" / "lens-experience.md"
 
-BUCKETS = {"inline-cheap", "roadmap-concrete", "future-exploration"}
-LENS_B_BUCKETS = {"artifact-revision", "prototype-target", "future-exploration"}
+BUCKETS = {"artifact-revision", "prototype-target", "future-exploration"}
 FORMAT_LINE = re.compile(r"^\[push-further / [^\]]+\]$", re.M)
 ABSENCE_RULE = "doesn't call for is not a finding"
 SESSION_CMD = "/deep-dives:puckett-uncommon-care"
@@ -64,8 +62,8 @@ SESSION_INSTALL = "/plugin install deep-dives@flow"
 TRIAGE_LINE = re.compile(r"^- \*\*(?P<head>[^\n]*?)\*\*(?P<rest>[^\n]*)$", re.M)
 
 
-def triage_block(staff: str) -> str:
-    m = re.search(r"^## 4\. Triage\n(.*?)^## ", staff, re.M | re.S)
+def triage_block(brief: str) -> str:
+    m = re.search(r"^## 3\. Triage\n(.*?)^## ", brief, re.M | re.S)
     return m.group(1) if m else ""
 
 
@@ -85,24 +83,22 @@ def labels_exact(text: str, bucket_heading: str, want: set[str]) -> tuple[bool, 
             f"bucket list={sorted(listed)}, want {sorted(want)}")
 
 
-def evaluate(lens: str, staff: str, brief: str, experience: str) -> dict[str, tuple[bool, str]]:
+def evaluate(lens: str, brief: str, experience: str) -> dict[str, tuple[bool, str]]:
     """Every check by name -> (passed, detail). Pure, so the selftest can mutate inputs."""
     r: dict[str, tuple[bool, str]] = {}
     r["buckets-exact"] = labels_exact(lens, "## Findings buckets", BUCKETS)
 
-    lines = [(m["head"], m["head"] + m["rest"]) for m in TRIAGE_LINE.finditer(triage_block(staff))]
-    blocker = [full for head, full in lines if "BLOCKER" in head]
-    others = [full for head, full in lines if "BLOCKER" not in head]
-    on_blocker = sorted(b for b in BUCKETS if any(b in line for line in blocker))
+    lines = [(m["head"], m["head"] + m["rest"]) for m in TRIAGE_LINE.finditer(triage_block(brief))]
+    blocker = [full for head, full in lines if "decision-required" in head]
+    others = [full for head, full in lines if "non-blocking" in head]
+    on_blocker = sorted(b for b in BUCKETS | {"push-further"} if any(b in line for line in blocker))
     r["triage-never-blocks"] = (bool(blocker) and not on_blocker,
-                                f"BLOCKER lines found={len(blocker)}, buckets on it={on_blocker}")
+                                f"decision-required lines found={len(blocker)}, on it={on_blocker}")
     unrouted = sorted(b for b in BUCKETS if not any(b in line for line in others))
     r["triage-routes-every-bucket"] = (not unrouted,
                                        f"buckets missing from non-blocking triage: {unrouted}")
-
-    nb = [line for line in brief.splitlines() if "captured, non-blocking" in line]
-    r["brief-never-blocks"] = (any("push-further" in line and "never blocks" in line for line in nb),
-                               f"non-blocking lines naming push-further: {len(nb)}")
+    r["brief-never-blocks"] = (any("push-further" in line and "never blocks" in line for line in others),
+                               f"non-blocking lines: {len(others)}")
 
     r["absence-rule"] = ("You never block" in lens and ABSENCE_RULE in lens,
                          "lens must state it never blocks and that an uncalled-for "
@@ -118,65 +114,64 @@ def evaluate(lens: str, staff: str, brief: str, experience: str) -> dict[str, tu
                             f"future-exploration names session={named}, "
                             f"install={SESSION_INSTALL in fx}; also in other buckets: {elsewhere}")
 
-    lens_b = section(experience, "## Lens B", stop="## ")
-    r["lens-b-buckets-exact"] = labels_exact(lens_b, "### Buckets", LENS_B_BUCKETS)
-    r["lens-b-absence-rule"] = ("**never blocks**" in lens_b and ABSENCE_RULE in lens_b,
-                                "lens-experience Lens B must state it never blocks and that an "
-                                "uncalled-for missing quality is not a finding")
+    r["asked-once"] = ("PUSH-FURTHER" not in experience and not FORMAT_LINE.search(experience)
+                       and "PUSH-FURTHER (quality, not scope)" in lens,
+                       "push-further must have one owner: this lens carries its header, lens-experience doesn't")
     return r
 
 
-def selftest(lens: str, staff: str, brief: str, experience: str) -> list[str]:
+def selftest(lens: str, brief: str, experience: str) -> list[str]:
     """Each mutation must turn ITS check red (FB-0136: one mutation per assertion, and a
     check asserting two things gets a mutation for each)."""
     fmt = FORMAT_LINE.search(lens).group(0)
-    fmt_b = FORMAT_LINE.search(section(experience, "## Lens B", stop="## ")).group(0)
-    blocker_line = next(line for line in triage_block(staff).splitlines()
-                        if line.startswith("- **BLOCKER**"))
+    blocker_line = next(line for line in triage_block(brief).splitlines()
+                        if line.startswith("- **decision-required**"))
     # A new bucket that shares no token with BLOCKER: proves the allow-list, not a blacklist.
-    new_bucket = "- **must-fix** — holds the PR until addressed.\n"
-    L, S, B, E = lens, staff, brief, experience
+    new_bucket = "- **must-fix** — holds the document until addressed.\n"
+    first = "- **artifact-revision** —"
+    L, B, E = lens, brief, experience
     mutations = [
         ("buckets-exact", "new label in the format line",
-         (L.replace(fmt, fmt[:-1] + " | push-further / must-fix]"), S, B, E)),
+         (L.replace(fmt, fmt[:-1] + " | push-further / must-fix]"), B, E)),
         ("buckets-exact", "new bucket in the bucket list only",
-         (L.replace("- **inline-cheap**", new_bucket + "- **inline-cheap**", 1), S, B, E)),
-        ("triage-never-blocks", "a bucket on the BLOCKER line",
-         (L, S.replace(blocker_line, blocker_line + " Includes push-further future-exploration."), B, E)),
+         (L.replace(first, new_bucket + first, 1), B, E)),
+        ("triage-never-blocks", "a bucket on the decision-required line",
+         (L, B.replace(blocker_line, blocker_line + " Also a prototype-target."), E)),
+        ("triage-never-blocks", "the lens on the decision-required line",
+         (L, B.replace(blocker_line, blocker_line + " Also push-further."), E)),
+        ("triage-never-blocks", "the decision-required line removed",
+         (L, B.replace(blocker_line, ""), E)),
         ("triage-routes-every-bucket", "a bucket dropped from triage",
-         (L, S.replace("**future-exploration**", "**open-question**"), B, E)),
+         (L, B.replace("`prototype-target`", "`open-question`"), E)),
         ("brief-never-blocks", "review-brief may block",
-         (L, S, B.replace("never blocks", "may block"), E)),
+         (L, B.replace("never blocks", "may block"), E)),
         ("absence-rule", "never-block sentence removed",
-         (L.replace("You never block", "You rarely block"), S, B, E)),
+         (L.replace("You never block", "You rarely block"), B, E)),
         ("absence-rule", "not-a-finding sentence removed",
-         (L.replace(ABSENCE_RULE, "lacks is a finding"), S, B, E)),
+         (L.replace(ABSENCE_RULE, "lacks is a finding"), B, E)),
         ("session-pointer", "session command misspelled",
-         (L.replace(SESSION_CMD, "/deep-dives:uncommon-care"), S, B, E)),
+         (L.replace(SESSION_CMD, "/deep-dives:uncommon-care"), B, E)),
         ("session-pointer", "install line removed",
-         (L.replace(SESSION_INSTALL, "the plugin's install"), S, B, E)),
+         (L.replace(SESSION_INSTALL, "the plugin's install"), B, E)),
         ("session-pointer", "session name suffixed",
-         (L.replace(SESSION_CMD, SESSION_CMD + "-v2"), S, B, E)),
+         (L.replace(SESSION_CMD, SESSION_CMD + "-v2"), B, E)),
         # Shares no text with SESSION_CMD: the leak check must not depend on one spelling.
         ("session-pointer", "a differently-worded pointer leaks into another bucket",
-         (L.replace("- **inline-cheap** —", "- **inline-cheap** — or try the deep-dives session —", 1), S, B, E)),
+         (L.replace(first, first + " or try the deep-dives session —", 1), B, E)),
         ("session-pointer", "a duplicate bucket bullet carries the pointer",
-         (L.replace("- **inline-cheap** —", "- **inline-cheap** — see deep-dives —\n- **inline-cheap** —", 1), S, B, E)),
-        ("lens-b-buckets-exact", "new label in Lens B's format line",
-         (L, S, B, E.replace(fmt_b, fmt_b[:-1] + " | push-further / gate]"))),
-        ("lens-b-buckets-exact", "new bucket in Lens B's bucket list only",
-         (L, S, B, E.replace("- **artifact-revision**", new_bucket + "- **artifact-revision**", 1))),
-        ("lens-b-absence-rule", "Lens B never-block sentence removed",
-         (L, S, B, E.replace("**never blocks**", "**rarely blocks**"))),
-        ("lens-b-absence-rule", "Lens B rule moved out of Lens B",
-         (L, S, B, E.replace("Like `lens-push-further`, this lens **never blocks**", "Like the other lens, it does what it does")
-                    + "\n## Elsewhere\nThis lens **never blocks**; a quality it " + ABSENCE_RULE + ".\n")),
+         (L.replace(first, first + " see deep-dives —\n" + first, 1), B, E)),
+        ("asked-once", "lens-experience grows a push-further section",
+         (L, B, E + "\nPUSH-FURTHER (quality, not scope)\n")),
+        ("asked-once", "lens-experience grows a push-further format line only",
+         (L, B, E + "\n[push-further / artifact-revision]\n")),
+        ("asked-once", "nobody asks it",
+         (L.replace("PUSH-FURTHER (quality, not scope)", "MORE"), B, E)),
     ]
     return [f"{name} ({why})" for name, why, args in mutations if evaluate(*args)[name][0]]
 
 
 def main() -> int:
-    paths = (LENS, STAFF, BRIEF, EXPERIENCE)
+    paths = (LENS, BRIEF, EXPERIENCE)
     missing = [str(p) for p in paths if not p.is_file()]
     if missing:
         print(f"[push-further] FAIL — missing: {missing}")

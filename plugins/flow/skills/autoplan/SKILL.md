@@ -170,7 +170,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/skills/autoplan/lib/gate.py" union --passes-file 
 
 ## 5. Arm C — conformance + experience. This is `/flow:review-brief`, pointed at the plan.
 
-Arm C is **not new machinery**. `/flow:review-brief` already does exactly this: one extraction, fanned to `auditor` + `plan-critic` + `lens-experience` in a single tool message, returning one triaged verdict. Building it again beside itself would be the merge-instead-of-compose error inverted.
+Arm C is **not new machinery**. `/flow:review-brief` already does exactly this: one extraction, fanned to every reader the project uses (`auditor`, `plan-critic` and five lenses by default) in a single tool message, returning one triaged verdict. Building it again beside itself would be the merge-instead-of-compose error inverted.
 
 Invoke it through the same stamped-arg-file channel (`arg_placeholders.py --arg-path review-brief`, then `Write` the plan path), then:
 
@@ -180,7 +180,7 @@ Skill("flow:review-brief")
 
 **Tell it what it is reviewing.** It is artifact-neutral, and each call site supplies three things: the **artifact** (*a technical plan*), the **next step on a clean pass** (*Execute begins*), and the **caller** (`/flow:autoplan`). Do not let it return a verdict naming `/flow:prototype` — that phase is already complete when Arm C runs.
 
-**Arm B and Arm C read different artifacts, by design.** Arm C's three reviewers read the *plan*; Arm B reads the *prototype's source*. That asymmetry is the whole reason Arm B exists — §9.3's finding was that nothing at this step reads the prototype's code. The one-extraction guarantee is Arm C's, and is **not** claimed for Arm B.
+**Arm B and Arm C read different artifacts, by design.** Arm C's readers read the *plan*; Arm B reads the *prototype's source*. That asymmetry is the whole reason Arm B exists — §9.3's finding was that nothing at this step reads the prototype's code. The one-extraction guarantee is Arm C's, and is **not** claimed for Arm B.
 
 ## 6. Combine — the gate
 
@@ -188,10 +188,10 @@ Skill("flow:review-brief")
 python3 "${CLAUDE_PLUGIN_ROOT}/skills/autoplan/lib/gate.py" gate --state-file <state.json>
 ```
 
-The state file carries one entry per arm with `ran`, `evidence`, `findings`, and — for Arm C — a `reviewers` map. The engine is RED, with a **distinct reason** for each, when:
+The state file carries one entry per arm with `ran`, `evidence`, `findings`, and — for Arm C — a `reviewers` map with one entry per reader `/flow:review-brief` started: its name and `returned`, or why it didn't. The engine knows who should be in it (`skills/review-brief/lib/readers.py`). The engine is RED, with a **distinct reason** for each, when:
 
 - an arm **did not run**, or **errored** (a 429, a tool failure, an empty output are all *absences of a review*, never reviews that came back clean);
-- Arm C's three reviewers **did not all return** (three dead spawns and three clean spawns produce the same zero findings);
+- a reader Arm C should have started **did not return, or is not in the map at all** (a dead spawn and a clean one produce the same zero findings);
 - any arm ran **document-blind** — its reference-document load resolved zero documents, so it cannot clear the Spec-violation category. A reviewer that cannot read the rules has not reviewed;
 - a confidence verdict in the plan is **LOW**.
 
@@ -219,7 +219,7 @@ AUTOPLAN GATE
 Path: [prototype-first] · Union depth: [N] ([what that depth is worth])
 Arm A (quality):      [GREEN | RED — reason] · [N criteria, N vacuous, N unpinned]
 Arm B (completeness): [ran, N passes, N findings | DID NOT RUN — reason]
-Arm C (conformance):  [3/3 reviewers returned, N findings | RED — reason]
+Arm C (conformance):  [N/N readers returned, N findings | RED — reason]
 
 VERDICT: [proceed to Execute | blocked — N blocker(s), M decision(s) below]
 

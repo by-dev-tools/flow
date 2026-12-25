@@ -382,7 +382,7 @@ def test_split_handles_closing_fence_with_trailing_prose(_tmp: Path) -> None:
 def test_split_warns_loudly_on_odd_fence_count(_tmp: Path) -> None:
     """Regression: an unclosed fence must never silently drop the trailing
     marker or flip open/close parity for the rest of the document -- it must
-    surface as a warning (FB-0010 silent-skip class), caught in staff-review
+    surface as a warning (FB-0010 silent-skip class), caught in review
     for this PR."""
     text = "prose\n```sh\necho unclosed\n"
     split = ha.compute_prose_shell_split(text)
@@ -431,11 +431,7 @@ def test_ship_sections_key_impure_steps_classified_impure(_tmp: Path) -> None:
     check("Step 6 (Commit) is IMPURE", by_heading.get("6. Commit") == "IMPURE", by_heading.get("6. Commit"))
     check("Step 7 (Push and PR) is IMPURE", by_heading.get("7. Push and PR") == "IMPURE", by_heading.get("7. Push and PR"))
     check("Step 8 (Hand off) is IMPURE", by_heading.get("8. Hand off") == "IMPURE", by_heading.get("8. Hand off"))
-    check(
-        "Step 2 (Final-pass reviews) is PURE",
-        by_heading.get("2. Final-pass reviews") == "PURE",
-        by_heading.get("2. Final-pass reviews"),
-    )
+    check("Step 2 (Review) is AMBIGUOUS", by_heading.get("2. Review") == "AMBIGUOUS", by_heading.get("2. Review"))
 
 
 def test_ship_sections_classification_table_has_no_orphaned_keys(_tmp: Path) -> None:

@@ -173,7 +173,7 @@ _NA_TAIL_RE = re.compile(
 # `none. TODO before the gate` all still matched. `None yet, will fill in` was
 # rejected only because the word `yet` happened to sit between `None` and the comma;
 # reorder the same sentence and it suppressed again. The 22-row table pinned the three
-# shapes its author happened to write, not the class. Found by /flow:staff-review.
+# shapes its author happened to write, not the class. Found by /flow:review.
 #
 # So the boundary is not where the discrimination lives. What distinguishes the two is
 # that a deferral says WHEN rather than WHY: it carries a forward-looking marker. This
@@ -198,7 +198,7 @@ _NA_TAIL_RE = re.compile(
 # denial and an accept row. The markers below name artifacts that EXIST, not the
 # adjective.
 #
-# THE THIRD LEAK, and it is the same critique one level up (v1.62.0 staff-review,
+# THE THIRD LEAK, and it is the same critique one level up (v1.62.0 review,
 # found independently by the design-engineer AND push-further lenses). The comment
 # above faults v2 for pinning "the three shapes its author happened to write, not the
 # class" — and then v3's own marker list omitted `deferred`, the word whose dictionary
@@ -350,7 +350,7 @@ def na_near_miss(line: str, label: str):
     Returns `"defers"`, `"redirects"`, `"unseparated"`, or None when the heading
     either is not denial-shaped at all or WAS accepted as a denial.
 
-    WHY THIS EXISTS (v1.62.0 staff-review, UX lens). Before it, the three authoring
+    WHY THIS EXISTS (v1.62.0 review, UX lens). Before it, the three authoring
     intents below produced byte-identical output:
 
         **Visual-walk:**                 -> "plan declares a Visual-walk block"
@@ -508,8 +508,7 @@ def collect_items(
             # first-active-block-only by design, so a terminator is the NORMAL way nearly every
             # real plan's block ends. It fired on this repo's own healthy plan. Before, truncation
             # was silent; after, truncation and success emitted the same sentence -- still
-            # non-discriminating, now with added noise. That is the failure `rigor-marker.py` in
-            # this same change warns about in its own comment: a gate that always fires is one
+            # non-discriminating, now with added noise. That is a known failure: a gate that always fires is one
             # people learn to click past. A zero-item close is the signal worth a warning: the
             # heading matched and nothing came out of it. Where the read STOPPED is provenance,
             # not an alarm, so it is returned as `ended_at` and surfaced as `ended_at_line`.
@@ -681,7 +680,7 @@ def extract_block(text: str, label: str, anchor_label: str | None = None) -> dic
         # this field's own documented meaning ("declares N/A AND zero assertions").
         # Not live, because both readers conjoin with `co_located` themselves, but a
         # field whose docstring is false is a trap for the next reader
-        # (/flow:staff-review).
+        # (/flow:review).
         "declared_na": bool(co_located is not False and not items
                             and heading_declares_na(first_heading, label)),
         "warnings": warnings,
@@ -720,7 +719,7 @@ def cli_main(
                         for both told §5a to capture frames on the very plans this
                         release teaches it to skip — and §5a is agent-executed from
                         this JSON, so the primary data source contradicted the prose
-                        (v1.62.0 staff-review). Omitted ⇒ `empty_warning` is used for
+                        (v1.62.0 review). Omitted ⇒ `empty_warning` is used for
                         both, which is the pre-existing behaviour for consumers that
                         have no N/A semantics (`extract-criteria.py`).
     - `anchor_label`  — sibling label whose active region scopes this match

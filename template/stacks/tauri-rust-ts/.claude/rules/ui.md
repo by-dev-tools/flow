@@ -22,4 +22,4 @@ Same rules as the web stack — read `core-docs/design-language.md` first; use t
 
 ## When in doubt
 
-`/flow:staff-review`'s UX-designer and design-engineer lenses cover both web and Tauri-shell idioms. Push-further lens specifically looks for opportunities to use Tauri-native affordances (system tray, notifications, file-system integration) where the web equivalent is weaker.
+`/flow:review-brief`'s UX-designer and design-engineer lenses cover both web and Tauri-shell idioms. Push-further lens specifically looks for opportunities to use Tauri-native affordances (system tray, notifications, file-system integration) where the web equivalent is weaker.

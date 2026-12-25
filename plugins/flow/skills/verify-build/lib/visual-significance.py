@@ -86,7 +86,7 @@ except Exception as _wexc:  # pragma: no cover - defensive; walk_extract ships a
     # dangerous polarity, inside a `sensitivePaths` gate, and the asymmetry was
     # self-documenting: the `file_patterns` import immediately below already captures
     # its exception and fails CLOSED, with a comment giving this exact reason
-    # (/flow:staff-review, staff-engineer lens).
+    # (/flow:review, staff-engineer lens).
     #
     # This makes it LOUD, which is the cheap half. Making it fail-CLOSED like its
     # sibling changes the verdict a broken install produces and is a decision in its own
@@ -101,11 +101,10 @@ else:
 
 # Pattern resolution lives in file_patterns (FB-0079) — ONE definition of the
 # visualFilePatterns → uiFilePatterns → default chain, shared with
-# audit-skips/lib/skip-audit-checks.py so the two cannot drift. Guarded like
+# review/lib/review.py so the two cannot drift. Guarded like
 # walk_extract above: a partial plugin dir must not raise an ImportError
-# traceback, because this script's only caller (skip-audit-checks.py) treats a
-# crash as `visual_significant: false` — a FAIL-OPEN skip of the very gate this
-# file exists to enforce. Missing sibling ⇒ main() emits a loud, fail-CLOSED
+# traceback: a caller that reads a crash as `visual_significant: false` skips the
+# very gate this file exists to enforce. Missing sibling ⇒ main() emits a loud, fail-CLOSED
 # verdict instead (see `_PATTERNS_IMPORT_ERROR` handling).
 _PATTERNS_IMPORT_ERROR = None
 try:
@@ -139,7 +138,7 @@ DEFAULT_ASSET_PATTERN = r"\.(png|jpe?g|gif|svg|webp|avif|ico|bmp|woff2?|ttf|otf|
 # fails if either side moves.
 #
 # Scoped to the SHAPE THE CAPTURE ENGINE WRITES, not to a bare `pr-frames/` segment.
-# The first cut matched the segment anywhere, and /flow:security-review measured the
+# The first cut matched the segment anywhere, and /flow:review measured the
 # consequence: a contributor who puts a real UI asset under any directory they happen to
 # name `pr-frames/` (`src/assets/pr-frames/hero.png` — a path they choose freely in their
 # own PR) got `visual_significant: false`, so §5c, §5d and verify-build's visual gate all
@@ -381,7 +380,7 @@ def main(argv):
     # A missing file_patterns sibling means we cannot resolve WHICH files count as
     # visual. Emit a well-formed, FAIL-CLOSED verdict (significant=true demands the
     # visual deliverables; a `false` here would silently skip the gate) and exit
-    # non-zero. stdout stays valid JSON so skip-audit-checks.py — which parses
+    # non-zero. stdout stays valid JSON so review.py — which parses
     # stdout regardless of exit status — reads the loud verdict, not a crash.
     if _PATTERNS_IMPORT_ERROR is not None:
         # Read the config FIRST. uiSurface:false is documented everywhere as
@@ -509,13 +508,9 @@ def main(argv):
                 # would retire a documented behaviour by reinterpreting it. The denial
                 # has to be declared. See `walk_extract.heading_declares_na`.
                 # CLASSIFY, NEVER QUOTE. This string lands in `visual_signals`, which
-                # `skip-audit-checks.py` copies into its `context` and prints to stdout,
-                # which `audit-skips/SKILL.md` splices into the FORKED skip-auditor's
-                # prompt. Quoting the heading verbatim therefore handed any writer of
-                # the plan doc ~120 characters of free text inside the prompt of the
-                # gate an adversary would most want to soften — the exact surface
-                # v1.38.0's security review removed from `read_plan_mode`, whose
-                # docstring says "CLASSIFY, never quote" for this reason. A LINE NUMBER
+                # an agent reads while it decides what to review. Quoting the heading
+                # verbatim would hand any writer of the plan doc ~120 characters of free
+                # text at the gate an adversary would most want to soften. A LINE NUMBER
                 # is non-forgeable and tells an operator everything the quote did.
                 # NOT prefixed `[WARN]`, and that is a deliberate correction within
                 # this release. This file reserves `[WARN]` for degraded or abnormal
@@ -530,7 +525,7 @@ def main(argv):
                 # Calm, and the shortest of the three outcomes rather than the
                 # longest. Dropping `[WARN]` was right; ALL-CAPS emphasis on a
                 # "you're fine" signal is the typographic equivalent of putting it
-                # back (/flow:staff-review, UX lens).
+                # back (/flow:review, UX lens).
                 signals.append(
                     "Visual-walk at line %s declares N/A with no assertions — not an "
                     "override, same verdict as omitting the block. No action needed."
@@ -547,8 +542,7 @@ def main(argv):
                 # warning interpolates `line.rstrip()[:80]` unescaped, once per bad line
                 # with no cap, and the multi-block warning interpolates `first_heading`
                 # UNTRUNCATED (measured: 424 chars from a 3x-repeated payload). Both land
-                # in `visual_signals`, which `skip-audit-checks.py` puts on stdout and
-                # into the forked skip-auditor's prompt — the same sink the line-number
+                # in `visual_signals`, which an agent reads — the same sink the line-number
                 # fix above exists to close. `declared_na` is a TERMINAL CORRECT reading,
                 # so there is no remedy an operator needs in that text.
                 #
@@ -596,7 +590,7 @@ def main(argv):
                 # verdict was always right; the SILENCE was the defect — the same
                 # absent-vs-no collapse (FB-0082) this release's roadmap entry names as
                 # a bug for `**Mode:**`. A CATEGORY, never the heading text: this string
-                # crosses into the forked skip-auditor's prompt.
+                # is read by the agent running the review.
                 near = (na_near_miss(blk.get("first_heading") or "", "Visual-walk")
                         if na_near_miss is not None else None)
                 if near is not None:
@@ -610,7 +604,7 @@ def main(argv):
                     # asserting something untrue. Before this release the near miss was
                     # silent, which was worse but at least not WRONG; naming a category
                     # without naming the mechanism traded silence for a false imputation
-                    # on the likeliest spelling (/flow:staff-review, UX lens).
+                    # on the likeliest spelling (/flow:review, UX lens).
                     why = {
                         "defers": "the reason says WHEN the visual work will happen, and "
                                   "a thing that arrives later exists",
@@ -779,7 +773,7 @@ def main(argv):
         # the last remaining way to reach a false suppression, since it is the floor
         # every non-forcing plan arm falls through to. Making it self-describing is the
         # cheap half of the mitigation; the structural half is the roadmap entry
-        # (/flow:staff-review, design-engineer lens).
+        # (/flow:review, design-engineer lens).
         signals.append(
             f"diff touches no UI or asset files (UI pattern from {visual_src}; "
             f"asset pattern {'from --asset-patterns' if args.asset_patterns else 'built-in default'}) — "

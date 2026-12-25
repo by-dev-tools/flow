@@ -32,8 +32,8 @@ the job in front of you needs one at all, before you reach Step 0.
 | Needs its own distinct **installed-plugin state** (a Claude Code install is machine-scope, not session-scope) | **Workspace** |
 | Read-mostly, single-purpose, finishes inside the calling session's own turn, touches no shared install state | **Subagent** |
 
-**Measured, not assumed** (`dev-docs/research/2026-10-efficiency-audit.md` §5): `/flow:staff-review`'s
-four parallel lenses are already a correctly-provisioned subagent fan-out — no change needed there.
+**Measured, not assumed** (`dev-docs/research/2026-10-efficiency-audit.md` §5): `/flow:review`'s
+parallel lenses are already a correctly-provisioned subagent fan-out — no change needed there.
 A probe suite that reinstalls a specific flow plugin snapshot per arm could not have been subagents
 without clobbering the parent's or a sibling's own install; several arms of that same suite that did
 *not* reinstall anything ran as workspaces anyway, paying a real bootstrap tax for no reason the
@@ -44,7 +44,7 @@ session's own context** — there is no separate thread to inspect later. On a s
 this is free; on a long-lived seat like the orchestrator it compounds exactly like unscoped Bash
 output does (§3 of the same audit: 865,545 characters of raw tool output over 22 days, against only
 5 subagent dispatches in the same window). So the table is necessary but not sufficient — scope a
-subagent dispatch to return a short, structured result (the staff-review-lenses pattern), not "go
+subagent dispatch to return a short, structured result (the review-lens pattern), not "go
 explore broadly and report everything back," which would just relocate the Bash-output problem into
 the Agent tool instead of fixing it.
 

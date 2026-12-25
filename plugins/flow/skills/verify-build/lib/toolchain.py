@@ -4,15 +4,14 @@
 Flow can already express "there is no runnable target" (`platform: library|none`,
 `verifyEnabled: false`). It had no way to express "runnable in principle, just not
 on *this* host" -- so a cloud Linux workspace on a `platform: ios` project either
-burned a launch attempt to reach `Unknown`, or declared a skip the skip-auditor
-mechanically refused. This module is the one fact both halves of the fix need.
+burned a launch attempt to reach `Unknown`, or declared a skip nobody could check. This module is the one fact both halves of the fix need.
 
 TWO CONSUMERS, ONE DEFINITION (FB-0010):
   * `/flow:verify-build` SKILL.md 1.2 -- the PRODUCER. Self-skips (a third case
     beside `verifyEnabled=false` and `platform library|none`) when the toolchain
     is absent, instead of attempting a launch that cannot succeed.
-  * `skills/audit-skips/lib/skip-audit-checks.py` -- the AUDITOR. Confirms a
-    toolchain-absence claim against this same probe before calling it LEGITIMATE.
+  * `skills/review/lib/review.py` -- the CHECKER. Asks this same probe itself, so the
+    review never takes a toolchain-absence claim on an agent's word.
 
 `absent()` IS THE PREDICATE -- never "missing() is non-empty".
     A platform's entry lists every binary its build needs. `missing()` reports
@@ -60,15 +59,10 @@ PLATFORM_TOOLCHAIN = {
     "ios": ("xcodebuild", "xcrun"),
 }
 
-# THE SENTENCE, AND THE NEEDLES THAT MATCH IT, LIVE HERE TOGETHER -- deliberately.
-# The producer (verify-build SKILL 1.2) writes this string as its `skip_reason`;
-# the auditor (skip-audit-checks) requires one of these needles before it will even
-# consult the host. That is a contract between two files, so it gets the same
-# one-definition treatment the table does: a reason phrased in the SKILL and needles
-# hand-kept in the auditor is the FB-0010 fan-out this module exists to prevent,
-# just applied to prose instead of data. Both sides import from here.
+# THE SENTENCE LIVES HERE, ONCE.
+# verify-build prints it, and the review stage matches its prefix to tell "this machine has no
+# tools for it" from every other reason a build check has no result.
 SKIP_REASON_PREFIX = "toolchain absent:"
-REASON_NEEDLES = ("toolchain", "simulator")
 
 
 def required(platform):

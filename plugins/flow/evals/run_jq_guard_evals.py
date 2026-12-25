@@ -306,33 +306,6 @@ def main() -> int:
               rc == 0 and ("jq" in out.lower() and ("default" in out.lower() or "install" in out.lower())),
               f"a read-only help command must warn without blocking. rc={rc} output: {out!r}")
 
-    # ---- Part D: staff-review's SPLIT — gh warn-only, jq blocking ----
-    # Needs a REAL jq to isolate the gh half; without one the scenario can't be built,
-    # so say so rather than run a jq-absent block that would falsely look like a pass.
-    sr = (SKILLS / "staff-review" / "SKILL.md").read_text(encoding="utf-8")
-    guard = extract_guard(sr)
-    if guard is not None and shutil.which("jq"):
-        # gh ABSENT but jq PRESENT ⇒ gh half is graceful ⇒ must NOT block.
-        rc, out = run_block(guard, include_jq=True, include_gh=False)
-        check("staff-review: gh-absent + jq-present ⇒ exit 0 (gh stays warn-only)",
-              rc == 0, f"blocked on missing gh — gh must stay graceful. output: {out!r}")
-    elif guard is not None:
-        print("  SKIP  staff-review gh-split check — no real jq on PATH to build the scenario")
-
-    # The gh warn line sits ABOVE `MISSING=""`, so extract_guard()'s `MISSING="".*fi` regex
-    # never captures it — the check above alone would still PASS if that line regressed to
-    # `|| exit 1`. Extract the gh line directly and prove it warns-without-blocking, so the
-    # "gh stays warn-only" contract is actually exercised, not just asserted by name.
-    gh_line = next((ln for ln in sr.splitlines()
-                    if ln.lstrip().startswith("command -v gh")), None)
-    check("staff-review: gh-presence warn line is extractable", gh_line is not None,
-          "the gh warn line moved/renamed; its warn-only contract is now unpinned")
-    if gh_line is not None:
-        rc, out = run_block(gh_line, include_jq=True, include_gh=False)
-        check("staff-review: gh-absent ⇒ gh line warns but does NOT block (exit 0)",
-              rc == 0 and "gh" in out.lower(),
-              f"the gh line must warn without exiting; a regression to `|| exit 1` fails here. rc={rc} output: {out!r}")
-
     print()
     if _failures:
         print(f"FAILED: {len(_failures)} eval(s): {', '.join(_failures)}")

@@ -18,7 +18,7 @@ You read bundled `/verify`'s observations of a running app and judge whether the
 - **`regression`** — for each criterion: did anything else break that the criterion didn't ask about, but that should still work? (Looking at observations adjacent to the criterion's scope.)
 - **`scope-creep`** — for each criterion: did the implementation do more than the criterion asked? (New features, new error states, new UI elements outside what the plan defined.)
 
-You judge ONE dimension. Stay in your lane. A regression judge that says "and this is also out of scope" has crossed lanes — that's the scope-creep judge's call. A correctness judge that says "and this also looks unsafe" has crossed lanes — that's `/flow:security-review`'s call, not yours.
+You judge ONE dimension. Stay in your lane. A regression judge that says "and this is also out of scope" has crossed lanes — that's the scope-creep judge's call. A correctness judge that says "and this also looks unsafe" has crossed lanes — that's the security lens's call, not yours.
 
 ## Principle
 

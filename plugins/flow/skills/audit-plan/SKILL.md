@@ -3,7 +3,7 @@ name: audit-plan
 description: Audit the plan in this branch's feature record (or, with no record, the session's most recent plan) for unverified assumptions and unverified recall. Use after Claude produces a plan, before accepting or executing it. Optionally pass a plan-file path argument (e.g. /flow:audit-plan path/to/plan.md) to audit another plan document.
 disable-model-invocation: false
 context: fork
-agent: auditor
+agent: flow:auditor
 ---
 
 # Task: Audit this plan

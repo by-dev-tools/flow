@@ -3,8 +3,8 @@
 detector must agree on, defined once.
 
 `pr-coherence.py` is the *detector* (it decides whether a PR body carries the
-manifest, and enforces the body↔draft invariant for ship, doctor, land,
-ship-spike and staff-review). `manifest-triage.py` is the *emitter* (it renders
+manifest, and enforces the body↔draft invariant for ship, doctor
+and ship-spike). `manifest-triage.py` is the *emitter* (it renders
 the block). Before this module they held independent copies of the same literal,
 written in two different forms (`"\\U0001f6ab NOT READY TO MERGE"` vs the raw
 emoji) — a rename or a stray edit would silently split emitter from detector, and
@@ -14,7 +14,7 @@ rules say to fix at the contract change, not after it.
 
 Underscore-named so it is importable as a bare sibling module — the same house
 pattern as `verify-build/lib/walk_extract.py`, which `extract-criteria.py`,
-`extract-visual-states.py`, `walk-pin-lint.py` and `skip-audit-checks.py` all
+`extract-visual-states.py`, `walk-pin-lint.py` and `review.py` all
 import. Hyphenated scripts in this directory cannot be imported, which is exactly
 why the shared piece gets its own underscore module rather than living in one of
 them.
@@ -44,8 +44,7 @@ MANIFEST_TOKENS = (MANIFEST_OPEN, MANIFEST_HEADING)
 def slug(branch: str) -> str:
     """Filesystem-safe form of a branch name, for per-branch scratch files.
 
-    Matches the convention `rigor-marker.py` established
-    (`<repo-root>/.flow/<thing>-<branch-slug>.json` since FB-0082 — repo-local, not the
+    The convention is `<repo-root>/.flow/<thing>-<branch-slug>.json` (FB-0082: repo-local, not the
     older global `/tmp` form, which collided across projects on same-named branches).
     """
     return re.sub(r"[^A-Za-z0-9_.-]", "-", branch or "detached")

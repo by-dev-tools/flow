@@ -52,20 +52,20 @@ Three layers, in order of decreasing strength:
 `/flow:*` skills auto-trigger when phrases in their `description:` field match the conversation. Examples:
 
 - After writing a plan → `/flow:critique-plan` (critiques this branch's plan for scope drift, spec violation, internal incoherence)
-- After completing implementation → `/flow:staff-review` (description: "Reviews the workspace's pending changes from four parallel staff-level perspectives")
+- After completing implementation → `/flow:review` (description: "The one review of a finished change")
 - When the approved work is built and tested, or you say "ship it" → `/flow:ship`
 
 Not guaranteed to fire — model invocation is probabilistic. Type `/flow:<skill-name>` explicitly when you want certainty.
 
-### 3. `/flow:ship` Step 1.0 assumption surface (after-the-fact — fires at ship time)
+### 3. `/flow:ship` asks what is missing (after-the-fact — fires at ship time)
 
-When you invoke `/flow:ship`, the pipeline's first action prints the workflow steps it ASSUMES already ran (Step 2 `/flow:critique-plan`, Step 6 `/simplify`, Step 7 `/flow:staff-review`). This is **informational only — doesn't gate** — but it surfaces silent skips so you notice the short-circuit at ship time rather than weeks later. Even on docs-only PRs, the discipline holds; see `${CLAUDE_PLUGIN_ROOT}/docs/workflow.md` Step 2 + Step 6 "even on docs-only" notes.
+Before it decides draft or ready, `/flow:ship` asks two scripts what is missing: the feature record (a step with no result) and `/flow:review` (a check that never read this code). Anything missing opens the PR as a draft that says so.
 
-After the assumption surface, `/flow:ship` runs hard pre-flight gates (Step 1a stale-base, Step 1.5 gh+jq fail-fast, etc.) that DO block on failure.
+Before that, `/flow:ship` runs hard pre-flight gates (Step 1a stale-base, Step 1.5 gh+jq fail-fast, etc.) that DO block on failure.
 
 ### What's NOT enforced today (honest gaps)
 
-- **Nothing stops a session** if `/flow:critique-plan` was skipped on a plan. The user can technically execute against an un-critiqued plan. Workflow.md's "Run on EVERY plan" qualifier captures the discipline, but enforcement is your own `.claude/rules/` + `/flow:ship` Step 1.0 surface, not a hard hook (the plugin's four rule-skills are model-invoked, so they cannot enforce anything).
+- **Nothing stops a session** if `/flow:critique-plan` was skipped on a plan. The user can technically execute against an un-critiqued plan. Workflow.md's "Run on EVERY plan" qualifier captures the discipline, but enforcement is your own `.claude/rules/` + `/flow:ship`'s questions to the record and the review, not a hard hook (the plugin's four rule-skills are model-invoked, so they cannot enforce anything).
 - **No scope-check on Edit|Write** outside a plan's declared `files_touched`.
 
 ## Docs
