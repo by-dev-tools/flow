@@ -461,8 +461,13 @@ def test_plans_only():
         w.git("update-ref", "refs/remotes/origin/main", "main")
         r = w.run("bash", "-c", gate)
         check("keeps/a-commit-rule-is-not-the-answer", "not checked" in r.stdout and "PASS" not in r.stdout, r.stdout + r.stderr)
-        for words in ("history", "no history", "plans only", "everything", "plans, histroy"):
-            text = re.sub(r"(?m)^docs: .*$", "docs: `%s`\nkeep: %s" % (w.base, words), SAMPLE)
+        w.save("--page", w.page(re.sub(r"(?m)^docs: .*$", "docs: `%s`\n- Keep: PRs small" % w.base, SAMPLE)))
+        check("keeps/a-bullet-about-something-else-is-not-the-line", w.resolve("historyPath").splitlines()[-1].startswith("DIR "),
+              w.resolve("historyPath"))
+        w.save("--page", w.page(re.sub(r"(?m)^docs: .*$", "docs: `%s`\n- keep: plans" % w.base, SAMPLE)))
+        check("keeps/a-bulleted-line-counts", "NOT KEPT historyPath:" in w.resolve("historyPath"), w.resolve("historyPath"))
+        for words in ("", "history", "no history", "plans only", "everything", "plans, histroy"):
+            text = re.sub(r"(?m)^docs: .*$", ("docs: `%s`\nkeep: %s" % (w.base, words)).rstrip(), SAMPLE)
             w.save("--page", w.page(text))
             row = w.check_page(text)[1]["docs"]
             for who, said in (("slot", w.resolve("historyPath")), ("doctor", w.profile("doctor").stdout), ("check", " ".join(row))):
@@ -487,6 +492,7 @@ def test_trial_replay():
     order = [setup.index(s) for s in ("python3 P draft", "Do this for every page, new or old", "Save and create nothing before the yes",
                                       "python3 P save")]
     check("trial/never-writes-over-a-page", "never over a page that is already there" in " ".join(setup.split()))
+    check("trial/an-old-page-is-edited-in-place", "One they already had: edit it where it is" in " ".join(setup.split()))
     check("trial/draft-check-yes-save-in-that-order", order == sorted(order), order)
 
     with World("https://github.com/byamron/flow-setup-trial.git") as w:
@@ -584,6 +590,18 @@ def test_no_ui_is_a_fact_about_the_repo():
     for name in ("web/App.tsx", "index.html", "ios/View.swift", "app/Main.kt", "public/app.js", "odd.zzz"):
         got = design({name: "x\n"})
         check("no-ui/not-claimed-with-%s" % name, "not applicable" not in got, got)
+    with World() as w:                             # the whole repo counts, not the folder you are in
+        commit(w.repo, {"api/a.py": "x\n", "web/App.tsx": "x\n"}, "both")
+        draft = w.profile("draft", cwd=w.repo / "api").stdout
+        check("no-ui/judged-from-the-top", "Design reference: none" in draft and "not applicable" not in draft, draft)
+    with World() as w:                             # a submodule's files aren't listed, so flow can't tell
+        w.git("update-index", "--add", "--cacheinfo", "160000,%s,web" % w.git("rev-parse", "HEAD").strip())
+        draft = w.profile("draft").stdout
+        check("no-ui/a-submodule-is-not-a-fact", "Design reference: none" in draft and "not applicable" not in draft, draft)
+    with World("https://github.com/acme/playbook.git") as w:      # a repo's name isn't a guide the page forgot to link
+        (w.base / "flow-docs").mkdir()
+        rc, rows, out = w.check_page(w.profile("draft").stdout, {})
+        check("no-ui/a-repo-called-playbook", rc == 0 and "github.com/acme/playbook" in rows["design"][1], out)
     with World() as w:                             # an owner-wide page, read again from a repo that has UI
         (w.base / "flow-docs").mkdir()
         draft = w.profile("draft").stdout
@@ -616,6 +634,12 @@ def test_pointers_do_not_collide():
         w.profile("save", "--match", "github.com/a-b/c")          # two matches that spell the same name
         r = w.profile("save", "--match", "github.com/a/b-c")
         check("pointer/names-that-collapse-are-refused", r.returncode == 2 and "already covers github.com/a-b/c" in r.stderr, r.stderr)
+    with World() as w:                             # a page whose match changed: say which pointer is left over
+        page = w.page(SAMPLE)
+        first = w.profile("save", "--match", "github.com/acme/app", "--page", page).stdout
+        r = w.profile("save", "--match", "github.com/acme/*", "--page", page)
+        check("pointer/a-leftover-is-named", "NOTE" not in first and "flow-profile-github-com-acme-app/SKILL.md points to this page too"
+              in r.stdout, first + r.stdout)
     with World() as w:                             # a pointer an older flow named after the org is kept, not doubled
         w.save("--page", w.page(SAMPLE))
         r = w.profile("save", "--match", "github.com/acme/*", "--page", w.page(SAMPLE))
@@ -983,7 +1007,7 @@ def test_setup_is_wired():
         [sys.executable, str(PROFILE), "checklist"], stdout=subprocess.PIPE, universal_newlines=True).stdout)
     check("wired/ten-questions", [a or b for a, b in ids] ==
           ["docs", "commit", "review", "ship", "test", "design", "passes", "gates", "merge", "handoff"], ids)
-    check("wired/setup-keeps-plan-approval", "The user always approves the plan" in setup and "tries to, call it broken" in " ".join(setup.split()))
+    check("wired/setup-keeps-plan-approval", "The user always approves the plan" in setup and "tries to remove that gate, call it broken" in " ".join(setup.split()))
     check("wired/setup-never-writes-the-repo", "Write nothing in the repo" in setup)
 
 

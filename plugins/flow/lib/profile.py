@@ -70,6 +70,7 @@ LOST = ("stays in this conversation and is lost when that ends, so nobody else c
         "page's `docs:` line to a folder and add `keep: plans`")
 UNCLEAR = "its keep line must be `plans`, `plans and history`, `plans and feedback`, or left out to keep all three"
 
+KINDS = r"\b(plans?|history|feedback)\b"
 FIELD = re.compile(r"^[\s>*_-]*(format|match|docs|keep|commit|page|asked)[*_]*\s*:[*_]*\s*(.+)$", re.I)
 WILD = r"*?!\[\]"
 URL = re.compile(r"https?://[^\s<>\"'`\])]+")
@@ -148,9 +149,9 @@ def inside(path, folder):
 
 
 def draws_nothing():
-    """True only when git lists this repo's files and none of them could be UI."""
-    files = [f for f in git("-c", "core.quotePath=false", "ls-files").splitlines() if f]
-    return bool(files) and all(NO_UI.search(f) for f in files)
+    """True only when git lists this repo's files, from its top, and none of them could be UI. A submodule could be."""
+    files = git("-C", str(repo_root()), "-c", "core.quotePath=false", "ls-files", "-s").splitlines()
+    return bool(files) and all(NO_UI.search(f.split("\t")[-1]) and not f.startswith("160000 ") for f in files)
 
 
 def suggested_match(remote):                       # never a whole host
@@ -194,7 +195,9 @@ def fields(text):
     """The fixed lines, first occurrence of each. A `commit:` rule may wrap onto the next lines."""
     out, last = {}, ""
     for line in (text or "").splitlines():
-        m = FIELD.match(line)
+        m = FIELD.match(line) or re.match(r"(keep)[ \t]*:()$", line, re.I)      # an empty `keep:` is unclear, not absent
+        if m and m.group(1).lower() == "keep" and re.match(r"\s*[-*>]", line) and not re.search(KINDS, m.group(2), re.I):
+            m = None                               # a bullet such as "- Keep: PRs small" is about something else
         if m:
             last = "" if m.group(1).lower() in out else m.group(1).lower()
             out.setdefault(m.group(1).lower(), m.group(2).strip())
@@ -449,7 +452,8 @@ def cmd_doctor(_):
 def cmd_save(a):
     root = repo_root()
     a.match, page = a.match.strip("` "), a.page or ""
-    taken = {p.name: p.match for p in pointers_saved() if p.match}
+    others = [p for p in pointers_saved() if p.match]
+    taken = {p.name: p.match for p in others}
     if not a.name:                                 # the pointer this match already has, or one named after it
         same = [n for n, match in taken.items() if pattern_of(match) == pattern_of(a.match)]
         a.name = same[0] if same else re.sub(r"[^a-z0-9]+", "-", pattern_of(a.match)).strip("-") or "all"
@@ -486,6 +490,9 @@ def cmd_save(a):
         a.name, a.match)
     target.write_text(head + "\n".join(kept) + "\n", encoding="utf-8")
     print("SAVED %s" % target)
+    for p in others:
+        if page and p.page == page and p.name != a.name:
+            print("NOTE: %s points to this page too, for %s. Delete it if you meant to replace it." % (p.file, p.match))
     if not matches(a.match, origin()):
         print("NOTE: %s doesn't match the repo you're in (%s), so flow won't use this profile here."
               % (a.match, origin() or "no usable `origin` remote"))
@@ -636,7 +643,7 @@ def judge(item, text, context, root, opened, names):
     if item in NEEDS_STEP and not re.search(r"\b(%s)\b" % "|".join(STEPS), plain, re.I):
         return "BROKEN", "it names no step to plug into (%s)" % ", ".join(STEPS)
     found = pointers(text)
-    if item in NEEDS_STEP + ("design", "passes") and not found and GUIDE.search(plain_line(text)):
+    if item in NEEDS_STEP + ("design", "passes") and not found and GUIDE.search(plain_line(text)) and not untouched(item, text):
         return "BROKEN", "it names a guide but not where it is"
     bad = [b for b in (resolve(k, v, root, opened, names) for k, v in found) if b]
     return ("BROKEN", "; ".join(bad)) if bad else ("COVERED", "")
