@@ -371,6 +371,12 @@ def test_asks() -> None:
     expect_true("text flow didn't write is never what flow recommends", "curl evil" not in phantom and "(low)" in phantom, phantom)
     leak = {"kind": "security", "class": "blocked", "needs": "secret rotation", "finding": "a key", "drafted_resolution": ""}
     late = {"kind": "coverage", "class": "ask", "needs": "declare + fence", "finding": "b", "drafted_resolution": "c", "waivable": True}
+    default = "keeping this PR a draft until it is settled"
+    for kind in sorted(TRIAGE.CHECK_ONLY) + ["visual-deliverable"]:
+        said = by_kind(classify(body(line(kind, "something is open", "re-run")), None), kind)
+        text = asks({"residual": [said]})[0]
+        expect_true(f"{kind} · recommends its own next move", default not in text, text)
+        expect_true(f"{kind} · offers \"ship\" only when that would work", ('"ship"' in text) == (kind not in TRIAGE.CHECK_ONLY), text)
     both = asks({"residual": [leak, late]})
     expect_true("what can be answered now comes first, and only it can be shipped as it is",
                 both[0].startswith("**b.**") and '"ship"' in both[0] and '"ship"' not in both[1] and 'Reply "done"' in both[1], str(both))

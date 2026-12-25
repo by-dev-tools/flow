@@ -127,6 +127,11 @@ def ready(w):
 def not_safe(w):
     """The words come from the facts, whatever the input says."""
     w.fresh()
+    # Ship renders twice: while the checks run, and again once they pass. A new push goes back to the first.
+    for ci, safe in (("ci-pending", False), ("pass", True), ("ci-pending", False)):
+        check(f"rendered-again-with-{ci}", ("**Nothing, safe to merge.**" in w.say("body", ci=ci)[1]) == safe)
+    ship = (SHIP / "SKILL.md").read_text(encoding="utf-8")
+    check("ship-renders-both-times", "render the body again with §7a.6's block, `CI=pass`" in ship and "`CI=ci-pending` and `PR` set" in ship)
     for ci, words in (("ci-pending", "still running"), ("ci-failing", "failing"), ("ci-unknown", "confirm")):
         for cmd in ("body", "handoff"):
             rc, out = w.say(cmd, ci=ci)
@@ -234,6 +239,7 @@ def readers(w, draft):
     for name, text in (("ready", body), ("draft", draft)):
         files[name] = w.base / f"{name}.md"
         files[name].write_text(text, encoding="utf-8")
+    check("no-step-table-is-said", "No feature record with a step table was found" in body, body)
     check("lesson-marker", "<!-- flow:lesson-flush:begin -->" in body and body.count("<details>") == 1, body)
     coherent = lambda f, is_draft: w.run(SHIP / "lib/pr-coherence.py", "coherence", "--body-file", files[f], "--is-draft", is_draft)[0]  # noqa: E731
     check("pr-coherence", (coherent("ready", "false"), coherent("draft", "true"), coherent("draft", "false")) == (0, 0, 1))
@@ -299,6 +305,9 @@ def pictures(tmp):
         top = before_fold(w.say("body", **shown)[1])
         check(f"any-other-repo-links-it-{private}", "<img" not in top and f"]({link})" in top, top)
     out = w.say("handoff", **shown)[1]
+    (w.at / ".flow/verify-report.html").write_text("<p>walkthrough</p>")
+    whole = w.say("body", **shown)[1]
+    check("the-local-walkthrough-isn't-named", "verify-report" not in whole and "file://" not in whole and "after.png" in whole, whole)
     check("the-handoff-shows-it", ASK.problems(out) == [] and f"[Full size]({link})" in out and "![the \"export\" button <b>](.flow/chat-" in out, out)
     check("a-picture-is-there", w.say("picture", **shown) == (0, link), w.say("picture", **shown))
     rc, out = w.say("picture")

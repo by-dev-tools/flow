@@ -191,7 +191,11 @@ def test_flows_own_messages():
         question = ask.ask_line({**part, "ask": "Keep the old format too?"}) + "\n\n" + end
         check(stopped(session().stop(question)), f"a question is a wait: {name}")
     check(sent_back(session().stop("All done.\n\n**Waiting on you:** nothing.")), "an empty list is not a wait")
-    check(stopped(session().stop("Here is where it stands.\n\n" + ends["other work"])), "a list with something on it is a wait")
+    for name, end in ends.items():
+        check(sent_back(session().stop("Shipped it.\n\n" + end)), f"the list alone is not a wait ({name})")
+        check(stopped(session().stop("**Keep the old format?** I recommend keeping it (high), because people use it. Reply \"yes\" to accept.\n\n" + end)),
+              f"a real question above the list is a wait ({name})")
+    check(stopped(session().stop("Here is where it stands.\n\n" + ends["other work"] + "\n\nWhich one first?")), "a question after the list still counts")
     check(stopped(session().stop(merge + " Reply A or B.")), "asking for a choice on the same line is still a wait")
 
 

@@ -2,15 +2,16 @@
 
 Branch: conductor/phase-3-phone-decisions
 Deliverable: a PR
-Next: waiting for the orchestrator: add eight 'Done means' lines to Phase 3's plan
+Next: building
 
 ## Approvals
 
 - plan revision 1: "go ahead and start phase 3", Ben, 2026-12-25
+- plan revision 2: "Yes on 1 and 2", Ben, 2026-12-25, passed on by the orchestrator. Item 1 was "Add the eight 'Done means' lines to Phase 3, including the stricter hook rule?"
 
 Ben handed plan approval to a machine check on 2026-12-22 ("Yes on all", decision 2: each phase's plan is approved by `/flow:critique-plan` and `/flow:audit-plan`; it returns to him only on a LOW call). Those checks have rows below. The spec is `dev-docs/handoffs/2026-12-22-model-era-workflow-refresh.md` § Phase 3, narrowed by the orchestrator's brief of 2026-12-25.
 
-## Plan (revision 1)
+## Plan (revision 2)
 
 **Mode:** feature · **Surface:** what Ben reads on his phone: chat messages and PR bodies
 
@@ -50,6 +51,17 @@ Goal. Ben steers from his phone. Every ask reaches him in one shape he can accep
 - [ ] Nothing that ships refers to a deleted script or setting, apart from one line in doctor that the setup worker owns. *Verify:* a grep in the eval sweep, paired with a known hit.
 - [ ] The PR reports the net line change for the plugin and for the evals. *Verify:* `git diff --numstat` against `origin/main`.
 
+Added in revision 2, after the first review:
+
+- [ ] **Spikes.** A spike's PR body and hand-off ask proceed, pivot or abandon first, whatever the checks say, and call it a draft only when it is one. *Verify:* `run_pr_body_evals.py`, scope spike, with checks passing, pending and failing, and with an item left over from an earlier ship.
+- [ ] **Stop hook.** The standing list never decides whether a session may stop, whatever is on it. A real question above the list still does, and a merge request over failing checks is sent back. *Verify:* `run_finish_check_evals.py`.
+- [ ] **Walkthrough.** The PR body no longer names the local walkthrough file; the committed picture replaces it. *Verify:* `run_pr_body_evals.py`, and `verify-build` no longer says otherwise.
+- [ ] **Step table.** Every step row in the record appears in the PR with its result and evidence unchanged, `fail` included, and a missing table is stated. *Verify:* `run_pr_body_evals.py`, a record with a pass and a fail, and one with no table.
+- [ ] **Second write.** Once the checks pass, ship rewrites the live body to ask for the merge. A re-ship takes "safe to merge" down until they pass again. *Verify:* `run_pr_body_evals.py` for both renders, and this PR's own body.
+- [ ] **Digest.** Every state is the orchestrator's own conclusion, and "can't tell" is shown when the evidence doesn't settle it. The old `†` mark for "not reported by the worker" is gone. *Verify:* the orchestrate cases in `run_ask_evals.py`.
+- [ ] **Recommendations.** Each kind of open item asks with its own recommendation, text flow didn't write is never recommended as flow's own, and an item that can't be waived never offers "ship". *Verify:* `run_manifest_triage_evals.py`.
+- [ ] **Autoplan.** When its check stops, it asks the most pressing thing in the one shape and keeps the full list in the record. *Verify:* `run_autoplan_evals.py` and `run_ask_evals.py`.
+
 ### Assumptions
 
 - **HIGH** · GitHub renders an image linked by commit in a public repo. Measured on 2026-10-03: 200 for public, 404 for private when signed out. So a private repo gets a link instead of an inline image, as today.
@@ -78,15 +90,8 @@ Goal. Ben steers from his phone. Every ask reaches him in one shape he can accep
 - **"ship" counts as an answer to a review finding.** Every open item offers it, so a review whose open items were all answered lets the PR be merged. Its summary line says who answered, and never "Review clean".
 - **"Off the list" is kept per branch.** A new wording of the same item still shows as the old one leaving, because only the text says which item it is.
 
+- **The stop hook ignores the standing list in every message** (revision 2). Every message carries the list now, so counting it would let a session stop over failing checks whenever anything at all was open.
+
 ## Open questions
 
-Asked of the orchestrator on 2026-12-25, after the first review. Each is a proposed "Done means" line. The review found the behavior in the build and no line that covers it. "yes" adds all eight.
-
-1. **Spikes.** A spike's PR body and hand-off ask proceed, pivot or abandon first, whatever the checks say, and call it a draft only when it is one. *Verify:* `run_pr_body_evals.py`, scope spike, with checks passing, pending and failing, and with an item left over from an earlier ship.
-2. **Stop hook.** The standing list never decides whether a session may stop, whatever is on it. A real question above the list still does, and a merge request over failing checks is sent back. *Verify:* `run_finish_check_evals.py`. This one changes the build: today a list with something on it counts as waiting, so the hook would weaken every time anything is open.
-3. **Walkthrough.** The PR body no longer names the local walkthrough file; the committed picture replaces it. *Verify:* `run_pr_body_evals.py`, and `verify-build` no longer says otherwise.
-4. **Step table.** Every step row in the record appears in the PR with its result and evidence unchanged, `fail` included, and a missing table is stated. *Verify:* `run_pr_body_evals.py`, a record with a pass and a fail, and one with no table.
-5. **Second write.** Once the checks pass, ship rewrites the live body to ask for the merge. A re-ship takes "safe to merge" down until they pass again. *Verify:* `run_pr_body_evals.py` for both renders, and this PR's own body.
-6. **Digest.** Every state is the orchestrator's own conclusion, and "can't tell" is shown when the evidence doesn't settle it. The old `†` mark for "not reported by the worker" is gone. *Verify:* the orchestrate cases in `run_ask_evals.py`.
-7. **Recommendations.** Each kind of open item asks with its own recommendation, text flow didn't write is never recommended as flow's own, and an item that can't be waived never offers "ship". *Verify:* `run_manifest_triage_evals.py`.
-8. **Autoplan.** When its check stops, it asks the most pressing thing in the one shape and keeps the full list in the record. *Verify:* `run_autoplan_evals.py` and `run_ask_evals.py`.
+None.
