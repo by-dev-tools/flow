@@ -2,7 +2,7 @@
 
 Branch: conductor/setup-starts-from-what-you-have
 Deliverable: a PR
-Next: review
+Next: waiting for Ben: merge PR 207?
 
 ## Approvals
 
@@ -94,14 +94,14 @@ skills run current flow (trial item 8): a follow-up. "Not kept" for repos with a
 | step | pass | result | commit | evidence |
 |---|---|---|---|---|
 | plan | fresh read | pass | 3d71c8c | `/flow:critique-plan`: 1 finding, `/flow:audit-plan`: 2; all three fixed in this plan before building |
-| build | tests | pass | a03230f | all 56 eval harnesses exit 0, run by hand: `flow.config.json` has no `preflightCmd`. Four live setup runs are recorded and scored |
-| review | correctness | pass | a03230f | fresh reader, three rounds: 3 bugs in round 1 and 1 in round 2, all fixed; 2 nits left as follow-ups |
-| review | security | pass | a03230f | fresh reader, three rounds: nothing found |
-| review | accessibility | not needed | a03230f | no file with an accessibility surface changed |
-| review | design | not needed | a03230f | no UI or asset files in the diff |
-| verify | behavior | not needed | a03230f | platform is library, so there is nothing to run |
-| review | coverage | fail | a03230f | fresh reader: every behavior is built and tested, but four aren't in "Done means"; see Open questions |
-| review | plan match | pass | a03230f | fresh reader: nothing found |
+| build | tests | pass | b21e53d | all 56 eval harnesses exit 0, run by hand: `flow.config.json` has no `preflightCmd`. Four live setup runs are recorded and scored |
+| review | correctness | pass | b21e53d | fresh reader: 3 bugs in round 1 and 1 in round 2, all fixed; 2 nits left as follow-ups |
+| review | security | pass | b21e53d | fresh reader: nothing found |
+| review | accessibility | not needed | b21e53d | no file with an accessibility surface changed |
+| review | design | not needed | b21e53d | no UI or asset files in the diff |
+| verify | behavior | not needed | b21e53d | platform is library, so there is nothing to run |
+| review | coverage | pass | b21e53d | fresh reader: 26 behaviors, all covered, after revision 2 added the four missing lines |
+| review | plan match | pass | b21e53d | fresh reader: nothing found in the code; its one nit, an old line count in the PR text, is fixed |
 
 ## Decisions
 
