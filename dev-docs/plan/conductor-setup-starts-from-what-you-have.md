@@ -69,7 +69,7 @@ skills run current flow (trial item 8): a follow-up. "Not kept" for repos with a
       written. Saving the same match again updates the same pointer. *Verify:* `run_profile_evals.py` saves two profiles.
 - [x] `setup.md` says when to run `check` on a new page, and is shorter than before. *Verify:* `run_profile_evals.py` for the
       order; `wc -l` for the length.
-- [ ] The feedback entry exists, and the PR reports the net line change for the plugin and for evals.
+- [x] The feedback entry exists, and the PR reports the net line change for the plugin and for evals.
 
 ### Assumptions
 
