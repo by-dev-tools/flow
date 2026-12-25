@@ -88,6 +88,7 @@ Added in revision 3, after the second review:
 | step | pass | result | commit | evidence |
 |---|---|---|---|---|
 | plan | fresh read | pass | d18ed5f | /flow:critique-plan twice (4 findings, then 3) and /flow:audit-plan once (2 findings): all nine are folded into this plan |
+| plan | revision 3 | pass | c821ec7 | /flow:critique-plan: one finding, a Decision that said every item offers "ship"; reworded |
 
 ## Decisions
 
@@ -98,7 +99,7 @@ Added in revision 3, after the second review:
 
 - **The two frames are stand-ins until the PR exists.** They are the real text on PR 206's page and in GitHub's markdown. They are retaken from this PR's own page once it is open.
 - **Text somebody else wrote is shown, never refused.** The first review found that one finding quoting an HTML comment stopped the whole PR body. A tag that would hide what follows it is now written as text, in the ask, the standing list and the folded list.
-- **"ship" counts as an answer to a review finding.** Every open item offers it, so a review whose open items were all answered lets the PR be merged. Its summary line says who answered, and never "Review clean".
+- **"ship" counts as an answer to a review finding.** Every item that can be waived offers it, so a review whose open items were all answered lets the PR be merged. Its summary line says who answered, and never "Review clean". One that can't be waived (a leaked key, a failing check) keeps the PR a draft until it is fixed. An answer covers only the code it was given for.
 - **"Off the list" is kept per branch.** A new wording of the same item still shows as the old one leaving, because only the text says which item it is.
 
 - **The stop hook ignores the standing list in every message** (revision 2). Every message carries the list now, so counting it would let a session stop over failing checks whenever anything at all was open.
