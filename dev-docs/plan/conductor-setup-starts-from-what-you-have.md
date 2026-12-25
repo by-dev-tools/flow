@@ -9,8 +9,8 @@ Next: review
 - plan revision 1: "take car of this, and go ahead and start phase 3", Ben, 2026-12-25 — said after reading the setup trial report. The dispatch brief hands the plan itself to the machine checks (plan critic and auditor, rows below).
 - "Let a profile keep plans but skip history and feedback?" → "yes", Ben, 2026-12-25, passed on by the orchestrator.
 - "Start the setup fix now, as one PR?" → "yes", Ben, 2026-12-25, passed on by the orchestrator.
-- plan revision 2: "Add the four 'Done means' lines to #207 (the setup fix)?" → "Yes on 1 and 2" (this was item 2), Ben, 2026-12-25, passed
-  on by the orchestrator. Revision 2 adds the last four "Done means" lines and changes nothing else.
+- plan revision 2: "Yes on 1 and 2", Ben, 2026-12-25 — passed on by the orchestrator. Item 2 was: "Add the four 'Done means' lines to #207 (the setup fix)?"
+- Revision 2 adds the last four "Done means" lines and changes nothing else.
 
 ## Plan (revision 2)
 
