@@ -122,6 +122,9 @@ Step 1.0 list of steps it assumed had run, which gated nothing.
 
 - Fold the three classifiers into `diff_scope.py`; shrink `audit-coverage` and `manifest-triage.py`.
 - The visual history page counts as ship's own file, so nobody reads its HTML for security.
+- A leaked key can still be lost when a reader wraps its line in two, or when its commit is amended away before `pick` or the verdict has
+  run once. Ship and `/flow:review` both say to run the verdict first.
+- If someone publishes the reports folder by hand, its name is no secret, and a later branch could commit a report there.
 - Ship's other scripts still fall back to `plugins/flow/…` in the current folder (FB-0142's class).
 - A layout question in a draft PR points at a picture on the author's machine. Ship's picture hand-off should publish it.
 - Failing tests go into the draft list as `review`, which a person may wave through. Ship still stops on them earlier, and asks CI.

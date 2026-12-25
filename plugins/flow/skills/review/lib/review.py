@@ -144,7 +144,8 @@ def folder():
             kept.write_text(secrets.token_hex(8), encoding="utf-8")
         token = kept.read_text(encoding="utf-8").strip()
         if not re.fullmatch("[0-9a-f]{16}", token):
-            raise CantTell(f"where this repo's reports are: {kept} is damaged. Delete it, and run every lens again")
+            raise CantTell(f"where this repo's reports are: {kept} is damaged. Look for leaked keys still open in the "
+                           "stage files under .flow/review/, then delete it and run every lens again")
         at = not_a_link(at / token)
         at.mkdir(parents=True, exist_ok=True)
     except OSError as e:
@@ -373,7 +374,8 @@ class Report:
         for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
             f, s, k = FINDING.match(line.strip()), STATE.match(line.strip()), FIELD.match(line.strip())
             if f:
-                self.found.append((f.group(1), one_line(f.group(2), 300), one_line(f.group(3), 1200)))
+                small = f.group(1) in ("NIT", "FOLLOW-UP") and is_key("", f.group(3))         # a leaked key is never small
+                self.found.append(("QUESTION" if small else f.group(1), one_line(f.group(2), 300), one_line(f.group(3), 1200)))
             elif s:
                 self.states.append((s.group(1), s.group(2).lower(), (s.group(3) or "").strip()))
             elif k:
@@ -472,9 +474,12 @@ def keep_keys(ch, stage):
     """Note every leaked key a reader has reported, before anything can replace its report. Deleting the line, or a reader who forgets it, doesn't take one back; only the
     person can settle it (`settle`)."""
     for lens in LENSES + tuple(stage["extra"]):
-        for r in reports(ch, lens):         # another branch's says nothing here: a commit in this one, and not in what it started from
-            ours = merge_base(r.end, ch.head).startswith(r.end) and not merge_base(r.end, ch.base).startswith(r.end)
-            if ours or r.path == getattr(standing(ch, lens, stage)[0], "path", None):
+        for r in reports(ch, lens):         # not another branch's, nor one that was merged before this one started
+            if merge_base(r.end, ch.base).startswith(r.end):
+                continue
+            # After a rebase its commit is in no branch, but it still counts while it is the one the verdict goes by.
+            if merge_base(r.end, ch.head).startswith(r.end) or \
+                    ch.subject(lens) and r.path == getattr(standing(ch, lens, stage)[0], "path", None):
                 stage["keys"] += [Key(lens, where, text, r.end) for severity, where, text in r.found
                                   if is_key(severity, text) and not list(same_key(stage, r, (severity, where, text)))]
 
@@ -488,10 +493,11 @@ def settle(ch, stage, words, places):
     words, named = " ".join(words.split()), set()
     asked = [k for k in open_keys(stage) if k.before is not None]
     for place in places:
-        at = {(k.where, k.text) for k in asked if place == k.where or " · " in place and f"{k.where} · {k.text}".startswith(place)}
+        at = {(k.where, k.text) for k in asked if place == k.where or len(place) > len(k.where) and
+              (f"{k.where} · {k.text}".startswith(place) or f"{k.where}: {k.text}".startswith(place))}
         if len(at) != 1:
             raise CantTell(f"which one leaked key {place!r} means. Give the start of its line, as the verdict shows it:" +
-                           "".join(sorted(f"\n  {k.where} · {k.text}" for k in asked)))
+                           ("".join(sorted(f"\n  {k.where}: {k.text}" for k in asked)) or " it has shown none yet, so run it first"))
         named |= at
     for n, k in enumerate(stage["keys"]):
         if k in asked and (k.where, k.text) in named:
@@ -502,13 +508,13 @@ def settle(ch, stage, words, places):
 
 
 def same_key(stage, r, finding):
-    """Those already kept that this finding repeats. Once the file it names has changed, it may be another key in the same words. If it
-    names none by its full path, any change counts."""
+    """Those already kept that this finding repeats. Once its file has changed, it may be another key in the same words. When its place
+    isn't one changed file's full path, any change counts."""
     _, where, text = finding
     for k in stage["keys"]:
         since = between(k.end, r.end) if (k.where, k.text) == (where, text) else None
-        names = {f for f in r.ch.files if f in f"{where} {text}"}
-        if since is not None and not {f for f in since if f in names or not names and not RECORD.is_doc(f, r.ch.skip)}:
+        file = re.sub(r":\d[\d-]*$", "", where)
+        if since is not None and not {f for f in since if f == file or file not in r.ch.files and not RECORD.is_doc(f, r.ch.skip)}:
             yield k
 
 
@@ -699,8 +705,9 @@ def cmd_pick(args):
         raise CantTell(f"which code to read: {len(loose)} changed file(s) are not committed, such as {loose[0]}. Commit "
                        "them first, so every report is about a commit")
     stage = start_stage(args)
-    page = ask_profile(args, stage)
     keep_keys(ch, stage)
+    save_stage(stage)           # before a new profile lens, a new job or an error can lose one
+    page = ask_profile(args, stage)
     if args.replaced:
         if len(args.replaced) < 2:
             raise CantTell("which leaked key those words settle. Name its place too: --replaced \"<their words>\" <file:line>")
