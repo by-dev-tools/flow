@@ -2,15 +2,17 @@
 
 Branch: conductor/setup-starts-from-what-you-have
 Deliverable: a PR
-Next: waiting for Ben: may the four lines under Open questions join "Done means"?
+Next: review
 
 ## Approvals
 
 - plan revision 1: "take car of this, and go ahead and start phase 3", Ben, 2026-12-25 — said after reading the setup trial report. The dispatch brief hands the plan itself to the machine checks (plan critic and auditor, rows below).
 - "Let a profile keep plans but skip history and feedback?" → "yes", Ben, 2026-12-25, passed on by the orchestrator.
 - "Start the setup fix now, as one PR?" → "yes", Ben, 2026-12-25, passed on by the orchestrator.
+- plan revision 2: "Add the four 'Done means' lines to #207 (the setup fix)?" → "Yes on 1 and 2" (this was item 2), Ben, 2026-12-25, passed
+  on by the orchestrator. Revision 2 adds the last four "Done means" lines and changes nothing else.
 
-## Plan (revision 1)
+## Plan (revision 2)
 
 **Mode:** feature · **Surface:** non-visual
 
@@ -70,6 +72,14 @@ skills run current flow (trial item 8): a follow-up. "Not kept" for repos with a
 - [x] `setup.md` says when to run `check` on a new page, and is shorter than before. *Verify:* `run_profile_evals.py` for the
       order; `wc -l` for the length.
 - [x] The feedback entry exists, and the PR reports the net line change for the plugin and for evals.
+- [x] With `keep: plans`, a spike's answer and a ship follow-up land in the feature record under Decisions, and the searches that
+      `exploration` and `documentation` describe find them there. *Verify:* `run_profile_evals.py` checks what the resolver and
+      `/flow:ship-spike` tell the agent, and runs both searches. No real spike has been run this way.
+- [x] With a file already at the default page path, setup asks whether to use it or pick another name, and leaves it unchanged unless told
+      to use it. *Verify:* the recorded live run `live-taken`, answering "another name".
+- [x] An existing page with a missing item gets flow's default for it, shown in the summary; after the yes that same page is updated, with
+      the user's other lines unchanged. *Verify:* the recorded live run `live-gaps`.
+- [x] Saving a page under a new match names any older pointer to that page, and deletes nothing. *Verify:* `run_profile_evals.py`.
 
 ### Assumptions
 
@@ -101,16 +111,10 @@ skills run current flow (trial item 8): a follow-up. "Not kept" for repos with a
 - FB-0146 covers "configured by talking to flow" but not where setup starts, so the trial's rule gets its own entry.
 
 - Which docs are kept moved from endings on the `docs:` line to a line of its own during `/simplify`. What the user can choose is the
-  same, so the plan's revision stays 1.
+  same, so that didn't raise the plan's revision.
 - Any line that starts with `keep:` counts, even a bullet such as "- Keep: PRs small", which then makes flow ask. Review round 1 suggested
   skipping such bullets, and round 2 showed that skipping also drops real answers without a word. A needless question is the cheaper mistake.
 
 ## Open questions
 
-- May these four lines join "Done means"? All four are already built. Recommended: yes. The first three were sent to the orchestrator on 2026-12-25, with no answer yet.
-  1. With `keep: plans`, a spike's answer and a ship follow-up land in the feature record under Decisions, and the searches that
-     `exploration` and `documentation` describe find them there.
-  2. With a file already at the default page path, setup asks whether to use it or pick another name, and leaves it unchanged unless told to use it.
-  3. An existing page with a missing item gets flow's default for it, shown in the summary; after the yes that same page is updated,
-     with the user's other lines unchanged.
-  4. Saving a page under a new match names any older pointer to that page, and deletes nothing.
+None.

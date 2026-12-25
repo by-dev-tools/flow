@@ -457,6 +457,8 @@ def test_plans_only():
         w.save("--page", w.page(re.sub(r"(?m)^docs: .*$", "docs: `%s`\nkeep: plans" % w.base, SAMPLE)))
         w.git("checkout", "-qb", "spike/one")
         first = Path(w.run(sys.executable, RECORD, "path").stdout.strip())
+        spike = (PLUGIN / "skills/ship-spike/SKILL.md").read_text(encoding="utf-8")
+        check("keeps/a-spike-is-told-too", "If that line says `NOT KEPT`, the entry goes in the feature record, under Decisions" in spike)
         check("keeps/told-to-use-the-record", "spike's answer go in the feature record, under Decisions" in w.resolve("historyPath"),
               w.resolve("historyPath"))
         first.parent.mkdir(parents=True, exist_ok=True)
@@ -666,7 +668,10 @@ def test_pointers_do_not_collide():
     with World() as w:                             # a page whose match changed: say which pointer is left over
         page = w.page(SAMPLE)
         first = w.profile("save", "--match", "github.com/acme/app", "--page", page).stdout
+        kept = w.cfg / "skills/flow-profile-github-com-acme-app/SKILL.md"
+        before = (kept.read_text(), page.read_text())
         r = w.profile("save", "--match", "github.com/acme/*", "--page", page)
+        check("pointer/nothing-is-deleted", kept.is_file() and (kept.read_text(), page.read_text()) == before, r.stdout)
         check("pointer/a-leftover-is-named", "NOTE" not in first and "flow-profile-github-com-acme-app/SKILL.md points to this page too"
               in r.stdout, first + r.stdout)
     with World() as w:                             # a pointer an older flow named after the org is kept, not doubled
