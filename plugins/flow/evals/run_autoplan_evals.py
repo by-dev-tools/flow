@@ -650,6 +650,7 @@ def test_readers_follow_the_config() -> None:
             ("no-lenses-chosen", {"reviewLenses": []}, craft, False),
             ("a-typo", {"reviewLenses": ["staff-enginer"]}, set(), True),
             ("not-a-list", {"reviewLenses": "staff-engineer"}, set(), True),
+            ("ui-not-a-yes-or-no", {"uiSurface": "false"}, set(), True),
             ("a-list-inside", {"reviewLenses": [["staff-engineer"], {}]}, set(), True)):
         got, warnings = readers.expected(cfg)
         check(f"readers-{label}", {r[0] for r in got} == set(ROSTER) - off and bool(warnings) == warns, str((got, warnings)))

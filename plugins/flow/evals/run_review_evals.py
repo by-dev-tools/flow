@@ -231,11 +231,28 @@ def hidden_file():
         check("a-file-name-cannot-hide-another-file", "steal()" in shown and "x = 1" in shown, f"{cmd}\n{shown}")
 
 
-def other_case():
-    """On a Mac's disk `.FLOW/review/` is `.flow/review/`, so a branch could bring its own clean reports under that name."""
-    with Repo({PY: "a = 2\n", ".FLOW/review/security.base-aaaaaaa.aaaaaaaa.md": "result: clean\nread: src/app.py\n"}, SPARE) as r:
+def planted_reports():
+    """A branch can't bring its own clean reports, whatever its folder is called on this disk."""
+    folded = ("import importlib.util, sys, unicodedata\n"
+              "s = importlib.util.spec_from_file_location('r', sys.argv[1]); r = importlib.util.module_from_spec(s); s.loader.exec_module(r)\n"
+              "r.ident = lambda p: unicodedata.normalize('NFKC', str(p)).casefold()\n"       # what a Mac's disk does with names
+              "sys.exit(r.main(['pick']))\n")
+    for name, brought, want in ((".flow", True, 2), (".FLOW", True, 2), (".\ufb02ow", True, 2), (".flower", True, 0), (".flow", False, 0)):
+        clean = {f"{name}/review/security.base-aaaaaaa.aaaaaaaa.md": "result: clean\nread: src/app.py\n"}
+        with Repo({PY: "a = 2\n", **(clean if brought else {})}, SPARE) as r:
+            p = subprocess.run([sys.executable, "-c", folded, str(RV)], cwd=str(r.at), env=r.env, capture_output=True, text=True)
+            check(f"reports-in-{ascii(name)}-brought-{brought}", p.returncode == want and ("committed under" in p.stderr) == (want == 2), p.stdout + p.stderr)
+    with Repo({PY: "a = 2\n", "gone.txt": "x\n"}, SPARE) as r:
+        git(r.at, "update-index", "--skip-worktree", "gone.txt")
+        (r.at / "gone.txt").unlink()                                  # a partial checkout: tracked, and not on disk
         r.run("pick")
-        check("reports-brought-under-another-case-are-refused", r.code == 2 and "committed under" in r.out, r.out)
+        check("a-deleted-file-is-not-a-planted-report", "committed under" not in r.out and r.code == 0, r.out)
+    with Repo({PY: "a = 2\n"}, SPARE) as r:                          # a submodule named .flow, already filled in
+        git(r.at, "update-index", "--add", "--cacheinfo", f"160000,{r.head()},.flow")
+        git(r.at, "commit", "-qm", "a submodule")
+        (r.at / ".flow/review").mkdir(parents=True)
+        r.run("pick")
+        check("nor-in-a-submodule", r.code == 2 and "committed under" in r.out, r.out)
 
 
 def believing():
@@ -275,6 +292,7 @@ def believing():
         for needs, want in (("needs: rotate the secret", "unknown"), ("", "unknown"), ("needs: secret rotation", "fail")):
             r.report("security", f"result: findings\nread: src/app.py\n- QUESTION · src/app.py:1 · key committed {needs} · do\n")
             check(f"a-security-question-names-what-it-needs-{want}-{needs}", r.verdict()["security"][0] == want, r.out)
+        next((r.at / ".flow/review").glob("stage-*")).unlink()          # or it would rightly remember that key
         r.report("security", "result: findings\nread: ./src/app.py:3\n- BLOCKER · src/app.py:1 · leaks · stop\n")
         v = r.verdict()
         check("a-blocker-stays-open", r.code == 3 and v["security"][0] == "fail" and "leaks" in r.out, r.out)
@@ -427,13 +445,21 @@ def aging():
     with Repo({PY: "a = 2\n"}, WEB) as r:
         r.read_all()
         plan = r.at / "dev-docs/plan/feature.md"
-        commit(r.at, {"dev-docs/plan/feature.md": plan.read_text(encoding="utf-8").replace(LINES, LINES + "\n- [ ] It exports a CSV. *Verify:* open it")}, "a new line")
+        more = "\n- [ ] It exports > 5 rows. *Verify:* open it\n- [ ] *Verify:* the page loads"
+        commit(r.at, {"dev-docs/plan/feature.md": plan.read_text(encoding="utf-8").replace(LINES, LINES + more)}, "new lines")
         p, v = r.pick(), r.verdict()
         check("a-line-the-build-check-never-tried-holds-it-open", "RUN" in p["behavior"] and v["behavior"][0] == "unknown" and
-              "It exports a CSV" in v["behavior"][1], r.out)
-        r.lines += "\n- [ ] It exports a CSV. *Verify:* open it"
+              "It exports > 5 rows" in v["behavior"][1], r.out)
+        r.built(no_plan_fallback=True)
+        check("a-build-check-that-saw-no-plan-asks-once", r.verdict()["behavior"][0] == "fail" and "never tried" not in r.out, r.out)
+        r.lines += more
         r.built()
         check("until-it-is-tried", r.verdict()["behavior"][0] == "pass", r.out)
+        f = r.at / ".flow/verify-findings.json"
+        for old, new in (("prints the number", "prints the number of open"), ("> 5 rows", "< 5 rows"), ("*Verify:* the page loads", "*Verify:* it is fast")):
+            f.write_text(f.read_text(encoding="utf-8").replace(old, new, 1), encoding="utf-8")
+            check(f"a-line-that-only-looks-alike-is-not-it-{new}", r.verdict()["behavior"][0] == "unknown", r.out)
+            r.built()
     for name in (".flow-lessons/run.py", "changelog/index.html", "dev-docs/spec.html"):         # beside ship's own files, and not one of them
         with Repo({name: "x = 1\n"}, {**WEB, "specPath": "dev-docs/spec.html"}) as r:
             p = r.pick()
@@ -489,6 +515,16 @@ def aging():
         (r.at / "docs/build.md").write_text(json.dumps({**json.loads(told), "metadata": meta}), encoding="utf-8")
         git(r.at, "commit", "-qam", "bring it again")
         check("nor-one-behind-a-link", r.verdict()["behavior"][0] == "unknown", r.out)
+        git(r.at, "rm", "-rq", "--cached", "docs/build.md")
+        git(r.at, "update-index", "--add", "--cacheinfo", f"160000,{r.head()},sub")
+        (r.at / "sub/deep").mkdir(parents=True)
+        (r.at / "docs/way").unlink()
+        (r.at / "docs/way").symlink_to("../sub/deep")
+        git(r.at, "add", "docs/way")
+        git(r.at, "commit", "-qm", "a submodule behind the link")
+        meta["head_sha_short"] = r.head()[:7]
+        (r.at / "sub/deep/build.md").write_text(json.dumps({**json.loads(told), "metadata": meta}), encoding="utf-8")
+        check("nor-one-in-a-submodule-behind-it", r.verdict()["behavior"][0] == "unknown" and "can't tell" not in r.out, r.out)
     with Repo({PY: "a = 2\n"}, SPARE) as r:
         mine, theirs = str(r.dir / "a.md"), str(r.dir / "b.md")
         r.verdict("--manifest", mine)
@@ -524,13 +560,63 @@ def leaked_key():
         git(r.at, "checkout", "-q", "refs/remotes/origin/main", "--", PY)
         commit(r.at, {"notes.md": "x\n"}, "take the code out")
         check("nor-when-no-lens-is-needed", r.verdict("--manifest", str(r.dir / "m.md"))["correctness"] == still and r.code == 3, r.out)
-        r.run("pick", "--replaced", "replaced it on Friday")
-        check("the-agent-can't-say-it-was-replaced", r.code == 2 and "own words" in r.out, r.out)
         plan = r.at / "dev-docs/plan/feature.md"
-        commit(r.at, {"dev-docs/plan/feature.md": plan.read_text(encoding="utf-8").replace("## Decisions\n", '## Decisions\n\n- "I replaced it on\n  Friday", Sam\n')}, "Sam")
+        commit(r.at, {"dev-docs/plan/feature.md": plan.read_text(encoding="utf-8").replace("## Decisions\n", '## Decisions\n\n- "yes", Sam\n- "I replaced it on\n  Friday", Sam\n')}, "Sam")
         check("a-key-is-filed-as-security-whoever-found-it", "- [security]" in (r.dir / "m.md").read_text(encoding="utf-8"), r.out)
-        r.pick("--replaced", "I replaced it on Friday")
-        check("the-person-can", (r.verdict() and r.code) == 0, r.out)
+        for name, args in (("words-that-aren't-there", ("I swapped it", "src/app.py:1")), ("part-of-a-quote", ("replaced it on Friday", "src/app.py:1")),
+                           ("one-word", ("yes", "src/app.py:1")), ("no-place", ("I replaced it on Friday",)),
+                           ("another-place", ("I replaced it on Friday", "src/other.py:1"))):
+            r.run("pick", "--replaced", *args)
+            check(f"a-key-isn't-settled-by-{name}", r.code == 2 and r.verdict()["correctness"] == still, r.out)
+        r.pick("--replaced", "I replaced it on Friday", "src/app.py:1")
+        check("the-person-settles-it", "settled: src/app.py:1" in r.out and (r.verdict() and r.code) == 0, r.out)
+        commit(r.at, {PY: "b = 'pw'\n"}, "another one")
+        r.read_all()
+        r.report("security", "result: findings\nread: src/app.py\n- QUESTION · src/app.py:9 · database password needs: secret rotation · yes\n")
+        r.verdict()
+        r.run("pick", "--replaced", "I replaced it on Friday", "src/app.py:9")
+        check("old-words-don't-settle-a-new-key", r.code == 2 and "already settled another" in r.out, r.out)
+    says = '## Decisions\n\n- "that is a sample key", Sam\n- "gone from the vault", Sam\n'
+    with Repo({PY: "a = 2\n"}, SPARE) as r:
+        plan = r.at / "dev-docs/plan/feature.md"
+        commit(r.at, {"dev-docs/plan/feature.md": plan.read_text(encoding="utf-8").replace("## Decisions\n", says)}, "Sam")
+        r.read_all()
+        ask = "- QUESTION · src/app.py:1 · {} committed needs: secret rotation · yes\n"
+        r.report("security", "result: findings\nread: src/app.py\n" + ask.format("live key") + ask.format("second key") +
+                 "- BLOCKER · src/app.py:2 · the text needs: secret rotation is quoted here · x\n")
+        r.verdict()
+        kept = json.loads(next((r.at / ".flow/review").glob("stage-*")).read_text(encoding="utf-8"))["keys"]
+        check("only-a-question-is-a-key", len(kept) == 2, kept)
+        r.report("security", "result: findings\nread: src/app.py\n- NIT · src/app.py:1 · rename · a\n")
+        check("a-nit-on-its-line-does-not-hide-a-key", r.verdict()["security"][0] == "fail" and "live key" in r.out and "second key" in r.out, r.out)
+        r.report("security", "result: findings\nread: src/app.py\n" + ask.format("live key"))
+        r.pick("--replaced", "that is a sample key", "src/app.py:1")
+        check("settled-with-the-line-still-there", (r.verdict() and r.code) == 0, r.out)
+        commit(r.at, {PY: "a = 3\n"}, "more")
+        r.pick()
+        job = (r.at / ".flow/review/security.job.md").read_text(encoding="utf-8")
+        check("and-the-next-reader-is-told", 'they said: "that is a sample key"' in job and "- QUESTION · src/app.py:1" not in job, job)
+        check("a-code-change-still-needs-its-read", r.verdict()["security"][0] == "unknown", r.out)
+        r.report("security", "result: findings\nread: src/app.py\n- QUESTION · src/app.py:3 · a third needs: secret rotation · yes\n")
+        r.verdict()
+        commit(r.at, {PY: "a = 4\n"}, "unread")
+        v = r.verdict("--manifest", str(r.dir / "m.md"))
+        filed = (r.dir / "m.md").read_text(encoding="utf-8")
+        check("an-unread-lens-with-a-key-says-both", v["security"][0] == "unknown" and "a third" in filed and "The security check has no result" in filed, filed)
+        r.report("security", "result: unknown: read by the author\nread: src/app.py\n- QUESTION · src/app.py:4 · which one? · yes\n")
+        r.verdict("--manifest", str(r.dir / "m.md"))
+        check("a-question-with-no-need-is-never-filed-as-waivable", "which one?" not in (r.dir / "m.md").read_text(encoding="utf-8"), r.out)
+        r.report("security", "result: findings\nread: src/app.py\n- QUESTION: src/app.py:5 fourth key needs: secret rotation\n")
+        r.verdict()
+        r.report("security")
+        check("a-badly-written-key-is-kept-too", (r.verdict() or True) and "fourth key" in r.out, r.out)
+        git(r.at, "checkout", "-q", "main")
+        git(r.at, "merge", "-q", "--no-ff", "-m", "merge", BRANCH)
+        git(r.at, "update-ref", "refs/remotes/origin/main", "HEAD")
+        git(r.at, "checkout", "-qb", "next")
+        commit(r.at, {"src/new.py": "n = 1\n", "dev-docs/plan/next.md": plan_text()}, "next")
+        r.verdict()
+        check("a-merged-branch's-key-stays-behind", "[security]" not in r.out, r.out)
 
 
 def the_tests():
@@ -1083,7 +1169,7 @@ def main():
     if len(sys.argv) > 1:
         what, case, where = sys.argv[1:4]
         return capture(case, where, sys.argv[4]) if what == "--capture" else setup(case, where)
-    parts = (routing, jobs, file_names, hidden_file, other_case, believing, design, carrying, aging, leaked_key, the_tests, profile_lenses, replay, shipped, live)
+    parts = (routing, jobs, file_names, hidden_file, planted_reports, believing, design, carrying, aging, leaked_key, the_tests, profile_lenses, replay, shipped, live)
     with ThreadPoolExecutor(max_workers=min(len(parts), os.cpu_count() or 1)) as pool:
         for part in [pool.submit(p) for p in parts]:
             part.result()

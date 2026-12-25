@@ -100,9 +100,28 @@ def digest(*told):
 
 # ------------------------------------------------------------------------------------------------ scratch
 
+def ident(path):
+    """What the disk calls this file or folder, or None. On a Mac `.FLOW` and `.flow` are one folder under two names."""
+    try:
+        s = path.stat()
+        return s.st_dev, s.st_ino
+    except OSError:
+        return None
+
+
 def committed(path):
-    """Did the branch bring this file or folder? In any case: on a Mac, `.FLOW/` committed is `.flow/` on disk."""
-    return bool(git("ls-files", "--", f":(icase,literal){path}"))
+    """Did the branch bring this file, something in this folder, or a submodule around it, under whatever spelling?"""
+    root, path = RECORD.root(), Path(path)
+    if ident(path) is None:         # nothing there to trust, and no name for a deleted file to match by accident
+        return False
+    around = [ident(p) for p in (path, *path.parents) if root in p.parents]         # the path itself first
+    tracked = (RECORD.git("ls-files", "-z") or "").split("\0")
+    tops = {t for t in {f.split("/")[0] for f in tracked if f} if ident(root / t) in around}
+    for f in tracked:
+        if f.split("/")[0] in tops:
+            if ident(root / f) in around or around[0] in [ident(p) for p in (root / f).parents if root in p.parents]:
+                return True
+    return False
 
 
 def not_a_link(path):
@@ -295,12 +314,13 @@ def behavior_need(ch):
 
 def plain(criterion):
     """A "Done means" line as compared: its words, without how to verify it."""
-    return re.sub(r"[\W_]+", " ", re.split(r"\*?Verify:", str(criterion))[0]).strip().lower()
+    words = " ".join(re.sub(r"[*_`]", "", str(criterion)).lower().split())
+    return words.split("verify:")[0].strip() or words
 
 
 def behavior_buffer(ch):
     """What /flow:verify-build left behind, or None when it is about other code."""
-    path = Path(os.path.realpath(RECORD.root() / str(ch.cfg.get("verifyFindingsPath") or ".flow/verify-findings.json")))
+    path = RECORD.root() / str(ch.cfg.get("verifyFindingsPath") or ".flow/verify-findings.json")
     if committed(path):         # the branch brought it, so no build check wrote it
         return None
     try:
@@ -321,7 +341,8 @@ def behavior_buffer(ch):
         tried = {plain(c.get("text", "")) for c in data.get("criteria") or []}
         return {"verdict": str(data.get("overall_verdict")), "visual": meta.get("visual_significant") is True,
                 "frames": frames, "unplanned": meta.get("no_plan_fallback") is True, "failed": failed,
-                "untried": [c for c in ch.criteria if ch.mode != "spike" and plain(c) not in tried],
+                "untried": [c for c in ch.criteria if plain(c) not in tried and
+                                                    ch.mode != "spike" and meta.get("no_plan_fallback") is not True],
                 "vague": [str(v) for v in meta.get("vacuous_criteria_found") or []]}
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return None
@@ -347,6 +368,8 @@ class Report:
                 self.fields.setdefault(k.group(1), k.group(2).strip())
             elif NEARLY.match(line):
                 self.unread = self.unread or one_line(line, 80)
+                if NEEDS.search(line):              # badly written, and still not something to lose
+                    self.found.append(("QUESTION", "a line not in the report's shape", one_line(line, 1200)))
         self.problem = self.why_not()
 
     def why_not(self):
@@ -418,13 +441,41 @@ def whole(report, others):
 
 def keep_keys(ch, stage):
     """Note every leaked key a reader has reported on this branch. Deleting the line, or a reader who forgets it, doesn't take a
-    key back; only the person can say it was replaced (`--replaced`)."""
+    key back; only the person can settle one (`settle`)."""
     for lens in LENSES + tuple(stage["extra"]):
-        for r in reports(ch, lens):
-            if merge_base(r.end, ch.head).startswith(r.end):            # another branch's report says nothing about this one
-                for _, where, text in r.found:
-                    if "secret rotation" in NEEDS.findall(text):
-                        stage["keys"].setdefault(f"{r.path.name} {where}", [lens, where, text])
+        for r in reports(ch, lens):         # only this branch's: its commit is in the branch and not in what the branch started from
+            if merge_base(r.end, ch.head).startswith(r.end) and not merge_base(r.end, ch.base).startswith(r.end):
+                stage["keys"] += [[lens, where, text] for severity, where, text in r.found
+                                  if severity == "QUESTION" and is_key(text) and [lens, where, text] not in stage["keys"]]
+
+
+def is_key(text):
+    return "secret rotation" in NEEDS.findall(text)
+
+
+def settle(ch, stage, words, places):
+    """The person's own words settle the keys they were about: quoted in the record, used once, and for places that were asked."""
+    said = {" ".join(q.split()) for q in re.findall(r'["“]([^"”]+)["”]', ch.plan)}
+    words = " ".join(words.split())
+    if len(words.split()) < 2 or words not in said:
+        raise CantTell("whether the person settled the leaked key. Put their own words in quotes under Decisions in the record, then "
+                       "pass that whole quote to --replaced")
+    if any(words == w for _, _, w in stage["settled"]):
+        raise CantTell("whether those words are about this key: they already settled another one. Ask the person again")
+    for place in places:
+        about = [[where, text, words] for _, where, text in open_keys(stage) if where == place]
+        if not about:
+            raise CantTell(f"which leaked key is at {place!r}. Open: {', '.join(w for _, w, _ in open_keys(stage)) or 'none'}")
+        stage["settled"] += about
+        print(f"settled: {place}: \"{one_line(words)}\"")
+
+
+def is_settled(stage, where, text):
+    return any((where, text) == (w, t) for w, t, _ in stage["settled"])
+
+
+def open_keys(stage):
+    return [k for k in stage["keys"] if not is_settled(stage, *k[1:])]
 
 
 def standing(ch, lens, stage):
@@ -507,8 +558,11 @@ def write_job(ch, lens, stage, docs, page):
         text += [f"This repo's profile, `{page}`, may point at design references and review guidelines. Use those that fit."]
     if earlier is not None:
         text += ["", "This is a second read, of what changed since the last one. That one found:", ""]
-        text += [f"- {s} · {w} · {t}" for s, w, t in earlier.found] or ["- nothing"]
+        text += [f"- {s} · {w} · {t}" for s, w, t in earlier.found if not is_settled(stage, w, t)] or ["- nothing"]
         text += ["", "Repeat in your report each of these that is still true. Leave out the ones the change fixed."]
+    if stage["settled"]:
+        text += ["", "The person has settled these leaked keys. Don't raise them again, wherever the line has moved to:", ""]
+        text += [f"- {where} · {what} · they said: \"{words}\"" for where, what, words in stage["settled"]]
     text += ["", shape(ch, lens, stage["extra"].get(lens)).strip(),
              REPORT.format(report=report, verbs=", ".join(TRIAGE.VERBS), docs=", ".join(docs) or "wherever it keeps them")]
     job = scratch(f"{key(lens)}.job.md")
@@ -583,7 +637,7 @@ def save_stage(stage):
 
 def start_stage(args):
     """What `pick` was told, now or in an earlier call on this branch."""
-    blank = {"extra": {}, "drop": {}, "also": [], "asked": False, "keys": {}}
+    blank = {"extra": {}, "drop": {}, "also": [], "asked": False, "keys": [], "settled": []}
     try:
         saved = json.loads(branch_file(STAGE).read_text(encoding="utf-8"))
         stage = {k: type(v)(saved[k]) for k, v in blank.items()}
@@ -604,10 +658,9 @@ def cmd_pick(args):
     page = ask_profile(args, stage)
     keep_keys(ch, stage)
     if args.replaced:
-        if " ".join(args.replaced.split()) not in " ".join(ch.plan.split()):
-            raise CantTell("whether the person settled the leaked key. Put their own words under Decisions in the record, then pass "
-                           "those same words to --replaced")
-        stage["keys"] = dict.fromkeys(stage["keys"])          # settled, and still known, so an old report can't bring one back
+        if len(args.replaced) < 2:
+            raise CantTell("which leaked key those words settle. Name its place too: --replaced \"<their words>\" <file:line>")
+        settle(ch, stage, args.replaced[0], args.replaced[1:])
     for name in stage["also"] + stage["again"]:
         if name not in LENSES and name not in stage["extra"]:
             raise CantTell(f"which lens {name!r} is. Lenses: {', '.join(LENSES + tuple(stage['extra']))}")
@@ -674,11 +727,12 @@ def answer(ch, lens, stage):
     if who == "verify-build":
         return judge_behavior(ch)
     r, gap = standing(ch, lens, stage)
+    found = [f for f in r.found if not is_settled(stage, *f[1:])] if r else []
     if gap:         # what it found still counts: an author reading alone can be right
-        return "unknown", gap, r.found if r else []
-    open_ = [f for f in r.found if f[0] in ("BLOCKER", "QUESTION")]
-    count = f"{len(open_)} open" if open_ else f"{len(r.found)} smaller findings" if r.found else "nothing found"
-    return "fail" if open_ else "pass", f"{'preflightCmd' if who == 'tests' else 'a fresh reader, ' + r.saw}: {count}", r.found
+        return "unknown", gap, found
+    open_ = [f for f in found if f[0] in ("BLOCKER", "QUESTION")]
+    count = f"{len(open_)} open" if open_ else f"{len(found)} smaller findings" if found else "nothing found"
+    return "fail" if open_ else "pass", f"{'preflightCmd' if who == 'tests' else 'a fresh reader, ' + r.saw}: {count}", found
 
 
 def judge(ch, stage):
@@ -690,12 +744,11 @@ def judge(ch, stage):
             out.append((lens, "unknown" if absent else "not needed", why, []))
         else:
             out.append((lens,) + answer(ch, lens, stage))
-    for lens, where, text in filter(None, stage["keys"].values()):
-        now = next((n for n, row in enumerate(out) if row[0] == lens), None)
-        row = out.pop(now) if now is not None else (lens, "", "", [])
-        if not any(where == w for _, w, _ in row[3]):
-            row = (lens, "fail", "a leaked key an earlier read found, and nobody has said it was replaced", row[3] + [("QUESTION", where, text)])
-        out.insert(len(out) if now is None else now, row)
+    for lens, where, text in open_keys(stage):
+        n, row = next(((n, row) for n, row in enumerate(out) if row[0] == lens), (len(out), (lens, "", "", [])))
+        if (where, text) not in [f[1:] for f in row[3]]:
+            state = row[1:3] if row[1] == "unknown" else ("fail", "a leaked key an earlier read found, and nobody has said it was replaced")
+            out[n:n + 1] = [(lens, *state, row[3] + [("QUESTION", where, text)])]
     if flow_profile.find()[0] == "profile" and not stage["asked"]:
         out.append(("profile", "unknown", "nobody has checked which lenses the profile adds; run `pick`", []))
     return out
@@ -729,12 +782,12 @@ def entries(judged):
         elif result == "unknown":
             yield "review", "re-run", f"The {lens} check has no result for this code: {evidence}", "run it again"
         for severity, where, text in found:
-            if severity not in ("BLOCKER", "QUESTION"):
-                continue
             verb = NEEDS.search(text)
+            if severity not in ("BLOCKER", "QUESTION") or severity == "QUESTION" and not verb:
+                continue            # a question that doesn't say what it needs isn't a result: its lens is listed above to run again
             text = NEEDS.sub("", text).strip()
             what, _, fix = text.partition(" · ")
-            verb = verb.group(1) if verb else "regression fix"          # a question always names one: see `why_not`
+            verb = verb.group(1) if verb else "regression fix"
             # Whoever found it, what must happen outside this session (a leaked key) is never one word to wave through.
             kind = "security" if verb in TRIAGE.OUT_OF_SESSION_VERBS else KIND.get(lens, "review")
             vague = what.startswith("Declared criterion (too vague)")
@@ -799,7 +852,8 @@ def main(argv=None):
     p.add_argument("--no-extra", action="store_true", help="the profile was read, and changes no lens")
     p.add_argument("--also", action="append", help="run this lens whatever the diff says")
     p.add_argument("--again", action="append", help="read this lens from the start again, such as after the person answered")
-    p.add_argument("--replaced", help="the person's own words, from the record, that the leaked key was replaced or isn't real")
+    p.add_argument("--replaced", nargs="+", metavar=("WORDS", "PLACE"), help="the person's own words, quoted in the record, that a "
+                   "leaked key was replaced or isn't real, and the place or places the verdict asked about")
     p.set_defaults(fn=cmd_pick)
     sub.add_parser("tests").set_defaults(fn=cmd_tests)
     v = sub.add_parser("verdict", parents=[where])

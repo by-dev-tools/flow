@@ -40,6 +40,8 @@ def expected(cfg):
     if unknown:
         warnings.append(f"reviewLenses names {', '.join(unknown)}, which flow doesn't have, so all four lenses run")
         chosen = OPTIONAL
+    if not isinstance(cfg.get("uiSurface", True), bool):
+        warnings.append("uiSurface is not true or false, so the UI lenses run")
     off = OPTIONAL - chosen | (UI_ONLY if cfg.get("uiSurface") is False else set())
     return [r for r in READERS if r[0] not in off], warnings
 

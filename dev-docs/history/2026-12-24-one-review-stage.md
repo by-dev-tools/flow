@@ -111,12 +111,17 @@ Step 1.0 list of steps it assumed had run, which gated nothing.
   a whole folder and every web page in a docs folder, so a script placed there was read by nobody. The exception now names the
   exact files ship writes. A second read of only the fixes is where that showed.
 - **What must not be forgotten belongs in the script.** I first told readers to repeat a leaked key. Three reads in a row found another
-  way for the next one to lose it. The script now keeps it.
+  way for the next one to lose it. The script now keeps it,
+  and each key is settled on its own, by a quote of the person's words that is used once.
+- **Ask the disk, not the spelling.** Reports a branch had committed were refused by folder name. A Mac also opens `.flow` as `.FLOW`
+  or with a look-alike letter, and a submodule can sit there too. Listing spellings lost twice, so the check now compares which
+  folder it is.
 - **A file name can be an instruction to git.** `:!evil.py` tells `git diff` to leave out `evil.py`, however well it is quoted.
 
 ### Follow-ups
 
 - Fold the three classifiers into `diff_scope.py`; shrink `audit-coverage` and `manifest-triage.py`.
+- The visual history page counts as ship's own file, so nobody reads its HTML for security.
 - Ship's other scripts still fall back to `plugins/flow/…` in the current folder (FB-0142's class).
 - A layout question in a draft PR points at a picture on the author's machine. Ship's picture hand-off should publish it.
 - Failing tests go into the draft list as `review`, which a person may wave through. Ship still stops on them earlier, and asks CI.

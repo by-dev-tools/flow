@@ -58,7 +58,8 @@ Exit 0 means nothing is open. Exit 3 lists what is. Any other exit means it coul
   it yourself, and don't go on as if they had. Put their words in the record, then `pick --again <lens>`. If you are inside
   `/flow:ship`, leave it: ship puts it in the draft pull request.
 - **A leaked key** stays under Ask after the line is gone, whatever later readers say. When the person says it was replaced, or isn't
-  a real key, put their words under Decisions and run `pick --replaced "<those words>"`.
+  a real key, quote their words under Decisions and run
+  `pick --replaced "<that quote>" <the file:line it asked about>`.
 - **Nits:** fix the cheap ones. **Follow-ups:** one bullet each in this change's history entry, under `### Follow-ups`.
 - **`unknown`:** that lens has no result. Run it again. If it fails twice for the same reason, say so instead of a third try.
 - **A gap in the project's own rules** is fixed in the project's docs, wherever its profile or config keeps them, never in flow.

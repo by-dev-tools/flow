@@ -316,7 +316,7 @@ with tempfile.TemporaryDirectory() as d:
 # default start path), potentially deleting files in the working directory.
 # The same value in the printed `ls -r $P` and `grep -rl ... $P` suggestions
 # would be equally dangerous if the model ran them. Ship refuses such values
-# at its doc-gate for historyPath and changelogPath (lines 973-976 of
+# at its doc-gate for historyPath and changelogPath (in
 # ship/SKILL.md), but only from flow.config.json -- profile-derived paths are
 # not covered by that guard. Refusing here covers all callers and all sources.
 #
