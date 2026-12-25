@@ -27,8 +27,8 @@ safety yes or no.
    - No UI in the repo: the design default becomes "not applicable" there, with the reason, and keeps the usual
      default for the page's other repos, since one page can cover many. The claim needs every tracked file to be a kind that
      draws nothing, because the shared UI pattern doesn't know Swift, Kotlin and others.
-   - The `docs:` line can end in `plans only`, `plans and history only` or `plans and feedback only`. Other wordings that
-     seem to drop one are unusable, so flow asks. `slot` answers `NOT KEPT <slot>` for a doc the profile skips.
+   - An optional `keep:` line says which docs are kept: `plans`, `plans and history` or `plans and feedback`. Any other value
+     makes flow ask. `slot` answers `NOT KEPT <slot>` for a doc the profile skips.
    - `docs: none` still works, and `slot`, `doctor`, `check` and `record.py` each say the record ends with the conversation.
    - `save` names the pointer after its match, reuses the pointer that already has that match, and refuses to overwrite
      one with a different match.
@@ -59,9 +59,9 @@ skills run current flow (trial item 8): a follow-up. "Not kept" for repos with a
 - [ ] The opening question is Ben's wording, word for word. *Verify:* `run_profile_evals.py`.
 - [ ] The safety question names flow and `lib/safety_baseline.py` as the source, lists what the rules block, and says they go
       in the global settings and affect every project. *Verify:* `run_safety_baseline_evals.py`.
-- [ ] With `plans only`, the record is written, and ship's history step says "not kept by this profile" and passes; a profile
+- [ ] With `keep: plans`, the record is written, and ship's history step says "not kept by this profile" and passes; a profile
       that keeps history still needs an entry. *Verify:* `run_profile_evals.py` runs ship's own gate both ways.
-- [ ] A `docs:` line that seems to drop history or feedback in other words is a question, never a guess. *Verify:*
+- [ ] A `keep:` line flow doesn't understand is a question, never a guess. *Verify:*
       `run_profile_evals.py`.
 - [ ] With `docs: none`, setup's check, doctor, the resolver and `record.py` each say the record stays in the conversation and
       ends with it. *Verify:* `run_profile_evals.py`.
@@ -91,5 +91,8 @@ skills run current flow (trial item 8): a follow-up. "Not kept" for repos with a
 - `docs: none` stays legal. Turning it into an error would break pages that already say it; saying where the record goes is
   what Ben approved.
 - FB-0146 covers "configured by talking to flow" but not where setup starts, so the trial's rule gets its own entry.
+
+- Which docs are kept moved from endings on the `docs:` line to a line of its own during `/simplify`. What the user can choose is the
+  same, so the plan's revision stays 1.
 
 ## Open questions

@@ -50,8 +50,7 @@ Do this for every page, new or old, and again after every edit. Write what you f
 
 ## 4. Ask only what you can't settle, then show one summary
 
-Ask about a link, skill or guide you couldn't open or find, a line that takes away their approval, a page that says flow merges
-but not which changes, or something you can't place. One question per message, answerable in a word:
+Ask about anything broken, a page that says flow merges but not which changes, or something you can't place. One question per message, answerable in a word:
 
 > I couldn't open <link> (<what you saw>). I'd use flow's default for <item> instead. Reply "yes", or send another link.
 
@@ -63,8 +62,8 @@ A default is never a question, and neither is a docs folder that doesn't exist y
 > **Where things go:** settings in <page>, and docs in <folder>. Plans are always kept; history and feedback are optional.
 > I'll save this and create what doesn't exist yet. Reply "yes", or tell me what to change.
 
-After a change, check again and show only what changed. To keep fewer docs, end the `docs:` line with `plans only`, `plans and history only` or `plans and feedback only`. If they want
-none, say the plan is then lost when the conversation ends, and suggest `plans only`. Nothing in flow merges yet: tell a
+After a change, check again and show only what changed. To keep fewer docs, add a line under `docs:`: `keep: plans`, `keep: plans and history` or `keep: plans and feedback`. If
+they want none, pass on what the script says that costs, and suggest `keep: plans`. Nothing in flow merges yet: tell a
 user who picks flow that it hands them the PR for now.
 
 ## 5. Save, and prove it

@@ -2,7 +2,7 @@
 """Find the profile that says how flow works in this repo, and check a profile page for gaps.
 
 A profile is one prose page the user keeps wherever they like, with four fixed lines: `format:`,
-`match:`, `docs:` and `commit:`. This script reads those four and nothing else on the page. Flow finds it
+`match:`, `docs:` and `commit:`, plus an optional `keep:`. This script reads those and nothing else on the page. Flow finds it
 through a user-scope skill, `<claude config>/skills/flow-profile-<name>/SKILL.md`, which holds `match:` and
 `page:` (a path or a link), or the four lines themselves. That file also carries `asked:`, flow's own note of
 which setup questions were asked. Nothing here writes to the repo.
@@ -67,9 +67,10 @@ NEEDS_STEP = ("review", "ship", "test")
 
 # What `docs: none` costs, for every place that reports it.
 LOST = ("stays in this conversation and is lost when that ends, so nobody else can continue the work. To keep it, change the "
-        "page's `docs:` line to a folder and `plans only`")
+        "page's `docs:` line to a folder and add `keep: plans`")
+UNCLEAR = "its keep line must be `plans`, `plans and history`, `plans and feedback`, or left out to keep all three"
 
-FIELD = re.compile(r"^[\s>*_-]*(format|match|docs|commit|page|asked)[*_]*\s*:[*_]*\s*(.+)$", re.I)
+FIELD = re.compile(r"^[\s>*_-]*(format|match|docs|keep|commit|page|asked)[*_]*\s*:[*_]*\s*(.+)$", re.I)
 WILD = r"*?!\[\]"
 URL = re.compile(r"https?://[^\s<>\"'`\])]+")
 PLACEHOLDER = re.compile(r"<(?!https?://)[^<>\n]+>|\{\{|\b(?:TODO|TBD)\b")
@@ -77,9 +78,6 @@ TICK = re.compile(r"`([^`\n]+)`(\s+(?:skill|plugin)\b)?", re.I)
 NAMED = re.compile(r"(?<![\w/:-])(\w+(?:[:-]\w+)+)\s+(?:skill|plugin)\b", re.I)
 MDLINK = re.compile(r"\]\(([^)\s]+)\)")
 GUIDE = re.compile(r"\b(guides?|guidelines?|handbook|playbook|checklist|standards?|design system)\b", re.I)
-KEEP = re.compile(r"\bplans?(?: and (history|feedback))? only\b", re.I)
-SKIPS = re.compile(r"\b(?:no|not|never|skip|without|except|drop|don.?t)\b(?:\W+\w+){0,2}?\W+(?:history|feedback)\b"
-                   r"|\bonly\b.*\b(?:plans?|history|feedback)\b|\b(?:plans?|history|feedback)\b.*\bonly\b", re.I)
 # A repo has no UI when every file is a kind that draws nothing. Anything unfamiliar means flow can't tell.
 NO_UI = re.compile(r"\.(pyi?|sh|bash|go|rs|rb|sql|tf|proto|c|h|cc|cpp|hpp|md|rst|txt|json|ya?ml|toml|ini|cfg|lock|csv)$"
                    r"|(^|/)(\.[^/]+|[A-Z][A-Za-z]*)$", re.I)
@@ -102,10 +100,14 @@ def repo_root():
     return Path(git("rev-parse", "--show-toplevel") or os.getcwd()).resolve()
 
 
+@functools.lru_cache(maxsize=None)
+def worktrees():
+    return [ln[9:] for ln in git("worktree", "list", "--porcelain").splitlines() if ln.startswith("worktree ")]
+
+
 def in_repo(path):
     """Inside this checkout, or any other worktree of the same repo."""
-    trees = [ln[9:] for ln in git("worktree", "list", "--porcelain").splitlines() if ln.startswith("worktree ")]
-    return any(inside(path, t) for t in [repo_root()] + trees)
+    return any(inside(path, t) for t in [repo_root()] + worktrees())
 
 
 def normalize_remote(url, also=""):
@@ -120,6 +122,11 @@ def normalize_remote(url, also=""):
     out = "/".join(parts)
     # `..` would climb out of the docs folder, where each repo's folder is named after its address.
     return out if re.fullmatch(r"[a-z0-9._~%%+/%s-]+" % also, out) and ".." not in parts else ""
+
+
+@functools.lru_cache(maxsize=None)
+def origin():
+    return normalize_remote(git("remote", "get-url", "origin"))
 
 
 def pattern_of(match):
@@ -150,14 +157,24 @@ def suggested_match(remote):                       # never a whole host
     return remote if remote.count("/") == 1 else (remote or "<host>/<org>/").rsplit("/", 1)[0] + "/*"
 
 
-def suggestions(remote):
+# One page can cover many repos, so the line says which one has no UI and what the others do.
+NO_DESIGN = "- Design reference: not applicable in %s, which has no UI files. In other repos, follow the patterns already in the code."
+
+
+def suggestions():
     """{item: the line a page gets when the user has nothing of their own}."""
     out = {item: default for item, _, default in CHECKLIST}
-    if remote and draws_nothing():
-        # One page can cover many repos, so the line says which one has no UI and what the others do.
-        out["design"] = "- Design reference: not applicable in %s, which has no UI files. In other repos, follow the " \
-                        "patterns already in the code." % remote
+    if origin() and draws_nothing():
+        out["design"] = NO_DESIGN % origin()
     return out
+
+
+def untouched(item, text):
+    """The page's line for this item if it is still one of flow's defaults, whichever repo it was drafted in."""
+    start, end = NO_DESIGN.split("%s")
+    default = next(d for i, _, d in CHECKLIST if i == item)
+    return next((ln for ln in text.splitlines() if squash(ln) == squash(default) or item == "design"
+                 and squash(ln).startswith(squash(start)) and ln.rstrip().endswith(end)), "")
 
 
 # ---------------------------------------------------------------- the profile
@@ -215,15 +232,18 @@ class Profile:
         return self.page or str(self.file)
 
 
+def pointers_saved():
+    # User scope only: a cloned repo must not be able to say where flow writes.
+    return [Profile(f) for f in sorted(config_dir().glob("skills/flow-profile-*/SKILL.md")) if not in_repo(f)]
+
+
 def find():
     """-> (state, value, remote). state: 'config' | 'profile' | 'ask'."""
     root = repo_root()
     for d in (Path.cwd(), root):
         if (d / "flow.config.json").is_file():
             return "config", d / "flow.config.json", ""
-    remote = normalize_remote(git("remote", "get-url", "origin"))
-    # User scope only: a cloned repo must not be able to say where flow writes.
-    found = [Profile(f) for f in sorted(config_dir().glob("skills/flow-profile-*/SKILL.md")) if not in_repo(f)]
+    remote, found = origin(), pointers_saved()
     hits = [p for p in found if p.match and matches(p.match, remote)]
     if len(hits) == 1:
         return "profile", hits[0], remote
@@ -239,15 +259,10 @@ def find():
     return "ask", why + (". No `match:` line in: " + ", ".join(unusable) if unusable else ""), remote
 
 
-def docs_kept(line):
-    """The kinds of doc a `docs:` line keeps, or None when it seems to skip one in words flow doesn't know."""
-    if re.match(r"(none|nowhere)\b\W*$", line, re.I):
-        return ("plan",)
-    words = BARE_PATH.sub(" ", TICK.sub(" ", URL.sub(" ", line)))
-    m = KEEP.search(words)
-    if m:
-        return ("plan",) + ((m.group(1).lower(),) if m.group(1) else ())
-    return None if SKIPS.search(words) else ("plan", "history", "feedback")
+def docs_kept(page):
+    """The kinds of doc a page's fields keep: its `keep:` line, or all three without one. None when that line isn't clear."""
+    words = set(re.findall(r"[^\s,`]+", page.get("keep", "plans, history, feedback").lower())) - {"and"}
+    return words if "plans" in words and words <= {"plans", "history", "feedback"} else None
 
 
 def docs_place(line):
@@ -255,9 +270,6 @@ def docs_place(line):
 
     A wrong guess here files company notes in the wrong place and says nothing, so a line that could mean two
     things is unusable."""
-    if docs_kept(line) is None:
-        return "unusable", "flow can't tell which docs its docs line keeps. End it with `plans only`, `plans and history " \
-                           "only` or `plans and feedback only`, or name no kinds to keep all three"
     links = [u.rstrip(".,;:") for u in URL.findall(line)]
     rest = URL.sub(" ", line)
     folders = [t for t, _ in TICK.findall(rest) if re.match(r"~|\.{0,2}/", t)]
@@ -293,6 +305,8 @@ def docs_of(profile, remote):
     repo's approval would open the other's gate."""
     if profile.broken_page:
         return "unusable", "its page, %s, does not open" % profile.page
+    if docs_kept(profile.fields) is None:
+        return "unusable", UNCLEAR
     kind, place = ("page", profile.page) if profile.text is None else docs_place(profile.fields.get("docs", ""))
     if kind == "folder":
         place = place / remote
@@ -334,6 +348,8 @@ def cmd_docs_dir(_):
     kind, place = docs_of(value, remote)
     if kind == "unusable":
         place = "ASK profile %s can't be used yet: %s" % (value.name, place)
+    elif kind == "none":
+        place = "NONE this repo's profile keeps no docs, so the record " + LOST
     elif kind == "page" and value.text is None:    # the link is the profile, not the place for docs
         place = "PROFILE %s" % place
     print(place, file=sys.stdout if kind == "folder" else sys.stderr)
@@ -363,13 +379,14 @@ def cmd_slot(a):
     if kind is None:
         print("%s Don't create a %s doc here. Read the one %s names, or the repo's own if it is listed below."
               % (head, a.name, value.where))
-    elif kind not in docs_kept(value.fields.get("docs", "")):
-        print("%s\nNOT KEPT %s: not kept by this profile. Write no %s entry, here or anywhere else; that is not a gap."
-              % (head, a.name, kind))
+    elif kind != "plan" and (where == "none" or kind not in docs_kept(value.fields)):
+        print("%s\nNOT KEPT %s: not kept by this profile, which is not a gap. Write no %s entry%s." % (head, a.name, kind,
+              "; its follow-ups, `**Closes:**` line or spike's answer go in the feature record, under Decisions"
+              if kind == "history" else ""))
     elif where == "none":
         print("%s The profile keeps no docs, so the record %s." % (head, LOST))
     elif value.text is None:
-        print("%s\nPAGE %s (the profile page: open it, and its `docs:` line says where the %s goes, or that it isn't kept)"
+        print("%s\nPAGE %s (the profile page: open it, and its `docs:` line says where the %s goes; a `keep:` line that leaves it out means it isn't kept)"
               % (head, place, kind))
     elif where == "page":
         print("%s Its docs line: %s\nPAGE %s (the %s goes there: read and write it with your own tools, then "
@@ -432,15 +449,14 @@ def cmd_doctor(_):
 def cmd_save(a):
     root = repo_root()
     a.match, page = a.match.strip("` "), a.page or ""
-    pointers = [Profile(f) for f in sorted(config_dir().glob("skills/flow-profile-*/SKILL.md"))]
+    taken = {p.name: p.match for p in pointers_saved() if p.match}
     if not a.name:                                 # the pointer this match already has, or one named after it
-        same = [p.name for p in pointers if p.match and pattern_of(p.match) == pattern_of(a.match)]
+        same = [n for n, match in taken.items() if pattern_of(match) == pattern_of(a.match)]
         a.name = same[0] if same else re.sub(r"[^a-z0-9]+", "-", pattern_of(a.match)).strip("-") or "all"
     if page and "://" not in page:
         page = str(Path(os.path.expanduser(page)).resolve())
     target = config_dir() / "skills" / ("flow-profile-" + a.name) / "SKILL.md"
     old = read_text(target)
-    other = next((p.match for p in pointers if p.name == a.name and p.match), a.match)
     problem = None
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", a.name):
         problem = "--name takes lowercase letters, digits and dashes"
@@ -450,8 +466,8 @@ def cmd_save(a):
         problem = "the profile would sit inside this repo (%s)" % root
     elif old is None and target.exists():
         problem = "%s exists but can't be read as UTF-8 text" % target
-    elif pattern_of(other) != pattern_of(a.match):
-        problem = "%s already covers %s. Pass another --name, or change its `match:` line first" % (target, other)
+    elif a.name in taken and pattern_of(taken[a.name]) != pattern_of(a.match):
+        problem = "%s already covers %s. Pass another --name, or change its `match:` line first" % (target, taken[a.name])
     if problem:
         print("REFUSED: %s. Nothing was written." % problem, file=sys.stderr)
         return 2
@@ -470,25 +486,23 @@ def cmd_save(a):
         a.name, a.match)
     target.write_text(head + "\n".join(kept) + "\n", encoding="utf-8")
     print("SAVED %s" % target)
-    remote = normalize_remote(git("remote", "get-url", "origin"))
-    if not matches(a.match, remote):
+    if not matches(a.match, origin()):
         print("NOTE: %s doesn't match the repo you're in (%s), so flow won't use this profile here."
-              % (a.match, remote or "no usable `origin` remote"))
+              % (a.match, origin() or "no usable `origin` remote"))
     return 0
 
 
 def cmd_checklist(_):
     print("Steps a guideline can plug into: %s\n" % ", ".join(STEPS))
-    lines = suggestions(normalize_remote(git("remote", "get-url", "origin")))
+    lines = suggestions()
     for item, question, _ in CHECKLIST:
         print("%-8s %s\n         suggested: %s" % (item, question, lines[item]))
     return 0
 
 
 def cmd_draft(_):
-    remote = normalize_remote(git("remote", "get-url", "origin"))
-    print("# How flow works here\n\nformat: %d\nmatch: %s" % (FORMAT, suggested_match(remote)))
-    for item, line in suggestions(remote).items():
+    print("# How flow works here\n\nformat: %d\nmatch: %s" % (FORMAT, suggested_match(origin())))
+    for item, line in suggestions().items():
         print(line + ("\n" if item == "commit" else ""))
     return 0
 
@@ -666,14 +680,15 @@ def cmd_check(a):
         rows.append(("BROKEN", "match", "the page says %s and %s says %s" % (pattern, prof.file, prof.match)))
     elif remote and not matches(pattern, remote):
         rows.append(("BROKEN", "match", "%s does not fit this repo, %s" % (pattern, remote)))
-    on_page = {squash(ln) for ln in text.splitlines()}
-    lines = suggestions(remote or normalize_remote(git("remote", "get-url", "origin")))
+    lines = suggestions()
     for item, question, _ in CHECKLIST:
-        default, problem, context = lines[item], "", ""
+        default, own, problem, context = lines[item], untouched(item, text), "", ""
         if item in ("docs", "commit"):
             line = "%s: %s" % (item, fixed[item]) if item in fixed else ""
         else:
-            line, context, problem = locate(text, quotes.get(item) or (default if squash(default) in on_page else ""))
+            line, context, problem = locate(text, quotes.get(item) or own)
+        if item == "docs" and docs_kept(fixed) is None:
+            line, problem = "keep: " + fixed["keep"], UNCLEAR
         got, why = ("BROKEN", problem) if problem else judge(item, line, context, root, opened, names)
         if got == "MISSING":
             new = " (new in flow since your last setup)" if prof and prof.asked and item not in prof.asked else ""
@@ -683,7 +698,9 @@ def cmd_check(a):
         else:
             seen = ["%s = %s" % (v, opened[v.rstrip("/")]) for _k, v in pointers(line) if v.rstrip("/") in opened]
             why = '"%s"%s' % (squash(line), " (the agent opened: %s)" % "; ".join(seen) if seen else
-                              " (flow's default)" if squash(line) == squash(default) else "")
+                              " (flow's default)" if own and squash(line) == squash(own) else "")
+            if item == "docs" and "keep" in fixed:
+                why += ' "keep: %s"' % fixed["keep"]
             if item == "docs" and docs_place(fixed["docs"])[0] == "none":
                 why += " BUT each feature's record %s." % LOST
         rows.append((got, item, why))

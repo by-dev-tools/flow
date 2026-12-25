@@ -20,8 +20,9 @@ the first thing the work pilot meets.
    do. The plan critic caught that a plain "not applicable" would be wrong in the owner's UI repos.
 4. **Flow says "no UI" only when every file is a kind it knows draws nothing.** The shared UI pattern doesn't list Swift or Kotlin, so
    "nothing matched" would have called an iOS app UI-free.
-5. **Three fixed endings for `docs:`**, `plans only`, `plans and history only` and `plans and feedback only`. "No history" and the like make flow ask.
-   Guessing wrong here loses notes without a word.
+5. **A separate `keep:` line says which docs are kept**, and leaving it out keeps all three. The first version read endings such as `plans only` off
+   the `docs:` line. `/simplify` showed that guess was wrong both ways: "just plans" kept everything, and "only I read them" was refused.
+   The line takes four fixed values, and anything else makes flow ask.
 6. **`docs: none` still works, and says what it costs** in setup's check, doctor, the resolver and `record.py`: the plan is lost when the
    conversation ends.
 7. **When history isn't kept, its content moves to the feature record:** follow-ups, `**Closes:**` lines and a spike's answer.
@@ -38,6 +39,8 @@ the first thing the work pilot meets.
 **Lessons learned**
 
 - **A live run found a hole the evals didn't.** Step 5 wrote the page to `~/flow-profiles/<owner>.md` without looking whether one was there.
+- **An untouched default wasn't recognized from another repo.** The design default depends on the repo, so `check` called it missing in a
+  sister repo. The eval had passed only because it supplied the quote. `/simplify` caught it.
 - **The auditor found three readers my search missed.** I had looked for calls to the resolver; three skills name the slots only in prose.
 
 ### Follow-ups

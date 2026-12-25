@@ -159,7 +159,7 @@ fi
 
 ## 3. Write the history entry — the entry IS the deliverable
 
-The point of a spike is the learning, not the code. The history entry is the canonical artifact. Write it where the `History doc` line above says, even when that is outside this repo. If that line says `NOT KEPT`, write the same text in the feature record, under Decisions, and wherever a later step says "history entry", read "feature record".
+The point of a spike is the learning, not the code. The history entry is the canonical artifact. Write it where the `History doc` line above says, even when that is outside this repo. If that line says `NOT KEPT`, the entry goes in the feature record, under Decisions, here and wherever a later step says "history entry".
 
 **One file per entry (FB-0102).** If the slot resolves to a **directory**, write a NEW FILE — never append to a rollup, and never create one. Filename: `YYYY-MM-DD-<kebab-slug-of-the-title>.md`, with the `## YYYY-MM-DD — Title` heading kept INSIDE the file. There is deliberately no index file to update: `ls` is the index, and a committed index would recreate the very merge conflict one-file-per-entry removes (every entry would append a line to it). If the slot resolves to a single `.md` file, append as before — both shapes are supported, and `${CLAUDE_PLUGIN_ROOT}/lib/resolve-doc-slot.sh` tells you which one you have.
 

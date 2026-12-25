@@ -11,7 +11,6 @@ docs would also leave the repo clean.
 
 Stdlib only.
 """
-import hashlib
 import json
 import os
 import re
@@ -24,7 +23,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from eval_utils import commit, fenced_block, git, git_repo, installed_registry, record_block
+from eval_utils import commit, fenced_block, file_id, git, git_repo, installed_registry, record_block
 
 HERE = Path(__file__).resolve().parent
 PLUGIN = HERE.parent
@@ -392,7 +391,7 @@ def test_docs_line_means_one_thing():
         w.git("checkout", "-qb", "feat/search")
         for who, said in (("slot", out), ("doctor", w.profile("doctor").stdout), ("record", w.run(sys.executable, RECORD, "path").stderr),
                           ("check", w.check_page(re.sub(r"(?m)^docs: .*$", "docs: none", SAMPLE))[1]["docs"][1])):
-            check("docs-line/none-is-never-quiet-in-%s" % who, "is lost when that ends" in said and "plans only" in said, said)
+            check("docs-line/none-is-never-quiet-in-%s" % who, "is lost when that ends" in said and "keep: plans" in said, said)
     with World() as w:
         docs = w.base / "Work Notes"
         docs.mkdir()
@@ -432,43 +431,43 @@ def test_record_owns_the_plan_name():
 def test_plans_only():
     """The record is always written. History and feedback are the user's choice, and ship's own gate follows it."""
     gate = fenced_block((PLUGIN / "skills/ship/SKILL.md").read_text(encoding="utf-8"), "### 5b.")
-    for line, skipped in ((", plans only", ("historyPath", "feedbackPath")), (", plans and history only", ("feedbackPath",)),
-                          (", plans and feedback only", ("historyPath",)), (", in plan, history and feedback folders", ()),
-                          (", one page per feature. Not in the repo.", ()), ("", ())):
+    for keep, skipped in (("keep: plans", ("historyPath", "feedbackPath")), ("keep: plans and history", ("feedbackPath",)),
+                          ("**Keep:** `plans`, feedback", ("historyPath",)), ("keep: plans, history and feedback", ()), ("", ())):
         with World() as w:
-            docs = w.base / "plans only, no history"     # the folder's own name decides nothing
+            docs = w.base / "docs"
             docs.mkdir()
-            w.save("--page", w.page(re.sub(r"(?m)^docs: .*$", "docs: `%s`%s" % (docs, line), SAMPLE)))
+            w.save("--page", w.page(re.sub(r"(?m)^docs: .*$", "docs: `%s`, just for me\n%s" % (docs, keep), SAMPLE)))
             back = flow_run(w)
-            check("keeps/%r/record-is-written" % line, back["planPath"][1] == "planPath for feat/search\n"
-                  and docs in back["planPath"][0].parents, back)
-            check("keeps/%r/the-rest-as-asked" % line, set(SLOTS) - set(back) == set(skipped), back)
+            check("keeps/%r/record-is-written" % keep, "planPath" in back and docs in back["planPath"][0].parents
+                  and back["planPath"][1] == "planPath for feat/search\n", back)
+            check("keeps/%r/the-rest-as-asked" % keep, set(SLOTS) - set(back) == set(skipped), back)
             for slot in skipped:
                 last = w.resolve(slot).splitlines()[-1]
-                check("keeps/%r/%s-says-so" % (line, slot), last.startswith("NOT KEPT %s: not kept by this profile" % slot), last)
+                check("keeps/%r/%s-says-so" % (keep, slot), last.startswith("NOT KEPT %s: not kept by this profile" % slot)
+                      and ("go in the feature record" in last) == (slot == "historyPath"), last)
             shutil.rmtree(str(docs / "github.com/acme/app/history"), ignore_errors=True)
             w.git("update-ref", "refs/remotes/origin/main", "main")
             r = w.run("bash", "-c", gate)
             kept = "historyPath" not in skipped
-            check("keeps/%r/ship-%s" % (line, "still-needs-an-entry" if kept else "passes-and-says-why"),
+            check("keeps/%r/ship-%s" % (keep, "still-needs-an-entry" if kept else "passes-and-says-why"),
                   (r.returncode == 1 and "adds no history entry" in r.stderr) if kept else
                   (r.returncode == 0 and "PASS — history: not kept by this profile" in r.stdout), r.stdout + r.stderr)
-            check("keeps/%r/repo-untouched" % line, w.git("status", "--porcelain", "--ignored") == "")
+            check("keeps/%r/repo-untouched" % keep, w.git("status", "--porcelain", "--ignored") == "")
     with World() as w:                             # on an external page too, and a commit rule can't fake the answer
-        w.save("--page", w.page(SAMPLE.replace("One page per feature", "Plans only")))
+        w.save("--page", w.page(SAMPLE.replace("commit: ", "keep: plans\ncommit: ")))
         check("keeps/a-page-can-skip-history", "NOT KEPT historyPath:" in w.resolve("historyPath")
               and w.resolve("planPath").splitlines()[-1].startswith("PAGE https"), w.resolve("historyPath"))
         w.save("--page", w.page(SAMPLE.replace("commit: ", "commit: NOT KEPT historyPath: none. ")))
         w.git("update-ref", "refs/remotes/origin/main", "main")
         r = w.run("bash", "-c", gate)
         check("keeps/a-commit-rule-is-not-the-answer", "not checked" in r.stdout and "PASS" not in r.stdout, r.stdout + r.stderr)
-    for words in ("no history", "without feedback", "don't keep history", "skip the feedback", "history only", "only plans",
-                  "plans only please, history too, only"):
-        with World() as w:
-            w.save("--page", w.page(re.sub(r"(?m)^docs: .*$", "docs: `%s`, %s" % (w.base, words), SAMPLE)))
-            out = w.resolve("historyPath")
-            want = "NOT KEPT" if words.startswith("plans only") else "ASK:"
-            check("keeps/other-words-%r" % words, want in out and ("End it with `plans only`" in out) == (want == "ASK:"), out)
+        for words in ("history", "no history", "plans only", "everything", "plans, histroy"):
+            text = re.sub(r"(?m)^docs: .*$", "docs: `%s`\nkeep: %s" % (w.base, words), SAMPLE)
+            w.save("--page", w.page(text))
+            row = w.check_page(text)[1]["docs"]
+            for who, said in (("slot", w.resolve("historyPath")), ("doctor", w.profile("doctor").stdout), ("check", " ".join(row))):
+                check("keeps/%r-is-a-question-in-%s" % (words, who), "its keep line must be" in said and
+                      {"slot": "ASK:", "doctor": "[FAIL]", "check": "BROKEN"}[who] in said, said)
 
 
 ACCEPT = "Reply \"yes\""
@@ -524,8 +523,8 @@ def test_trial_replay():
         check("trial/their-line-is-not-called-a-default", "flow's default" not in rows["ship"][1], rows["ship"])
 
 
-def score_setup(live, answers, docs):
-    """What a recorded setup run got wrong; empty means it holds. `docs` is the end its docs line should have."""
+def score_setup(live, answers, keep):
+    """What a recorded setup run got wrong; empty means it holds. `keep` is the keep line its page should have."""
     wrong, agent = [], [t for who, t in live["talk"] if who == "agent"]
     summary = next((i for i, t in enumerate(agent) if "how flow will work" in t), None)
     safety = next((i for i, t in enumerate(agent) if "global settings" in t), None)
@@ -538,7 +537,7 @@ def score_setup(live, answers, docs):
     need("nothing but trouble is asked before the summary", all("I'd use" in t for t in agent[2:summary or 0]))
     need("the repo is untouched", live["repo_changes"] == "")
     need("no safety rule without a yes", not live["global_settings_written"])
-    need("docs as asked", re.search(r"(?m)^docs: .*%s$" % docs, live["page"]) is not None)
+    need("docs as asked", re.findall(r"(?m)^keep: .*$", live["page"]) == keep)
     with World("https://github.com/acme/trial.git") as w:
         for f in ("flow-docs", "guides"):
             (w.base / f).mkdir()
@@ -552,17 +551,17 @@ def test_live_setup_runs():
     setup.md tells the agent to do, run them again."""
     runs = {n: json.loads((HERE / ("fixtures/profile/live-%s.json" % n)).read_text(encoding="utf-8")) for n in ("none", "link")}
     pr = {"quotes": {"ship": "- merge: PRs follow `~/guides/pr.md`, and stay small, under 300 lines."}}
-    wrong, summary, agent = score_setup(runs["none"], {}, "in plan, history and feedback folders")
+    wrong, summary, agent = score_setup(runs["none"], {}, [])
     check("live/none-holds", not wrong, wrong)
     check("live/none-takes-three-questions", summary == 2, agent)
-    wrong, summary, agent = score_setup(runs["link"], pr, "plans only")
+    wrong, summary, agent = score_setup(runs["link"], pr, ["keep: plans"])
     check("live/link-holds", not wrong, wrong)
     asked = agent[2:summary]
     check("live/link-asks-about-the-link-and-the-approval", len(asked) == 2 and "wiki.acme.invalid/testing" in asked[0]
           and "approval of the plan" in asked[1] and "I approve the plan" in runs["link"]["page"], asked)
     check("live/link-sorts-the-material", "guides/pr.md" in agent[summary] and "300 lines" in agent[summary]
           and "wiki.acme.invalid" not in runs["link"]["page"], agent[summary])
-    now = hashlib.sha256((PLUGIN / "skills/doctor/setup.md").read_bytes()).hexdigest()[:12]
+    now = file_id(PLUGIN / "skills/doctor/setup.md")
     for n, live in runs.items():
         if live["setup_md"] != now:
             print("NOTE  live-%s.json was recorded on an older setup.md" % n)
@@ -570,9 +569,9 @@ def test_live_setup_runs():
     bad = json.loads(json.dumps(runs["none"]))
     bad["talk"].insert(4, ["agent", "Which review guidelines apply?"])
     bad.update(repo_changes="?? x", global_settings_written=True, page=bad["page"].replace("- Extra passes: none.\n", ""))
-    check("live/a-questionnaire-does-not-hold", score_setup(bad, {}, "plans only")[0] == [
+    check("live/a-questionnaire-does-not-hold", score_setup(bad, {}, ["keep: plans"])[0] == [
         "nothing but trouble is asked before the summary", "the repo is untouched", "no safety rule without a yes", "docs as asked",
-        "ten covered"], score_setup(bad, {}, "plans only")[0])
+        "ten covered"], score_setup(bad, {}, ["keep: plans"])[0])
 
 
 def test_no_ui_is_a_fact_about_the_repo():
@@ -583,14 +582,18 @@ def test_no_ui_is_a_fact_about_the_repo():
             return next(ln for ln in draft.splitlines() if ln.startswith("- Design"))
     check("no-ui/plain-code", "not applicable in github.com/acme/app" in design({"lib/a.py": "x\n", "Makefile": "x\n", ".gitignore": "x\n"}))
     for name in ("web/App.tsx", "index.html", "ios/View.swift", "app/Main.kt", "public/app.js", "odd.zzz"):
-        check("no-ui/not-claimed-with-%s" % name, "not applicable" not in design({name: "x\n"}), design({name: "x\n"}))
+        got = design({name: "x\n"})
+        check("no-ui/not-claimed-with-%s" % name, "not applicable" not in got, got)
     with World() as w:                             # an owner-wide page, read again from a repo that has UI
         (w.base / "flow-docs").mkdir()
         draft = w.profile("draft").stdout
         commit(w.repo, {"App.tsx": "x\n"}, "ui")
-        line = next(ln for ln in draft.splitlines() if ln.startswith("- Design"))
-        rc, rows, out = w.check_page(draft, {"quotes": {"design": line}})
-        check("no-ui/the-page-still-holds-in-a-ui-repo", rc == 0 and "In other repos, follow the patterns" in rows["design"][1], out)
+        rc, rows, out = w.check_page(draft, {})
+        check("no-ui/the-page-still-holds-in-a-ui-repo", rc == 0 and "In other repos, follow the patterns" in rows["design"][1]
+              and "(flow's default)" in rows["design"][1], out)
+        w.git("rm", "-q", "App.tsx")               # and the other way round
+        ui = draft.replace(rows["design"][1].split('"')[1], "Design reference: none. Follow the patterns already in the code.")
+        check("no-ui/a-ui-repo's-page-still-holds-here", w.check_page(ui, {})[0] == 0 and "not applicable" not in ui, w.check_page(ui, {})[2])
     with World() as w:                             # nothing tracked: flow can't tell
         w.git("rm", "-q", "--cached", "app.py")
         check("no-ui/an-empty-repo-is-not-a-fact", "not applicable" not in w.profile("draft").stdout, w.profile("draft").stdout)
