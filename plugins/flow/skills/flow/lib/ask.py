@@ -61,10 +61,12 @@ ASK_MAX, NOTE_MAX, NOTES = 330, 140, 3      # five or six lines at phone width, 
 PHONE, DESKTOP = (1170, 2532), (2560, 1800)     # 3x a phone, 2x a desktop: good enough to present later
 STATES = ("waiting on you", "in merge queue", "can't tell", "quiet", "running", "merged")    # the order they are shown in
 TIMED = tuple(s for s in STATES if s != "can't tell")
-ROWS = 20       # what one phone screen holds
-ITEM_MAX = 200  # one line of the standing list
+ROWS, WIDE = 28, 44     # what one phone screen holds: lines, and characters in each
+ITEM_MAX = 200          # one item of the standing list, and in a digest, where every item is one of many
+DIGEST_MAX = 80
 # A tag that would hide or fold what comes after it. A backslash before the `<` already makes it plain text.
 HIDES = re.compile(r"(?<!\\)((?:\\\\)*)<(?=!--|/?(?:details|summary)\b)", re.I)
+TAG = re.compile(r"((?<!\\)(?:\\\\)*)\\?<(?=[a-z/!?])", re.I)
 LINK = re.compile(r"!?\[[^\]]*\]\([^)\s]*\)|https?://\S+")
 
 
@@ -77,8 +79,9 @@ class CantAsk(Exception):
 
 
 def harmless(s):
-    """Text somebody else wrote, with any tag that would hide what follows it shown as text."""
-    return HIDES.sub(r"\1&lt;", s)
+    """Text somebody else wrote, with every tag in it shown as text. Inside an open `<div>` a backslash protects nothing, so
+    a tag that only looks harmless could let the next one hide what follows."""
+    return TAG.sub(r"\1&lt;", s)
 
 
 def one_line(s):
@@ -339,7 +342,7 @@ def scratch(name):
 def waits(name, record):
     """What one record is waiting on people for: [(who, what, is it the `Next` line)]. A line that may be a wait but can't
     be read is kept."""
-    out = []
+    out, name = [], harmless(one_line(str(name))).replace("`", "'")
     for line in re.split(r"^## ", record, maxsplit=1, flags=re.M)[0].splitlines():
         m = re.match(r"(?:(Next):\s*waiting for|Waiting:)\s+([^:]{1,60}):\s*(\S.*)", line, re.I)
         if m:
@@ -376,13 +379,16 @@ def same(a, b):
     return bool(a and b) and (a.startswith(b) or b.startswith(a))
 
 
-def list_lines(args, asked="", asked_next=False):
+def list_lines(args, asked="", asked_next=False, also=(), most=ITEM_MAX):
     """(the standing list and what left it since the last message sent from here, a call that remembers it as sent).
 
-    `asked` is the question the message already asks, and `asked_next` says it is this branch's own `Next` line."""
+    `asked` is the question the message already asks, and `asked_next` says it is this branch's own `Next` line. `also` is
+    what else is open and written down nowhere the person can see."""
     own, others, why = standing(args)
+    also = [f"- {clip(t, most)}" for t in also]
     if why:
-        return [f"{LIST}:** not checked, because {why}."], lambda: None
+        return ([f"{LIST}**", *also, f"- anything else: not checked, because {why}"] if also else
+                [f"{LIST}:** not checked, because {why}."]), lambda: None
     items = own + others
     memo = scratch("waiting.json")
     # Another branch, or other records, is another list. Comparing them would call open items gone.
@@ -394,11 +400,11 @@ def list_lines(args, asked="", asked_next=False):
     before = before if isinstance(before, dict) else {}
     was = before.get(scope) if isinstance(before.get(scope), list) else []
     now = [what for _, what, _ in items]
-    gone = [clip(w, ITEM_MAX) for w in was if isinstance(w, str) and w not in now]
+    gone = [clip(w, most) for w in was if isinstance(w, str) and w not in now]
     rest = [w for n, w in enumerate(items) if not (asked and same(asked, w[1]) or asked_next and n < len(own) and w[2])]
     names = {who for who, _, _ in items if who}
-    if rest:
-        out = [f"{LIST}**"] + [f"- {who}: {what}" if len(names) > 1 and who else f"- {what}" for who, what, _ in rest]
+    if rest or also:
+        out = [f"{LIST}**", *also] + [f"- {who}: {clip(what, most)}" if len(names) > 1 and who else f"- {clip(what, most)}" for who, what, _ in rest]
     else:
         out = [f"{LIST}:** {'only the question above' if asked else 'nothing'}."]
     return (out + ([f"Off the list: {'; '.join(gone)}."] if gone else []),
@@ -407,7 +413,7 @@ def list_lines(args, asked="", asked_next=False):
 
 # ---------------------------------------------------------------------------------------- the messages
 
-def message(a, args, asked_next=False):
+def message(a, args, asked_next=False, also=()):
     if not isinstance(a, dict):
         raise Bad("the input must be a JSON object")
     asking = "say" not in a
@@ -426,7 +432,7 @@ def message(a, args, asked_next=False):
         parts.append([f"- {text(n, 'notes', NOTE_MAX)}" for n in notes])
     if a.get("more"):
         parts.append([f"[Details]({https(a['more'], 'more')})"])
-    waiting, remember = list_lines(args, a["ask"] if asking else "", asked_next)
+    waiting, remember = list_lines(args, a["ask"] if asking else "", asked_next, also)
     out = "\n\n".join("\n".join(p) for p in parts + [waiting])
     bad = problems(out)
     if bad:
@@ -465,11 +471,11 @@ def digest(d, args, now=None):
     count = lambda s: sum(1 for i in items if i["state"] == s)  # noqa: E731
     head = " · ".join(f"{count(s)} {s}" for s in STATES if count(s))
     head = f"**{head}**" if head else "**Nothing is in flight.**" if not gaps else "**I couldn't see what is in flight.**"
-    waiting, remember = list_lines(args)
+    waiting, remember = list_lines(args, most=DIGEST_MAX)
     whole = lambda: "\n\n".join("\n".join(p) for p in (  # noqa: E731
         [head], [r for _, r in rows], [f"Couldn't check: {g}" for g in gaps], waiting) if p)
     for calm in ("merged", "running"):      # only what needs nobody is folded into a count, and only when it has to be
-        if len(whole().splitlines()) > ROWS and count(calm) > 1:
+        if sum(-(-len(shown(ln)) // WIDE) or 1 for ln in whole().splitlines()) > ROWS and count(calm) > 1:
             rows = [r for r in rows if r[0] != calm] + [(calm, f"- {count(calm)} {calm}")]
     out = whole()
     remember()

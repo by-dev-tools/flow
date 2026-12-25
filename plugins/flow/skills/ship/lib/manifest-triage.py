@@ -778,8 +778,9 @@ def classify(entries: list[dict[str, Any]], state: dict[str, Any]) -> dict[str, 
 
         # Invariant 6: exact fingerprint match only.
         waived = fp in waived_fps
-        # Invariant 3: a CHECK_ONLY kind's waiver is recorded, never subtracted.
-        subtracted = waived and kind not in CHECK_ONLY
+        # Invariant 3: a CHECK_ONLY kind's waiver is recorded, never subtracted. Neither is one for an item that
+        # needs an action outside this session: nobody is ever offered "ship" for a leaked key.
+        subtracted = waived and kind not in CHECK_ONLY and cls != "blocked"
 
         out.append(
             {

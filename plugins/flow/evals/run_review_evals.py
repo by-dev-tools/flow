@@ -394,6 +394,17 @@ def carrying():
         job = (r.box / "correctness.job.md").read_text()
         check("and-only-on-what-changed", f"git --literal-pathspecs diff {first[:12]}" in job and "`src/app.py`" in job and "`ui/page.css`" not in job, job)
         check("old-code-is-not-clean", r.verdict()["correctness"] == ("unknown", "the code changed after it ran"), r.out)
+
+        def unread(change=None):
+            """What the verdict files for a lens nobody ran. An answer to it counts only for that exact text."""
+            if change:
+                commit(r.at, change, "next")
+            r.verdict("--list", str(r.dir / "open.md"))
+            return next(ln for ln in (r.dir / "open.md").read_text(encoding="utf-8").splitlines() if "The correctness check" in ln)
+        was = unread()
+        check("a-docs-commit-keeps-an-answer", unread({"dev-docs/history/y.md": "note\n"}) == was, was)
+        check("new-code-needs-a-new-one", unread({PY: "a = 4\n"}) != was, was)
+        check("and-the-same-code-again-doesn't", unread({PY: "a = 3\n"}) == was, was)
         r.report("correctness", "result: clean\nread: src/app.py\n", start=first[:12])
         check("a-second-read-stands-on-the-first", r.verdict()["correctness"][0] == "pass", r.out)
         old = next(r.box.glob("correctness.base-*.md"))

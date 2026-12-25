@@ -142,7 +142,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/skills/review/lib/review.py" verdict ${RECORD:+--
 [ "$RC" -eq 0 ] || echo "⚠️ [ship-spike] the review is not clean (exit $RC). Stop here and ask before going on." >&2
 ```
 
-**A spike has no draft manifest to carry what is open, so anything but exit 0 stops here.** Fix what one fix settles and run the stage again. For the rest, a lens with no result and a build this machine has no tools to run included, tell the person what is open and let them choose: settle it and run again, or record it as part of the spike's finding. Put their choice in the history entry in their words. Never decide it for them, and never go on without saying so.
+**A spike has no draft manifest to carry what is open, so anything but exit 0 stops here.** Fix what one fix settles and run the stage again. For the rest, a lens with no result and a build this machine has no tools to run included, ask with `ask.py render` (`/flow:flow` § 6), the most pressing one first: settle it and run again, or record it as part of the spike's finding. Put their choice in the history entry in their words. Never decide it for them, and never go on without saying so.
 
 **A secret never leaves this machine.** The build is committed by now, so a later commit that deletes the line still pushes it. If any lens reports one, run the verdict first: that makes the stage remember it. Then take it out of every commit that isn't pushed yet, and run the review again on what is left. The question stays open until the person says the real key was replaced. If you can't take it out, stop and ask instead of pushing.
 
@@ -417,9 +417,9 @@ fi
 - **`ci-failing`** — GitHub itself would block this merge, so **convert the PR to a draft**
   (`gh pr edit`/`convertPullRequestToDraft` per the gh-resilience fallback above) and name the failing
   check in the hand-off. This is the one state where a non-draft spike PR would be actively misleading.
-- **`ci-pending` / `ci-unknown`** — **report it, do not draft.** Use spike mode's existing
-  halt-and-ask shape (Step 2): tell the user plainly that the checks have not been observed
-  green and let them decide. Never describe either state as passing, and never say "ready".
+- **`ci-pending` / `ci-unknown`** — **do not draft, and don't stop here.** Pass the state to §8 as
+  `--ci`: the hand-off says so in one line, under the spike's own question. Never describe either
+  state as passing, and never say "ready".
 
 Why not full symmetry with `/flow:ship`? Drafting on pending would make draft-gating part of spike mode,
 which is a larger change to spike semantics than reading CI status needs — and spike PRs already have a

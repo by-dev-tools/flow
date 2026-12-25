@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -742,6 +743,11 @@ def combine(state: dict) -> dict:
 # --------------------------------------------------------------- escalation
 
 
+def _for_record(line: str) -> str:
+    """A fix can hold a fenced command or a heading, and a record refuses both. A backslash makes each plain text."""
+    return re.sub(r"^((?:[\s>]|[-*+]\s|\d+[.)]\s)*)(?=#{1,6}\s|```|~~~|(?:-+|=+)\s*$)", r"\1\\", line)
+
+
 def render_decisions(decisions: list, blockers: list | None = None) -> str:
     """The human-facing output when the gate is RED: what must clear first, then each decision as an ask.
 
@@ -767,7 +773,7 @@ def render_decisions(decisions: list, blockers: list | None = None) -> str:
         if d.get("provenance"):
             out.append("   - " + ASK.harmless(_scrub(d["provenance"])))
         out.append("")
-    return "\n".join(out).rstrip() + "\n" if out else ""
+    return "\n".join(map(_for_record, "\n".join(out).rstrip().split("\n"))) + "\n" if out else ""
 
 
 # An ask may be ASK_MAX characters. What the fixed words leave is shared by the finding, the fix and the reason.

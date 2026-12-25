@@ -196,6 +196,8 @@ def test_flows_own_messages():
         check(stopped(session().stop("**Keep the old format?** I recommend keeping it (high), because people use it. Reply \"yes\" to accept.\n\n" + end)),
               f"a real question above the list is a wait ({name})")
     check(stopped(session().stop("Here is where it stands.\n\n" + ends["other work"] + "\n\nWhich one first?")), "a question after the list still counts")
+    check(stopped(session().stop("Here is where it stands.\n\n**Waiting on you**\n- approve\n\n- Revert the parser change, or push the fix?")),
+          "so does one written as a bullet after a blank line")
     check(stopped(session().stop(merge + " Reply A or B.")), "asking for a choice on the same line is still a wait")
 
 

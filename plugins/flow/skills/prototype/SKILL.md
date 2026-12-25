@@ -195,6 +195,12 @@ Save it next to the feature record, in a folder with the record's name (`skills/
 python3 "${CLAUDE_PLUGIN_ROOT:-plugins/flow}/skills/flow/lib/ask.py" render .flow/ask.json
 ```
 
+**When nothing here can take a screenshot,** or the prototype won't render in one, leave `picture` out and say so in the first note, with where to look instead. Never send the ask with neither:
+
+```json
+{"notes": ["I couldn't take a picture on this machine. Open <a link, or the full path of prototype.html> to see it."]}
+```
+
 Send what it prints as it is. A cost you found in step 6 must be in `notes`; if there are more than three, name the costliest and say how many are left. Put the ask in the record's `Next` line too, and push.
 
 **If they are at this machine**, add one line: they can open `prototype.presented.html`, click an element to pin a comment, press **"Copy all"** and paste it back. Quote that label exactly.

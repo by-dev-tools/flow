@@ -60,7 +60,8 @@ WAIT = (
 
 
 # Every message ends with what waits on the person across all their work, so it says nothing about this session.
-STANDING_LIST = r"^\*\*waiting on you\*\*[ \t]*\n(?:[ \t]*(?:- .*)?(?:\n|\Z))*|^off the list: .*"
+# It stops at a blank line, because what comes after one is about this session again.
+STANDING_LIST = r"^\*\*waiting on you\*\*[ \t]*\n(?:[ \t]*- .*(?:\n|\Z))*|^off the list: .*"
 
 
 def waiting(message):

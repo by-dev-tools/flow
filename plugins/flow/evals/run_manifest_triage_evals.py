@@ -527,6 +527,15 @@ def test_toolchain_kind(td: str) -> None:
     flow's non-forgeable manifest path instead of a hand-written PR-body note.
     """
     print("\n[toolchain] the kind that means 'not on this machine'")
+    # A PR body anybody can edit may carry an answer nobody was offered: a leaked key can't be waved through there.
+    st = fresh_state(td, branch="leaked")
+    leak = body(line("security", "a live key", "secret rotation"), line("coverage", "no criterion", "declare + fence"))
+    for kind, finding in (("security", "a live key"), ("coverage", "no criterion")):
+        run(["waive", "--branch", "leaked", "--kind", kind, "--finding-file", txt(finding), "--path", str(st)])
+    r = classify(leak, st, branch="leaked")
+    expect("a waived leaked key stays open, and an item that can be waived doesn't",
+           ([e["kind"] for e in r["residual"]], r["verdict"]), (["security"], "BLOCKED"))
+
     st = fresh_state(td, branch="toolchainbranch")
     b = body(line("toolchain", "verify-build could not run: no Apple toolchain here", "re-run"))
 
@@ -1053,7 +1062,7 @@ def test_producer_lines() -> None:
     judged = [(lens, "fail", "e", bug) for lens in review.LENSES] + [("a profile lens", "fail", "e", bug)] + [
         ("behavior", "unknown", review.toolchain.SKIP_REASON_PREFIX + " it", []),
         ("behavior", "fail", "e", [("QUESTION", "the plan", 'Declared criterion (too vague): "it works" needs: declare + fence')])]
-    kinds_seen |= {k for k, _, _, _ in review.entries(judged)}
+    kinds_seen |= {k for k, _, _, _ in review.entries(None, judged)}
     expect_true("ship runs that command, and stops when it cannot answer",
                 src.count('review/lib/review.py" verdict ${RECORD:+--record "$RECORD"} --manifest "$MANIFEST"; RC=$?') == 2
                 and src.count("the review could not say what is open (exit $RC). Not a pass; stopping.") == 2, "Steps 2.3 and 7a.5")

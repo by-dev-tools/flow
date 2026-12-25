@@ -37,6 +37,7 @@ places that ask still differed: each had its own prose copy.
 | A visible change needs something to look at | a walkthrough and a visual-history entry | a decision-size picture beside the record, or the page link under a profile. Missing, it is a draft |
 | Finding text can't break the page | escaped in two places | still `md_safe.py`, one definition |
 | A waiver isn't lost between machines | read back from the PR body | the same section, now inside the fold, and tested there |
+| "Ship it as it is" answers one version of the code | answers never reached the PR body's own verdict | an unread check names the code it hasn't read, so new code needs a new answer. A leaked key can't be answered that way at all, even from an edited PR body |
 | A picture link opens for the reader | an image only when the repo is confirmed public | the same rule. A link that works only on this machine is refused |
 
 ### Design decisions
@@ -69,6 +70,9 @@ places that ask still differed: each had its own prose copy.
 
 - A rule that lives in prose at seven sites is seven rules. Writing the shape down once, on the loop page, didn't stop the sites
   differing; a script that refuses a bad ask can.
+- Letting an answer count is as risky as refusing it. The first review found that "ship" led nowhere. The fix matched answers by
+  text, and text that never changes ("it never ran") went on answering for code written later. The second review caught that.
+  An answer has to say what it was an answer to.
 - Measure the page someone will read, not the text. The body was short and still started two thirds of the way down a phone.
 
 ### Follow-ups
@@ -76,6 +80,8 @@ places that ask still differed: each had its own prose copy.
 - Delete `/flow:handoff`, and shrink `pr-coherence.py` and `render-test-plan.py`. The approved inventory lists them under this
   phase, and the brief for it didn't, so they were left alone. Surfaces when: `plugins/flow/skills/handoff/`,
   `plugins/flow/skills/ship/lib/pr-coherence.py`, `plugins/flow/skills/ship/lib/render-test-plan.py`
+- When a profile keeps docs in a folder, a merged feature stays on the "Waiting on you" list, because nothing clears its `Next`
+  line. `/flow:retro` should do that when it closes a feature out. Surfaces when: `plugins/flow/skills/retro/`
 - `skills/doctor/SKILL.md` still names the deleted `visualHistoryPath` in its list of settings it doesn't check. Another open
   branch owns that file. Surfaces when: `plugins/flow/skills/doctor/SKILL.md`
 - The roadmap still has notes about the deleted scripts inside larger items (D7, V3b). They can go when it is next cleaned up.

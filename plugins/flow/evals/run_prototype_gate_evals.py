@@ -1317,6 +1317,30 @@ def test_dogfood_run_matches_engine():
               "the committed observation and the live engine must not have drifted apart")
 
 
+def test_the_approval_ask_has_something_to_look_at():
+    """The page's own two examples, filled in and rendered: one with a picture, one that says there is none and where to look."""
+    from eval_utils import Asker, commit, git, png, rest_from
+    ask_py = REPO / "skills/flow/lib/ask.py"
+    page = rest_from(SKILL.read_text(encoding="utf-8"), "## 8. Present")
+    blocks = [json.loads(b) for b in re.findall(r"```json\n(.*?)\n```", page.split("## 9. ")[0], re.S)]
+    check("ask-has-both-forms", len(blocks) == 2 and "picture" in blocks[0] and "picture" not in blocks[1], blocks)
+    with tempfile.TemporaryDirectory() as t:
+        w = Asker(t)
+        pic = png(w.at / "dev-docs/plan/feat-a/look.png", 1170, 2532)
+        commit(w.at, {}, "picture")
+        w.push()
+        link = f"{Asker.REPO}/blob/{git(w.at, 'rev-parse', 'HEAD')}/dev-docs/plan/feat-a/look.png"
+        fill = {**blocks[0], "ask": "Build this export screen?", "confidence": "high", "because": "it reads well", "notes": []}
+        del fill["more"]
+        shown = {**fill, "picture": {"file": str(pic), "shows": "the export screen"}}
+        rc, out, err = w.run(ask_py, "render", data=shown)
+        check("ask-with-a-picture", rc == 0 and "![the export screen](" in out and link in out, (out, err))
+        notes = [re.sub(r"<a link[^>]*>", "/work/prototype.html", n) for n in blocks[1]["notes"]]
+        rc, out, err = w.run(ask_py, "render", data={k: v for k, v in {**fill, "notes": notes}.items() if k != "picture"})
+        check("ask-without-one-says-so-and-where", rc == 0 and "![" not in out and "couldn't take a picture" in out
+              and "Open /work/prototype.html" in out, (out, err))
+
+
 def test_served_html_declares_utf8():
     """Measured on an iPhone: a page served without a charset falls back to Latin-1 there, and every check mark garbles."""
     report = (REPO / "skills/verify-build/lib/render-report.py").read_text(encoding="utf-8")

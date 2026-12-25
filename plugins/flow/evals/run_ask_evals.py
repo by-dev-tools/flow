@@ -65,7 +65,9 @@ def the_shape(w):
           and out.startswith("[w:x] DONE\n") and "- Old files still open." in out, (out, err))
     # Text can come from a finding that quotes a page's HTML. It is shown, and it hides nothing.
     rc, out, err = w.run(ASK_PY, "render", data={**ONE, "because": "x <!-- y", "notes": ["<details>more", r"a \\<summary> and \<!-- z"]})
-    check("a-tag-is-shown-as-text", rc == 0 and "x &lt;!-- y" in out and "- &lt;details>more" in out and r"a \\&lt;summary> and \<!-- z" in out, (out, err))
+    check("a-tag-is-shown-as-text", rc == 0 and "x &lt;!-- y" in out and "- &lt;details>more" in out and r"a \\&lt;summary> and &lt;!-- z" in out, (out, err))
+    # Inside an open <div>, a backslash is only a backslash.
+    check("no-tag-is-left-to-open-a-block", ASK.harmless(r"<div>\<!-- x </p> <?php a < b") == "&lt;div>&lt;!-- x &lt;/p> &lt;?php a < b", ASK.harmless(r"<div>\<!-- x"))
     check("check-refuses-a-tag-that-hides", w.run(ASK_PY, "check", text=WANT + "\n\n<!-- x\n\n**Waiting on you:** nothing.")[0] == 1)
     check("an-escaped-underscore-counts-once", len(ASK.shown(r"\_" * 10)) == 10, ASK.shown(r"\_" * 10))
     for name, bad in (("without-the-list", WANT), ("with-the-list-in-the-middle", WANT + "\n\n**Waiting on you:** nothing.\n\nBye"),
@@ -83,6 +85,11 @@ SITES = ("ship", "ship-spike", "gate", "orchestrate", "spawn", "prototype", "aut
 OTHER = re.compile(r"\bI recommend\b|^\W*(?:my )?confidence\W*:|\bneeds you\W*:|\bshould (?:I|we)\b.*\?\W*$", re.I)
 
 
+# Prose that sends an agent off to ask in words of its own, however many scripts the rest of the page calls.
+BY_HAND = re.compile(r"\b(?:let|leave|have) (?:them|the (?:person|user|human)) (?:decide|choose|pick)\b"
+                     r"|\b(?:tell|ask) (?:them|the (?:person|user|human))\b[^.]{0,160}\b(?:decide|choose|pick)\b", re.I)
+
+
 def drift(page, asks=True):
     """What a skill page says about asking that `ask.py` wouldn't."""
     out = [] if not asks or any(e in page for e in EMITTERS) else ["it asks and calls no script that writes the shape"]
@@ -90,6 +97,10 @@ def drift(page, asks=True):
         line = re.sub(r"^\s*(?:>\s*)?(?:- )?(?:\d+\.\s+)?", "", line).rstrip()
         if OTHER.search(line):
             out += ASK.line_problems(line)
+    for part in re.split(r"\n\s*\n|\n(?=\s*(?:[-*]|\d+\.) )", page):
+        part = " ".join(part.split())
+        if BY_HAND.search(part) and not any(e in part for e in ("ask.py", "pr-body.py", "§ 6", "section 6")):
+            out.append(f"it asks in its own words: {part[:120]}")
     return out
 
 
@@ -104,7 +115,9 @@ def sites():
     check("a-page-that-keeps-it", drift(good) == [], drift(good))
     for name, bad in (("no-script", "Ask them.\n"), ("no-confidence", good + "I recommend merging, because it works.\n"),
                       ("split-over-lines", good + "**Recommendation:** merge it\n**Confidence:** high\n"),
-                      ("the-old-digest", good + "**Needs you:** approve the plan\n"), ("a-bare-question", good + "Should we merge this?\n")):
+                      ("the-old-digest", good + "**Needs you:** approve the plan\n"), ("a-bare-question", good + "Should we merge this?\n"),
+                      ("a-second-ask-in-its-own-words", good + "\nTell the user plainly that the checks\nhave not passed and let them decide.\n"),
+                      ("a-choice-handed-over", good + "\n- Ask the person which of the two to keep, or to choose neither.\n")):
         check(f"planted-drift-is-caught-{name}", drift(bad), bad)
 
 
@@ -155,7 +168,10 @@ def standing(tmp):
     w = Asker(tmp + "/two", f"waiting for Sam: {plan}. {PICTURE}", "Waiting: Sam: renew the test key\n")
     branches(w, search=("waiting for Sam: pick a logo", ""), quiet=("building", ""))
     first = w.run(ASK_PY, "digest", "--all", data={"items": []})[1]
-    for name, item in (("own", f"- {plan}. {PICTURE}"), ("extra", "- renew the test key"),
+    check("the-whole-item-is-in-every-other-message", f"- {plan}. {PICTURE}" in w.run(ASK_PY, "waiting", "--all")[1])
+    check("a-digest-cuts-an-item-and-keeps-its-link", re.search(r"^- approve the plan for the importer.*… " + re.escape(PICTURE) + "$", first, re.M)
+          and all(len(ASK.shown(ln)) <= ASK.DIGEST_MAX + 2 for ln in first.splitlines()), first)
+    for name, item in (("extra", "- renew the test key"),
                        ("other-branch", "- pick a logo")):
         check(f"list-has-{name}", item in first, first)
     check("a-branch-that-waits-for-nobody-is-left-out", "building" not in first, first)
@@ -204,6 +220,10 @@ def standing(tmp):
     none = Asker(tmp + "/none", home=True)
     commit(none.at, {"dev-docs/plan/feat-a.md": None}, "no record")
     check("no-record-is-not-nothing", "not checked, because" in none.run(ASK_PY, "waiting")[1], none.run(ASK_PY, "waiting"))
+    git(none.at, "checkout", "-qb", "a<b>`c")
+    w2 = none.run(ASK_PY, "waiting")[1]
+    check("no-record-on-an-odd-branch-either", "not checked" in w2, w2)
+    check("a-branch's-name-is-shown-as-text", "check `a&lt;b>'c`" in ASK.waits("a<b>`c", "Next: the person decides\n")[0][1])
     page = Asker(tmp + "/page", home=False, profile="https://notion.example/acme")
     got = page.run(ASK_PY, "render", data=ONE)
     check("records-on-a-page-must-be-passed", got[0] == 2 and got[1] == "" and "--records" in got[2], got)
@@ -327,12 +347,17 @@ def digest(w):
     out = w.run(ASK_PY, "digest", data={"items": [{"name": "x", "state": "merged", "since": back(minutes=5, seconds=5)}]})[1]
     check("merged-says-when", "- x · merged 5 min ago" in out, out)
     busy = lambda n: [{"name": f"feature number {i}", "state": "running", "since": back(hours=3)} for i in range(n)]  # noqa: E731
-    for n in (12, 19):      # the count and the standing list take lines too
+    tall = lambda out: sum(max(1, -(-len(ASK.shown(ln)) // ASK.WIDE)) for ln in out.splitlines())  # noqa: E731
+    for n in (12, 26):      # the count and the standing list take lines too
         out = w.run(ASK_PY, "digest", data={"items": busy(n)})[1]
-        check(f"{n}-running-fit-one-screen", len(out.splitlines()) <= ASK.ROWS and ("feature number 3" in out) == (n == 12), out)
+        check(f"{n}-running-fit-one-screen", tall(out) <= ASK.ROWS and ("feature number 3" in out) == (n == 12), out)
+    o = Asker(str(w.base / "waits"), "building", "".join(f"Waiting: Sam: {i} is waiting for {'a long decision ' * 12}\n" for i in range(8)))
+    out = o.run(ASK_PY, "digest", data={"items": [{"name": f"q{i}", "state": "quiet", "since": back(hours=5)} for i in range(4)] + busy(6)})[1]
+    check("long-waits-count-by-the-lines-they-take", tall(out) <= ASK.ROWS and out.count("- q") == 4 and "- 6 running" in out
+          and len([ln for ln in out.splitlines() if " is waiting for " in ln]) == 8, (tall(out), out))
     many = busy(40) + items
     out = w.run(ASK_PY, "digest", data={"items": many})[1]
-    check("digest-fits-one-screen", len(out.splitlines()) <= ASK.ROWS and "- 41 running" in out and "- export · waiting on you" in out
+    check("digest-fits-one-screen", tall(out) <= ASK.ROWS and "- 41 running" in out and "- export · waiting on you" in out
           and all(len(ASK.shown(ln)) <= 90 for ln in out.splitlines()), out)
     check("digest-empty", "**Nothing is in flight.**" in w.run(ASK_PY, "digest", data={"items": []})[1])
     blind = w.run(ASK_PY, "digest", data={"items": [], "gaps": ["the backend"]})[1]

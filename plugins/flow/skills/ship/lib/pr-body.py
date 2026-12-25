@@ -58,6 +58,7 @@ CI = {  # state: (words for the verdict line, what is open when nothing else say
     "ci-failing": ("CI failing", "A GitHub check is failing"),
     "ci-unknown": ("CI not confirmed", "Nobody could confirm that GitHub's checks pass"),
 }
+LEAD = "## What you need to decide"
 OWNED = re.compile(r"^#{1,6}\s+(What you need to decide|Test plan|Waived at ship|Flow run)\b", re.M | re.I)
 SAFE = re.compile(r"\b(?:safe|ready|fine|ok|okay|good)\s+to\s+(?:merge|ship|land)\b", re.I)
 FOLD = re.compile(r"<(?=/?(?:details|summary)\b)", re.I)
@@ -80,6 +81,7 @@ class Facts:
             ASK.https(args.pr, "--pr")
         self.pr, self.ci = args.pr, args.ci
         old = Path(args.pr_body).read_text(encoding="utf-8") if args.pr_body else None
+        self.listed = bool(old) and LEAD in old     # a profile can keep flow's part out of the PR
         state = TRIAGE.load_state(branch, None, old)
         # The list of open items is ship's. On a spike, whatever is in it was left by an earlier ship of this branch.
         self.triage = TRIAGE.classify([] if spike else TRIAGE._load_entries(TRIAGE._default_manifest_path(branch)), state)
@@ -109,12 +111,20 @@ class Facts:
                                         f"{waived} waived by you" if waived else "", CI[self.ci][0], scope]))
 
 
+def refuse_safe(name, value):
+    """Raises Bad when text the agent wrote says it is safe to merge, however it is wrapped."""
+    if isinstance(value, (list, dict)):
+        for v in value.values() if isinstance(value, dict) else value:
+            refuse_safe(name, v)
+    elif SAFE.search(ASK.one_line(str(value or "").replace("*", ""))):
+        raise Bad(f"`{name}` says it is safe or ready to merge. Only this script says that, from what triage, the review and "
+                  "the checks found")
+
+
 def own_ask(a):
     """The choice the agent says is theirs besides the merge, or None."""
-    for k in ("ask", "recommend", "because", "answer", "notes", "what", "picture"):
-        if SAFE.search(json.dumps(a.get(k), ensure_ascii=False)):
-            raise Bad(f"`{k}` says it is safe or ready to merge. Only this script says that, from what triage, the review and "
-                      "the checks found")
+    for k in ("ask", "recommend", "because", "answer", "notes", "what", "picture", "skipped", "verify"):
+        refuse_safe(k, a.get(k))
     return {k: a[k] for k in ("ask", "recommend", "confidence", "because", "answer") if k in a} if "ask" in a else None
 
 
@@ -168,8 +178,9 @@ def picture(a):
         return f"The picture ({TRIAGE.md_safe.inline(shows)}) is in chat. {ASK.LOCAL_ONLY}"
     if visibility(link) != "public":
         return f"[Picture: {TRIAGE.md_safe.inline(shows)}]({link})"
+    alt = html.escape(shows.replace("&lt;", "<"))
     raw = re.sub(r"^https://github\.com/([^/]+/[^/]+)/blob/", r"https://raw.githubusercontent.com/\1/", link)
-    return f'<a href="{html.escape(link)}"><img src="{html.escape(raw)}" alt="{html.escape(shows)}" height="160"></a>'
+    return f'<a href="{html.escape(link)}"><img src="{html.escape(raw)}" alt="{alt}" height="160"></a>'
 
 
 def checked_picture(p):
@@ -188,6 +199,7 @@ def detail(a):
     body = Path(ASK.text(a.get("detail"), "detail")).read_text(encoding="utf-8").strip()
     if not re.search(r"^## Summary\b", body, re.M):
         raise Bad("`detail` needs a `## Summary`")
+    refuse_safe("detail", re.sub(r'"[^"\n]*"|“[^”\n]*”|`[^`\n]*`', "", body))      # quoting the words isn't saying them
     if OWNED.search(body):
         raise Bad(f"this script writes the `{OWNED.search(body).group().lstrip('# ')}` section. Take it out of `detail`")
     if TRIAGE.MANIFEST_HEADING in body or "<!--" in body or len(re.findall(r"^\s*(?:```|~~~)", body, re.M)) % 2:
@@ -212,14 +224,22 @@ def test_plan(a):
 def flow_run(facts):
     """The record's own table of passes, and which copy of flow ran them."""
     parts, _ = RECORD.sections(facts.record.replace("\r\n", "\n").split("\n"), [])
-    rows = RECORD.rows(parts.get("steps", []), [])
+    rows, unread = RECORD.rows(parts.get("steps", []), []), []
+    for ln in parts.get("steps", []):
+        said = []
+        RECORD.rows([ln], said)
+        unread += [f"- {TRIAGE.md_safe.code_span(TRIAGE.md_safe.one_line(ln, 400))}"] if said else []
     cell = lambda t: ASK.harmless(re.sub(r"(?<!\\)\|", r"\\|", t))  # noqa: E731
     table = ["| Step | Pass | Result | Evidence |", "|---|---|---|---|"] + [
         f"| {cell(step)} | {cell(name)} | {cell(result)} | {cell(evidence)} |" for (step, name), (result, _, evidence) in rows.items()]
     ran = run(sys.executable, HERE / "plugin-provenance.py", "report").stdout.strip().splitlines()
     copies = [ln for ln in ran if ln.startswith("|")] or [
         "| Flow version that ran this pipeline | UNKNOWN | ⚠️ the reporter printed nothing, so which flow ran is not known |"]
-    return "\n".join(["## Flow run", ""] + (table if rows else ["No feature record with a step table was found, so its passes aren't shown."])
+    if not rows:
+        table = [] if unread else ["No feature record with a step table was found, so its passes aren't shown."]
+    if unread:
+        table += ["", "These lines of the record's step table can't be read as rows, so here they are as written:", ""] + unread
+    return "\n".join(["## Flow run", ""] + table
                      + ["", "| Which flow ran | Came from | What that means |", "|---|---|---|"] + copies
                      + ["", *[ln for ln in ran if not ln.startswith("|")]]).rstrip()
 
@@ -248,7 +268,7 @@ def body(a, args):
     open_items = "\n".join(ln if ln.startswith("<!--") else ASK.harmless(ln) for ln in TRIAGE.render_manifest(facts.triage).split("\n"))
     inside = [open_items, detail(a), test_plan(a), waived(facts), flow_run(facts), kept]
     folded = FOLD.sub("&lt;", "\n\n".join(filter(None, inside)))
-    return "\n\n".join(filter(None, ["## What you need to decide", *lead, f"<details>\n<summary>{html.escape(facts.verdict(a['scope']))}</summary>",
+    return "\n\n".join(filter(None, [LEAD, *lead, f"<details>\n<summary>{html.escape(facts.verdict(a['scope']))}</summary>",
                                      folded, "</details>", MADE_BY]))
 
 
@@ -258,14 +278,16 @@ def handoff(a, args):
     if not args.pr:
         raise Bad("the message needs the pull request's link: `--pr`")
     one, *rest = decisions(a, facts, chat=True)
+    # What the PR doesn't list has to be named here, or nobody ever sees it.
+    unlisted = [] if spike or facts.listed else [r["ask"] for r in rest]
     if spike:       # the only thing besides its own question is what the checks say, and nothing here should sound like a pass
         notes = [CI[facts.ci][1]] if rest else []
     else:
         notes = ((["The pull request stays a draft until this is settled"] if facts.draft else [])
-                 + ([f"{len(rest)} more after this one, listed in the pull request"] if rest else []))
-    # This branch's `Next` line holds this same question, in whatever words it had when it was pushed.
+                 + ([f"{len(rest)} more after this one, " + ("listed in the pull request" if facts.listed else "in the list below")] if rest else []))
+    # When nothing is open, this branch's `Next` line holds this same question, in whatever words it had when it was pushed.
     return ASK.message({**one, **{k: a[k] for k in ("to", "picture") if a.get(k)}, "notes": notes or a.get("notes") or [],
-                        "more": args.pr}, args, asked_next=True)
+                        "more": args.pr}, args, asked_next=spike or not facts.asks, also=unlisted)
 
 
 def main(argv=None):
