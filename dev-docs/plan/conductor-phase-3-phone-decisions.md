@@ -2,7 +2,7 @@
 
 Branch: conductor/phase-3-phone-decisions
 Deliverable: a PR
-Next: building
+Next: waiting for the orchestrator: Add seven more 'Done means' lines to Phase 3's plan? They are under Open questions
 
 ## Approvals
 
@@ -94,4 +94,12 @@ Added in revision 2, after the first review:
 
 ## Open questions
 
-None.
+The second review found seven behaviors that no "Done means" line covers. Recommended: add all seven lines (high confidence). Lines 1 and 3 need code changes; the other five describe what the build already does, or settle one choice.
+
+1. **Hand-off without a PR list.** When a profile keeps flow out of the PR, the hand-off names every open item, or says where they are listed. It never points to a PR that doesn't list them. *Verify:* `run_pr_body_evals.py`, a profile with two open items, one of them a secret. (Fails today.)
+2. **"Merge anyway".** When nobody could read the change fresh, the ask recommends a second reader and also takes "merge anyway". The reply is quoted in the record, the person merges, and the PR still never says it was reviewed or is safe to merge. *Verify:* `run_pr_body_evals.py`, the `unreviewed` cases. (New choice for the person. The alternative is to drop it, and offer only the second reader.)
+3. **Prototype picture.** The prototype ask carries a picture of `prototype.html`, or says this host couldn't take one and where to open it. *Verify:* `run_prototype_gate_evals.py`, one case each. (The second half is missing today.)
+4. **Who said it is safe.** An unreviewed change is refused "safe to merge". One whose open items were all answered can say it, and the summary line says the person answered, never "Review clean". *Verify:* `run_pr_body_evals.py`.
+5. **Private repos.** In a private repo, or one nobody can confirm is public, the body links the picture instead of showing it. *Verify:* `run_pr_body_evals.py`.
+6. **Too long, or quoting a tag.** An ask too long for a phone, a fourth note or a second ask is refused. A tag quoted in a finding is shown as text, hides nothing, and its answer is still read back. *Verify:* `run_ask_evals.py` and `run_pr_body_evals.py`.
+7. **Planted links.** Nothing is written through a link planted in `.flow`: a linked folder is refused, a linked file is replaced. *Verify:* `run_ask_evals.py`.
