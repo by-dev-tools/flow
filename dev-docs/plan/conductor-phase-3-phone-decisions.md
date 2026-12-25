@@ -2,7 +2,7 @@
 
 Branch: conductor/phase-3-phone-decisions
 Deliverable: a PR
-Next: waiting for Ben: merge https://github.com/by-dev-tools/flow/pull/208 without a second reader?
+Next: waiting for Ben: Merge this without a second reader? [Picture](https://github.com/by-dev-tools/flow/blob/b2757a28a4e33f9f5acae001c71cf5d3ddf1a797/dev-docs/plan/conductor-phase-3-phone-decisions/pr-on-a-phone.png)
 
 ## Approvals
 
