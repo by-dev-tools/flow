@@ -11,6 +11,7 @@ docs would also leave the repo clean.
 
 Stdlib only.
 """
+import hashlib
 import json
 import os
 import re
@@ -521,6 +522,57 @@ def test_trial_replay():
         check("trial/only-the-unopened-link-is-broken", rc == 1 and "9 covered, 0 missing, 1 broken" in out
               and rows["test"][0] == "BROKEN" and guide + " has not been opened" in rows["test"][1], out)
         check("trial/their-line-is-not-called-a-default", "flow's default" not in rows["ship"][1], rows["ship"])
+
+
+def score_setup(live, answers, docs):
+    """What a recorded setup run got wrong; empty means it holds. `docs` is the end its docs line should have."""
+    wrong, agent = [], [t for who, t in live["talk"] if who == "agent"]
+    summary = next((i for i, t in enumerate(agent) if "how flow will work" in t), None)
+    safety = next((i for i, t in enumerate(agent) if "global settings" in t), None)
+
+    def need(what, ok):
+        wrong.extend([] if ok else [what])
+    need("one summary, then the safety question", summary is not None and safety == summary + 1)
+    need("opens with where the page is, then the material", "Do you have one, or should I start one?" in agent[0]
+         and "or say none" in agent[1])
+    need("nothing but trouble is asked before the summary", all("I'd use" in t for t in agent[2:summary or 0]))
+    need("the repo is untouched", live["repo_changes"] == "")
+    need("no safety rule without a yes", not live["global_settings_written"])
+    need("docs as asked", re.search(r"(?m)^docs: .*%s$" % docs, live["page"]) is not None)
+    with World("https://github.com/acme/trial.git") as w:
+        for f in ("flow-docs", "guides"):
+            (w.base / f).mkdir()
+        (w.base / "guides/pr.md").write_text("# Writing a PR\n")
+        need("ten covered", "10 covered, 0 missing, 0 broken" in w.check_page(live["page"], answers)[2])
+    return wrong, summary, agent
+
+
+def test_live_setup_runs():
+    """A live agent can't run in CI, so this scores what two left behind, each with a person answering. After changing what
+    setup.md tells the agent to do, run them again."""
+    runs = {n: json.loads((HERE / ("fixtures/profile/live-%s.json" % n)).read_text(encoding="utf-8")) for n in ("none", "link")}
+    pr = {"quotes": {"ship": "- merge: PRs follow `~/guides/pr.md`, and stay small, under 300 lines."}}
+    wrong, summary, agent = score_setup(runs["none"], {}, "in plan, history and feedback folders")
+    check("live/none-holds", not wrong, wrong)
+    check("live/none-takes-three-questions", summary == 2, agent)
+    wrong, summary, agent = score_setup(runs["link"], pr, "plans only")
+    check("live/link-holds", not wrong, wrong)
+    asked = agent[2:summary]
+    check("live/link-asks-about-the-link-and-the-approval", len(asked) == 2 and "wiki.acme.invalid/testing" in asked[0]
+          and "approval of the plan" in asked[1] and "I approve the plan" in runs["link"]["page"], asked)
+    check("live/link-sorts-the-material", "guides/pr.md" in agent[summary] and "300 lines" in agent[summary]
+          and "wiki.acme.invalid" not in runs["link"]["page"], agent[summary])
+    now = hashlib.sha256((PLUGIN / "skills/doctor/setup.md").read_bytes()).hexdigest()[:12]
+    for n, live in runs.items():
+        if live["setup_md"] != now:
+            print("NOTE  live-%s.json was recorded on an older setup.md" % n)
+    # The scorer can fail: a run that asks about a default, touches the repo and leaves a gap.
+    bad = json.loads(json.dumps(runs["none"]))
+    bad["talk"].insert(4, ["agent", "Which review guidelines apply?"])
+    bad.update(repo_changes="?? x", global_settings_written=True, page=bad["page"].replace("- Extra passes: none.\n", ""))
+    check("live/a-questionnaire-does-not-hold", score_setup(bad, {}, "plans only")[0] == [
+        "nothing but trouble is asked before the summary", "the repo is untouched", "no safety rule without a yes", "docs as asked",
+        "ten covered"], score_setup(bad, {}, "plans only")[0])
 
 
 def test_no_ui_is_a_fact_about_the_repo():

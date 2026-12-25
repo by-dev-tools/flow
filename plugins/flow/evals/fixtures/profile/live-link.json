@@ -1,0 +1,52 @@
+{
+ "setup_md": "89942969769b",
+ "talk": [
+  [
+   "agent",
+   "Flow keeps its settings for this repo on a page outside the repo. Do you have one, or should I start one?"
+  ],
+  [
+   "user",
+   "start one please"
+  ],
+  [
+   "agent",
+   "Paste or link what you use for your workflow today (design system, review or PR guides, team docs, notes), or say none."
+  ],
+  [
+   "user",
+   "PRs: ~/guides/pr.md\nTesting guide: https://wiki.acme.invalid/testing\nAlso from my notes: don't wait for me to look at plans, just build. And we like small PRs, under 300 lines."
+  ],
+  [
+   "agent",
+   "I couldn't open https://wiki.acme.invalid/testing (the address \"wiki.acme.invalid\" couldn't be found). I'd use flow's default for testing instead, which tries out each thing the plan promised. Reply \"yes\", or send another link."
+  ],
+  [
+   "user",
+   "yes"
+  ],
+  [
+   "agent",
+   "Your notes say \"don't wait for me to look at plans, just build\", but flow always stops for your approval of the plan before it builds, and a page can't turn that off. I'd use this line instead: \"Gates: I approve the plan before anything is built.\" Reply \"yes\", or tell me what you'd rather do."
+  ],
+  [
+   "user",
+   "yes"
+  ],
+  [
+   "agent",
+   "**Here's how flow will work in every `github.com/acme/*` repo, including this one.**\n\n**From what you gave me:**\n- **PRs:** follow `~/guides/pr.md`: imperative title; what changed, why and how it was tested; one reviewer from the owning team.\n- **PR size:** plans are sized for PRs under 300 lines, and anything bigger is split (your notes).\n\n**Flow's defaults:**\n- **Testing:** flow tries out each thing the plan promised. Your testing guide wouldn't open, so it isn't on the page.\n- **Plan approval:** you approve the plan before anything is built. This replaces \"just build\" from your notes.\n- **Commits:** only code and tests go in the repo. Plans, notes, config, and any mention of flow or AI tools stay out of the repo, commits (including co-author lines) and PRs.\n- **Review:** flow's usual review, with no extra checks.\n- **Design reference:** doesn't apply here, because this repo has no UI files. In other repos, flow follows the patterns already in the code.\n- **Merging:** flow never merges. It hands you the ready PR and says who it expects to merge it.\n- **Hand-off:** the agent that wrote the plan builds it.\n\n**Where things go:** settings in `~/flow-profiles/acme.md`, and docs in `~/flow-docs`. Plans are always kept; history and feedback are optional.\n\nI'll save this and create what doesn't exist yet. Reply \"yes\", or tell me what to change."
+  ],
+  [
+   "user",
+   "yes, but keep plans only, I don't need history or feedback"
+  ],
+  [
+   "agent",
+   "Flow is set up for every `github.com/acme/*` repo, and it finds your settings from this one. All 10 settings check out.\n\n- **Your change:** flow keeps plans only, in `~/flow-docs`, with no history or feedback.\n- **Saved outside the repo:** your settings are in `~/flow-profiles/acme.md`. A small pointer skill, `~/.claude/skills/flow-profile-github-com-acme/`, lets every session find them.\n- **This repo is untouched:** `git status --short` is empty, as it was before we started. I've deleted my temporary files.\n\nOne last question: add flow's own safety rules (`lib/safety_baseline.py`) to your global settings, `~/.claude/settings.json`? They block force-pushing, `git reset --hard` and reading `.env` files, **even if you ask**, and in auto mode weakening tests to make them pass. They affect every project on this machine, not only this repo. Deleting the lines from that file undoes it. I suggest yes."
+  ]
+ ],
+ "page": "# How flow works here\n\nformat: 1\nmatch: github.com/acme/*\ndocs: `~/flow-docs`, plans only\ncommit: code and tests only. No plans, notes, config, or mention of flow or AI tools in the repo, commits (including co-author lines) or PR.\n\n- review: keep flow's default passes.\n- plan: size the work for small PRs, under 300 lines each. Split anything bigger.\n- merge: PRs follow `~/guides/pr.md`, and stay small, under 300 lines.\n- verify: flow's default, which tries out each thing the plan promised.\n- Design reference: not applicable in github.com/acme/trial, which has no UI files. In other repos, follow the patterns already in the code.\n- Extra passes: none.\n- Gates: I approve the plan before anything is built.\n- Merging: flow never merges. It hands me the ready PR and says who it expects to merge it.\n- Hand-off: the agent that wrote the plan builds it.\n",
+ "repo_changes": "",
+ "global_settings_written": false
+}
