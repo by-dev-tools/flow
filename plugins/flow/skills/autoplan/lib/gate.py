@@ -753,30 +753,54 @@ def render_decisions(decisions: list, blockers: list | None = None) -> str:
     blockers = blockers or []
     if blockers:
         out += ["**Blockers**: nothing to answer here; these must clear before the gate can pass.", ""]
-        out += ["- " + _scrub(str(b)) for b in blockers] + [""]
+        out += ["- " + ASK.harmless(_scrub(str(b))) for b in blockers] + [""]
     if decisions:
         # The promise depends on the run: with blockers listed above, answering these is not enough.
         out += ["**What you need to decide**, by number. I apply your answer and run the check again; if it passes, Execute "
                 "starts. " + ("**%d blocker(s) above must clear too.**" % len(blockers) if blockers else "Nothing else is blocked."), ""]
     for i, d in enumerate(decisions, 1):
-        finding = _scrub(d.get("finding") or d.get("symbol") or "unnamed finding")
-        fix, why = (_scrub(d.get(k) or "").strip() for k in ("drafted_resolution", "why"))
-        short = lambda t, n: _clip(" ".join(t.replace("*", "").split()), n).rstrip(".")  # noqa: E731
-        out.append("%d. " % i + ASK.ask_line({
-            "ask": short(finding, 90) + ".",
-            "recommend": "this: " + short(fix, 90) if fix else "holding the build until this is settled",
-            "confidence": "medium" if fix else "low",
-            "because": short(why, 80) or "the build would rest on it",
-            "answer": 'Reply "yes" to accept, or say it is out of scope.' if fix else
-                      'Reply with how to settle it, or "accept" to take the risk as it is.'}))
+        out.append("%d. " % i + ASK.ask_line(_as_ask(d)))
         # What the one line had to cut, and how the finding was reached.
-        for label, whole, most in (("The finding, in full", finding, 90), ("What I'd do, in full", fix, 90), ("Why, in full", why, 80)):
-            if len(whole) > most or "\n" in whole:
+        for label, whole in zip(("The finding, in full", "What I'd do, in full", "Why, in full"), _parts(d)):
+            if len(whole) > PART_MAX or "\n" in whole:
                 out.append("   - %s: %s" % (label, whole.replace("\n", "\n     ")))
         if d.get("provenance"):
-            out.append("   - " + _scrub(d["provenance"]))
+            out.append("   - " + ASK.harmless(_scrub(d["provenance"])))
         out.append("")
     return "\n".join(out).rstrip() + "\n" if out else ""
+
+
+# An ask may be ASK_MAX characters. What the fixed words leave is shared by the finding, the fix and the reason.
+PART_MAX = (ASK.ASK_MAX - 125) // 3
+
+
+def _parts(d: dict) -> list:
+    return [ASK.harmless(_scrub(t)).strip() for t in (d.get("finding") or d.get("symbol") or "unnamed finding",
+                                                      d.get("drafted_resolution"), d.get("why"))]
+
+
+def _as_ask(d: dict) -> dict:
+    """One decision, in the fields `ask.py render` takes."""
+    finding, fix, why = (_clip(" ".join(t.replace("*", "").split()), PART_MAX).rstrip(".") for t in _parts(d))
+    return {
+        "ask": finding + ".",
+        "recommend": "this: " + fix if fix else "holding the build until this is settled",
+        "confidence": "medium" if fix else "low",
+        "because": why or "the build would rest on it",
+        "answer": 'Reply "yes" to accept, or say it is out of scope.' if fix else
+                  'Reply with how to settle it, or "accept" to take the risk as it is.'}
+
+
+def message(decisions: list, blockers: list) -> dict:
+    """What to send a person when the gate is RED: the first decision, or word that nothing needs their answer.
+    `ask.py render` takes it as it is. The rest waits in the record, where `render_decisions` goes."""
+    if decisions:
+        rest = len(decisions) - 1
+        return {**_as_ask(decisions[0]), "notes":
+                (["%d more after this one, under Open questions in the record" % rest] if rest else [])
+                + (["%d part(s) of the check must also finish before the build starts" % len(blockers)] if blockers else [])}
+    return {"say": "The plan's check didn't finish, so the build hasn't started. There is nothing for you to answer.",
+            "notes": [_clip(" ".join(_scrub(str(b)).split()), 130) for b in blockers[:3]]} if blockers else {}
 
 
 # --------------------------------------------------------------- CLI
@@ -922,6 +946,7 @@ def main(argv: list) -> int:
             result = combine(state)
             result["escalation"] = render_decisions(result["decisions"],
                                                  result["blockers"])
+            result["message"] = message(result["decisions"], result["blockers"])
             return _emit(result)
         if cmd == "render-decisions":
             data = _read_json(Path(_arg(rest, "--entries-file")), "entries file")

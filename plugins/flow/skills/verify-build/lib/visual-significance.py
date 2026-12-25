@@ -3,7 +3,7 @@
 Shared "visual-significance" predicate for the flow ship pipeline.
 
 ONE source of truth, reused by BOTH /flow:verify-build (which stamps the verdict
-into the findings buffer metadata) and /flow:ship (Step 5c distill + Step 7
+into the findings buffer metadata) and /flow:ship (Step 5c picture + Step 7
 dual-deliverable gate). Downstream steps read the ONE authoritative value from
 the buffer (`metadata.visual_significant` / `metadata.visual_signals`) rather than
 re-deriving it (FB-0010 fan-out defense). Ship re-runs this helper only when there
@@ -667,6 +667,7 @@ def main(argv):
     signals.append("uiSurface=true")
 
     # --- collect the change-set + diff ---
+    decision = decision_pictures(cfg)       # never part of the diff that is judged
     if args.files_from:
         changes = collect_changes_explicit(args.files_from)
         diff_text = ""
@@ -678,7 +679,8 @@ def main(argv):
     else:
         base = resolve_base(args.base)
         changes = collect_changes_git(base)
-        visual_asset_paths = [p for st, p in changes if visual_re.search(p) or asset_re.search(p)]
+        visual_asset_paths = [p for st, p in changes
+                              if (visual_re.search(p) or asset_re.search(p)) and not decision.search(p)]
         diff_text = ""
         if visual_asset_paths:
             diff_text = _git(["diff", f"{base}...HEAD", "-M", "--", *visual_asset_paths]) \
@@ -689,7 +691,6 @@ def main(argv):
         signals.append(f"{override_signal} → forces visually-significant")
 
     # --- heuristic evidence ---
-    decision = decision_pictures(cfg)
     visual_hits = [p for st, p in changes if visual_re.search(p)]
     asset_hits = [p for st, p in changes
                   if asset_re.search(p) and not visual_re.search(p)

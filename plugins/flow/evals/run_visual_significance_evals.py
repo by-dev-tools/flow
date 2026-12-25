@@ -28,6 +28,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from eval_utils import commit, git, git_repo, png
+
 HERE = Path(__file__).parent
 SCRIPT = HERE.parent / "skills" / "verify-build" / "lib" / "visual-significance.py"
 
@@ -233,6 +235,17 @@ BINARY_BOTH_SIDES_DIFF = (
     f"Binary files a/src/blob.pack and b/{BINARY_RENAMED_TO_ASSET} differ\n")
 
 
+def in_a_real_repo(tmp, picture):
+    """A comment-only CSS edit, with or without a decision picture beside the record, judged from git's own diff."""
+    at = git_repo(Path(tmp) / f"real-{picture}", {"src/a.css": "a { color: red; }\n", "flow.config.json": '{"uiSurface": true}'})
+    git(at, "checkout", "-qb", "feat/a")
+    if picture:
+        png(at / "dev-docs/plan/feat-a/after.png", 40, 80)
+    commit(at, {"src/a.css": "/* why red */\na { color: red; }\n"}, "comment")
+    p = subprocess.run([sys.executable, str(SCRIPT), "--config", "flow.config.json", "--base", "main"], cwd=str(at), capture_output=True, text=True)
+    return json.loads(p.stdout)
+
+
 def main() -> int:
     fails = 0
     total = 0
@@ -250,6 +263,11 @@ def main() -> int:
         # 1. significant: real render delta to a UI file.
         rc, o = run(tmp, config={"uiSurface": True}, files="M\tsrc/Button.tsx", diff=REAL_TSX_DIFF)
         check("significant", rc == 0 and o.get("visual_significant") is True, f"{o}")
+
+        for picture in (False, True):
+            o = in_a_real_repo(tmp, picture)
+            check(f"real-git-diff-picture-{picture}", o.get("visual_significant") is False
+                  and ("beside a feature record" in " ".join(o["visual_signals"])) == picture, f"{o}")
 
         # 2. asset-only: a new image asset, no source edit → significant.
         rc, o = run(tmp, config={"uiSurface": True}, files="A\tassets/logo.svg")

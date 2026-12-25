@@ -562,7 +562,7 @@ Co-Authored-By: Claude Opus 4.7 (1M context) <noreply@anthropic.com>
 
 If safety-critical code changed, include `SAFETY` in the commit subject.
 
-**Then bring the record up to date.** Fill its `build`, `verify` and `review` rows with the ones the review's verdict printed. Set its `Next` line to `waiting for <person>: <what they will decide>`, with the picture's link when there is one (`skills/flow/lib/ask.py picture <file>` prints it once the picture is pushed). Commit that (docs don't make a row old), and ask the record:
+**Then bring the record up to date.** Fill its `build`, `verify` and `review` rows with the ones the review's verdict printed. Set its `Next` line to `waiting for <person>: <what they will decide>`. When there is a picture, push its commit first; then `skills/flow/lib/ask.py picture <file>` prints its link, which goes in that line too. Commit that (docs don't make a row old), and ask the record:
 
 ```sh
 RECORD=""   # stays empty unless the record is a page or in this conversation: then, the file you copied its text into
@@ -792,7 +792,7 @@ It prints the file it wrote. It refuses to say "safe to merge" unless triage has
 
 > **After the create, read-back-verify (FB-0067).** A create can still land a body you didn't intend. Source the helper and call `flow_verify_pr_write "$N" --expect "## What you need to decide"`, plus `--forbid "🚫 NOT READY TO MERGE" --want-draft false` when `verdict == READY`, or `--expect "🚫 NOT READY TO MERGE" --want-draft true` otherwise. **Key on the verdict, not on manifest emptiness.**
 
-**PR-OPEN**: push the new commits and render the body again with the same block, `PR` set. If `verdict != READY`, make sure the PR is a draft (`gh pr ready --undo <num>`); if `verdict == READY`, `gh pr ready <num>`. Key on the verdict, never on manifest emptiness.
+**PR-OPEN**: push the new commits and render the body again with the same block, `CI=ci-pending` and `PR` set, so an old "safe to merge" comes down while the new commits are checked. If the body is refused, make the PR a draft (`gh pr ready --undo <num>`) before you fix the input: the old body is still up. If `verdict != READY`, make sure the PR is a draft (`gh pr ready --undo <num>`); if `verdict == READY`, `gh pr ready <num>`. Key on the verdict, never on manifest emptiness.
 
 **Every body/draft write on the PR-OPEN path is read-back-verified (FB-0067).** This path is where the recurring bug bit: the manifest scrub + `gh pr ready` is coupled to a full re-ship, and a masked write left a ready PR carrying the manifest. So each write is its own checked statement, followed by `flow_verify_pr_write` (source the helper per the § "gh resilience" read-back block above):
 - **`verdict == READY` → scrub + ready:** write the manifest-free body, run `gh pr ready <num>` (with the projectCards→`markPullRequestReadyForReview` fallback if it errors), then `flow_verify_pr_write "$N" --forbid "🚫 NOT READY TO MERGE" --want-draft false`, the exact assertion that would have caught the original silent failure.
@@ -1023,7 +1023,10 @@ The last message asks for the decision. Never a bare PR URL: it costs the person
 PB="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/pr-body.py"; [ -f "$PB" ] || PB="plugins/flow/skills/ship/lib/pr-body.py"
 CI="<pass, ci-failing, ci-pending or ci-unknown, from §7a.7>"; PR="<the pull request's link>"
 RECORD=""   # stays empty unless the record is a page or in this conversation: then, the file you copied its text into
-python3 "$PB" handoff --ci "$CI" --pr "$PR" ${RECORD:+--record "$RECORD"}
+# The live body holds answers given on another machine. Without it, this would ask them again.
+VPB="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/verify-pr-body.sh"; [ -f "$VPB" ] || VPB="plugins/flow/skills/ship/lib/verify-pr-body.sh"
+. "$VPB" && flow_fetch_pr_state "${PR##*/}" || { echo "⚠️ BLOCKER: the live PR body could not be read." >&2; exit 1; }
+python3 "$PB" handoff --ci "$CI" --pr "$PR" --pr-body "$FLOW_PR_BODY_FILE" ${RECORD:+--record "$RECORD"}
 ```
 
 Send what it prints as it is. It asks one thing: the first open item, or the merge when nothing is open. The rest are listed in the PR, and each answer brings the next question. The picture, and the "Waiting on you" list from the record, are already in it. When the person answers from another chat (an orchestrator), send it there and set `to` in the input.

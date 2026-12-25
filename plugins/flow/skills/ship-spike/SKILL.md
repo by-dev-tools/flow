@@ -363,7 +363,7 @@ python3 "$PB" path
 Write the input to the path that prints, with the Write tool:
 
 - `ask`: what the answer leaves them to decide ("Go ahead with <approach>?"). `recommend` is proceed, pivot or abandon; `because` is the one-line reason; `confidence` is how sure you are.
-- `answer`: `Reply "yes" to accept.`, unless something else fits better. `scope` is `spike`.
+- `answer`: `Reply "yes" to accept.`, unless something else fits better. `scope` is `spike`: this question then comes first whatever the checks say, and what they say is a line under it.
 - `detail`: a markdown file with `## Summary` (one plain sentence: what you explored and what you found), `## Research question`, `## Answer`, `## Recommendation`, `## Disposability` (what happens to the code: deleted, flagged, gates the next PR), and `## Full writeup` naming the history entry.
 - `picture`, only if there is something to look at. A spike with nothing to show has none.
 - `skipped` and `verify`, when no behavior check ran.

@@ -160,7 +160,11 @@ Add a line for each thing that didn't work: a sweep in step 3 that contradicts t
 
 ### Print it
 
-Write this to `.flow/digest.json` with the Write tool, one item for each piece of work in flight, then render it:
+```sh
+python3 "${CLAUDE_PLUGIN_ROOT:-plugins/flow}/skills/flow/lib/ask.py" path digest.json   # where to write it
+```
+
+Write this there with the Write tool, one item for each piece of work in flight, then render it:
 
 ```json
 {"items": [{"name": "export button", "link": "https://github.com/<owner>/<repo>/pull/7", "state": "in merge queue", "since": "2026-01-31T09:30:00Z"}],
@@ -185,10 +189,10 @@ These are your conclusions about the work. They are not the four words a worker 
 |---|---|---|
 | waiting on you | it asked for something, or its record's `Next` line says so | when it asked |
 | in merge queue | the queue lists it | when it was queued |
-| can't tell | what you read doesn't settle it | |
+| can't tell | what you read doesn't settle it | its last sign of activity, if there is one |
 | quiet | it stopped: no activity for longer than its work should take | its last activity |
-| running | it's live and active, and needs nothing | |
-| merged | it merged since your last digest | |
+| running | it's live and active, and needs nothing | when its work started: its first commit, or when it was created |
+| merged | it merged since your last digest | when it merged |
 
 The merge queue says how long each entry has waited:
 

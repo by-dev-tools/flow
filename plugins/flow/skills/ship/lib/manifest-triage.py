@@ -430,8 +430,9 @@ def _means(kind: str, cls: str) -> str:
 def _fingerprint(kind: str, finding: str) -> str:
     """Stable id for one entry. Whitespace-normalized so a re-render that rewraps
     the line still matches, but content-sensitive so an edited finding does NOT
-    (invariant 6: a waiver lapses when the finding it was given for changes)."""
-    norm = re.sub(r"\s+", " ", (finding or "").strip()).lower()
+    (invariant 6: a waiver lapses when the finding it was given for changes). The PR body
+    writes a tag that would hide the rest of the page as `&lt;`, and that is no edit."""
+    norm = re.sub(r"\s+", " ", (finding or "").strip()).lower().replace("&lt;", "<")
     return hashlib.sha256(f"{kind}\x00{norm}".encode("utf-8")).hexdigest()[:16]
 
 

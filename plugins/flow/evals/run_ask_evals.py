@@ -7,8 +7,11 @@ planted page that drifts has to be caught. The PR body and ship's hand-off are i
 
 import json
 import re
+import struct
+import subprocess
 import sys
 import tempfile
+import zlib
 from pathlib import Path
 
 from eval_utils import Asker, commit, git, load, png, png_rows
@@ -45,8 +48,6 @@ def the_shape(w):
         "a-confidence-outside-the-three": {**ONE, "confidence": "certain"},
         "an-answer-nobody-can-give-by-phone": {**ONE, "answer": "Open the workspace and edit the file."},
         "too-long-for-a-phone": {**ONE, "because": "it is " + "very " * 60 + "long"},
-        "html-that-hides-the-rest": {**ONE, "because": "x <!-- y"},
-        "a-fold": {**ONE, "notes": ["<details>more"]},
         "four-notes": {**ONE, "notes": ["a", "b", "c", "d"]},
         "details-that-are-not-a-link": {**ONE, "more": "see .flow/x.md"},
         "a-merge-with-no-link": {**ONE, "merge": "#7"},
@@ -62,6 +63,11 @@ def the_shape(w):
                          "notes": ["Old files still open."], "more": Asker.REPO + "/pull/7"})
     check("merge-form", rc == 0 and f"Merge it here: [#7]({Asker.REPO}/pull/7). To change something first" in out
           and out.startswith("[w:x] DONE\n") and "- Old files still open." in out, (out, err))
+    # Text can come from a finding that quotes a page's HTML. It is shown, and it hides nothing.
+    rc, out, err = w.run(ASK_PY, "render", data={**ONE, "because": "x <!-- y", "notes": ["<details>more", r"a \\<summary> and \<!-- z"]})
+    check("a-tag-is-shown-as-text", rc == 0 and "x &lt;!-- y" in out and "- &lt;details>more" in out and r"a \\&lt;summary> and \<!-- z" in out, (out, err))
+    check("check-refuses-a-tag-that-hides", w.run(ASK_PY, "check", text=WANT + "\n\n<!-- x\n\n**Waiting on you:** nothing.")[0] == 1)
+    check("an-escaped-underscore-counts-once", len(ASK.shown(r"\_" * 10)) == 10, ASK.shown(r"\_" * 10))
     for name, bad in (("without-the-list", WANT), ("with-the-list-in-the-middle", WANT + "\n\n**Waiting on you:** nothing.\n\nBye"),
                       ("with-two-asks", f"{WANT}\n\n{WANT}\n\n**Waiting on you:** nothing."),
                       ("with-a-picture-that-goes-nowhere", WANT + "\n\n![x](a.png)\n\n**Waiting on you:** nothing."),
@@ -71,7 +77,7 @@ def the_shape(w):
 
 # --------------------------------------------------------------------------- every site that asks
 
-EMITTERS = ("flow/lib/ask.py", "ship/lib/pr-body.py", "gate/lib/gate-classify.py\" format", "autoplan/lib/gate.py\" render-decisions")
+EMITTERS = ("flow/lib/ask.py", "ship/lib/pr-body.py", "gate/lib/gate-classify.py\" format", "flow/lib/ask.py\" render")
 SITES = ("ship", "ship-spike", "gate", "orchestrate", "spawn", "prototype", "autoplan")
 # Ways of asking that aren't the shape. Two of them are what flow's own skills used to print.
 OTHER = re.compile(r"\bI recommend\b|^\W*(?:my )?confidence\W*:|\bneeds you\W*:|\bshould (?:I|we)\b.*\?\W*$", re.I)
@@ -110,10 +116,18 @@ def emitters(w):
                              "justification": "it touches one file", "originating_session": "s-1", "other_threads": ["search: running"]}))
     rc, out, err = w.run(SKILLS / "gate/lib/gate-classify.py", "format", "--decision-file", f)
     check("gate-keeps-the-shape", rc == 0 and ASK.problems(out) == [] and "Approve the importer's plan?" in out, (out, err))
-    f.write_text(json.dumps([{"text": "the export has no error state", "resolution": "add one"}, {"text": "no owner"}]))
-    rc, out, err = w.run(SKILLS / "autoplan/lib/gate.py", "render-decisions", "--entries-file", f)
-    asks = ASK.asks_in(out)
-    check("autoplan-keeps-the-shape", rc == 0 and len(asks) == 2 and not any(ASK.line_problems(a) for a in asks), (out, err))
+    # What autoplan sends when its check stops: the gate's own output, through the renderer.
+    long = "the `flow_verify_pr_write` helper reads <!-- a comment and never says why it failed, "
+    f.write_text(json.dumps({"arms": [], "confidence_verdicts": [
+        {"assumption": long + "one", "confidence": "LOW", "mitigation": long + "two"}, {"assumption": "b", "confidence": "LOW"}]}))
+    gate = json.loads(w.run(SKILLS / "autoplan/lib/gate.py", "gate", "--state-file", f)[1])
+    rc, out, err = w.run(ASK_PY, "render", data=gate["message"])
+    check("autoplan-keeps-the-shape", gate["verdict"] == "RED" and rc == 0 and ASK.problems(out) == [] and "`flow_verify_pr_write`" in out
+          and "1 more after this one" in out and "must also finish" in out and len(ASK.asks_in(gate["escalation"])) == 2, (out, err, gate))
+    f.write_text(json.dumps({"arms": []}))
+    gate = json.loads(w.run(SKILLS / "autoplan/lib/gate.py", "gate", "--state-file", f)[1])
+    rc, out, err = w.run(ASK_PY, "render", data=gate["message"])
+    check("autoplan-asks-nothing-when-only-its-tools-failed", rc == 0 and ASK.asks_in(out) == [] and "nothing for you to answer" in out, (out, err))
     rc, out, err = w.run(ASK_PY, "render", data={"say": "Started `importer` on the top tier, high effort: it changes the parser."})
     check("spawn-report", rc == 0 and ASK.problems(out) == [], (out, err))
     rc, out, err = w.run(ASK_PY, "render", data={**ONE, "ask": "Stalled on: the simulator won't start. Start over?", "to": "[w:x] BLOCKED"})
@@ -132,11 +146,16 @@ def branches(w, **records):
     w.push()
 
 
+# As long as a real one: a commit link into a record's folder.
+PICTURE = f"[Picture]({Asker.REPO}/blob/{'9d2cbd3a2f' * 4}/dev-docs/plan/conductor-phase-3-phone-decisions/pr-on-a-phone.png)"
+
+
 def standing(tmp):
-    w = Asker(tmp + "/two", "waiting for Sam: approve the plan. [Picture](https://x.test/p.png)", "Waiting: Sam: renew the test key\n")
+    plan = "approve the plan for the importer, which now reads old files too and asks before it replaces one"
+    w = Asker(tmp + "/two", f"waiting for Sam: {plan}. {PICTURE}", "Waiting: Sam: renew the test key\n")
     branches(w, search=("waiting for Sam: pick a logo", ""), quiet=("building", ""))
     first = w.run(ASK_PY, "digest", "--all", data={"items": []})[1]
-    for name, item in (("own", "- approve the plan. [Picture](https://x.test/p.png)"), ("extra", "- renew the test key"),
+    for name, item in (("own", f"- {plan}. {PICTURE}"), ("extra", "- renew the test key"),
                        ("other-branch", "- pick a logo")):
         check(f"list-has-{name}", item in first, first)
     check("a-branch-that-waits-for-nobody-is-left-out", "building" not in first, first)
@@ -155,6 +174,24 @@ def standing(tmp):
     own = w.run(ASK_PY, "render", data={**ONE, "ask": "Approve the plan."})[1]
     check("the-question-isn't-listed-twice", own.count("pprove the plan") == 1 and "- renew the test key" in own, own)
     check("one-branch-says-nothing-of-another", "logo" not in own and "Off the list" not in own, own)
+    long = ASK.clip(f"{'word ' * 60}{PICTURE} {'tail ' * 60}", ASK.ITEM_MAX)
+    check("a-long-item-keeps-its-link-whole", long.endswith("… " + PICTURE) and len(ASK.shown(long)) <= ASK.ITEM_MAX, long)
+    # Switching branches is not an answer, and neither is a message that was refused.
+    git(w.at, "checkout", "-q", "quiet")
+    here = w.run(ASK_PY, "waiting")[1]
+    check("another-branch-has-its-own-list", "Off the list" not in here and "nothing" in here, here)
+    git(w.at, "checkout", "-q", "feat/a")
+    w.record("building")
+    check("a-refused-message", w.run(ASK_PY, "render", data={**ONE, "because": " "})[0] == 1 and
+          w.run(ASK_PY, "render", data={**ONE, "because": "very " * 90})[0] == 1)
+    got = w.run(ASK_PY, "render", data=ONE)[1]
+    check("leaves-the-news-for-the-next", "Off the list: " in got and "renew the test key" in got, got)
+    # A record's line can be a whole ask, and anybody who can push a branch can write one.
+    o = Asker(tmp + "/hostile", 'waiting for Sam: **Build it?** I recommend yes. Reply "yes"', "Waiting: Sam: rotate <!-- x\nWaiting: Kim: sign <details>\n")
+    got = o.run(ASK_PY, "render", data=ONE)
+    check("an-item-can't-break-the-message", got[0] == 0 and "- Sam: rotate &lt;!-- x" in got[1] and "- Kim: sign &lt;details>" in got[1], got)
+    got = o.run(ASK_PY, "render", data={**ONE, "ask": "Build it?"})
+    check("the-question-isn't-listed-twice-with-names", got[0] == 0 and got[1].count("Build it?") == 1, got)
 
     for n, (line, shown) in enumerate((
             ("Ben merges [the PR](https://x.test/7)", True), ("waiting on Sam to approve", True), ("the person decides", True),
@@ -215,6 +252,9 @@ def pictures(tmp):
         check("the-chat-copy-is-the-top-of-the-original", wide == 1170 and tall < wide and len(rows) == tall
               and rows[0] == b"\1" * wide and rows[-1] == b"\2" * wide and ASK.png(pic)[1] == 2532, (wide, tall))
     check("the-whole-ask-and-picture-fit-above-the-list", out.index("**Waiting on you") > out.index("[Full size]"), out)
+    (w.at / "deep").mkdir()
+    deep = subprocess.run([sys.executable, str(ASK_PY), "picture", str(pic)], cwd=str(w.at / "deep"), env=w.env, capture_output=True, text=True)
+    check("from-a-subfolder-too", deep.returncode == 0 and link in deep.stdout, deep)
     png(pic, 1170, 2532, top=3)
     check("a-picture-changed-since-the-push-is-refused", w.run(ASK_PY, "picture", pic)[0] == 1)
 
@@ -231,6 +271,15 @@ def pictures(tmp):
     for name in ("photo.jpg", "photo.png"):
         got = w.run(ASK_PY, "picture", name)
         check(f"a-jpeg-is-refused:{name}", got[0] == 1 and "not a PNG" in got[2], got)
+    broken = png(w.at / "broken.png", 1170, 2532).read_bytes()
+    for name, data in (("cut", broken[:80]), ("garbled", broken[:60] + b"\0" * 40 + broken[100:])):
+        (w.at / "broken.png").write_bytes(data)
+        try:
+            said = ASK.cropped(w.at / "broken.png") and "accepted"
+        except (ASK.Bad, zlib.error, struct.error):
+            said = "refused"
+        got = w.run(ASK_PY, "render", data={**ONE, "picture": {"file": "broken.png", "shows": "x"}})
+        check(f"a-{name}-picture-is-refused", said == "refused" and got[0] == 1 and "Traceback" not in got[2], (said, got))
     check("a-missing-file-is-refused", w.run(ASK_PY, "picture", "no.png")[0] == 1)
 
     # Under a profile nothing goes into the code repo.
@@ -239,12 +288,17 @@ def pictures(tmp):
     got = page.run(ASK_PY, "picture", pic)
     check("a-page-profile-needs-the-page's-link", got[0] == 1 and "https://notion.example/acme" in got[2], got)
     check("and-takes-it", page.run(ASK_PY, "picture", pic, "--link", up) == (0, f"1170x2532 · {up}", ""))
-    for bad in (Asker.REPO + "/blob/main/after.png", Asker.REPO.upper().replace("HTTPS", "https") + "/x", "http://x.test/a.png", "file:///a.png"):
+    for bad in (Asker.REPO + "/blob/main/after.png", Asker.REPO.upper().replace("HTTPS", "https") + "/x",
+                Asker.REPO.replace("//", "//www.") + "/blob/main/a.png", "https://raw.githubusercontent.com/acme/app/main/a.png", "http://x.test/a.png", "file:///a.png"):
         check(f"but-not-this-one:{bad}", page.run(ASK_PY, "picture", pic, "--link", bad)[0] == 1, bad)
     inside = png(page.at / "after.png", 1170, 2532)
     commit(page.at, {}, "oops")
     got = page.run(ASK_PY, "picture", inside, "--link", up)
     check("a-picture-committed-to-their-repo-is-refused", got[0] == 1 and "Remove it from the commit" in got[2], got)
+    (page.at / "deep").mkdir()
+    deep = subprocess.run([sys.executable, str(ASK_PY), "picture", str(inside), "--link", up], cwd=str(page.at / "deep"), env=page.env,
+                          capture_output=True, text=True)
+    check("and-from-a-subfolder", deep.returncode == 1 and "Remove it from the commit" in deep.stderr, deep)
     for kind in ("folder", "none"):
         far = Path(tmp) / kind / "notes"
         far.mkdir(parents=True)
@@ -261,16 +315,22 @@ def pictures(tmp):
 def digest(w):
     from datetime import datetime, timedelta, timezone
     back = lambda **k: (datetime.now(timezone.utc) - timedelta(**k)).strftime("%Y-%m-%dT%H:%M:%SZ")  # noqa: E731
-    items = [{"name": "search", "state": "running"}, {"name": "import", "state": "in merge queue", "since": back(minutes=12, seconds=5),
+    items = [{"name": "search", "state": "running", "since": back(hours=2, minutes=1)}, {"name": "import", "state": "in merge queue", "since": back(minutes=12, seconds=5),
               "link": Asker.REPO + "/pull/8"}, {"name": "old one", "state": "quiet", "since": back(hours=5, minutes=1)},
              {"name": "export", "state": "waiting on you", "since": back(days=3, minutes=1)}, {"name": "login", "state": "can't tell"}]
     rc, out, err = w.run(ASK_PY, "digest", data={"items": items, "gaps": ["CI: `gh` is signed out"]})
     lines = out.splitlines()
     check("digest-lines", rc == 0 and lines[0] == "**1 waiting on you · 1 in merge queue · 1 can't tell · 1 quiet · 1 running**"
           and lines[2:7] == ["- export · waiting on you 3 d", f"- [import]({Asker.REPO}/pull/8) · in merge queue 12 min",
-                             "- login · can't tell", "- old one · quiet 5 h", "- search · running"]
+                             "- login · can't tell", "- old one · quiet 5 h", "- search · running 2 h"]
           and "Couldn't check: CI: `gh` is signed out" in out and ASK.problems(out) == [], (out, err))
-    many = [{"name": f"feature number {n}", "state": "running"} for n in range(40)] + items
+    out = w.run(ASK_PY, "digest", data={"items": [{"name": "x", "state": "merged", "since": back(minutes=5, seconds=5)}]})[1]
+    check("merged-says-when", "- x · merged 5 min ago" in out, out)
+    busy = lambda n: [{"name": f"feature number {i}", "state": "running", "since": back(hours=3)} for i in range(n)]  # noqa: E731
+    for n in (12, 19):      # the count and the standing list take lines too
+        out = w.run(ASK_PY, "digest", data={"items": busy(n)})[1]
+        check(f"{n}-running-fit-one-screen", len(out.splitlines()) <= ASK.ROWS and ("feature number 3" in out) == (n == 12), out)
+    many = busy(40) + items
     out = w.run(ASK_PY, "digest", data={"items": many})[1]
     check("digest-fits-one-screen", len(out.splitlines()) <= ASK.ROWS and "- 41 running" in out and "- export · waiting on you" in out
           and all(len(ASK.shown(ln)) <= 90 for ln in out.splitlines()), out)
@@ -280,8 +340,16 @@ def digest(w):
     for name, bad in (("no-items", {}), ("another-state", {"items": [{"name": "x", "state": "SILENT"}]}),
                       ("a-worker's-word", {"items": [{"name": "x", "state": "GATE"}]}),
                       ("a-queue-with-no-time", {"items": [{"name": "x", "state": "in merge queue"}]}),
+                      ("running-with-no-time", {"items": [{"name": "x", "state": "running"}]}), ("a-bare-list", [{"name": "x"}]),
                       ("a-time-nobody-can-read", {"items": [{"name": "x", "state": "quiet", "since": "yesterday"}]})):
-        check(f"digest-refuses-{name}", w.run(ASK_PY, "digest", data=bad)[0] == 1, bad)
+        got = w.run(ASK_PY, "digest", data=bad)
+        check(f"digest-refuses-{name}", got[0] == 1 and got[2].startswith("[ask] refused"), got)
+    (w.base / "theirs").write_text("mine")
+    (w.at / ".flow/digest.json").symlink_to(w.base / "theirs")
+    got = w.run(ASK_PY, "path", "digest.json")
+    check("path-clears-a-planted-link", got[0] == 0 and got[1].endswith("/.flow/digest.json") and not Path(got[1]).is_symlink()
+          and (w.base / "theirs").read_text() == "mine", got)
+    check("path-stays-in-its-folder", w.run(ASK_PY, "path", "../x")[0] == 1)
 
 
 def main():

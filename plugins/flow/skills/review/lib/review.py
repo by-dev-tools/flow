@@ -847,13 +847,17 @@ def entries(judged):
             yield ("vacuous-criterion" if vague else kind), verb, what if vague else f"{what} ({where})", fix
 
 
+def entry_lines(judged):
+    return [TRIAGE.entry_line(k, n, TRIAGE.clean_text(t), TRIAGE.clean_text(r)) for k, n, t, r in entries(judged)]
+
+
 def file_entries(judged, manifest):
     """Put what is open into the draft PR's list. Lines an earlier run of this stage filed are taken out first."""
     mine = branch_file(FILED)
     old = set(mine.read_text(encoding="utf-8").splitlines()) if mine.is_file() else set()
     path = Path(manifest)
     kept = [ln for ln in (path.read_text(encoding="utf-8").splitlines() if path.is_file() else []) if ln not in old]
-    new = [TRIAGE.entry_line(k, n, TRIAGE.clean_text(t), TRIAGE.clean_text(r)) for k, n, t, r in entries(judged)]
+    new = entry_lines(judged)
     path.write_text("".join(ln + "\n" for ln in kept + new), encoding="utf-8")
     mine.write_text("\n".join(new), encoding="utf-8")
     print(f"[review] {len(new)} item(s) filed in {path}")
@@ -891,6 +895,8 @@ def cmd_verdict(args):
         print("| " + " | ".join(c.replace("|", "\\|") for c in cells) + " |")
     if args.manifest:
         file_entries(judged, args.manifest)
+    if args.list:
+        Path(args.list).write_text("".join(ln + "\n" for ln in entry_lines(judged)), encoding="utf-8")
     return 0 if state == "clean" else 3
 
 
@@ -912,6 +918,7 @@ def main(argv=None):
     sub.add_parser("tests").set_defaults(fn=cmd_tests)
     v = sub.add_parser("verdict", parents=[where])
     v.add_argument("--manifest", help="also file what is open in this draft-PR list")
+    v.add_argument("--list", help="write what is open to this file, in the same form, and file nothing")
     v.set_defaults(fn=cmd_verdict)
     args = ap.parse_args(argv)
     if not args.cmd:

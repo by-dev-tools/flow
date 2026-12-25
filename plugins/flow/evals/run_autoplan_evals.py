@@ -945,11 +945,17 @@ def test_escalation_is_readable() -> None:
     long_finding = ("the annotation dock never takes keyboard focus when the panel "
                     "opens, so a keyboard user lands on the document body instead")
     draft = "- [ ] the dock takes focus on open\n- [ ] Esc returns focus to the pin"
-    out = render_of([{"finding": long_finding, "drafted_resolution": draft, "provenance": "Found by 1 of 2 passes."}]).stdout
+    out = render_of([{"finding": long_finding, "drafted_resolution": draft, "why": long_finding.replace("dock", "panel"),
+                      "provenance": "Found by 1 of 2 passes."}]).stdout
     ask = ASK.asks_in(out)
     check("a-long-finding-still-fits-the-ask", len(ask) == 1 and not ASK.line_problems(ask[0]), out)
     check("the-whole-finding-is-under-it", long_finding in out, out)
     check("a-multi-line-draft-keeps-its-lines", "[ ] the dock takes focus on open\n" in out and "\n     - [ ] Esc returns" in out, out)
+    # A finding can quote a page's HTML, and a LOW assumption is as long as its author made it. Neither may crash the gate.
+    low = gate_state({"arms": _arms(), "confidence_verdicts": [
+        {"assumption": long_finding + " <!-- x", "confidence": "LOW", "mitigation": long_finding + " <details>"}]})
+    check("a-long-LOW-with-tags-still-asks", len(ASK.asks_in(low["escalation"])) == 1 and "<!--" not in low["escalation"]
+          and "&lt;!-- x" in low["escalation"], low["escalation"])
     # Identifiers must not be split mid-token.
     sym = render_of([{"finding": "`manifest-triage.py::as_ask` disagrees with the autoplan renderer"}]).stdout
     check("identifiers-are-not-broken-across-lines", "`manifest-triage.py::as_ask`" in sym, sym)

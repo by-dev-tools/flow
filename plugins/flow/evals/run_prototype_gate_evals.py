@@ -1317,6 +1317,14 @@ def test_dogfood_run_matches_engine():
               "the committed observation and the live engine must not have drifted apart")
 
 
+def test_served_html_declares_utf8():
+    """Measured on an iPhone: a page served without a charset falls back to Latin-1 there, and every check mark garbles."""
+    report = (REPO / "skills/verify-build/lib/render-report.py").read_text(encoding="utf-8")
+    check("report-declares-utf8", 'charset="utf-8"' in report.lower())
+    skill = SKILL.read_text(encoding="utf-8")
+    check("prototype-must-declare-utf8", 'charset="utf-8"' in skill and "MUST declare" in skill)
+
+
 # ----------------------------------------------------------------------- main
 
 def main() -> int:

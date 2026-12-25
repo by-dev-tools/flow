@@ -12,12 +12,14 @@ The agent writes the input, a JSON file:
   confidence  high, medium or low
   scope       docs-only, new feature, bugfix, refactor, test, chore, mixed or spike
   detail      a markdown file with `## Summary` and whatever else a reviewer needs
-  ask, recommend, answer, notes, picture    as in ask.py. Leave `ask` out when merging is the only thing to decide
+  ask, recommend, answer, notes, picture    as in ask.py. Leave `ask` out when merging is the only thing to decide.
+                                            A spike always has one: go on, change course or stop
   skipped     why no behavior check ran, when none did
   verify      how a person can check it by hand, for that case
 
 What is open comes from triage, not from the input, and only this script writes "safe to merge": when triage has nothing open,
-the review is clean and the checks passed. The step table is copied from the feature record.
+the checks passed, and the review is clean or the person answered everything in it. A spike's PR isn't held by triage: it asks
+its own question first. The step table is copied from the feature record.
 
 Exit 1 means the input breaks a rule; 2 means something this needs couldn't be read. Stdlib only, Python 3.7+.
 """
@@ -57,6 +59,7 @@ CI = {  # state: (words for the verdict line, what is open when nothing else say
     "ci-unknown": ("CI not confirmed", "Nobody could confirm that GitHub's checks pass"),
 }
 OWNED = re.compile(r"^#{1,6}\s+(What you need to decide|Test plan|Waived at ship|Flow run)\b", re.M | re.I)
+SAFE = re.compile(r"\b(?:safe|ready|fine|ok|okay|good)\s+to\s+(?:merge|ship|land)\b", re.I)
 FOLD = re.compile(r"<(?=/?(?:details|summary)\b)", re.I)
 MADE_BY = "🤖 Generated with [Claude Code](https://claude.com/claude-code)"
 
@@ -69,7 +72,7 @@ def run(*cmd):
 class Facts:
     """What the pipeline knows about this branch. None of it comes from the input."""
 
-    def __init__(self, args):
+    def __init__(self, args, spike=False):
         branch = RECORD.current_branch()
         if not branch:
             raise CantAsk("no branch is checked out, so there is nothing to describe")
@@ -77,17 +80,23 @@ class Facts:
             ASK.https(args.pr, "--pr")
         self.pr, self.ci = args.pr, args.ci
         old = Path(args.pr_body).read_text(encoding="utf-8") if args.pr_body else None
-        self.triage = TRIAGE.classify(TRIAGE._load_entries(TRIAGE._default_manifest_path(branch)),
-                                      TRIAGE.load_state(branch, None, old))
-        said = run(sys.executable, SKILLS / "review/lib/review.py", "verdict", *(["--record", args.record] if args.record else []))
+        state = TRIAGE.load_state(branch, None, old)
+        # The list of open items is ship's. On a spike, whatever is in it was left by an earlier ship of this branch.
+        self.triage = TRIAGE.classify([] if spike else TRIAGE._load_entries(TRIAGE._default_manifest_path(branch)), state)
+        found = ASK.scratch("review-open.md")
+        found.write_text("", encoding="utf-8")
+        said = run(sys.executable, SKILLS / "review/lib/review.py", "verdict", "--list", found,
+                   *(["--record", args.record] if args.record else []))
         first = re.match(r"REVIEW of .*: (.+)", said.stdout)
-        self.reviewed = said.returncode == 0
-        self.review = ("Review clean" if self.reviewed else f"Review: {first.group(1)}" if said.returncode == 3 and first
-                       else "Review not confirmed")
+        items = TRIAGE._load_entries(found) if said.returncode == 3 else []
+        answered = bool(items) and TRIAGE.classify(items, state)["verdict"] == "READY"
+        self.reviewed = said.returncode == 0 or answered
+        self.review = ("Review clean" if said.returncode == 0 else "Review: everything open answered by you" if answered
+                       else f"Review: {first.group(1)}" if said.returncode == 3 and first else "Review not confirmed")
         path = args.record or RECORD.record_path(args)
         self.record = Path(path).read_text(encoding="utf-8") if path and Path(path).is_file() else ""
         self.asks = TRIAGE.open_asks(self.triage)
-        self.draft = bool(self.asks)
+        self.draft = bool(self.asks) or spike and self.ci == "ci-failing"
         if CI[self.ci][1] and not any(e["kind"].startswith("ci-") for e in self.triage["residual"]):
             self.asks.append(TRIAGE.as_ask({"kind": self.ci, "class": "ask", "finding": CI[self.ci][1]}))
         if self.triage["verdict"] != "READY" and not self.draft:
@@ -102,8 +111,10 @@ class Facts:
 
 def own_ask(a):
     """The choice the agent says is theirs besides the merge, or None."""
-    if "ask" in a and re.search(r"\b(safe|ready) to merge\b", str(a["ask"]), re.I):
-        raise Bad("leave `ask` out: only this script says it is safe or ready to merge")
+    for k in ("ask", "recommend", "because", "answer", "notes", "what", "picture"):
+        if SAFE.search(json.dumps(a.get(k), ensure_ascii=False)):
+            raise Bad(f"`{k}` says it is safe or ready to merge. Only this script says that, from what triage, the review and "
+                      "the checks found")
     return {k: a[k] for k in ("ask", "recommend", "confidence", "because", "answer") if k in a} if "ask" in a else None
 
 
@@ -120,6 +131,16 @@ def the_ask(a, facts, chat):
     what = ASK.text(a.get("what"), "what", 90).rstrip(".")
     return {"ask": f"Ready to merge: {what}." if chat else "Nothing, safe to merge.", "recommend": "merging",
             "confidence": a.get("confidence"), "because": a.get("because"), "merge": facts.pr}
+
+
+def decisions(a, facts, chat):
+    """Everything to decide, the most pressing first."""
+    mine = own_ask(a)
+    if a.get("scope") == "spike":
+        if not mine:
+            raise Bad("a spike leaves something to decide: say in `ask` whether to go on, change course or stop")
+        return [mine] + facts.asks
+    return facts.asks + ([mine] if mine else []) if facts.asks else [the_ask(a, facts, chat)]
 
 
 # -------------------------------------------------------------------------------------------- the body
@@ -192,7 +213,7 @@ def flow_run(facts):
     """The record's own table of passes, and which copy of flow ran them."""
     parts, _ = RECORD.sections(facts.record.replace("\r\n", "\n").split("\n"), [])
     rows = RECORD.rows(parts.get("steps", []), [])
-    cell = lambda t: re.sub(r"(?<!\\)\|", r"\\|", t)  # noqa: E731
+    cell = lambda t: ASK.harmless(re.sub(r"(?<!\\)\|", r"\\|", t))  # noqa: E731
     table = ["| Step | Pass | Result | Evidence |", "|---|---|---|---|"] + [
         f"| {cell(step)} | {cell(name)} | {cell(result)} | {cell(evidence)} |" for (step, name), (result, _, evidence) in rows.items()]
     ran = run(sys.executable, HERE / "plugin-provenance.py", "report").stdout.strip().splitlines()
@@ -204,43 +225,47 @@ def flow_run(facts):
 
 
 def waived(facts):
-    return "\n".join([TRIAGE.WAIVED_HEADING] + [f"- [{e['kind']}] {e['finding']} — waived by you" for e in facts.triage["waived"]]) \
+    return "\n".join([TRIAGE.WAIVED_HEADING] + [f"- [{e['kind']}] {ASK.harmless(e['finding'])} — waived by you" for e in facts.triage["waived"]]) \
         if facts.triage["waived"] else ""
 
 
 def body(a, args):
-    facts = Facts(args)
     if a.get("scope") not in SCOPES:
         raise Bad(f"`scope` must be one of: {', '.join(SCOPES)}")
-    if facts.asks:
-        lines = [ASK.ask_line(x) for x in facts.asks + list(filter(None, [own_ask(a)]))]
-        lead = (["This is a draft, not ready to merge. Answer in chat, by number."] if facts.draft else []) + (
-            ["\n".join(f"{n}. {ln}" for n, ln in enumerate(lines, 1))] if len(lines) > 1 else lines)
-    else:
-        lead = [ASK.ask_line(the_ask(a, facts, chat=False))]
-        notes = [ASK.text(n, "notes", ASK.NOTE_MAX) for n in a.get("notes") or []]
-        if len(notes) > ASK.NOTES:
-            raise Bad(f"`notes` is a list of at most {ASK.NOTES} lines")
-        lead += ["\n".join(f"- {n}" for n in notes)] if notes else []
+    facts = Facts(args, a["scope"] == "spike")
+    lines = [ASK.ask_line(x) for x in decisions(a, facts, chat=False)]
+    lead = (["This is a draft, not ready to merge. Answer in chat, by number."] if facts.draft else []) + (
+        ["\n".join(f"{n}. {ln}" for n, ln in enumerate(lines, 1))] if len(lines) > 1 else lines)
+    notes = [ASK.text(n, "notes", ASK.NOTE_MAX) for n in a.get("notes") or []]
+    if len(notes) > ASK.NOTES:
+        raise Bad(f"`notes` is a list of at most {ASK.NOTES} lines")
+    lead += ["\n".join(f"- {n}" for n in notes)] if notes and not facts.asks else []
     lead.insert(2 if facts.draft else 1, picture(a))
     lessons = RECORD.root() / ".flow/lesson-manifest.md"
     # The way back to the harvested lessons: /flow:contribute finds this PR by the marker in that file.
     kept = lessons.read_text(encoding="utf-8").strip() if lessons.is_file() and not lessons.is_symlink() else ""
-    inside = [TRIAGE.render_manifest(facts.triage), detail(a), test_plan(a), waived(facts), flow_run(facts), kept]
+    # The list's own markers start a line. Any other tag in it was quoted by a finding.
+    open_items = "\n".join(ln if ln.startswith("<!--") else ASK.harmless(ln) for ln in TRIAGE.render_manifest(facts.triage).split("\n"))
+    inside = [open_items, detail(a), test_plan(a), waived(facts), flow_run(facts), kept]
     folded = FOLD.sub("&lt;", "\n\n".join(filter(None, inside)))
     return "\n\n".join(filter(None, ["## What you need to decide", *lead, f"<details>\n<summary>{html.escape(facts.verdict(a['scope']))}</summary>",
                                      folded, "</details>", MADE_BY]))
 
 
 def handoff(a, args):
-    facts = Facts(args)
+    spike = a.get("scope") == "spike"
+    facts = Facts(args, spike)
     if not args.pr:
         raise Bad("the message needs the pull request's link: `--pr`")
-    one = facts.asks[0] if facts.asks else the_ask(a, facts, chat=True)
-    more = len(facts.asks) - 1 + bool(facts.asks and own_ask(a))
-    notes = ((["The pull request stays a draft until this is settled"] if facts.draft else [])
-             + ([f"{more} more after this one, listed in the pull request"] if more > 0 else [])) or a.get("notes") or []
-    return ASK.message({**one, **{k: a[k] for k in ("to", "picture") if a.get(k)}, "notes": notes, "more": args.pr}, args)
+    one, *rest = decisions(a, facts, chat=True)
+    if spike:       # the only thing besides its own question is what the checks say, and nothing here should sound like a pass
+        notes = [CI[facts.ci][1]] if rest else []
+    else:
+        notes = ((["The pull request stays a draft until this is settled"] if facts.draft else [])
+                 + ([f"{len(rest)} more after this one, listed in the pull request"] if rest else []))
+    # This branch's `Next` line holds this same question, in whatever words it had when it was pushed.
+    return ASK.message({**one, **{k: a[k] for k in ("to", "picture") if a.get(k)}, "notes": notes or a.get("notes") or [],
+                        "more": args.pr}, args, asked_next=True)
 
 
 def main(argv=None):

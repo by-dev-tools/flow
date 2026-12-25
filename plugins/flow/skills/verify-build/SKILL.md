@@ -302,7 +302,7 @@ Every mode applies the same evidence + Unknown discipline (Unknown ⇒ ESCALATE 
 
 ### 2c. Visual-significance verdict (Feature 1a — the ONE authoritative value)
 
-Compute the visual-significance verdict **once, here**, via the shared helper — then stamp it into the findings buffer metadata at Step 8 so every downstream step (`/flow:review`'s design lens, `/flow:ship` Step 5c distill + Step 7 dual-deliverable gate) reads ONE authoritative value instead of re-deriving it (FB-0010 fan-out defense). This is the SAME helper `/flow:ship` falls back to when there is no buffer to read.
+Compute the visual-significance verdict **once, here**, via the shared helper — then stamp it into the findings buffer metadata at Step 8 so every downstream step (`/flow:review`'s design lens, `/flow:ship` Step 5c picture + Step 7 dual-deliverable gate) reads ONE authoritative value instead of re-deriving it (FB-0010 fan-out defense). This is the SAME helper `/flow:ship` falls back to when there is no buffer to read.
 
 ```sh
 if [ -n "${CLAUDE_PLUGIN_ROOT:-}" ]; then VS="${CLAUDE_PLUGIN_ROOT}/skills/verify-build/lib/visual-significance.py"; else VS="plugins/flow/skills/verify-build/lib/visual-significance.py"; fi
@@ -524,7 +524,7 @@ The explicit `--assets-dir <report dir>` matches §5a's persist path (`<dirname(
 
 **Ephemeral, not committed.** `verifyReportPath` defaults to a temp path; the report is regenerated every iteration and discarded after merge. What lasts is the picture `/flow:ship` Step 5c keeps beside the feature record.
 
-**Return the report path in the skill's output (Feature 1b).** End the skill with a machine-readable line `[verify-build] report: <verifyReportPath>` (and `[verify-build] findings: <verifyFindingsPath>`) so `/flow:ship` can reference the ephemeral walkthrough's local path in its Step 7 dual-deliverable gate + the PR-body handoff. If no buffer was written (verify-build skipped at Step 1.2), say so instead: `[verify-build] report: (none — skipped)`.
+**Return the report path in the skill's output (Feature 1b).** End the skill with a machine-readable line `[verify-build] report: <verifyReportPath>` (and `[verify-build] findings: <verifyFindingsPath>`) so `/flow:ship` can check it in Step 7a. The PR doesn't name this file, because nobody can open it from there; the picture kept beside the record is what the PR shows. If no buffer was written (verify-build skipped at Step 1.2), say so instead: `[verify-build] report: (none — skipped)`.
 
 ## Gotchas
 

@@ -360,8 +360,8 @@ def test_asks() -> None:
     print("\n[render] every kind's entry is a whole ask, whatever its text")
     for kind in list(TRIAGE.KIND_COPY) + ["made-up-kind"]:
         for cls in ("ask", "blocked"):
-            for fix in ("", "(none drafted)", "do *this* `thing` " + "x" * 300):
-                e = {"kind": kind, "class": cls, "needs": "re-run", "finding": "**odd** <b>text</b> " + "y" * 300,
+            for fix in ("", "(none drafted)", "do *this* `thing` <summary> " + "x_" * 300):
+                e = {"kind": kind, "class": cls, "needs": "re-run", "finding": "**odd** <!-- <details> flow_verify_pr_write " + "_y" * 300,
                      "drafted_resolution": fix, "waivable": cls == "ask", "already_attempted": True}
                 try:
                     asks({"residual": [e]})

@@ -58,7 +58,7 @@
         },
         "visual_significant": {
           "type": "boolean",
-          "description": "The ONE authoritative visual-significance verdict (Feature 1a), computed by lib/visual-significance.py and stamped here so downstream steps (ship Step 5c distill + Step 7 dual-deliverable gate) read ONE value instead of re-deriving it (FB-0010 fan-out defense). True ⇒ this change touches a UI/asset surface (or a Visual-walk block / agent flag forced it) on a uiSurface!=false project, and is not a pure no-render-delta refactor. When true, the capture→buffer→render path (verify-build Steps 5a/8/10) is MANDATORY: a visually-significant change with ZERO captured frames is Unknown, never PASS. Absent/false ⇒ no visual deliverables are required by the ship gate. Additive in schema_version 1.0."
+          "description": "The ONE authoritative visual-significance verdict (Feature 1a), computed by lib/visual-significance.py and stamped here so downstream steps (ship Step 5c picture + Step 7 dual-deliverable gate) read ONE value instead of re-deriving it (FB-0010 fan-out defense). True ⇒ this change touches a UI/asset surface (or a Visual-walk block / agent flag forced it) on a uiSurface!=false project, and is not a pure no-render-delta refactor. When true, the capture→buffer→render path (verify-build Steps 5a/8/10) is MANDATORY: a visually-significant change with ZERO captured frames is Unknown, never PASS. Absent/false ⇒ no visual deliverables are required by the ship gate. Additive in schema_version 1.0."
         },
         "visual_signals": {
           "type": "array",

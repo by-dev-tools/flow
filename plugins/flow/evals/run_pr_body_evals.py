@@ -86,10 +86,24 @@ def before_fold(body):
     return body.split("<details>")[0]
 
 
+STEPS = """## Steps
+
+| step | pass | result | commit | evidence |
+|---|---|---|---|---|
+| build | tests | pass | abc1234 | 40 of 40 <b> |
+| review | coverage | fail | abc1234 | 2 gaps \\| <!-- one open |
+"""
+
+
 def ready(w):
     w.fresh()
+    record = w.at / "dev-docs/plan/feat-a.md"
+    commit(w.at, {"dev-docs/plan/feat-a.md": record.read_text(encoding="utf-8").replace("## Steps\n", STEPS)}, "steps")
+    w.push()
     rc, body = w.say("body")
     top = before_fold(body)
+    for row in ("| build | tests | pass | 40 of 40 <b> |", "| review | coverage | fail | 2 gaps \\| &lt;!-- one open |"):
+        check(f"the-record's-row-is-there: {row[:28]}", row in body, body)
     check("ready-opens-with-the-decision", rc == 0 and body.startswith("## What you need to decide\n\n**Nothing, safe to merge.** I recommend merging (high), "
           f"because the review is clean and the checks pass. Merge it here: [#7]({PR})."), body[:400])
     check("ready-has-one-fold", body.count("<details>") == body.count("</details>") == 1 and "\n<summary>Review clean · CI green · docs-only</summary>\n" in body
@@ -124,7 +138,11 @@ def not_safe(w):
           and "Merge it here" not in out, out[:700])
     check("and-counted-in-the-handoff", "1 more after this one" in w.say("handoff", ci="ci-unknown", **choice)[1])
     rc, out = w.say("body", ask="It is safe to merge.", recommend="merging")
-    check("the-agent-can't-write-the-words", rc == 1 and "only this script" in out and w.say("handoff", ask="Ready to merge: x.")[0] == 1, out)
+    check("the-agent-can't-write-the-words", rc == 1 and "Only this script" in out and w.say("handoff", ask="Ready to merge: x.")[0] == 1, out)
+    for field, words in (("recommend", "merging, it is safe to merge"), ("because", "it is good to ship"), ("notes", ["Ready to land"])):
+        for ci in ("ci-failing", "pass"):
+            rc, out = w.say("body", ci=ci, **{**choice, field: words})
+            check(f"nor-in-{field}-with-{ci}", rc == 1 and f"`{field}`" in out, out[:300])
     w.open("coverage", "declare + fence", "the retry has no criterion", "add one: a failed save is retried once")
     w.open("security", "secret rotation", "a key is in the history")
     rc, out = w.say("body")
@@ -137,6 +155,24 @@ def not_safe(w):
     check("a-draft's-handoff-asks-the-first", rc == 0 and ASK.problems(said) == [] and "the retry has no criterion" in said
           and "a key is in" not in said and "1 more after this one" in said and "stays a draft" in said, said)
     return out
+
+
+def spike(w):
+    """A spike asks its own question first, whatever the checks say, and is a draft only when ship-spike makes it one."""
+    w.fresh()
+    w.open("coverage", "declare + fence", "left over from an earlier ship", "x")
+    q = {"scope": "spike", "ask": "Go ahead with the cache?", "recommend": "going ahead", "answer": 'Reply "yes" to accept.'}
+    for ci, words in (("pass", None), ("ci-pending", "still running"), ("ci-failing", "failing"), ("ci-unknown", "confirm")):
+        rc, out = w.say("body", ci=ci, **q)
+        top = before_fold(out)
+        check(f"a-spike's-body-with-{ci}", rc == 0 and ASK.asks_in(top)[0].startswith("**Go ahead with the cache?**") and "left over" not in out
+              and "NOT READY" not in out and ("This is a draft" in top) == (ci == "ci-failing") and (words is None or words in top)
+              and "safe to merge" not in out.lower(), out[:700])
+        rc, out = w.say("handoff", ci=ci, **q)
+        check(f"a-spike's-handoff-with-{ci}", rc == 0 and ASK.problems(out) == [] and ASK.asks_in(out)[0].startswith("**Go ahead with the cache?**")
+              and (words is None or f"- " in out and words in out), out)
+    check("a-spike-with-no-question-is-refused", w.say("body", scope="spike")[0] == 1)
+    check("the-same-list-holds-a-feature", "This is a draft" in w.say("body")[1])
 
 
 def refused(w):
@@ -165,6 +201,24 @@ def unreviewed(tmp):
     for cmd in ("body", "handoff"):
         rc, out = w.say(cmd)
         check(f"unreviewed-{cmd}-is-refused", rc == 1 and "can't say it is safe to merge" in out, out[:300])
+    rc, out = w.say("body", ask="Merge this without a second reader?", recommend="getting one first", answer='Reply "merge anyway" to skip that.')
+    # "ship" is an answer every open review item offers, so it has to lead somewhere.
+    manifest = Path(w.run(TRIAGE, "manifest-path", "--branch", "feat/a")[1])
+    w.run(FLOW / "skills/review/lib/review.py", "verdict", "--manifest", manifest)
+    filed = re.findall(r"^- \[([\w-]+)\] (.+?) — needs:", manifest.read_text(encoding="utf-8"), re.M)
+    check("the-review-files-what-is-open", len(filed) >= 2, manifest.read_text(encoding="utf-8"))
+    for n, (kind, finding) in enumerate(filed):
+        if n == len(filed) - 1:
+            rc, out = w.say("body")
+            check("one-answer-short-is-still-a-draft", rc == 0 and "This is a draft" in out and "safe to merge" not in out.lower(), out[:500])
+        (w.at / ".flow/f.txt").write_text(finding, encoding="utf-8")
+        w.run(TRIAGE, "waive", "--branch", "feat/a", "--kind", kind, "--finding-file", w.at / ".flow/f.txt")
+    rc, out = w.say("body")
+    check("answered-everywhere-is-ready", rc == 0 and "Nothing, safe to merge" in out and f"{len(filed)} waived by you" in out
+          and "Review clean" not in out and "answered by you" in out and w.say("handoff")[0] == 0, out[:700])
+    manifest.with_name("ship-state-feat-a.json").unlink()
+    w.fresh()
+    check("and-only-while-the-answers-are-there", w.say("body")[0] == 1)
     rc, out = w.say("body", ask="Merge this without a second reader?", recommend="getting one first", answer='Reply "merge anyway" to skip that.')
     check("unreviewed-can-still-ask", rc == 0 and "<summary>Review: " in out and "Review clean" not in out, out[:500])
 
@@ -204,6 +258,28 @@ def readers(w, draft):
     live.write_text(waived, encoding="utf-8")
     rc, again = w.say("body", "--pr-body", live)
     check("the-body-carries-the-waiver", rc == 0 and "1 waived by you" in again and "This is a draft" not in again, again[:700])
+    rc, said = w.say("handoff", "--pr-body", live)
+    check("so-does-the-handoff", rc == 0 and said.startswith("**Ready to merge: ") and "retry" not in said, said)
+    block = next(b for b in re.findall(r"```sh\n(.*?)\n```", rest_from((SHIP / "SKILL.md").read_text(encoding="utf-8"), "## 8. Hand off"), re.S)
+                 if " handoff " in b)
+    check("ship's-own-step-passes-the-live-body", '--pr-body "$FLOW_PR_BODY_FILE"' in block and "flow_fetch_pr_state" in block, block)
+    # A finding can quote a tag. It is shown, it hides nothing, and an answer to it still counts when read back.
+    w.fresh()
+    quoted = "the page prints <!-- token and <details> to visitors, from flow_verify_pr_write and head_sha_short_of_the_branch"
+    w.open("coverage", "declare + fence", quoted, "escape <summary> in flow_assert_pr_coherent, flow_fetch_pr_state and head_sha_short")
+    rc, out = w.say("body")
+    check("a-finding-with-a-tag-is-asked", rc == 0 and "This is a draft" in out and "\\<!-- token" in before_fold(out)
+          and out.split("<details>\n<summary>")[1].count("<details>") == 0 and "- [coverage] the page prints &lt;!-- token" in out, out[:900])
+    check("and-handed-over", w.say("handoff")[0] == 0)
+    (w.at / ".flow/f.txt").write_text(quoted, encoding="utf-8")
+    w.run(TRIAGE, "waive", "--branch", "feat/a", "--kind", "coverage", "--finding-file", w.at / ".flow/f.txt")
+    rc, waived = w.say("body")
+    fold = waived.split("## Waived at ship")[1]
+    check("a-waived-tag-hides-nothing", "&lt;!-- token and &lt;details>" in fold.splitlines()[1], fold[:300])
+    live.write_text(waived, encoding="utf-8")
+    Path(w.run(TRIAGE, "manifest-path", "--branch", "feat/a")[1]).with_name("ship-state-feat-a.json").unlink()
+    rc, again = w.say("body", "--pr-body", live)
+    check("and-its-answer-is-read-back", rc == 0 and "This is a draft" not in again, again[:500])
 
 
 def pictures(tmp):
@@ -293,6 +369,7 @@ def renders(t):
     w = Ship(t + "/one")
     ready(w)
     draft = not_safe(w)
+    spike(w)
     refused(w)
     readers(Ship(t + "/two"), draft)
 

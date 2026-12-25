@@ -6,6 +6,7 @@
     ask.py picture FILE [--link URL]    is this picture good enough to decide on, and where does it stay?
     ask.py waiting                      the standing list on its own
     ask.py digest  [FILE|-]             one line for each piece of work in flight
+    ask.py path NAME                    where to write an input: a file in `.flow/`, cleared of planted links
 
 The shape is written out for people in section 6 of the loop page (`../SKILL.md`). Every skill that asks something
 renders it here, so the shape changes in one place.
@@ -59,8 +60,12 @@ LOCAL_ONLY = "This picture opens only on this machine."
 ASK_MAX, NOTE_MAX, NOTES = 330, 140, 3      # five or six lines at phone width, then one or two each
 PHONE, DESKTOP = (1170, 2532), (2560, 1800)     # 3x a phone, 2x a desktop: good enough to present later
 STATES = ("waiting on you", "in merge queue", "can't tell", "quiet", "running", "merged")    # the order they are shown in
-TIMED = ("waiting on you", "in merge queue", "quiet")
+TIMED = tuple(s for s in STATES if s != "can't tell")
 ROWS = 20       # what one phone screen holds
+ITEM_MAX = 200  # one line of the standing list
+# A tag that would hide or fold what comes after it. A backslash before the `<` already makes it plain text.
+HIDES = re.compile(r"(?<!\\)((?:\\\\)*)<(?=!--|/?(?:details|summary)\b)", re.I)
+LINK = re.compile(r"!?\[[^\]]*\]\([^)\s]*\)|https?://\S+")
 
 
 class Bad(Exception):
@@ -71,13 +76,20 @@ class CantAsk(Exception):
     """Something this needs to read can't be read."""
 
 
+def harmless(s):
+    """Text somebody else wrote, with any tag that would hide what follows it shown as text."""
+    return HIDES.sub(r"\1&lt;", s)
+
+
+def one_line(s):
+    return " ".join("".join(c if c.isprintable() else " " for c in s).split())
+
+
 def text(value, name, most=0):
     """One printable line, with nothing in it that would hide or restructure the rest of the message."""
     if not isinstance(value, str) or not value.strip():
         raise Bad(f"`{name}` is missing or empty")
-    out = " ".join("".join(c if c.isprintable() else " " for c in value).split())
-    if "<!--" in out or re.search(r"</?(details|summary)\b", out, re.I):
-        raise Bad(f"`{name}` holds HTML that would hide part of the message")
+    out = harmless(one_line(value))
     if most and len(shown(out)) > most:
         raise Bad(f"`{name}` is {len(shown(out))} characters; {most} is the most that reads at a glance on a phone")
     return out
@@ -86,7 +98,17 @@ def text(value, name, most=0):
 def shown(s):
     """What a person sees of a line: links by their text."""
     s = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", s)
-    return re.sub(r"\\([^\w\s])", r"\1", re.sub(r"https?://\S+", "link", s))
+    return re.sub(r"\\([^\w\s]|_)", r"\1", re.sub(r"https?://\S+", "link", s)).replace("&lt;", "<")
+
+
+def clip(s, most):
+    """`s`, cut to what `most` characters show. Links are never cut: they move to the end, whole."""
+    s = harmless(one_line(s))
+    if len(shown(s)) <= most:
+        return s
+    links = [ln for ln in LINK.findall(s) if len(ln) < 500][:3]
+    room = max(20, most - len(shown(" ".join(links))) - 2)
+    return " ".join([" ".join(LINK.sub(" ", s).split())[:room].rstrip() + "…"] + links)
 
 
 def https(value, name):
@@ -140,7 +162,9 @@ def problems(message):
     """Why a finished message breaks the shape, in words. Empty when it keeps it."""
     out, lines = [], [ln.rstrip() for ln in message.strip().splitlines()]
     opener = OPENER.match(lines[0]) if lines else None
-    asks = asks_in(message)
+    at = [n for n, line in enumerate(lines) if line.startswith(LIST)]
+    # The list repeats what records say, and a record may hold a whole ask.
+    asks = asks_in("\n".join(lines[:at[-1]] if at else lines))
     for line in asks:
         out += line_problems(line)
     if opener and opener.group("status") in ("GATE", "BLOCKED") and not asks:
@@ -155,9 +179,9 @@ def problems(message):
             out.append("a picture needs words that say what it shows")
         if not re.search(r"(?<!!)\[[^\]]+\]\(https://", after) and LOCAL_ONLY not in after:
             out.append("a picture needs a link beside it that opens when this workspace is asleep")
-    if "<details" in message:
-        out.append("link to the details; nobody has measured whether chat on a phone folds them")
-    at = [n for n, line in enumerate(lines) if line.startswith(LIST)]
+    if HIDES.search(message):
+        out.append("it holds a tag that hides part of it. Link to the details instead; nobody has measured whether chat on "
+                   "a phone folds them")
     if not at:
         out.append("it doesn't end with the \"Waiting on you\" list")
     elif any(line and not line.startswith(("- ", "Off the list: ")) for line in lines[at[-1] + 1:]):
@@ -188,6 +212,13 @@ def big_enough(path):
 
 def chat_copy(path):
     """A picture that leaves room for the ask above it: the original, or the top of a tall one."""
+    try:
+        return cropped(path)
+    except (zlib.error, struct.error, KeyError):
+        raise Bad(f"{path} is damaged. Take the picture again")
+
+
+def cropped(path):
     w, h, data = png(path)
     if h <= w * 0.9:
         return path
@@ -206,16 +237,29 @@ def chat_copy(path):
     row = 1 + (w * depth * {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}[color] + 7) // 8
     # A row is stored as its difference from the rows above it, so the top of the file decodes without the rest.
     top = zlib.decompressobj().decompress(pixels, row * keep)
+    if len(top) < row * keep:
+        raise Bad(f"{path} is cut short. Take the picture again")
     chunks = [(b"IHDR", struct.pack(">II", w, keep) + data[24:29])] + chunks + [(b"IDAT", zlib.compress(top, 9)), (b"IEND", b"")]
     out = scratch("chat-" + re.sub(r"[^\w.-]", "-", Path(path).name))
     out.write_bytes(data[:8] + b"".join(struct.pack(">I", len(b)) + k + b + struct.pack(">I", zlib.crc32(k + b)) for k, b in chunks))
     return out
 
 
+def git(*args):
+    """git in the repo's top folder, because every path here is written from there."""
+    return (RECORD.git("-C", str(RECORD.root()), *args) or "").strip()
+
+
+def repo_of(link):
+    """A link without the parts that differ between GitHub's own addresses for one repo."""
+    link = re.sub(r"^https://(?:www\.)?", "", link, flags=re.I)
+    return re.sub(r"^(?:raw|media)\.githubusercontent\.com/(?:media/)?", "github.com/", link, flags=re.I)
+
+
 def home():
     """Where this repo's docs live: ("repo", its address), ("page", link), ("folder", path) or ("none", "")."""
     profile = load("flow_profile", HERE.parents[2] / "lib" / "profile.py")
-    remote = profile.normalize_remote((RECORD.git("remote", "get-url", "origin") or "").strip())
+    remote = profile.normalize_remote(git("remote", "get-url", "origin"))
     if (RECORD.root() / "flow.config.json").is_file():
         return "repo", remote, remote
     kind, found, _ = profile.find()
@@ -236,20 +280,20 @@ def lasting(path, link=None):
     if kind == "repo":
         if link:
             return https(link, "link")
-        sha = (RECORD.git("log", "-1", "--format=%H", "--", rel) or "").strip() if inside else ""
-        same = sha and (RECORD.git("rev-parse", f"HEAD:{rel}") or "a").strip() == (RECORD.git("hash-object", "--", str(full)) or "b").strip()
-        if not same or not (RECORD.git("branch", "-r", "--contains", sha) or "").strip():
+        sha = git("log", "-1", "--format=%H", "--", rel) if inside else ""
+        as_pushed = sha and git("rev-parse", f"HEAD:{rel}") == git("hash-object", "--", str(full))
+        if not as_pushed or not git("branch", "-r", "--contains", sha):
             raise Bad(f"{path} isn't pushed as it is now, so nobody can open it when this workspace is asleep. Commit it "
                       "beside the record and push")
         if not remote:
             raise CantAsk("this repo has no `origin` with a plain address to link to")
         return f"https://{remote}/blob/{sha}/" + "/".join(quoted(p) for p in rel.split("/"))
-    if inside and (RECORD.git("ls-files", "--", rel) or "").strip():
+    if inside and git("ls-files", "--", rel):
         raise Bad(f"{path} is committed to the code repo, and this repo's profile keeps docs out of it. Remove it from the "
                   "commit and put it where the profile says")
     if link:
         link = https(link, "link")
-        if remote and re.match(re.escape(f"https://{remote}") + r"(?:[/?#]|$)", link, re.I):
+        if remote and re.match(re.escape(remote) + r"(?:[/?#]|$)", repo_of(link), re.I):
             raise Bad("that link is into the code repo, and this repo's profile keeps docs out of it")
         return link
     if kind == "page":
@@ -293,37 +337,38 @@ def scratch(name):
 
 
 def waits(name, record):
-    """What one record is waiting on people for: [(who, what)]. A line that may be a wait but can't be read is kept."""
+    """What one record is waiting on people for: [(who, what, is it the `Next` line)]. A line that may be a wait but can't
+    be read is kept."""
     out = []
     for line in re.split(r"^## ", record, maxsplit=1, flags=re.M)[0].splitlines():
-        m = re.match(r"(?:Next:\s*waiting for|Waiting:)\s+([^:]{1,60}):\s*(\S.*)", line, re.I)
+        m = re.match(r"(?:(Next):\s*waiting for|Waiting:)\s+([^:]{1,60}):\s*(\S.*)", line, re.I)
         if m:
-            out.append((m.group(1).strip(), RECORD.shown(m.group(2), 200)))
+            out.append((clip(m.group(2), 60), clip(m.group(3), ITEM_MAX), bool(m.group(1))))
         elif line.startswith("Waiting:") or re.match(r"Next:\s*(waiting|the person\b|.*\b(merges|approves|answers|replies|decides|picks)\b)", line, re.I):
-            out.append(("", f'check `{name}`, whose record says "{RECORD.shown(line.split(":", 1)[1], 120)}"'))
+            out.append(("", f'check `{name}`, whose record says "{clip(line.split(":", 1)[1], 120)}"', False))
     return out
 
 
 def standing(args):
-    """([(who, what)], why the records couldn't be read or None)."""
+    """(this branch's waits, every other record's, why the records couldn't be read or None)."""
+    of = lambda records: [w for name, body in records for w in waits(name, body)]  # noqa: E731
     if args.records:
         try:
-            read = [(Path(f).stem, Path(f).read_text(encoding="utf-8")) for f in args.records]
+            return of([(Path(f).stem, Path(f).read_text(encoding="utf-8")) for f in args.records]), [], None
         except (OSError, UnicodeDecodeError) as exc:
             raise CantAsk(f"a record can't be read: {exc}")
-        return [w for name, body in read for w in waits(name, body)], None
     why = RECORD.follow_profile(args)
     if why:
         raise CantAsk(f"the standing list can't be read: {why} Then pass each record's text as a file with `--records`")
     mine = RECORD.record_path(args)
     own = [(RECORD.current_branch(), Path(mine).read_text(encoding="utf-8", errors="replace"))] if mine and os.path.isfile(mine) else []
     if not args.all:
-        return [w for name, body in own for w in waits(name, body)], None if own else "this branch has no record"
+        return of(own), [], None if own else "this branch has no record"
     flying = RECORD.in_flight(args)
     if flying is None:
         raise CantAsk("the branches can't be listed, so the standing list can't be read. Run `git fetch origin`")
-    others = [(name, body) for name, body, _ in flying if name not in (RECORD.current_branch(), RECORD.slug(RECORD.current_branch()))]
-    return [w for name, body in own + others for w in waits(name, body)], None
+    return of(own), of((name, body) for name, body, _ in flying
+                       if name not in (RECORD.current_branch(), RECORD.slug(RECORD.current_branch()))), None
 
 
 def same(a, b):
@@ -331,35 +376,38 @@ def same(a, b):
     return bool(a and b) and (a.startswith(b) or b.startswith(a))
 
 
-def list_lines(args, asked=""):
-    """The standing list, and what left it since the last message sent from here."""
-    items, why = standing(args)
-    names = {who for who, _ in items if who}
-    lines = [f"{who}: {what}" if len(names) > 1 and who else what for who, what in items]
+def list_lines(args, asked="", asked_next=False):
+    """(the standing list and what left it since the last message sent from here, a call that remembers it as sent).
+
+    `asked` is the question the message already asks, and `asked_next` says it is this branch's own `Next` line."""
+    own, others, why = standing(args)
+    if why:
+        return [f"{LIST}:** not checked, because {why}."], lambda: None
+    items = own + others
     memo = scratch("waiting.json")
-    scope = "all" if args.all else "own"
+    # Another branch, or other records, is another list. Comparing them would call open items gone.
+    scope = "all" if args.all else " ".join(["own", RECORD.current_branch() or "", *sorted(Path(f).stem for f in args.records or [])])
     try:
         before = json.loads(memo.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         before = {}
     before = before if isinstance(before, dict) else {}
     was = before.get(scope) if isinstance(before.get(scope), list) else []
-    gone = [] if why else [RECORD.shown(w, 200) for w in was if isinstance(w, str) and w not in lines]
-    if not why:
-        memo.write_text(json.dumps({**before, scope: lines}), encoding="utf-8")
-    rest = [ln for ln in lines if not (asked and same(asked, ln))]
-    if why:
-        out = [f"{LIST}:** not checked, because {why}."]
-    elif rest:
-        out = [f"{LIST}**"] + [f"- {ln}" for ln in rest]
+    now = [what for _, what, _ in items]
+    gone = [clip(w, ITEM_MAX) for w in was if isinstance(w, str) and w not in now]
+    rest = [w for n, w in enumerate(items) if not (asked and same(asked, w[1]) or asked_next and n < len(own) and w[2])]
+    names = {who for who, _, _ in items if who}
+    if rest:
+        out = [f"{LIST}**"] + [f"- {who}: {what}" if len(names) > 1 and who else f"- {what}" for who, what, _ in rest]
     else:
         out = [f"{LIST}:** {'only the question above' if asked else 'nothing'}."]
-    return out + ([f"Off the list: {'; '.join(gone)}."] if gone else [])
+    return (out + ([f"Off the list: {'; '.join(gone)}."] if gone else []),
+            lambda: memo.write_text(json.dumps({**before, scope: now}), encoding="utf-8"))
 
 
 # ---------------------------------------------------------------------------------------- the messages
 
-def message(a, args):
+def message(a, args, asked_next=False):
     if not isinstance(a, dict):
         raise Bad("the input must be a JSON object")
     asking = "say" not in a
@@ -378,11 +426,12 @@ def message(a, args):
         parts.append([f"- {text(n, 'notes', NOTE_MAX)}" for n in notes])
     if a.get("more"):
         parts.append([f"[Details]({https(a['more'], 'more')})"])
-    parts.append(list_lines(args, a["ask"] if asking else ""))
-    out = "\n\n".join("\n".join(p) for p in parts)
+    waiting, remember = list_lines(args, a["ask"] if asking else "", asked_next)
+    out = "\n\n".join("\n".join(p) for p in parts + [waiting])
     bad = problems(out)
     if bad:
         raise Bad("; ".join(bad))
+    remember()
     return out
 
 
@@ -398,9 +447,9 @@ def ago(since, now):
 def digest(d, args, now=None):
     """One line for each item: what it is, its state, and for how long."""
     now = now or datetime.now(timezone.utc)
-    items, gaps = d.get("items"), [text(g, "gaps", NOTE_MAX) for g in d.get("gaps") or []]
-    if not isinstance(items, list):
-        raise Bad("`items` must be a list. Empty means you looked and nothing is in flight")
+    if not isinstance(d, dict) or not isinstance(d.get("items"), list) or not all(isinstance(i, dict) for i in d["items"]):
+        raise Bad("`items` must be a list of objects. Empty means you looked and nothing is in flight")
+    items, gaps = d["items"], [text(g, "gaps", NOTE_MAX) for g in d.get("gaps") or []]
     rows = []
     for it in items:
         state = it.get("state")
@@ -410,16 +459,21 @@ def digest(d, args, now=None):
             raise Bad(f"{it.get('name')!r} is {state!r} with no `since`, so nobody can tell for how long")
         name = text(it.get("name"), "name", 36).translate({ord("["): "(", ord("]"): ")"})
         name = f"[{name}]({https(it['link'], 'link')})" if it.get("link") else name
-        rows.append((STATES.index(state), f"- {name} · {state}" + (f" {ago(it['since'], now)}" if it.get("since") and state != "merged" else "")))
-    rows.sort(key=lambda r: r[0])
-    count = lambda s: sum(1 for i in items if i["state"] == s)
-    if len(rows) > ROWS:        # only what needs nobody is folded into a count
-        calm = {STATES.index("running"), STATES.index("merged")}
-        rows = [r for r in rows if r[0] not in calm] + [(9, f"- {count(s)} {s}") for s in ("running", "merged") if count(s)]
+        rows.append((state, f"- {name} · {state}" + (f" {ago(it['since'], now)}" if it.get("since") else "")
+                     + (" ago" if state == "merged" else "")))
+    rows.sort(key=lambda r: STATES.index(r[0]))
+    count = lambda s: sum(1 for i in items if i["state"] == s)  # noqa: E731
     head = " · ".join(f"{count(s)} {s}" for s in STATES if count(s))
     head = f"**{head}**" if head else "**Nothing is in flight.**" if not gaps else "**I couldn't see what is in flight.**"
-    parts = [[head], [r for _, r in rows], [f"Couldn't check: {g}" for g in gaps], list_lines(args)]
-    return "\n\n".join("\n".join(p) for p in parts if p)
+    waiting, remember = list_lines(args)
+    whole = lambda: "\n\n".join("\n".join(p) for p in (  # noqa: E731
+        [head], [r for _, r in rows], [f"Couldn't check: {g}" for g in gaps], waiting) if p)
+    for calm in ("merged", "running"):      # only what needs nobody is folded into a count, and only when it has to be
+        if len(whole().splitlines()) > ROWS and count(calm) > 1:
+            rows = [r for r in rows if r[0] != calm] + [(calm, f"- {count(calm)} {calm}")]
+    out = whole()
+    remember()
+    return out
 
 
 # --------------------------------------------------------------------------------------------- the CLI
@@ -435,18 +489,23 @@ def main(argv=None):
         sub.add_parser(name, parents=[where]).add_argument("file", nargs="?", default="-")
     sub.add_parser("waiting", parents=[where])
     sub.add_parser("check").add_argument("file", nargs="?", default="-")
+    sub.add_parser("path").add_argument("name")
     p = sub.add_parser("picture")
     p.add_argument("file")
     p.add_argument("--link")
     args = ap.parse_args(argv)
     if not args.cmd:
-        ap.error("pick one of: render, check, picture, waiting, digest")
+        ap.error("pick one of: render, check, picture, waiting, digest, path")
     try:
         if args.cmd == "picture":
             w, h = big_enough(args.file)
             print(f"{w}x{h} · {lasting(args.file, args.link) or LOCAL_ONLY}")
+        elif args.cmd == "path":
+            if not re.fullmatch(r"\w[\w.-]*", args.name):
+                raise Bad("a name is letters, digits, dots and dashes, with no folder in it")
+            print(scratch(args.name))
         elif args.cmd == "waiting":
-            print("\n".join(list_lines(args)))
+            print("\n".join(list_lines(args)[0]))
         else:
             raw = sys.stdin.read() if args.file == "-" else Path(args.file).read_text(encoding="utf-8")
             if args.cmd == "check":

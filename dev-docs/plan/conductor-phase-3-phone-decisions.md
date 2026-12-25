@@ -73,6 +73,11 @@ Goal. Ben steers from his phone. Every ask reaches him in one shape he can accep
 - **The PR's step table is copied from the record.** It was filled in by hand from memory, and the record already carries a row with evidence for each pass.
 - **In a PR the picture is capped at 160 px tall and links to the full one.** A phone screenshot at full width would fill the screen on its own.
 
+- **The two frames are stand-ins until the PR exists.** They are the real text on PR 206's page and in GitHub's markdown. They are retaken from this PR's own page once it is open.
+- **Text somebody else wrote is shown, never refused.** The first review found that one finding quoting an HTML comment stopped the whole PR body. A tag that would hide what follows it is now written as text, in the ask, the standing list and the folded list.
+- **"ship" counts as an answer to a review finding.** Every open item offers it, so a review whose open items were all answered lets the PR be merged. Its summary line says who answered, and never "Review clean".
+- **"Off the list" is kept per branch.** A new wording of the same item still shows as the old one leaving, because only the text says which item it is.
+
 ## Open questions
 
 Asked of the orchestrator on 2026-12-25, after the first review. Each is a proposed "Done means" line. The review found the behavior in the build and no line that covers it. "yes" adds all eight.

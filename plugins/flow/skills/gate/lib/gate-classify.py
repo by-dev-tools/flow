@@ -556,7 +556,9 @@ def main(argv=None) -> int:
         rendered, ok = format_escalation(decision)
         if ok:
             try:
-                rendered += "\n\n" + "\n".join(ASK.list_lines(args, str(decision.get("title") or "")))
+                waiting, remember = ASK.list_lines(args, str(decision.get("title") or ""))
+                rendered += "\n\n" + "\n".join(waiting)
+                remember()
             except ASK.CantAsk as exc:
                 print(f"{PREFIX} ⚠️ {exc}", file=sys.stderr)
                 return 2
