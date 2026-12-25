@@ -1,0 +1,29 @@
+{
+ "setup_md": "b7a4483dcfc9",
+ "talk": [
+  [
+   "agent",
+   "Flow keeps its settings for this repo on a page outside the repo. Do you have one, or should I start one?"
+  ],
+  [
+   "user",
+   "yes, it's ~/notes/flow.md"
+  ],
+  [
+   "agent",
+   "**Here's how flow will work in `github.com/acme/*`.**\n\n**From your page (`~/notes/flow.md`), left as it is:**\n- **Commits:** only code and tests go in the repo, with a ticket number in every title.\n- **Review:** flow's default passes, and strict about error handling.\n- **Merging:** a person on your team merges, never flow.\n\n**Flow's defaults, for the six things your page doesn't cover (I'd add one line for each):**\n- **PR text:** follows the repo's own template. If there isn't one, it says what changed, why, and how it was tested.\n- **Testing:** flow tries out each thing the plan promised.\n- **Design reference:** doesn't apply in `acme/trial`, which has no UI files. In your other repos, flow follows the patterns already in the code.\n- **Extra checks:** none.\n- **Where flow stops for you:** you approve the plan before anything is built.\n- **Hand-off:** the agent that wrote the plan builds it.\n\n**Where things go:** settings in `~/notes/flow.md`, and docs in `~/work-docs`. Plans are always kept; history and feedback are optional.\n\nI'll save this and create what doesn't exist yet. Reply \"yes\", or tell me what to change."
+  ],
+  [
+   "user",
+   "yes"
+  ],
+  [
+   "agent",
+   "Flow is set up for `github.com/acme/*`, and every session on this machine will now find your page.\n\n- **Your page:** I added the six lines you approved to the end of `~/notes/flow.md` and left your own lines as they were. All 10 settings are now covered.\n- **Pointer to the page:** saved in `~/.claude/skills/flow-profile-github-com-acme/`. Flow's lookup from this repo finds your page.\n- **Docs:** these go in `~/work-docs`, which already existed.\n- **This repo:** nothing was written here, and `git status --short` is still empty.\n\nOne last question. Flow's 21 safety rules aren't in your global settings yet.\n\n**Add flow's own safety rules (`lib/safety_baseline.py`) to your global settings, `~/.claude/settings.json`?** They block force-pushing, `git reset --hard` and reading `.env` files, **even if you ask**, and in auto mode weakening tests to make them pass. They affect every project on this machine, not only this repo. Deleting the lines from that file undoes it. I suggest yes."
+  ]
+ ],
+ "page": "# How we work with flow\n\nformat: 1\nmatch: github.com/acme/*\ndocs: `~/work-docs`\ncommit: code and tests only. Ticket number in every title.\n\nOur own notes: standup is at 10, ask Priya about releases.\n\n- review: keep flow's default passes, and be strict about error handling.\n- Merging: a person on the team merges, never flow.\n- merge: PR text follows the repo's own template, or says what changed, why, and how it was tested.\n- verify: flow's default, which tries out each thing the plan promised.\n- Design reference: not applicable in github.com/acme/trial, which has no UI files. In other repos, follow the patterns already in the code.\n- Extra passes: none.\n- Gates: I approve the plan before anything is built.\n- Hand-off: the agent that wrote the plan builds it.\n",
+ "repo_changes": "",
+ "global_settings_written": false,
+ "before": "# How we work with flow\n\nformat: 1\nmatch: github.com/acme/*\ndocs: `~/work-docs`\ncommit: code and tests only. Ticket number in every title.\n\nOur own notes: standup is at 10, ask Priya about releases.\n\n- review: keep flow's default passes, and be strict about error handling.\n- Merging: a person on the team merges, never flow.\n"
+}

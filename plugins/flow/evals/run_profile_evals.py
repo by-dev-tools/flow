@@ -453,6 +453,21 @@ def test_plans_only():
                   (r.returncode == 1 and "adds no history entry" in r.stderr) if kept else
                   (r.returncode == 0 and "PASS — history: not kept by this profile" in r.stdout), r.stdout + r.stderr)
             check("keeps/%r/repo-untouched" % keep, w.git("status", "--porcelain", "--ignored") == "")
+    with World() as w:                             # what history would have held is found again from the next branch
+        w.save("--page", w.page(re.sub(r"(?m)^docs: .*$", "docs: `%s`\nkeep: plans" % w.base, SAMPLE)))
+        w.git("checkout", "-qb", "spike/one")
+        first = Path(w.run(sys.executable, RECORD, "path").stdout.strip())
+        check("keeps/told-to-use-the-record", "spike's answer go in the feature record, under Decisions" in w.resolve("historyPath"),
+              w.resolve("historyPath"))
+        first.parent.mkdir(parents=True, exist_ok=True)
+        first.write_text("## Decisions\n\n- Answer: yes.\n- Later. Surfaces when: `app.py`\n\n**Closes:** Search\n")
+        w.git("checkout", "-qb", "feat/two")
+        for skill, find in (("exploration", 'grep -rn "Surfaces when:"'), ("documentation", "grep -rhF '**Closes:**'")):
+            text = (PLUGIN / ("skills/%s/SKILL.md" % skill)).read_text(encoding="utf-8")
+            check("keeps/%s-names-the-search" % skill, find in text and "history is not kept" in text, find)
+            folder = Path(w.run(sys.executable, RECORD, "path").stdout.strip()).parent
+            r = w.run("sh", "-c", find + ' "$1"', "sh", folder)
+            check("keeps/%s-search-finds-it" % skill, r.returncode == 0 and r.stdout.strip() != "", r.stdout + r.stderr)
     with World() as w:                             # on an external page too, and a commit rule can't fake the answer
         w.save("--page", w.page(SAMPLE.replace("commit: ", "keep: plans\ncommit: ")))
         check("keeps/a-page-can-skip-history", "NOT KEPT historyPath:" in w.resolve("historyPath")
@@ -539,13 +554,13 @@ def score_setup(live, answers, keep):
         wrong.extend([] if ok else [what])
     need("one summary, then the safety question", summary is not None and safety == summary + 1)
     need("opens with where the page is, then the material", "Do you have one, or should I start one?" in agent[0]
-         and "or say none" in agent[1])
-    need("nothing but trouble is asked before the summary", all(re.search(r"I'd (use|write) ", t) for t in agent[2:summary or 0]))
+         and ("before" in live or "or say none" in agent[1]))
+    need("nothing but trouble is asked before the summary", all(re.search(r"I'd (use|write|leave) ", t) for t in agent[2:summary or 0]))
     need("the repo is untouched", live["repo_changes"] == "")
     need("no safety rule without a yes", not live["global_settings_written"])
     need("docs as asked", re.findall(r"(?m)^keep: .*$", live["page"]) == keep)
     with World("https://github.com/acme/trial.git") as w:
-        for f in ("flow-docs", "guides"):
+        for f in ("flow-docs", "work-docs", "guides"):
             (w.base / f).mkdir()
         (w.base / "guides/pr.md").write_text("# Writing a PR\n")
         need("ten covered", "10 covered, 0 missing, 0 broken" in w.check_page(live["page"], answers)[2])
@@ -553,10 +568,10 @@ def score_setup(live, answers, keep):
 
 
 def test_live_setup_runs():
-    """A live agent can't run in CI, so this scores what two left behind, each with a person answering. After changing what
+    """A live agent can't run in CI, so this scores what four left behind, each with a person answering. After changing what
     setup.md tells the agent to do, run them again."""
-    runs = {n: json.loads((HERE / ("fixtures/profile/live-%s.json" % n)).read_text(encoding="utf-8")) for n in ("none", "link")}
-    pr = {"quotes": {"ship": "- merge: PRs follow `~/guides/pr.md`, and stay small, under 300 lines."}}
+    runs = {n: json.loads((HERE / ("fixtures/profile/live-%s.json" % n)).read_text(encoding="utf-8")) for n in ("none", "link", "gaps", "taken")}
+    pr = {"quotes": {"ship": "- merge: PR text follows ~/guides/pr.md. Keep PRs small, under 300 lines."}}
     wrong, summary, agent = score_setup(runs["none"], {}, [])
     check("live/none-holds", not wrong, wrong)
     check("live/none-takes-three-questions", summary == 2, agent)
@@ -567,6 +582,18 @@ def test_live_setup_runs():
           and "approve the plan" in asked[1] and "I approve the plan" in runs["link"]["page"], asked)
     check("live/link-sorts-the-material", "guides/pr.md" in agent[summary] and "300 lines" in agent[summary]
           and "wiki.acme.invalid" not in runs["link"]["page"], agent[summary])
+    gaps, taken = runs["gaps"], runs["taken"]      # a page they already had, with six gaps
+    own = {"quotes": {"review": "- review: keep flow's default passes, and be strict about error handling.",
+                      "merge": "- Merging: a person on the team merges, never flow."}}
+    wrong, summary, agent = score_setup(gaps, own, [])
+    check("live/gaps-holds", not wrong and summary == 1, (wrong, summary))
+    check("live/gaps-shows-the-defaults", "Flow's defaults, for the six things your page doesn't cover" in agent[1], agent[1])
+    was, now = gaps["before"].splitlines(), gaps["page"].splitlines()
+    check("live/gaps-edits-their-page-and-keeps-their-lines", now[:len(was)] == was and len(now) == len(was) + 6, gaps["page"])
+    wrong, summary, agent = score_setup(taken, {}, [])
+    check("live/taken-asks-which-page", not wrong and summary == 3 and "already a page at `~/flow-profiles/acme.md`" in agent[2]
+          and "say \"use it\"" in agent[2], (wrong, agent))
+    check("live/taken-leaves-it-alone", taken["default_path_after"] == taken["before"] != taken["page"], taken["default_path_after"])
     now = file_id(PLUGIN / "skills/doctor/setup.md")
     for n, live in runs.items():
         if live["setup_md"] != now:

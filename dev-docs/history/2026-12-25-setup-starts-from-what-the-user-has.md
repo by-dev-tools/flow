@@ -34,7 +34,7 @@ the first thing the work pilot meets.
 - The summary is long: about ten lines. It replaces ten questions, and one reply changes any of it.
 - `check` can't tell that a line removes plan approval. The agent has to, so a recorded live run tests it, not a unit test.
 - Refusing a different match means a changed match needs a hand edit of the pointer. That is rare, and overwriting was silent.
-- The recorded runs show the text worked with today's model. CI scores them and prints a note when `setup.md` has changed since.
+- The four recorded runs show the text worked with today's model. CI scores them and prints a note when `setup.md` has changed since.
 
 **Lessons learned**
 
@@ -43,10 +43,15 @@ the first thing the work pilot meets.
   sister repo. The eval had passed only because it supplied the quote. `/simplify` caught it.
 - **The auditor found three readers my search missed.** I had looked for calls to the resolver; three skills name the slots only in prose.
 
+- **The review found the "no UI" claim was only tested from the repo's top folder.** Run from `api/`, `git ls-files` lists that folder alone, so
+  a repo with a web app was called UI-free. It also found that a repo named `playbook` failed flow's own draft, and that step 5's "never over a page"
+  left an existing page with no way to be saved. Two more live runs now cover an existing page with gaps, and a file already at the default path.
+
 ### Follow-ups
 
 - **A session that loaded old skills still runs them after an update** (trial item 8). The only sign is the startup hook's message. Surfaces
   when: `.claude/hooks/flow-plugin-currency.sh`, `plugins/flow/skills/doctor/SKILL.md`.
 - **`/flow:orchestrate` searches a history that may not be kept** for `**Closes:**` lines, and never resolves the slot. Left because Phase 3 is editing
-  that file. Surfaces when: `plugins/flow/skills/orchestrate/SKILL.md`.
+  that file. `/flow:retro` and `docs/workflow.md` also say only a history entry closes an item. Surfaces when:
+  `plugins/flow/skills/orchestrate/SKILL.md`, `plugins/flow/skills/retro/SKILL.md`, `plugins/flow/docs/workflow.md`.
 - **Only a profile can skip history or feedback.** A repo with a `flow.config.json` can't. Nobody has asked.
