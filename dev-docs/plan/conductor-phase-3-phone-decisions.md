@@ -18,10 +18,10 @@ Goal. Ben steers from his phone. Every ask reaches him in one shape he can accep
 
 **In**
 
-1. **One ask, one script.** `skills/flow/lib/ask.py`, beside `record.py`. It renders an ask from a small JSON file, checks any text against the same rules, checks a picture's size and works out its lasting link, prints the "Waiting on you" list from the records, and prints the status digest. Loop page § 6 stays the readable definition and points to it.
+1. **One ask, one script.** `skills/flow/lib/ask.py`, beside `record.py`. It renders an ask from a small JSON file, checks any text against the same rules, checks a picture's size and works out its lasting link, prints the "Waiting on you" list from the records, and prints the status digest. Loop page § 6 stays the readable definition and points to it. Its § 3 layout gains the optional `Waiting:` line.
 2. **Every site that asks uses it:** ship, ship-spike, gate, orchestrate, spawn, prototype. Each drops its own description of the shape.
 3. **One PR-body renderer.** `skills/ship/lib/pr-body.py` replaces the hand-filled template and `artifact-handoff.py`. The decision and picture come first. Everything else goes in one folded block whose summary line is the verdict.
-4. **Pictures sit beside the record** at decision size (FB-0147), in `<planPath without .md>/<branch>/`. At home the lasting link is the commit. Under a profile it is the page the agent uploaded to, and a link into the code repo is refused. A chat message shows a landscape copy, cropped from the top of the original by the script, and links to the original. The size rule applies to the original.
+4. **Pictures sit beside the record** at decision size (FB-0147), in `<planPath without .md>/<branch>/`. At home the lasting link is the commit. Under a profile it is the page the agent uploaded to, and a link into the code repo is refused. A profile that keeps docs in a folder, or keeps none, has nowhere lasting: the picture is shown in chat, and the ask says it opens only on this machine. A chat message shows a landscape copy, cropped from the top of the original by the script, and links to the original. The size rule applies to the original.
 5. **The digest** gives one line per item, with its state and how long: running, quiet, waiting on you, in merge queue N min, merged.
 6. **What the deleted page was holding up.** Ship §5c and §5d become one short step that saves the pictures. The visual gate in §7a, and its wording in `manifest-triage.py`, asks for a decision picture instead of a visual-history entry. Flow's own pictures stay out of two judgments, as today: `record.py` doesn't call a review old because of one, and `visual-significance.py` doesn't read one as proof that the change is visual.
 7. **Deleted, per the approved inventory:** the visual-history writer and page skeleton, `capture_frames.py`, `preview_backend.py`, `serve-preview.sh`, their four settings, their evals, and doctor Checks 2.13 and 2.14. The orchestrator approved the doctor part on 2026-12-25 as two block deletions and nothing else in that file.
@@ -40,13 +40,13 @@ Goal. Ben steers from his phone. Every ask reaches him in one shape he can accep
 - [ ] The "Waiting on you" list comes from the records' `Next:` lines, so an item stays, with its picture's link, until its record is answered. Something with no feature of its own goes on a `Waiting:` line in the sender's record. When an item leaves, the next message says so. *Verify:* an orchestrate case in `run_ask_evals.py` renders two messages and answers one record between them: that item is reported off the list, and the `Waiting:` item survives.
 - [ ] Nothing drops off the list in silence. Records on a page are passed in as text, and leaving them out is an error. A `Next:` line that seems to wait on a person but isn't in the written form is shown as something to check. *Verify:* `run_ask_evals.py`, one case each.
 - [ ] A PR body opens with the decision (or "Nothing, safe to merge") and the picture. Everything else is in one `<details>` whose summary is the verdict. "Safe to merge" can't be printed unless triage says ready and the checks passed. *Verify:* `run_pr_body_evals.py`, ready and draft.
-- [ ] A visual change without a decision picture beside the record, or a page link under a profile, still opens as a draft. *Verify:* `run_pr_body_evals.py`, one case with the picture and one without.
+- [ ] A visual change without a decision picture beside the record, or a page link under a profile, still opens as a draft. *Verify:* `run_pr_body_evals.py`, one case with the picture and one without, at home and under each kind of profile.
 - [ ] A decision picture committed after the review leaves the review rows current and isn't proof of a visual change. A PNG anywhere else still counts for both. *Verify:* `run_record_evals.py` and `run_visual_significance_evals.py`.
 - [ ] A body in the new layout still passes the readers of today's: `pr-coherence.py`, the CI drift check, doctor's open-PR check, the lesson marker and the waiver re-read. *Verify:* `run_pr_body_evals.py` runs each on a rendered body.
-- [ ] A picture's link opens with the workspace asleep. At home it is a pushed commit; under a profile it is a page outside the code repo, and nothing is committed. *Verify:* `run_ask_evals.py` under both; a link that is only local is refused.
+- [ ] A picture's link opens with the workspace asleep. At home it is a pushed commit; under a profile it is a page outside the code repo, and nothing is committed. *Verify:* `run_ask_evals.py` under both; a link that is only local is refused. A folder profile and a no-docs profile each get the "only on this machine" line and no link.
 - [ ] A picture for a decision is lossless PNG, at least 1170×2532 for a phone or 2560×1800 for a desktop. *Verify:* `run_ask_evals.py`, with one too small and one JPEG refused, and a phone picture whose chat copy comes out landscape.
 - [ ] The digest gives each item its state and duration, including minutes in the merge queue, and stays within one phone screen. *Verify:* the orchestrate cases in `run_ask_evals.py`.
-- [ ] Visual-walk: a real PR body and a real status message at 390 px wide show the ask and the picture with no scrolling, with a phone picture in the status message. On GitHub the whole ask must also fit above the browser's own bars (664 px of page). *Verify:* frames committed in this PR, for Ben to check on his phone.
+- [ ] Visual-walk: a real PR body and a real status message at 390 px wide show the ask and the picture with no scrolling, with a phone picture in the status message. On GitHub that holds for the 844 px page. With a browser's bars showing (664 px) the whole ask fits and the picture sits at or just below the edge, which the PR says plainly. *Verify:* frames committed in this PR, for Ben to check on his phone.
 - [ ] Nothing that ships refers to a deleted script or setting, apart from one line in doctor that the setup worker owns. *Verify:* a grep in the eval sweep, paired with a known hit.
 - [ ] The PR reports the net line change for the plugin and for the evals. *Verify:* `git diff --numstat` against `origin/main`.
 
@@ -64,6 +64,7 @@ Goal. Ben steers from his phone. Every ask reaches him in one shape he can accep
 
 | step | pass | result | commit | evidence |
 |---|---|---|---|---|
+| plan | fresh read | pass | d18ed5f | /flow:critique-plan twice (4 findings, then 3) and /flow:audit-plan once (2 findings): all nine are folded into this plan |
 
 ## Decisions
 
