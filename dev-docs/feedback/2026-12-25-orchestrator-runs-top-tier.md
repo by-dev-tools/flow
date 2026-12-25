@@ -5,8 +5,8 @@
 **What was said:** Ben asked whether the orchestrator should really be mid-tier, given Anthropic's own pattern of a
 top-tier lead with cheaper workers, and approved changing the row. (Relayed by the orchestrator.)
 
-**Synthesized rule:** The orchestrator runs top tier, long-context, at medium effort. It approves plans, checks merges
-and catches workers' mistakes for the human, and that is judgment. Save tokens on the seat through context (rotate it
+**Synthesized rule:** The orchestrator runs top tier, long-context, at medium effort. It approves
+the plans `/flow:gate` lets it, checks merges before the human decides, and catches workers' mistakes. That is judgment. Save tokens on the seat through context (rotate it
 with `/flow:handoff`) and effort (low only for pure relay turns), not through tier.
 
 **Why:** The mid-tier row came from `research/2026-08-22-conductor-orchestration.md` § 6, written when the seat only

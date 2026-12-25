@@ -6,7 +6,7 @@
 
 **What was done.** The orchestrator row in `/flow:spawn`'s routing table now says top tier, long-context, medium effort. It said mid-tier, low–medium. A short paragraph under the table gives the reason and names a fresh context as the way to save tokens on the seat. The escalation rule now says it applies to workers.
 
-**Why.** Ben asked whether the orchestrator should really be mid-tier and approved the change. The old row came from a note written when the seat only triaged, relayed and kept a ledger. The seat now approves plans, checks merges and catches workers' mistakes on the human's behalf.
+**Why.** Ben asked whether the orchestrator should really be mid-tier and approved the change. The old row came from a note written when the seat only triaged, relayed and kept a ledger. The seat now approves the plans `/flow:gate` lets it, checks merges before the human decides, and catches workers' mistakes.
 
 **Design decisions.**
 - Medium effort, not high: the tier buys judgment, and effort sets how many tokens each turn costs.
