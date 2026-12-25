@@ -125,7 +125,7 @@ decision, not a routing-table workaround.
 | Spike / research | upper-mid tier | medium–high |
 | Adversarial second opinion | a *different vendor's* frontier model | high |
 
-**Why the orchestrator gets the top tier.** The seat judges on the human's behalf: it approves plans, checks merges and catches workers' mistakes, so a cheap orchestrator is a false saving. Anthropic's [published multi-agent pattern](https://www.anthropic.com/engineering/multi-agent-research-system) is a strong lead with cheaper workers. Save tokens on the seat with **a fresh context**: rotate it with `/flow:handoff`. Use low effort only for pure relay turns.
+**Why the orchestrator gets the top tier.** The seat judges on the human's behalf: it approves plans, checks merges and catches workers' mistakes, so a cheap orchestrator is a false saving. Anthropic's [published multi-agent pattern](https://www.anthropic.com/engineering/multi-agent-research-system) is a strong lead with cheaper workers. Save tokens on the seat with **a fresh context**: rotate it with `/flow:handoff`. Use low effort only for pure relay turns, and count the cost: changing effort mid-session breaks the prompt cache (below).
 
 > **Tiers, never model ids — a host-agnosticism decision, not shorthand.** A literal roster is a host-specific token and would fail the same bar that keeps the backend behind a config slot; it also rots quietly and then routes *everything* wrong. Resolve tiers to your host's ids **at dispatch time**.
 >
