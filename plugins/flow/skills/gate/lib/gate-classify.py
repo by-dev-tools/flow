@@ -409,7 +409,7 @@ def _format_escalation_text(decision) -> str:
         lines.append(f"- Also live ({len(others)}), nothing needed from you on these: " + "; ".join(others) + ".")
     lines.append("- No worker to relay to: this decision is yours to make here." if origin == "self" else
                  f"- Answer here and it goes back to the worker ({origin}) from this seat. You never need to open its workspace.")
-    return lines[0] + "\n\n" + "\n".join(lines[1:])
+    return lines[0] + "\n\n" + "\n".join(ASK.harmless(ASK.one_line(ln)) for ln in lines[1:])
 
 
 def _axis_lines(plan_result):
@@ -558,6 +558,10 @@ def main(argv=None) -> int:
             try:
                 waiting, remember = ASK.list_lines(args, str(decision.get("title") or ""))
                 rendered += "\n\n" + "\n".join(waiting)
+                bad = ASK.problems(rendered)
+                if bad:
+                    print(f"{PREFIX} ⚠️ BLOCKER: {'; '.join(bad)}")
+                    return 1
                 remember()
             except ASK.CantAsk as exc:
                 print(f"{PREFIX} ⚠️ {exc}", file=sys.stderr)

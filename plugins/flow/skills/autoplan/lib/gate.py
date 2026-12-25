@@ -745,7 +745,7 @@ def combine(state: dict) -> dict:
 
 def _for_record(line: str) -> str:
     """A fix can hold a fenced command or a heading, and a record refuses both. A backslash makes each plain text."""
-    return re.sub(r"^((?:[\s>]|[-*+]\s|\d+[.)]\s)*)(?=#{1,6}\s|```|~~~|(?:-+|=+)\s*$)", r"\1\\", line)
+    return re.sub(r"^(%s)(?=#{1,6}\s|```|~~~)|^(\s*)(?=(?:-+|=+)\s*$)" % ASK.RECORD.MARK, r"\1\2\\", line)
 
 
 def render_decisions(decisions: list, blockers: list | None = None) -> str:

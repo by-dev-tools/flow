@@ -198,7 +198,7 @@ python3 "${CLAUDE_PLUGIN_ROOT:-plugins/flow}/skills/flow/lib/ask.py" render .flo
 **When nothing here can take a screenshot,** or the prototype won't render in one, leave `picture` out and say so in the first note, with where to look instead. Never send the ask with neither:
 
 ```json
-{"notes": ["I couldn't take a picture on this machine. Open <a link, or the full path of prototype.html> to see it."]}
+{"notes": ["I couldn't take a picture here. Open <a link, or the full path of prototype.html>"]}
 ```
 
 Send what it prints as it is. A cost you found in step 6 must be in `notes`; if there are more than three, name the costliest and say how many are left. Put the ask in the record's `Next` line too, and push.

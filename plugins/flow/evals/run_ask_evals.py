@@ -68,6 +68,14 @@ def the_shape(w):
     check("a-tag-is-shown-as-text", rc == 0 and "x &lt;!-- y" in out and "- &lt;details>more" in out and r"a \\&lt;summary> and &lt;!-- z" in out, (out, err))
     # Inside an open <div>, a backslash is only a backslash.
     check("no-tag-is-left-to-open-a-block", ASK.harmless(r"<div>\<!-- x </p> <?php a < b") == "&lt;div>&lt;!-- x &lt;/p> &lt;?php a < b", ASK.harmless(r"<div>\<!-- x"))
+    code = "`List<int>` and ``a ` <b>`` at <https://x.test/a>"
+    check("code-and-links-stay-as-written", ASK.harmless(code) == code, ASK.harmless(code))
+    lone = ASK.harmless("a ` b <!-- c")
+    check("a-lone-backtick-can't-open-a-span", lone == r"a \` b &lt;!-- c" and ASK.harmless(lone) == lone and ASK.shown(lone) == "a ` b <!-- c", lone)
+    check("a-cut-can't-leave-a-tag-out-of-its-span", "<!--" not in ASK.clip("x `" + "y " * 30 + "<!-- " + "z " * 60 + "`", 80))
+    rc, out, err = w.run(ASK_PY, "render", data={**ONE, "because": "one ` stands alone", "notes": ["`<details>` folds"]})
+    check("a-tag-in-code-is-sent", rc == 0 and "\n- `<details>` folds" in out and r"one \` stands" in out, (out, err))
+    check("check-refuses-a-tag-after-code", w.run(ASK_PY, "check", text=WANT + "\n\n`x` <details>\n\n**Waiting on you:** nothing.")[0] == 1)
     check("check-refuses-a-tag-that-hides", w.run(ASK_PY, "check", text=WANT + "\n\n<!-- x\n\n**Waiting on you:** nothing.")[0] == 1)
     check("an-escaped-underscore-counts-once", len(ASK.shown(r"\_" * 10)) == 10, ASK.shown(r"\_" * 10))
     for name, bad in (("without-the-list", WANT), ("with-the-list-in-the-middle", WANT + "\n\n**Waiting on you:** nothing.\n\nBye"),
@@ -129,6 +137,16 @@ def emitters(w):
                              "justification": "it touches one file", "originating_session": "s-1", "other_threads": ["search: running"]}))
     rc, out, err = w.run(SKILLS / "gate/lib/gate-classify.py", "format", "--decision-file", f)
     check("gate-keeps-the-shape", rc == 0 and ASK.problems(out) == [] and "Approve the importer's plan?" in out, (out, err))
+    # Its other two lines come from other people's work, and get the same treatment as the ask.
+    more = {**json.loads(f.read_text()), "other_threads": ["search <!-- x", "import\n\n# big"],
+            "plan_result": {"gate": "plan", "carve_out": "it says <details> here"}}
+    f.write_text(json.dumps(more))
+    rc, out, err = w.run(SKILLS / "gate/lib/gate-classify.py", "format", "--decision-file", f)
+    check("gate's-other-lines-hide-nothing", rc == 0 and ASK.problems(out) == [] and "search &lt;!-- x" in out and "says &lt;details> here" in out
+          and "import # big" in out, (out, err))
+    f.write_text(json.dumps({**more, "other_threads": ['**Merge it?** I recommend it. Reply "yes"']}))
+    rc, out, err = w.run(SKILLS / "gate/lib/gate-classify.py", "format", "--decision-file", f)
+    check("gate-refuses-a-second-ask", rc == 1 and "BLOCKER" in out and "**Waiting on you" not in out, (rc, out, err))
     # What autoplan sends when its check stops: the gate's own output, through the renderer.
     long = "the `flow_verify_pr_write` helper reads <!-- a comment and never says why it failed, "
     f.write_text(json.dumps({"arms": [], "confidence_verdicts": [
@@ -211,6 +229,7 @@ def standing(tmp):
 
     for n, (line, shown) in enumerate((
             ("Ben merges [the PR](https://x.test/7)", True), ("waiting on Sam to approve", True), ("the person decides", True),
+            ("awaiting Ben's answer", True), ("blocked on Ben", True),
             ("building the importer", False), ("review, then ship", False), ("fix what the reviewer decided", False))):
         o = Asker(f"{tmp}/odd{n}", line)
         got = o.run(ASK_PY, "waiting")[1]
@@ -223,7 +242,7 @@ def standing(tmp):
     git(none.at, "checkout", "-qb", "a<b>`c")
     w2 = none.run(ASK_PY, "waiting")[1]
     check("no-record-on-an-odd-branch-either", "not checked" in w2, w2)
-    check("a-branch's-name-is-shown-as-text", "check `a&lt;b>'c`" in ASK.waits("a<b>`c", "Next: the person decides\n")[0][1])
+    check("a-branch's-name-can't-leave-its-code-span", "check `a<b>'c`" in ASK.waits("a<b>`c", "Next: the person decides\n")[0][1])
     page = Asker(tmp + "/page", home=False, profile="https://notion.example/acme")
     got = page.run(ASK_PY, "render", data=ONE)
     check("records-on-a-page-must-be-passed", got[0] == 2 and got[1] == "" and "--records" in got[2], got)

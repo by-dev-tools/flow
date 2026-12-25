@@ -33,8 +33,8 @@ Safety invariants encoded here (each has an eval case in
      leaves the manifest only when the check that produced it re-runs clean
      (FB-0062: a verdict is trusted only if its artifact exists and matches HEAD).
   2. `residual` = every entry whose `clears_when` re-check has not passed, minus
-     recorded waivers -- EXCEPT `verify-build`, which is never subtracted. Never a
-     class filter: keying the draft decision on class is how a failed
+     recorded waivers -- EXCEPT those for a `CHECK_ONLY` kind or a `blocked` item
+     (a leaked key), which are never subtracted. Never a class filter otherwise: keying the draft decision on class is how a failed
      `visual-deliverable` attempt could vanish into a ready PR (SKILL.md:843).
   3. No merge-ready PR on a non-PASS build (SKILL.md:308,310 -- unqualified). A
      `verify-build` entry is never waivable-to-ready and never subtracted, so
@@ -431,8 +431,9 @@ def _fingerprint(kind: str, finding: str) -> str:
     """Stable id for one entry. Whitespace-normalized so a re-render that rewraps
     the line still matches, but content-sensitive so an edited finding does NOT
     (invariant 6: a waiver lapses when the finding it was given for changes). The PR body
-    writes a tag that would hide the rest of the page as `&lt;`, and that is no edit."""
+    writes a tag as `&lt;` and may escape a backtick, and that is no edit."""
     norm = re.sub(r"\s+", " ", (finding or "").strip()).lower().replace("&lt;", "<")
+    norm = re.sub(r"\\(?=[<`])", "", norm)
     return hashlib.sha256(f"{kind}\x00{norm}".encode("utf-8")).hexdigest()[:16]
 
 
@@ -878,6 +879,13 @@ NEXT_MOVE = {
     "toolchain": ("running the check on a machine that can build this", "high"),
     "visual-deliverable": ("letting me take the picture", "high"),
     "verify-build": ("letting me try a different fix", "low"),
+    "record": ("letting me work through that list once more, then ask about each thing left", "medium"),
+    "security": ("letting me draft the safest fix for you to approve", "medium"),
+    "a11y": ("letting me draft a fix that works by keyboard and screen reader", "medium"),
+    "coverage": ("letting me draft the missing line for you to approve", "medium"),
+    "vacuous-criterion": ("letting me draft a line somebody can check", "medium"),
+    "review": ("letting me draft a fix for you to approve", "medium"),
+    "design": ("following the project's design rules here", "medium"),
     "secret rotation": ("replacing it at the service it belongs to, now", "high"),
     "dep vetting": ("swapping that dependency for one you trust", "medium"),
 }

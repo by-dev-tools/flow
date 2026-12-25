@@ -199,7 +199,10 @@ def detail(a):
     body = Path(ASK.text(a.get("detail"), "detail")).read_text(encoding="utf-8").strip()
     if not re.search(r"^## Summary\b", body, re.M):
         raise Bad("`detail` needs a `## Summary`")
-    refuse_safe("detail", re.sub(r'"[^"\n]*"|“[^”\n]*”|`[^`\n]*`', "", body))      # quoting the words isn't saying them
+    said = " ".join(re.sub(r'"[^"\n]*"|“[^”\n]*”|`[^`\n]*`', "", body).replace("*", "").split())
+    if re.search(r"(?<!not )\b(?:safe|ready) to merge\b", said, re.I):      # quoting the words, or denying them, is fine
+        raise Bad("`detail` says it is safe or ready to merge. Only this script says that. Put the words in quotes if you "
+                  "are writing about them")
     if OWNED.search(body):
         raise Bad(f"this script writes the `{OWNED.search(body).group().lstrip('# ')}` section. Take it out of `detail`")
     if TRIAGE.MANIFEST_HEADING in body or "<!--" in body or len(re.findall(r"^\s*(?:```|~~~)", body, re.M)) % 2:

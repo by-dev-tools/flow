@@ -159,7 +159,8 @@ def not_safe(w):
             rc, out = w.say("body", ci=ci, **{**choice, field: words})
             check(f"nor-in-{field}-with-{ci}", rc == 1 and f"`{field}`" in out, out[:300])
     before = w.detail.read_text(encoding="utf-8")
-    for words, code in (("It is safe\nto merge.", 1), ('It refuses to say "safe to merge", or `ready to merge`.', 0)):
+    for words, code in (("It is safe\nto merge.", 1), ('It refuses to say "safe to merge", or `ready to merge`.', 0),
+                        ("This marks orders ready to ship. It is not ready to merge until Kim signs.", 0)):
         w.detail.write_text("## Summary\n\n" + words + "\n", encoding="utf-8")
         rc, out = w.say("body", ci="ci-failing")
         check(f"nor-in-detail-unless-quoted-{code}", rc == code and (rc == 0 or "`detail`" in out), out[:300])

@@ -1335,10 +1335,11 @@ def test_the_approval_ask_has_something_to_look_at():
         shown = {**fill, "picture": {"file": str(pic), "shows": "the export screen"}}
         rc, out, err = w.run(ask_py, "render", data=shown)
         check("ask-with-a-picture", rc == 0 and "![the export screen](" in out and link in out, (out, err))
-        notes = [re.sub(r"<a link[^>]*>", "/work/prototype.html", n) for n in blocks[1]["notes"]]
+        path = "/home/vercel-sandbox/conductor/workspaces/some-project/.flow/prototypes/export-screen/prototype.html"
+        notes = [re.sub(r"<a link[^>]*>", path, n) for n in blocks[1]["notes"]]
         rc, out, err = w.run(ask_py, "render", data={k: v for k, v in {**fill, "notes": notes}.items() if k != "picture"})
         check("ask-without-one-says-so-and-where", rc == 0 and "![" not in out and "couldn't take a picture" in out
-              and "Open /work/prototype.html" in out, (out, err))
+              and "Open " + path in out, (out, err))
 
 
 def test_served_html_declares_utf8():

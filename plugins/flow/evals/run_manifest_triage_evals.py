@@ -377,6 +377,13 @@ def test_asks() -> None:
         text = asks({"residual": [said]})[0]
         expect_true(f"{kind} · recommends its own next move", default not in text, text)
         expect_true(f"{kind} · offers \"ship\" only when that would work", ('"ship"' in text) == (kind not in TRIAGE.CHECK_ONLY), text)
+    said = {}
+    for kind in sorted(TRIAGE.KIND_COPY):       # "yes" has to move something, whatever kind it is
+        said[kind] = TRIAGE.as_ask({"kind": kind, "class": "ask", "needs": "re-run", "finding": "x", "drafted_resolution": "", "waivable": True})["recommend"]
+    expect("every kind recommends a move of its own", ([k for k, v in said.items() if v == default], len(set(said.values()))), ([], len(said)), str(said))
+    fp = lambda t: TRIAGE._fingerprint("coverage", t)  # noqa: E731
+    expect_true("an answer is still found after the PR body escaped its text",
+                fp(r"a \<b> and one ` here") == fp(r"a &lt;b> and one \` here") != fp("a b and one here"), "")
     both = asks({"residual": [leak, late]})
     expect_true("what can be answered now comes first, and only it can be shipped as it is",
                 both[0].startswith("**b.**") and '"ship"' in both[0] and '"ship"' not in both[1] and 'Reply "done"' in both[1], str(both))

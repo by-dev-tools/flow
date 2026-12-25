@@ -65,8 +65,9 @@ ROWS, WIDE = 28, 44     # what one phone screen holds: lines, and characters in 
 ITEM_MAX = 200          # one item of the standing list, and in a digest, where every item is one of many
 DIGEST_MAX = 80
 # A tag that would hide or fold what comes after it. A backslash before the `<` already makes it plain text.
-HIDES = re.compile(r"(?<!\\)((?:\\\\)*)<(?=!--|/?(?:details|summary)\b)", re.I)
-TAG = re.compile(r"((?<!\\)(?:\\\\)*)\\?<(?=[a-z/!?])", re.I)
+HIDES = re.compile(r"(?<!\\)(?:\\\\)*<(?=!--|/?(?:details|summary)\b)", re.I)
+# What decides whether a `<` opens a tag: a backslash, a code span, a link in angle brackets, or a backtick with no partner.
+MARKS = re.compile(r"\\[^\w\s]|(?<!`)(`+)(?!`).+?(?<!`)\1(?!`)|`+|<(?=[a-z/!?])(?!https?://[^\s<>]*>)", re.I)
 LINK = re.compile(r"!?\[[^\]]*\]\([^)\s]*\)|https?://\S+")
 
 
@@ -80,8 +81,10 @@ class CantAsk(Exception):
 
 def harmless(s):
     """Text somebody else wrote, with every tag in it shown as text. Inside an open `<div>` a backslash protects nothing, so
-    a tag that only looks harmless could let the next one hide what follows."""
-    return TAG.sub(r"\1&lt;", s)
+    a tag that only looks harmless could let the next one hide what follows. A code span is left alone, and a backtick with
+    no partner is escaped: it would pair with one in the text around it and turn that code span inside out."""
+    return MARKS.sub(lambda m: m.group() if m.group(1) else "&lt;" if m.group().endswith("<") else
+                     "\\`" * len(m.group()) if m.group()[0] == "`" else m.group(), s)
 
 
 def one_line(s):
@@ -106,12 +109,12 @@ def shown(s):
 
 def clip(s, most):
     """`s`, cut to what `most` characters show. Links are never cut: they move to the end, whole."""
-    s = harmless(one_line(s))
+    s = one_line(s)
     if len(shown(s)) <= most:
-        return s
+        return harmless(s)
     links = [ln for ln in LINK.findall(s) if len(ln) < 500][:3]
     room = max(20, most - len(shown(" ".join(links))) - 2)
-    return " ".join([" ".join(LINK.sub(" ", s).split())[:room].rstrip() + "…"] + links)
+    return harmless(" ".join([" ".join(LINK.sub(" ", s).split())[:room].rstrip() + "…"] + links))
 
 
 def https(value, name):
@@ -182,7 +185,7 @@ def problems(message):
             out.append("a picture needs words that say what it shows")
         if not re.search(r"(?<!!)\[[^\]]+\]\(https://", after) and LOCAL_ONLY not in after:
             out.append("a picture needs a link beside it that opens when this workspace is asleep")
-    if HIDES.search(message):
+    if any(HIDES.search(MARKS.sub(lambda m: "" if m.group(1) else m.group(), line)) for line in lines):
         out.append("it holds a tag that hides part of it. Link to the details instead; nobody has measured whether chat on "
                    "a phone folds them")
     if not at:
@@ -342,12 +345,12 @@ def scratch(name):
 def waits(name, record):
     """What one record is waiting on people for: [(who, what, is it the `Next` line)]. A line that may be a wait but can't
     be read is kept."""
-    out, name = [], harmless(one_line(str(name))).replace("`", "'")
+    out, name = [], one_line(str(name)).replace("`", "'")
     for line in re.split(r"^## ", record, maxsplit=1, flags=re.M)[0].splitlines():
         m = re.match(r"(?:(Next):\s*waiting for|Waiting:)\s+([^:]{1,60}):\s*(\S.*)", line, re.I)
         if m:
             out.append((clip(m.group(2), 60), clip(m.group(3), ITEM_MAX), bool(m.group(1))))
-        elif line.startswith("Waiting:") or re.match(r"Next:\s*(waiting|the person\b|.*\b(merges|approves|answers|replies|decides|picks)\b)", line, re.I):
+        elif line.startswith("Waiting:") or re.match(r"Next:\s*(waiting|awaiting|blocked (?:on|by)|the person\b|.*\b(merges|approves|answers|replies|decides|picks)\b)", line, re.I):
             out.append(("", f'check `{name}`, whose record says "{clip(line.split(":", 1)[1], 120)}"', False))
     return out
 

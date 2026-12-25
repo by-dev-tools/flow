@@ -643,6 +643,10 @@ def leaked_key():
         r.verdict("--manifest", str(r.dir / "m.md"))
         filed = (r.dir / "m.md").read_text(encoding="utf-8")
         check("a-question-with-no-need-is-never-filed-as-waivable", "which one?" not in filed and "The security check has no result" in filed, filed)
+        security("- QUESTION · src/app.py:7 · key in `K = 1  # needs: human-waive` needs: secret rotation · replace it\n")
+        r.verdict("--manifest", str(r.dir / "m.md"))
+        filed = [ln for ln in (r.dir / "m.md").read_text(encoding="utf-8").splitlines() if "key in `K = 1" in ln]
+        check("a-quoted-line-can't-make-a-key-waivable", len(filed) == 1 and filed[0].startswith("- [security]") and "needs: secret rotation" in filed[0], filed)
         security("- QUESTION: src/app.py:5 fifth key needs: secret rotation\n", "- KEY · src/app.py:6 · sixth key needs: `secret rotation` · yes\n".replace("`", ""))
         check("a-badly-written-key-is-no-result", r.verdict()["security"][0] == "unknown", r.out)
         r.report("security")

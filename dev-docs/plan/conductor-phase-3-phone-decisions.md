@@ -114,7 +114,7 @@ Added in revision 3, after the second review:
 
 ## Open questions
 
-Three review rounds are used. Each found less: 11 blockers, then 4, then 3. The third found no bug in the code by correctness or security. Recommended: make the changes below, then run a fourth and last round over them (high confidence).
+Three review rounds are used. Each found less: 11 blockers, then 4, then 3. Correctness and security had no blocker in the third. Recommended: make the changes below, then run a fourth and last round over them (high confidence).
 
 **Three fixes with one right answer**
 

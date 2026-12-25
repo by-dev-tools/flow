@@ -841,12 +841,13 @@ def entries(ch, judged):
         elif result == "unknown":
             yield "review", "re-run", f"The {lens} check has no result for this code ({ch.version(lens)}): {evidence}", "run it again"
         for severity, where, text in found:
-            verb = NEEDS.search(text)
-            if severity not in ("BLOCKER", "QUESTION") or severity == "QUESTION" and not verb:
+            verbs = NEEDS.findall(text)
+            if severity not in ("BLOCKER", "QUESTION") or severity == "QUESTION" and not verbs:
                 continue            # a question that doesn't say what it needs isn't a result: its lens is listed above to run again
             text = NEEDS.sub("", text).strip()
             what, _, fix = text.partition(" · ")
-            verb = verb.group(1) if verb else "regression fix"
+            # The reader's own verb comes last. A line of code it quotes can hold another, and must not make a leaked key waivable.
+            verb = next((v for v in verbs if v in TRIAGE.OUT_OF_SESSION_VERBS), verbs[-1] if verbs else "regression fix")
             # Whoever found it, what must happen outside this session (a leaked key) is never one word to wave through.
             kind = "security" if verb in TRIAGE.OUT_OF_SESSION_VERBS else KIND.get(lens, "review")
             vague = what.startswith("Declared criterion (too vague)")

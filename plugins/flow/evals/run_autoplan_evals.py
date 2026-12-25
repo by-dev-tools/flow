@@ -952,11 +952,11 @@ def test_escalation_is_readable() -> None:
     check("the-whole-finding-is-under-it", long_finding in out, out)
     check("a-multi-line-draft-keeps-its-lines", "[ ] the dock takes focus on open\n" in out and "\n     - [ ] Esc returns" in out, out)
     # The skill puts this text in the feature record, which refuses code blocks and headings of its own.
-    fix = "run it first:\n```sh\nls\n```\n## Then\nas before\n---\n- # done"
+    fix = "run it first:\n```sh\nls\n```\n## Then\nas before\n---\n- # done\n-```sh\n1.## Next"
     out = render_of([{"finding": "the plan has no first step", "drafted_resolution": fix, "why": "x"}]).stdout
     said = []
     ASK.RECORD.sections(("## Open questions\n\n" + out).split("\n"), said)
-    check("the-record-takes-it", not said and "\\```sh" in out and "\\## Then" in out and "as before" in out, (said, out))
+    check("the-record-takes-it", not said and r"\`\`\`sh" in out and "\\## Then" in out and "as before" in out, (said, out))
     ASK.RECORD.sections(("## Open questions\n\n" + fix).split("\n"), said)
     check("and-would-not-have-taken-the-fix-itself", len(said) >= 3, said)
     # A finding can quote a page's HTML, and a LOW assumption is as long as its author made it. Neither may crash the gate.
