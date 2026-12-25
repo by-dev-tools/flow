@@ -140,6 +140,8 @@ For the merge, the first line is **Ready to merge: <what changed>.** and the rep
 
 > **Merge this without a second reader?** I recommend getting one first (high), because nobody but me has reviewed it. Reply "merge anyway" to skip that, or open a new agent session on branch `<branch>` and say "Continue <feature>".
 
+On "merge anyway", quote it under Decisions, leave the `unknown` rows as they are, and give them the link. The pull request stays a draft that doesn't claim a review, so they mark it ready and merge it themselves.
+
 **The list comes from the records.** Put your ask in the record's `Next` line, and anything else you need from a person on its own `Waiting:` line. Push, then stop. Take a line out when it's done, and the next message says so. A list you can't read is reported as "not checked", never as "nothing".
 
 **Pictures** are PNGs at full size: at least 1170×2532 for a phone, or 2560×1800 for a desktop. Keep one in a folder beside the record, with the record's name, or where the profile says. Never commit one to a repo whose profile keeps docs out.

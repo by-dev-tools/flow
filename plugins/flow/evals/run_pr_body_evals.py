@@ -260,7 +260,14 @@ def unreviewed(tmp):
     w.fresh()
     check("and-only-while-the-answers-are-there", w.say("body")[0] == 1)
     rc, out = w.say("body", ask="Merge this without a second reader?", recommend="getting one first", answer='Reply "merge anyway" to skip that.')
-    check("unreviewed-can-still-ask", rc == 0 and "<summary>Review: " in out and "Review clean" not in out, out[:500])
+    check("unreviewed-can-still-ask", rc == 0 and "<summary>Review: " in out and "Review clean" not in out and "safe to merge" not in out.lower(), out[:500])
+    # The loop page's own ask and what follows the reply. What the review files keeps the PR a draft all the while.
+    page = (FLOW / "skills/flow/SKILL.md").read_text(encoding="utf-8")
+    check("the-loop-page-offers-it-and-says-what-happens", 'Reply "merge anyway" to skip that' in page and 'On "merge anyway", quote it under Decisions' in page
+          and "they mark it ready and merge it themselves" in page)
+    w.run(FLOW / "skills/review/lib/review.py", "verdict", "--manifest", manifest)
+    rc, out = w.say("body", ask="Merge this without a second reader?", recommend="getting one first", answer='Reply "merge anyway" to skip that.')
+    check("and-the-PR-stays-a-draft", rc == 0 and "This is a draft" in out and "safe to merge" not in out.lower() and "Review clean" not in out, out[:500])
 
 
 def readers(w, draft):
