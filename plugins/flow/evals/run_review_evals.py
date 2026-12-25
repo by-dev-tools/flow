@@ -202,6 +202,7 @@ def routing():
         check("and-stays-added", r.verdict()["accessibility"][0] == "unknown", r.out)
         r.run("pick", "--also", "nonsense")
         check("an-unknown-lens-is-refused", r.code == 2, r.out)
+        check("and-not-remembered", "accessibility" in r.pick() and r.code == 0, r.out)
 
 
 def jobs():
@@ -674,6 +675,20 @@ def leaked_key():
         commit(r.at, {PY: "a = 3\n"}, "another")
         security(line)
         check("another-file-in-the-text-does-not-cover-a-new-key", r.verdict()["security"][0] == "fail", r.out)
+        line = "- QUESTION · src/app.py:1 · live key, also in src/other.py needs: secret rotation · yes\n"
+        security(line)
+        r.verdict()
+        r.says('- "both swapped", Sam\n')
+        r.pick("--replaced", "both swapped", "src/app.py:1", "app.py:1")
+        check("settled-again", r.verdict()["security"][0] == "pass", r.out)
+        commit(r.at, {"src/other.py": "x = 2\n"}, "another, in the second file")
+        security(line)
+        check("nor-does-the-place-when-the-text-names-its-file", r.verdict()["security"][0] == "fail", r.out)
+        security("- QUESTION · src/app.py:7 · a late key needs: secret rotation · yes\n")
+        r.run("pick", "--again", "security", "--again", "nonsense")
+        r.report("security")
+        kept = json.loads(next(r.box.glob("stage-*")).read_text(encoding="utf-8"))["keys"]
+        check("a-pick-that-stops-has-still-kept-it", r.code == 2 and any("a late key" in k[2] for k in kept), kept)
     with Repo({PY: "a = 2\n"}, SPARE) as r:                          # found, and read again before any verdict
         r.read_all()
         r.run("pick", "--replaced", "x y", "src/app.py:1")
@@ -760,6 +775,13 @@ commit: code only
             check("an-added-lens-is-in-the-verdict", r.verdict("--record", str(rec))["tokens"][0] == "unknown", r.out)
             r.report("tokens", "result: findings\nread: ui/page.css\n- BLOCKER · ui/page.css:1 · raw color · use the token\n")
             check("and-can-hold-it-open", r.verdict("--record", str(rec))["tokens"][0] == "fail" and "raw color" in r.out, r.out)
+            r.report("tokens", "result: findings\nread: ui/page.css\n- QUESTION · ui/page.css:1 · live key needs: secret rotation · yes\n")
+            r.pick("--record", str(rec), "--no-extra")
+            r.report("tokens", "result: findings\nread: ui/page.css\n- QUESTION · ui/page.css:2 · old key needs: secret rotation · yes\n")
+            next(r.box.glob("stage-*")).unlink()
+            r.pick("--record", str(rec), "--extra", "tokens: the checklist at https://example.com/tokens")
+            r.report("tokens", "result: clean\nread: ui/page.css\n")
+            check("and-a-lost-stage-file", "old key" in r.run("verdict", "--record", str(rec)), r.out)
             r.report("tokens", "result: findings\nread: ui/page.css\n- QUESTION · ui/page.css:1 · live key needs: secret rotation · yes\n")
             r.pick("--record", str(rec), "--no-extra")
             check("a-key-outlives-the-lens-that-found-it", r.verdict("--record", str(rec)).get("tokens", "?")[0] == "fail" and "live key" in r.out, r.out)

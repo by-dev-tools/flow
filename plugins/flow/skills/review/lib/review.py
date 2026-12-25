@@ -508,13 +508,13 @@ def settle(ch, stage, words, places):
 
 
 def same_key(stage, r, finding):
-    """Those already kept that this finding repeats. Once its file has changed, it may be another key in the same words. When its place
-    isn't one changed file's full path, any change counts."""
+    """Those already kept that this finding repeats. Once a file it names has changed, it may be another key in the same words. When its
+    place isn't one changed file's full path, any change counts."""
     _, where, text = finding
     for k in stage["keys"]:
         since = between(k.end, r.end) if (k.where, k.text) == (where, text) else None
         file = re.sub(r":\d[\d-]*$", "", where)
-        if since is not None and not {f for f in since if f == file or file not in r.ch.files and not RECORD.is_doc(f, r.ch.skip)}:
+        if since is not None and not {f for f in since if f in f"{file} {text}" or file not in r.ch.files and not RECORD.is_doc(f, r.ch.skip)}:
             yield k
 
 
@@ -693,7 +693,6 @@ def start_stage(args):
         stage["keys"] = [Key(*k) for k in stage["keys"]]
     except (OSError, ValueError, KeyError, TypeError):
         stage = blank
-    stage["also"] = sorted(set(stage["also"]) | set(getattr(args, "also", None) or []))
     stage["again"] = getattr(args, "again", None) or []
     return stage
 
@@ -708,6 +707,8 @@ def cmd_pick(args):
     keep_keys(ch, stage)
     save_stage(stage)           # before a new profile lens, a new job or an error can lose one
     page = ask_profile(args, stage)
+    keep_keys(ch, stage)        # again, for a lens it just added
+    stage["also"] = sorted(set(stage["also"]) | set(args.also or []))
     if args.replaced:
         if len(args.replaced) < 2:
             raise CantTell("which leaked key those words settle. Name its place too: --replaced \"<their words>\" <file:line>")

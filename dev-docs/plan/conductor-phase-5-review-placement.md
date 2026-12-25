@@ -195,6 +195,8 @@ would make this diff too big to review whole. `CLAUDE.md`'s layout table (rows l
   ship still checks), its notes on an open PR, and ship's Step 1.0 list of steps it assumed had run. That list gated nothing.
 - The build is now committed before it is reviewed, so a secret the review finds would go out with the push. Ship takes it out of
   the unpushed commits first, or stops. This keeps what was true before; whether a known secret should also stop the PR is Ben's.
+- Seven review rounds ran, past the stage's limit of three, before the seat was told. It then allowed one last read of the final fix, with
+  the PR to open after it either way (2026-12-25).
 - Reports live in a folder whose random name is kept inside `.git`, where a branch can put nothing. That replaced a check that listed
   ways a branch could plant one, and lost to a new way each round.
 - A plan reader holds a plan up only for a choice the plan leaves open and that would cost a rebuild.
