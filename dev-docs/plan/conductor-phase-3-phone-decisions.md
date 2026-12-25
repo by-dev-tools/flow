@@ -2,7 +2,7 @@
 
 Branch: conductor/phase-3-phone-decisions
 Deliverable: a PR
-Next: building
+Next: waiting for the orchestrator: Finish Phase 3 with one more review round? The changes it covers are under Open questions
 
 ## Approvals
 
@@ -89,6 +89,14 @@ Added in revision 3, after the second review:
 |---|---|---|---|---|
 | plan | fresh read | pass | d18ed5f | /flow:critique-plan twice (4 findings, then 3) and /flow:audit-plan once (2 findings): all nine are folded into this plan |
 | plan | revision 3 | pass | c821ec7 | /flow:critique-plan: one finding, a Decision that said every item offers "ship"; reworded |
+| build | tests | not needed | 6576e8b | flow.config.json has no preflightCmd |
+| review | correctness | pass | 6576e8b | a fresh reader, 22 of 22 files: 7 smaller findings |
+| review | security | pass | 6576e8b | a fresh reader, 22 of 22 files: 3 smaller findings |
+| review | accessibility | not needed | 6576e8b | no file with an accessibility surface changed |
+| review | design | not needed | 6576e8b | no UI/asset files in the diff: not visually significant |
+| verify | behavior | not needed | 6576e8b | platform is library, so there is nothing to run |
+| review | coverage | fail | 6576e8b | a fresh reader, 62 of 62 files: 4 open |
+| review | plan match | fail | 6576e8b | a fresh reader, 62 of 62 files: 4 open |
 
 ## Decisions
 
@@ -106,4 +114,23 @@ Added in revision 3, after the second review:
 
 ## Open questions
 
-None.
+Three review rounds are used. Each found less: 11 blockers, then 4, then 3. The third found no bug in the code by correctness or security. Recommended: make the changes below, then run a fourth and last round over them (high confidence).
+
+**Three fixes with one right answer**
+
+1. "Merge anyway" is written on the loop page and never reaches the person. When nobody has read the code, the PR body and the hand-off must ask that question first.
+2. Seven kinds of open item share one recommendation, "keep it a draft until it is settled", so a "yes" settles nothing. Each gets its own.
+3. The gate's message adds two lines nobody checks. A quoted tag in one could hide the "Waiting on you" list. Both get cleaned, and the finished message checked.
+
+**One decision**
+
+4. Can "ship" answer a check that never ran? Today it can, and the PR then says "safe to merge" over code nobody read. Recommended: no (medium-high confidence). Only "merge anyway" does, and that PR stays a draft that never says it is safe. "ship" keeps working for findings a reader made.
+
+**Four more "Done means" lines**
+
+5. **No list, still an ask.** When the records can't be read because the repo isn't set up or its branches can't be listed, the ask still goes out and the list says "not checked" and why. Records on a page still have to be passed in. *Verify:* `run_ask_evals.py`, one case each, and the same through `/flow:gate`. (Fails today.)
+6. **Quiet workers.** The orchestrator's first message names every worker that has gone quiet, also when it asks something. *Verify:* `run_ping_label_evals.py`, on step 7. (Fails today.)
+7. **A full digest.** When it is too long for one screen, merged and then running work is folded into a count. Anything waiting, queued, quiet or unclear is always named, even past one screen. *Verify:* `run_ask_evals.py`.
+8. **Leaked keys.** An answer recorded for an item that can't be waived is ignored wherever it was written, and the PR stays a draft. *Verify:* `run_manifest_triage_evals.py`.
+
+The nine smaller findings (wording that is refused by mistake, a note too long by ten characters, tags shown oddly inside code) get fixed in the same pass.
