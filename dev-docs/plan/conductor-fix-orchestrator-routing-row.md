@@ -36,6 +36,8 @@ Goal. `/flow:spawn`'s routing table sends the orchestrator to the top tier at me
 
 | step | pass | result | commit | evidence |
 |---|---|---|---|---|
+| plan | fresh read | pass | 7bb3563 | /flow:critique-plan: APPROVED, no findings |
+| build | tests | pass | 7bb3563 | tools/eval-sweep.sh: 53 of 53 harnesses green |
 
 ## Decisions
 
