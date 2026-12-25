@@ -2,7 +2,7 @@
 
 Branch: conductor/phase-3-phone-decisions
 Deliverable: a PR
-Next: waiting for Ben: Merge this without a second reader? One has since read the last fixes, all but the coverage check. [Picture](https://github.com/by-dev-tools/flow/blob/b2757a28a4e33f9f5acae001c71cf5d3ddf1a797/dev-docs/plan/conductor-phase-3-phone-decisions/pr-on-a-phone.png)
+Next: the orchestrator will merge this, on Ben's answer
 
 ## Approvals
 
@@ -10,6 +10,7 @@ Next: waiting for Ben: Merge this without a second reader? One has since read th
 - plan revision 2: "Yes on 1 and 2", Ben, 2026-12-25, passed on by the orchestrator. Item 1 was "Add the eight 'Done means' lines to Phase 3, including the stricter hook rule?"
 - plan revision 3: "Yes to 1 and 2", Ben, 2026-12-25, passed on by the orchestrator. Item 1 was "Add the seven lines to Phase 3, including 'merge anyway' for changes nobody could review?"
 - plan revision 4: "1. Agreed", Ben, 2026-12-25, passed on by the orchestrator. Item 1 was "Approve Phase 3's last round, including 'ship can't answer a check that never ran'?" It allows a fourth and last review round. If that one finds a blocker, it gets fixed and the PR says plainly what is unread. No fifth round.
+- merge without the missing check: "Merge anyway", Ben, 2026-12-25, passed on by the orchestrator. It answers "Merge this without a second reader?" on https://github.com/by-dev-tools/flow/pull/208. It covers the `coverage` row, which stays unknown, and the two "Done means" lines that stay unticked: the picture on a phone's first screen, and the body asking for the merge. The orchestrator asked this session to mark the PR ready, and does the merge itself.
 
 Ben handed plan approval to a machine check on 2026-12-22 ("Yes on all", decision 2: each phase's plan is approved by `/flow:critique-plan` and `/flow:audit-plan`; it returns to him only on a LOW call). Those checks have rows below. The spec is `dev-docs/handoffs/2026-12-22-model-era-workflow-refresh.md` § Phase 3, narrowed by the orchestrator's brief of 2026-12-25.
 
