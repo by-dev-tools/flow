@@ -27,7 +27,7 @@ from pathlib import Path
 import review_cases
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "skills/review-brief/lib"))
 import readers as readers_lib
-from eval_utils import commit, git, git_repo, record_block
+from eval_utils import commit, file_id, git, git_repo, record_block
 
 HERE = Path(__file__).resolve().parent
 FLOW = HERE.parent
@@ -1096,7 +1096,7 @@ def readers(case):
 
 
 def version(name):
-    return hashlib.sha256(lens_text(name).read_bytes()).hexdigest()[:12]
+    return file_id(lens_text(name))
 
 
 def setup(case, where):

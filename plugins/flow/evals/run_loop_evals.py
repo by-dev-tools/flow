@@ -14,7 +14,6 @@ plugin, which is the hardest host the page has to work on.
 Deletion criterion (FB-0088): the end states go when a hosted eval can run the scenarios on each release.
 """
 
-import hashlib
 import importlib.util
 import json
 import re
@@ -23,7 +22,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from eval_utils import commit, git, git_repo
+from eval_utils import commit, file_id, git, git_repo
 
 HERE = Path(__file__).resolve().parent
 FLOW = HERE.parent
@@ -228,7 +227,7 @@ def capture(name, where, message):
 
 
 def page_id():
-    return hashlib.sha256(PAGE.read_bytes()).hexdigest()[:12]
+    return file_id(PAGE)
 
 
 # --------------------------------------------------------------------- the scorer

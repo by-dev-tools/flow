@@ -11,7 +11,7 @@ user-invocable: false
 
 Applies to code and UI work anywhere in the project tree — there is no source-root restriction, which matters because three of four surveyed consumer repos are Swift/iOS with no lowercase `src/`, `app/`, `lib/` or `packages/` directory at all (E3, `dev-docs/research/2026-09-agents-md-vs-skills.md` §5.3). A consumer wanting different behaviour can ship a project-local rule that shadows this one (project-scope rules take precedence over plugin-scope rules).
 
-Deferred items live in two places: `### Follow-ups` in the history entries (`flow.config.json.historyPath`), where every PR now records its own, and the roadmap's § Exploration (`flow.config.json.roadmapPath`), which holds the older ones. An item meant to come back carries a `Surfaces when:` trigger naming the files or area. Find them all with `grep -rn "Surfaces when:" <historyPath> <roadmapPath>`.
+Deferred items live in two places: `### Follow-ups` in the history entries (`flow.config.json.historyPath`), where every PR now records its own, and the roadmap's § Exploration (`flow.config.json.roadmapPath`), which holds the older ones. An item meant to come back carries a `Surfaces when:` trigger naming the files or area. Find them all with `grep -rn "Surfaces when:" <historyPath> <roadmapPath>`. When the user's profile says history is not kept, they sit in the feature records instead: search the folder that holds the file `${CLAUDE_PLUGIN_ROOT}/skills/flow/lib/record.py path` names.
 
 ## What this rule does
 

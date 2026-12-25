@@ -17,9 +17,15 @@ Stdlib only.
 
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import subprocess
+
+
+def file_id(path):
+    """Which version of a prompt a live run was recorded on."""
+    return hashlib.sha256(path.read_bytes()).hexdigest()[:12]
 
 
 def rest_from(text, heading_substr):

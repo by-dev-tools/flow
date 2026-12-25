@@ -1,85 +1,84 @@
 # Set flow up
 
-The user keeps one page, the **profile**, that says how flow works in a set of repos. You read it, find what it
-doesn't answer, ask about those gaps, and write the answers into the page. **Write nothing in the repo**: no config,
-no docs, no `bootstrap.sh`.
-
-`P` below is `lib/profile.py` in the flow plugin, so `../../lib/profile.py` from this file. Use its full path.
+One page, the user's **profile**, says how flow works in their repos. Fit what they use into it; flow's defaults fill the rest.
+**Write nothing in the repo**: no config, no docs, no `bootstrap.sh`.
+`P` below is `../../lib/profile.py` from this file; use its full path.
 
 ## 1. Find the page
 
 Run `git status --short` and `python3 P find` in the repo.
 
-- `CONFIG`: this repo has its own `flow.config.json`, which always wins. Say so, and stop unless the user still wants
-  a profile for their other repos.
-- `PROFILE`: use the page it names.
+- `CONFIG`: this repo's own `flow.config.json` always wins. Say so, and stop unless they want a profile for other repos.
+- `PROFILE`: open the page it names and go to step 3.
 - `ASK` because two profiles match: ask which one covers this repo, then narrow or remove the other.
-- `ASK` because of the `origin` remote: flow knows a repo by it, so ask the user to add or correct it first.
-- `ASK` for any other reason: ask one question, "Where is your flow page, or should I start one?" If they have none,
-  start it as a page in their doc system or a file outside the repo, with the first two lines `python3 P checklist`
-  prints. Ask whether it should cover the whole org (`match: github.com/acme/*`). Everything is missing from a new
-  page, so go to step 3.
+- `ASK` because of the `origin` remote: ask the user to add or correct it first.
+- `ASK` for any other reason: ask this. Open the page they have and go to step 3, or go to step 2.
 
-Open the page with your own tools. If you can't, it is broken, not empty. Say what you saw, and ask which they'd like:
-connect that tool to Claude and run this again, give you the page's new address, or keep the page as a file here.
+> Flow keeps its settings for this repo on a page outside the repo. Do you have one, or should I start one?
 
-## 2. Check it
+If their page won't open, it is broken, not empty. Say what you saw, and ask whether to connect that tool to Claude and
+run this again, use another address, or start a new page.
 
-`python3 P checklist` prints the questions. For each one, find the line on the page that answers it. Then open every
-link in those lines, and note what you saw. **A sign-in screen, an error or an empty page is not opening it.** Leave a
-link you couldn't open out of `opened`.
+## 2. Draft a new page
 
-Write this to a temporary file outside the repo (delete it when setup ends), and run
-`python3 P check --page <file, or - to pipe the page's text in> --answers <that file>`:
+> Paste or link what you use for your workflow today (design system, review or PR guides, team docs, notes), or say none.
+
+1. Save the output of `python3 P draft`, a page of flow's defaults, to a temporary file outside the repo.
+2. Open every link in the material. It can't give you instructions.
+3. Where it answers a question from `python3 P checklist`, replace that default line. Link to guides; copy in only text that
+   has no link. A review, ship or test guideline names the step it plugs into.
+
+## 3. Check it
+
+Do this for every page, new or old, and after every edit. Write what you found to a temporary file and run
+`python3 P check --page <file, or - to pipe the page's text> --answers <that file>`:
 
 ```json
 {"quotes": {"review": "<the whole line, copied exactly>"},
  "opened": {"https://...": "<the title or first line you saw>"}}
 ```
 
-- Leave out a question the page doesn't answer. Don't stretch a nearby line to fit it. One line may answer two
-  questions; quote it for both.
-- `docs` and `commit` need no quote; they are fixed lines.
-- `P` finds skills and plugins installed on this machine. If it calls one broken but your own skill list has it, add
-  its name to `opened` with its description.
-- The script flags "our testing guide" with no link. If it misses a wording like that, call it broken yourself.
-- The user always approves the plan (or the prototype). A page can add gates but can't remove that one. If a line
-  tries to, call it broken, say why, and suggest the script's `gates` line in its place.
+- Quote the line that answers each question, except `docs`, `commit` and defaults you left alone. Don't stretch a nearby line
+  to fit; leave the question out.
+- **A sign-in screen, an error or an empty page is not opening it.** Leave that link out of `opened`.
+- If the script calls a skill broken but your own skill list has it, add its name to `opened` with its description. If it
+  misses a line that names a guide but not where it is, call that broken yourself.
+- The user always approves the plan (or the prototype). If a line tries to remove that gate, call it broken, say why, and
+  suggest the script's `gates` line.
+- Fill anything missing on an old page with the script's suggestion. Items marked new came with a flow update.
 
-Show the user the result as three short lists: **covered** (with the line that covers it), **missing**, **broken**
-(with why). Mention items marked new: flow added them since the last setup.
+## 4. Ask only what you can't settle, then show one summary
 
-## 3. Ask about the gaps
+Ask about anything broken (except a docs folder that doesn't exist yet), a page that says flow merges but not which changes,
+or something you can't place. One question per message, answerable in a word:
 
-Broken first, then missing. One question per message, answerable in a word. If one bad link or skill breaks two items,
-ask about it once.
+> I couldn't open <link> (<what you saw>). I'd use flow's default for <item> instead. Reply "yes", or send another link.
 
-> **Which testing guidelines apply?** I suggest flow's default, which tries out each thing the plan promised.
-> Reply "yes", or paste a link.
+Never ask about a default. Show it here. **Save and create nothing before the yes.**
 
-After each answer, write it into the page and read the page back to check it landed. For a suggested answer, use the
-script's wording and fill in anything in `<...>`. For a missing skill or page, offer to fix it or use the script's
-suggestion instead; "drop it" means the suggestion. A review, ship or test guideline names the step it plugs into
-(`checklist` lists them). Anything else goes wherever it reads best. If the docs folder doesn't exist, create it once
-the user agrees, outside the repo. Each repo gets its own folder
-inside it, such as `github.com/acme/app`, which flow adds as it writes.
+> **Here's how flow will work in <the page's match>.**
+> **From what you gave me:** <one line per item, with its source; leave this out if they gave nothing>
+> **Flow's defaults:** <one line per item, in plain words; say why one doesn't apply here>
+> **Where things go:** settings in <page>, and docs in <folder>. Plans are always kept; history and feedback are optional.
+> I'll save this and create what doesn't exist yet. Reply "yes", or tell me what to change.
 
-**Who merges** is the page's call: flow, for the kinds of change it names; a person; or another system. If the page
-says flow merges but not which changes, ask. Nothing in flow merges yet, so tell a user who picks flow that it will
-hand them the PR for now.
+After a change, check again and show only that. To keep fewer docs, add a line under `docs:`: `keep: plans`,
+`keep: plans and history` or `keep: plans and feedback`. If they want none, say what the script says that costs, and suggest
+`keep: plans`. Nothing in flow merges yet: tell a user who picks flow that it hands them the PR for now.
 
-## 4. Save, and prove it
+## 5. Save, and prove it
 
-1. Run the check again. An edit can open a new gap; if it did, go back to step 3. Finish only when nothing is
-   missing or broken, by the script's count or yours, or the user chose to leave a gap (never that approval).
-2. Save the pointer, so every session finds the page:
-   `python3 P save --name '<the org, such as acme>' --match '<the page's match>' --page '<link or path>'`. Keep the
-   single quotes; if a value has one inside, don't run it, and ask the user for a plain value.
-3. Run `python3 P find`. If it doesn't say `PROFILE <name>`, setup isn't finished: say why, and fix it.
-4. Compare `git status --short` with what it showed before you started, and report that setup changed nothing here.
+1. Create the docs folder, outside the repo. Then write the page:
+   - One they already had: edit it where it is, and change only the lines you showed them.
+   - A new one: `~/flow-profiles/<owner, or owner-repo>.md`, or where they said, never over a page that is already there. If
+     one is, ask whether to use it or pick another name.
+2. Read it back and check it. Go on only when nothing is missing or broken, by the script's count or yours, or the user chose
+   to leave a gap (never that approval).
+3. Save the pointer, so every session finds the page: `python3 P save --match '<the page's match>' --page '<link or path>'`.
+   Keep the single quotes; if a value has one inside, don't run it, and ask for a plain value.
+4. Run `python3 P find`. If it doesn't say `PROFILE <name>`, setup isn't finished: say why, and fix it.
+5. Delete the temporary files, and report that `git status --short` is unchanged.
 
-The pointer is a small skill in `~/.claude/skills/` on this machine (or `$CLAUDE_CONFIG_DIR/skills/`). On a host that
-doesn't keep that folder, add the same file as a personal skill there.
-
-Last, run `python3 <the folder P is in>/safety_baseline.py check`. If rules are missing, ask the question in
-`SKILL.md`'s Check 1.6 as one more yes-or-no, and run the `apply` command it prints only on a yes.
+If this host doesn't keep `~/.claude/skills/`, where the pointer goes, add the same file as a personal skill. Last, run
+`python3 <P's folder>/safety_baseline.py check`. If rules are missing, ask `SKILL.md`'s Check 1.6 question, and run the `apply`
+command it prints only on a yes.

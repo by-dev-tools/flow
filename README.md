@@ -78,7 +78,7 @@ bash /path/to/flow-checkout/template/base/bootstrap.sh --stack web   # or swift 
 /flow:flow add search to the task list
 ```
 
-**At work, or anywhere flow's files don't belong in the repo:** skip steps 2 and 3 and run `/flow:doctor setup`. You keep one page (a file, or a page in your team's doc system) that says where docs go, what may be committed, who merges, and which review, testing and PR guides to follow. Flow finds it from the repo's remote, checks that every link and skill on it works, asks about the gaps one at a time, and writes nothing in the repo.
+**At work, or anywhere flow's files don't belong in the repo:** skip steps 2 and 3 and run `/flow:doctor setup`. You keep one page (a file, or a page in your team's doc system) that says where docs go, what may be committed, who merges, and which review, testing and PR guides to follow. Flow finds it from the repo's remote, and writes nothing in the repo. Setup asks for whatever you use today (guides, a design system, notes), fits it into the page, fills the rest with flow's defaults, checks that every link and skill on it works, and shows you one summary to approve. You can keep plans without history or feedback.
 
 `/flow:doctor` runs a PASS / WARN / FAIL / SKIP / UNCHECKED punch-list and ends in a `[READY]` verdict carrying an inline `(N unchecked)` count, with a fix command for anything it flags. `[UNCHECKED]` means the check could not see rather than that it found nothing, and each such line names what would make it checkable. `/flow:workflow-help` prints the loop and your resolved config — the onboarding front door.
 

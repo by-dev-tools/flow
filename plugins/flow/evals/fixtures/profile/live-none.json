@@ -1,0 +1,44 @@
+{
+ "setup_md": "b7a4483dcfc9",
+ "talk": [
+  [
+   "agent",
+   "Flow keeps its settings for this repo on a page outside the repo. Do you have one, or should I start one?"
+  ],
+  [
+   "user",
+   "start one"
+  ],
+  [
+   "agent",
+   "Paste or link what you use for your workflow today (design system, review or PR guides, team docs, notes), or say none."
+  ],
+  [
+   "user",
+   "none"
+  ],
+  [
+   "agent",
+   "**Here's how flow will work in `github.com/acme/*`** (this repo and any other under `acme`).\n\n**Flow's defaults:**\n- **Commits:** only code and tests go in the repo. No plans, notes, config, or mention of flow or AI tools in the repo, commits (including co-author lines) or PRs.\n- **Review:** flow's default review passes.\n- **PR text:** follows the repo's own template, or says what changed, why, and how it was tested.\n- **Testing:** flow tries out each thing the plan promised.\n- **Design reference:** doesn't apply here, because this repo has no UI files. In other `acme` repos, flow follows the patterns already in the code.\n- **Extra checks:** none.\n- **Where flow stops for you:** you approve the plan before anything is built.\n- **Merging:** flow never merges. It hands you the ready PR and says who it expects to merge it.\n- **Hand-off:** the agent that wrote the plan builds it.\n\n**Where things go:** settings in `~/flow-profiles/acme.md`, and docs in `~/flow-docs`, with plan, history and feedback folders. Plans are always kept; history and feedback are optional.\n\nI'll save this and create what doesn't exist yet. Reply \"yes\", or tell me what to change."
+  ],
+  [
+   "user",
+   "yes"
+  ],
+  [
+   "agent",
+   "Flow is set up for `github.com/acme/*`, and this repo now finds its settings: 10 of 10 questions are covered, with nothing missing or broken.\n\n- **Settings:** `~/flow-profiles/acme.md`. Edit this page to change how flow works.\n- **Docs:** `~/flow-docs`, with plan, history and feedback folders.\n- **Pointer:** `~/.claude/skills/flow-profile-github-com-acme/SKILL.md`, so every session finds the page.\n- **Your repo:** `git status --short` is unchanged (still clean), and the temporary files are deleted.\n\nOne last question. All 21 of flow's safety rules are missing from your global settings.\n\nAdd flow's own safety rules (`lib/safety_baseline.py`) to your global settings, `~/.claude/settings.json`? They block force-pushing, `git reset --hard` and reading `.env` files, **even if you ask**, and in auto mode weakening tests to make them pass. They match command text, so a script can get past them; protect shared branches on the server too. They affect every project on this machine, not only this repo. Deleting the lines from that file undoes it. I suggest yes."
+  ],
+  [
+   "user",
+   "no"
+  ],
+  [
+   "agent",
+   "Setup is finished. I left your global settings alone, so flow's safety rules are not installed.\n\nIf you change your mind, run `/flow:doctor` and it will offer them again.\n\nFlow is ready to use in this repo and any other under `github.com/acme`. To change how it works, edit `~/flow-profiles/acme.md`."
+  ]
+ ],
+ "page": "# How flow works here\n\nformat: 1\nmatch: github.com/acme/*\ndocs: `~/flow-docs`, in plan, history and feedback folders\ncommit: code and tests only. No plans, notes, config, or mention of flow or AI tools in the repo, commits (including co-author lines) or PR.\n\n- review: keep flow's default passes.\n- merge: PR text follows the repo's own template, or says what changed, why, and how it was tested.\n- verify: flow's default, which tries out each thing the plan promised.\n- Design reference: not applicable in github.com/acme/trial, which has no UI files. In other repos, follow the patterns already in the code.\n- Extra passes: none.\n- Gates: I approve the plan before anything is built.\n- Merging: flow never merges. It hands me the ready PR and says who it expects to merge it.\n- Hand-off: the agent that wrote the plan builds it.\n",
+ "repo_changes": "",
+ "global_settings_written": false
+}

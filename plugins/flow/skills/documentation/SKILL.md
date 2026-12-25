@@ -48,7 +48,7 @@ Each branch's plan, approvals, step results and decisions live in one record (`$
 
 ## Finished roadmap items
 
-A PR never edits the roadmap to say something shipped, because that is the line PRs collide on. Its history entry says `**Closes:** <item title>`, word for word, and that marks the item done. List them with `grep -rhF '**Closes:**' <historyPath>`; delete finished items when you next regroom the roadmap.
+A PR never edits the roadmap to say something shipped, because that is the line PRs collide on. Its history entry says `**Closes:** <item title>`, word for word, and that marks the item done. List them with `grep -rhF '**Closes:**' <historyPath>`; delete finished items when you next regroom the roadmap. When the user's profile says history is not kept, the line goes in the feature record, and you search the folder of records.
 
 ## memory entry format (failure-pattern memory)
 

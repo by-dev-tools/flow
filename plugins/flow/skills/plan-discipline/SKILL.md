@@ -16,7 +16,7 @@ Applies when writing a plan in response to a user request (step 2 of the loop in
 Read the source-of-truth docs that govern the change. Paths come from `flow.config.json` slots with defaults:
 
 - **Spec doc** (`flow.config.json.specPath`) — feature scope and decisions
-- **Feedback doc** (`flow.config.json.feedbackPath`) — synthesized user preferences and corrections
+- **Feedback doc** (`flow.config.json.feedbackPath`) — synthesized user preferences and corrections. A profile may keep none; say so and go on
 - **Design-language doc** (`flow.config.json.designLanguagePath`) — visual and interaction rules (UI projects)
 - **The feature record**, if the branch already has one — continue from its `Next` line
 - Any doc the user pointed to in the request

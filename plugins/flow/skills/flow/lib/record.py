@@ -140,10 +140,11 @@ def follow_profile(args):
         return (f"only you can open this repo's profile, {said[8:]}. Its `docs:` line says where the record goes. If that is a "
                 "folder, run this again with `--docs-dir <folder>/<host>/<owner>/<repo>`, all lowercase. If not, pipe the "
                 "record's text to `check -`.")
+    if said.startswith("NONE "):
+        return f"{said[5:]}. Until then, pipe its text to `check -`."
     if code == 10:
         return (f"this repo's profile keeps the record on a page: {said}. Read and write it there with your own tools, and "
-                "pipe its text to `check -`." if said else "this repo's profile keeps no docs, so the record stays in this "
-                "conversation. Pipe its text to `check -`.")
+                "pipe its text to `check -`.")
     if not said.startswith("no flow.config.json"):
         return f"no record is read or created until this is fixed: {said}. Fix it, or run `/flow:doctor setup`."
     return (f"nobody has said where this repo's docs go, so no record is read and none may be created yet ({said}). Ask the "
