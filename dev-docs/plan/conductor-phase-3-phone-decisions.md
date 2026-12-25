@@ -2,7 +2,7 @@
 
 Branch: conductor/phase-3-phone-decisions
 Deliverable: a PR
-Next: waiting for the orchestrator: add the eight lines under Open questions to the plan
+Next: waiting for the orchestrator: add eight 'Done means' lines to Phase 3's plan
 
 ## Approvals
 
