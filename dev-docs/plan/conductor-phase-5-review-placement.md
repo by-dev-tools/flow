@@ -178,7 +178,7 @@ would make this diff too big to review whole. `CLAUDE.md`'s layout table (rows l
 | review | correctness | pass | 69b106e | a fresh reader; no blockers, 5 nits listed under Follow-ups in the history entry |
 | review | security | pass | 69b106e | a fresh reader; no blockers, 3 nits |
 | review | plan match | pass | 69b106e | a fresh reader; no blockers, 1 nit |
-| review | coverage | not needed | 69b106e | stopped at two passes, the limit the brief set; the second's six findings are answered, and it hasn't read the code since |
+| review | coverage | unknown | 69b106e | stopped at two passes, the limit the brief set; the second's six findings are answered, and it hasn't read the code since |
 | review | accessibility | not needed | 69b106e | no file with an accessibility surface changed |
 | review | design | not needed | 69b106e | no UI/asset files in the diff: not visually significant |
 | verify | behavior | not needed | 69b106e | platform is library, so there is nothing to run |
