@@ -416,7 +416,7 @@ check("cov doc-no-retired-globs", '"**/history/*.md"' not in _doc_skill,
       "skills/documentation must no longer declare the retired `paths:` globs — they gate "
       "the description-driven activation S0 restored (FB-0124)")
 # The `paths:`-absent half of the frontmatter contract is asserted ONCE, in
-# run_plugin_desc_evals.py against rule_skills.violations(), over all four rule-skills.
+# run_plugin_desc_evals.py against rule_skills.violations(), over every rule-skill.
 # A copy here could only fail by disagreeing with that module about whitespace, and
 # doc-slot resolution is not where the frontmatter contract lives.
 

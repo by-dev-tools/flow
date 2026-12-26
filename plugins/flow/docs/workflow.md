@@ -652,7 +652,7 @@ The guardrails below are designed to make the asymmetry favor compounding rather
 
 ### Agent self-feedback (memory)
 
-Captured at `/flow:ship` step 3b. **All of these apply.**
+Captured at `/flow:ship` step 4b. **All of these apply.**
 
 1. **Source-diversity bar** — evidence from at least **2 of 3** sources: recurrence in time, two reviewers, or one review + user-feedback rule. Single-source findings don't earn an entry.
 2. **Mechanical-check beats memory** — if a preflight rule could catch it deterministically, write the preflight rule (or file as follow-up). Memory is for judgment-level patterns that resist mechanization.
@@ -733,7 +733,7 @@ Optional, and only worth it above roughly three independent workstreams. Below t
 
 ## Skills cheat sheet
 
-Listed in loop order. **Invocation:** AUTO (self-fires) / HUMAN (you type it; carries `disable-model-invocation: true` — no flow skill does today) / BOTH (typed, or called by another skill — `/flow:ship`, `/flow:retro` — or a phrase-trigger on a diff).
+Listed in loop order. **Invocation:** HUMAN (you type it; carries `disable-model-invocation: true` — no flow skill does today) / BOTH (typed, or called by another skill — `/flow:ship`, `/flow:retro` — or a phrase-trigger on a diff).
 
 | Skill | What it does | When | Invocation | Source |
 |---|---|---|---|---|

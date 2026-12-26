@@ -67,8 +67,8 @@ FOLD = re.compile(r"<(?=/?(?:details|summary)\b)", re.I)
 MADE_BY = "🤖 Generated with [Claude Code](https://claude.com/claude-code)"
 
 
-def run(*cmd):
-    return subprocess.run([str(c) for c in cmd], capture_output=True, text=True, encoding="utf-8", errors="replace",
+def run(*cmd, stdin=None):
+    return subprocess.run([str(c) for c in cmd], input=stdin, capture_output=True, text=True, encoding="utf-8", errors="replace",
                           cwd=str(RECORD.root()))
 
 
@@ -274,17 +274,13 @@ def body(a, args):
                                      folded, "</details>", MADE_BY]))
 
 
-def keep_out(a, out):
+def keep_out(a, whole):
     """In a clone the retro made, the PR's title and text get the same check as every push."""
-    guard = Path(run("git", "rev-parse", "--path-format=absolute", "--git-path", "flow-guard").stdout.strip())
-    if guard.name == "flow-guard" and guard.exists():
-        try:
-            said = run(sys.executable, "-I", guard / "sanitize_tokens.py", "pr", "--title", ASK.text(a.get("title"), "title"), "--file", out)
-            if said.returncode:
-                raise Bad(said.stderr.strip() or "the check on names could not run")
-        except BaseException:
-            out.unlink()
-            raise
+    guard = ASK.git("rev-parse", "--path-format=absolute", "--git-path", "flow-guard")
+    if guard and Path(guard).exists():
+        said = run(sys.executable, "-I", Path(guard) / "sanitize_tokens.py", "pr", "--title", ASK.text(a.get("title"), "title"), stdin=whole)
+        if said.returncode:
+            raise Bad(said.stderr.strip() or "the check on names could not run")
 
 
 def handoff(a, args):
@@ -337,9 +333,12 @@ def main(argv=None):
             if args.cmd == "handoff":
                 print(handoff(a, args))
                 return 0
-            out, whole = ASK.scratch("pr-body.md"), body(a, args)
+            out = ASK.scratch("pr-body.md")
+            if out.exists():
+                out.unlink()
+            whole = body(a, args)
+            keep_out(a, whole)
             out.write_text(whole + "\n", encoding="utf-8")
-            keep_out(a, out)
             print(out)
     except Bad as exc:
         print(f"[pr-body] refused: {exc}", file=sys.stderr)

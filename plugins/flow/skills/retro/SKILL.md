@@ -1,7 +1,7 @@
 ---
 name: retro
 description: >
-  The workspace retro (FB-0072): the "merged — anything left, or safe to
+  The workspace retro: the "merged — anything left, or safe to
   archive?" skill. Run it AFTER PRs merge — one PR, a list of them
   (`/flow:retro 151 153 154`), or with no argument EVERY PR merged into the default
   branch since the last retro. It runs the whole close-out once for the group:
@@ -21,8 +21,7 @@ description: >
   "everything merged since the last retro". NEVER invoke it mid-loop to get ahead of
   a merge, at the end of /flow:ship (that PR is OPEN, not merged), or because you
   expect a PR to merge soon: the question is "did a merge already happen", never "is
-  one about to". Its §2 gate refuses any PR that is not merged and it never merges
-  anything — that gate, not the frontmatter, is the safety.
+  one about to". Its §2 gate refuses any PR that is not merged.
 disable-model-invocation: false
 allowed-tools: Read, Edit, Write, Glob, Grep, Bash, Skill, Agent
 ---
@@ -221,10 +220,9 @@ this group since the last ship. Run it **once for the whole group**, because the
 conversation doesn't divide by PR. A session that never saw those comments has nothing to capture;
 say so.
 
-**Lessons sharpen the rules that exist.** For each lesson, read what agent memory
-(`~/.claude/projects/<canonical>/memory/`) already holds, then apply, broaden or replace an entry.
-Add one only when none covers it, and say why. The full rule is in `documentation` § "Consolidate
-before you add", and the bar for writing at all is `/flow:ship` Step 4b's. This step does **NOT** write the repo `feedbackPath`
+**Lessons sharpen the rules that exist.** Take each lesson to agent memory
+(`~/.claude/projects/<canonical>/memory/`) by the rule in `documentation` § "Consolidate before you
+add". The bar for writing at all is `/flow:ship` Step 4b's. This step does **NOT** write the repo `feedbackPath`
 doc, which would mean a commit to a branch that has already merged.
 
 **Prune here too.** Look for entries that are out of date, say the same thing twice, or never
@@ -440,7 +438,7 @@ nothing in that PR may show where the lesson came from.
 1. **Write a brief for a stranger**: what flow does now, what it should do, and why, with an
    invented example if one helps. No name, path, link, code or quote from this project.
 2. **Check the brief and get a clone of flow.** Run this here, because the names to keep out come
-   from this repo. Add `--name <word>` to both commands for each product, customer or person git
+   from this repo. Add `--name <word>` for each product, customer or person git
    can't know about.
    ```sh
    D=$(mktemp -d)
@@ -448,7 +446,7 @@ nothing in that PR may show where the lesson came from.
    <the brief>
    EOF
    T="${CLAUDE_PLUGIN_ROOT}/scripts/sanitize_tokens.py"
-   python3 "$T" scan --file "$D/brief.md" && python3 "$T" checkout "$D/flow" && echo "$D"
+   python3 "$T" checkout "$D/flow" --brief "$D/brief.md" && echo "$D"
    ```
    If it says this project is flow itself, there is nothing to hide: do step 3 on a branch here.
 3. **Have a fresh agent build and ship it.** Give it the path to the brief and the clone, and

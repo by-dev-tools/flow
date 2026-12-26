@@ -62,7 +62,7 @@ These files are published when the plugin is installed.
 | `plugins/flow/skills/handoff/lib/brief-check.py` | Succession-brief reachability check (§4.9), paired positive+negative |
 | `plugins/flow/scripts/extract_session.py` | Session preprocessing for the reviewers |
 | `plugins/flow/scripts/bounding_logic.py` | User-message windowing |
-| `plugins/flow/scripts/sanitize_tokens.py` | Fail-closed scrub/scan of personal-project tokens before a contribution PR (FB-0059) |
+| `plugins/flow/scripts/sanitize_tokens.py` | Keeps the project a lesson came from out of the public PR `/flow:retro` opens against flow. Fails closed |
 | `plugins/flow/docs/workflow.md` | Canonical 11-step loop reference (long-form) |
 | `plugins/flow/evals/` | Regression fixtures + harness for the reviewers |
 | `README.md` | User-facing marketplace + install + use docs |
@@ -94,7 +94,7 @@ These files help Claude sessions develop and maintain this repo. Not part of the
 | `.claude/agents/` | Project-dev agents (planner, domain, testing, docs) for building flow |
 | `.claude/skills/` | Project-dev workflow (`/preship`, a standards review before shipping). PRs ship through the plugin's `/flow:ship` |
 | `.claude/rules/` | Auto-loading scoped rules (safety, general, documentation) |
-| `.claude/settings.json` | Hooks (secret blocking, contribution-queue nudge, flow-plugin currency) |
+| `.claude/settings.json` | Hooks (secret blocking, flow-plugin currency) |
 | `.claude/hooks/flow-plugin-currency.sh` | `SessionStart`: keeps this workspace's **installed** flow plugin current, so dogfooding is not reviewing an old release (FB-0107; ported from health-tracker#116). **Runs automatically — see `CONTRIBUTING.md`: checking out an untrusted branch here runs that branch's copy of this script** |
 | `dev-docs/check-doc-deletions.py` | CI (`security` job): fails a PR that deletes a changelog, history or feedback file without a `Deletes: <path>` line in its body |
 | `CONTRIBUTING.md` | Contributor-facing warning that `gh pr checkout` in this repo executes the branch, + the measurement behind that decision |

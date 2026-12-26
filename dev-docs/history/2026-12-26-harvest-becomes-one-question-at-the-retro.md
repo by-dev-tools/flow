@@ -56,11 +56,18 @@ They close because what they describe is gone, not because it was fixed.
 
 - **The plan review found the check would have blocked every pull request**, on the person's own name and on github.com. Nothing had tried a clean push yet.
   The eval now sends one through.
+- **`/simplify` found two leaks.** A repo called `live` or `source` was dropped from the list, because one filter for host names ran over every name. And the
+  brief and the clone were checked by two commands that each took `--name`, so a name given to one could be missing from the other. Now the filter only
+  sees hosts, and one command does both.
 - **Breaking the check on purpose found a missing case.** Fifteen of sixteen breaks were caught. A new empty file, whose name appears nowhere but
   the diff's header, was not tested.
 
 ### Follow-ups
 
+- **The PR's title is checked from `pr-body.py`'s input, and ship types it again for `gh`.** The retro says to use the same words. Ship should pass the
+  checked `title` along instead. Left because Phase 6b owns ship. Surfaces when: `plugins/flow/skills/ship/SKILL.md`, `plugins/flow/skills/ship/lib/pr-body.py`.
+- **`audit-coverage` and `review-brief` still work out the argument-file name in shell**, beside `lib/arg_path.py`. Left because it was so before, and nothing
+  here changed it. Surfaces when: `plugins/flow/lib/arg_path.py`.
 - **Ship's Step 4a still says "Add new entries"**, and 4b still writes a memory entry per finding. Both should point at "Consolidate before you add". Left
   because Phase 6b owns the rest of ship. Surfaces when: `plugins/flow/skills/ship/SKILL.md`, `plugins/flow/skills/ship-spike/SKILL.md`.
 - **`tools/rule-activation/` still asks about four rule-skills.** Its prompts match its recorded runs, so change both when it next runs. Surfaces when:

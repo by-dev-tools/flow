@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Keep the project a lesson came from out of the public pull request it becomes (`/flow:retro` § 7).
 
-    scan     [--repo DIR] [--name N]... [--allow W]... [--file F]   check the brief (a file, or stdin)
-    checkout DIR [--repo DIR] [--name N]... [--allow W]...          clone flow into DIR, with a guard on every push
-    push                                                            the guard: git's pre-push hook in that clone
-    pr       --title T --file F                                     the pull request's own words, from `pr-body.py`
+    checkout DIR --brief FILE [--repo DIR] [--name N]... [--allow W]...    check the brief, then clone flow into DIR with a
+                                                                            guard on every push
+    push              the guard: git's pre-push hook in that clone
+    pr --title T      the pull request's title, and its text on stdin, from `pr-body.py`
 
 What it looks for comes from `--repo`, the project the lesson came from: its owner, name and host, its main folder, the full
 names of the other people in its log, and the domain of the work email. Public hosts and mail providers, the person's own git
@@ -36,10 +36,10 @@ SHAPES = [
     # At least one inner hyphen, so ordinary flags like --mode don't match.
     ("design token", re.compile(r"--[a-z][a-z0-9]*-[a-z0-9\-]+")),
 ]
-# Parts of a host, a remote's path or an email domain that name nobody.
+# Parts of a host or an email domain that name nobody. Never used on an owner, a repo or a folder: one can be called `live`.
 GENERIC = set("""git gitlab github bitbucket codeberg azure visualstudio ssh www code source scm dev corp internal local localhost
-    com net org io co uk eu de app ai _git v3 gmail googlemail icloud me mac outlook hotmail live yahoo proton protonmail pm
-    fastmail hey users noreply""".split())
+    com net org io co uk eu de app ai gmail googlemail icloud me mac outlook hotmail live yahoo proton protonmail pm
+    fastmail hey users noreply work personal""".split())
 GUARD = "flow-guard"
 
 
@@ -70,10 +70,10 @@ def pattern(name):
 
 
 def remote_parts(url):
-    """(host, [path segments]) of a remote, in its https, ssh or plain-path form."""
+    """(host, [path segments]) of a remote, in its https, ssh or plain-path form, without the port and Azure's own `v3` and `_git`."""
     m = re.match(r"(?:[a-z][a-z0-9+.-]*://)?(?:[^@/]*@)?([^:/]*)[:/](.*)$", url.strip(), re.I)
     host, path = m.groups() if m else ("", url.strip())
-    parts = [re.sub(r"\.git$", "", p) for p in path.split("/") if p and not p.isdigit()]
+    parts = [re.sub(r"\.git$", "", p) for p in re.sub(r"^\d+/", "", path).split("/") if p and p not in ("v3", "_git")]
     return host.lower().replace("com-", "com."), parts if host else parts[-1:]     # an ssh alias: github.com-acme
 
 
@@ -96,8 +96,7 @@ def project_names(repo, flow, extra=(), allow=()):
     found = [common.parent.name if common.name == ".git" else re.sub(r"\.git$", "", common.name)]
     email = git(repo, "config", "user.email", ok=(0, 1)).strip()
     for host, path in remotes + [(email.rpartition("@")[2].lower(), [])]:
-        found += path + host.split(".")
-    found = [n for n in found if n.lower() not in GENERIC and not n.isdigit()]
+        found += path + [part for part in host.split(".") if part.lower() not in GENERIC and not part.isdigit()]
     people = git(repo, "log", "--all", "-n", "5000", "--format=%an%n%cn").splitlines()
     found += {p.strip() for p in people if " " in p.strip() and "[bot]" not in p}
     me = git(repo, "config", "user.name", ok=(0, 1)).strip()
@@ -175,29 +174,25 @@ def checkout(where, url, flow, names):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd")
-    for cmd in ("scan", "checkout"):
-        p = sub.add_parser(cmd)
-        p.add_argument("--repo", default=".", help="the project the lesson came from")
-        p.add_argument("--name", action="append", default=[], help="a product, customer or person git can't know about")
-        p.add_argument("--allow", action="append", default=[], help="an ordinary word the person let through")
-        if cmd == "scan":
-            p.add_argument("--file")
-        else:
-            p.add_argument("dir")
-            p.add_argument("--url", help="where flow is, when it isn't where plugin.json says")
+    p = sub.add_parser("checkout")
+    p.add_argument("dir")
+    p.add_argument("--brief", required=True)
+    p.add_argument("--repo", default=".", help="the project the lesson came from")
+    p.add_argument("--name", action="append", default=[], help="a product, customer or person git can't know about")
+    p.add_argument("--allow", action="append", default=[], help="an ordinary word the person let through")
+    p.add_argument("--url", help="where flow is, when it isn't where plugin.json says")
     sub.add_parser("push")
     p = sub.add_parser("pr")
     p.add_argument("--title", required=True)
-    p.add_argument("--file", required=True)
     args = ap.parse_args(argv)
     if not args.cmd:
-        ap.error("pick one of: scan, checkout, push, pr")
+        ap.error("pick one of: checkout, push, pr")
     try:
         if args.cmd == "push":
             hits = Guard().push(sys.stdin.read())
         elif args.cmd == "pr":
             g = Guard()
-            hits = [f"{w}: {h}" for w, t in (("the title", args.title), ("the text", Path(args.file).read_text(encoding="utf-8")))
+            hits = [f"{w}: {h}" for w, t in (("the title", args.title), ("the text", sys.stdin.read()))
                     for h in look(t, g.names, g.known)]
         else:
             url = flow_url()
@@ -206,9 +201,8 @@ def main(argv=None):
             if names is None:
                 print("This project is flow itself, so there is nothing to keep out. Work on a branch here.")
                 return 0
-            if args.cmd == "scan":
-                hits = look(Path(args.file).read_text(encoding="utf-8") if args.file else sys.stdin.read(), names)
-            else:
+            hits = look(Path(args.brief).read_text(encoding="utf-8"), names)
+            if not hits:
                 checkout(args.dir, args.url or url, flow, names)
                 print(f"flow is in {args.dir}. Every push from it is checked for: {', '.join(names)}")
                 return 0

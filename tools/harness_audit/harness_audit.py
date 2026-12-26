@@ -374,7 +374,7 @@ def render_split_report(repo_root: Path = _REPO_ROOT) -> str:
 # Classified by reading plugins/flow/skills/ship/SKILL.md in full (2026-09,
 # this PR), one entry per `## `-level (h2) heading -- `resolve_ship_section_breakdown`
 # only extracts h2s, so an h3 sub-step's content and char count are folded into
-# its parent h2's entry, not classified independently. Three sections are
+# its parent h2's entry, not classified independently. Two sections are
 # AMBIGUOUS on purpose rather than forced into a bucket:
 #   - "1. Pre-flight" runs `git checkout -b` (creates/switches the branch --
 #     a shared git-ref mutation, not a read) and the Step 1c mechanical
@@ -383,8 +383,6 @@ def render_split_report(repo_root: Path = _REPO_ROOT) -> str:
 #   - "2. Review" commits the build, then runs /flow:review, whose readers are
 #     read-only but whose fixes are edits and commits. Its h3 sub-steps are
 #     folded in: `_H2_RE` doesn't see h3s, so a key for one would be dead code.
-#   - "4. Synthesize session feedback (two layers)" is mostly judgment + local
-#     doc/memory writes, with no git or gh call, so it is PURE.
 # "Gotchas" and "Config slots" are reference material, not pipeline steps --
 # labeled META and excluded from the pure/impure totals so they can't dilute
 # the ratio the Phase 4 decision depends on.

@@ -79,6 +79,7 @@ Goal. Flow still learns from the projects that use it, with one question at `/fl
 
 - Plan review: the critic (2 blockers, 2 follow-ups) and the auditor (4 assumptions) overlapped on three points. All are folded in above: the title, the person's own name and public hosts, and the retro's own calls and watermark.
 
+- One command checks the brief and makes the clone, not two (`scan`, then `guard`) as planned. With two, a name given to one could be missing from the other. `/simplify` found it.
 - Doctor's Check 1.5 went with `arg_placeholders.py`. It also read a project's own skills. The PR names it.
 - The `.flow-lessons` exception in `record.py` went too: nothing writes there now.
 - Five roadmap items close because what they describe is gone. They are named in the history entry.

@@ -38,16 +38,9 @@ Every entry must include:
 - **Synthesized rule** -- the actionable takeaway
 - **Applies to** -- which areas of the project this affects
 
-### Consolidate before you add
+## Consolidate before you add
 
-The goal is a few rules that build judgment, not one entry per incident. When a correction or lesson arrives, find the rule closest to it and take the first of these that fits:
-
-1. **Apply it.** The rule already covers this, so nothing is written. If it was missed, fix where it is read, not the rule.
-2. **Broaden it.** Edit the rule so it covers both cases, and add the date.
-3. **Replace it.** The new rule makes the old one wrong or redundant. Deleting the old one needs the person's yes.
-4. **Add an entry.** Nothing covers it. Say why in the entry, in one line.
-
-Pruning happens at `/flow:retro`. A PR that deletes an entry says `Deletes: <path>` in its body.
+Apply, broaden or replace an entry that exists before you add one. The rule is in `plugins/flow/skills/documentation/SKILL.md` § "Consolidate before you add". Here, a PR that deletes an entry says `Deletes: <path>` in its body.
 
 ## Feature records
 

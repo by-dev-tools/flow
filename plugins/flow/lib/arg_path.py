@@ -2,8 +2,8 @@
 """Print the file a skill's argument is written to: `arg_path.py <skill-name>`.
 
 A program prints the name so nobody composes it by hand. A wrong name raises no error: the skill that reads the file
-finds nothing, falls back to its default input, and reviews something else. The shell in `audit-coverage` derives the
-same name itself, and `evals/run_arg_safety_evals.py` holds the two together.
+finds nothing, falls back to its default input, and reviews something else. The shell in `audit-coverage` and
+`review-brief` derives the same name itself, and `evals/run_arg_safety_evals.py` compares the two ways.
 """
 
 import re

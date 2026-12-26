@@ -32,6 +32,17 @@ Entries that modify error handling, persistence, fallback behavior, or sanitizat
 
 When any narrative entry (history, roadmap, plan) records that an alternative was rejected — "we did not do X because Y", "chose A over B because…" — Y must be a *measured* result, or the entry must state plainly that X is unevaluated and name the cheap experiment that would settle it. An unverified prediction may not, on its own, carry a rejection: a future reader inherits "X is closed" as settled fact and never re-opens it. A hedge word ("plausibly", "likely", "probably") does not discharge this — it flags the claim as exactly the unmeasured kind that must not close an alternative by itself.
 
+## Consolidate before you add
+
+This covers feedback entries and memory entries. The goal is a few rules that build judgment, not one entry per incident. When a correction or lesson arrives, find the rule closest to it and take the first of these that fits:
+
+1. **Apply it.** The rule already covers this, so nothing is written. If it was missed, fix where it is read, not the rule.
+2. **Broaden it.** Edit the rule so it covers both cases, and add the date.
+3. **Replace it.** The new rule makes the old one wrong or redundant. Deleting the old one needs the person's yes.
+4. **Add an entry.** Nothing covers it. Say why in the entry, in one line.
+
+Pruning happens at `/flow:retro`.
+
 ## feedback.md format
 
 Every entry must include:
@@ -41,17 +52,6 @@ Every entry must include:
 - **What was said** — factual summary, not raw quote
 - **Synthesized rule** — the actionable takeaway
 - **Applies to** — which areas of the project this affects
-
-### Consolidate before you add
-
-The goal is a few rules that build judgment, not one entry per incident. When a correction or lesson arrives, find the rule closest to it and take the first of these that fits:
-
-1. **Apply it.** The rule already covers this, so nothing is written. If it was missed, fix where it is read, not the rule.
-2. **Broaden it.** Edit the rule so it covers both cases, and add the date.
-3. **Replace it.** The new rule makes the old one wrong or redundant. Deleting the old one needs the person's yes.
-4. **Add an entry.** Nothing covers it. Say why in the entry, in one line.
-
-Pruning happens at `/flow:retro`.
 
 ## Feature record
 

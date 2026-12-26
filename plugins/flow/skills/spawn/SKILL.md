@@ -183,7 +183,7 @@ something in it belongs in the repo instead.
 fixed part alone exceeded the stated total, and a dispatching seat was budgeting against two
 false figures. Caught by review, not by the author. If you add to the contract block, re-count
 it and update both numbers in the same commit; a budget nobody re-measures is the fan-out class
-`general.md` § Consistency item 2 names. Everything about *how to work* already lives in the project's `CLAUDE.md`, this plugin, and the rule-skills the worker can load itself; restating it here is duplicated state that drifts. (The plugin's four rule-skills are **model-invoked**, so a worker that must follow a specific rule is better told to load it by name than left to infer it.)
+`general.md` § Consistency item 2 names. Everything about *how to work* already lives in the project's `CLAUDE.md`, this plugin, and the rule-skills the worker can load itself; restating it here is duplicated state that drifts. (The plugin's rule-skills are **model-invoked**, so a worker that must follow a specific rule is better told to load it by name than left to infer it.)
 
 Write it with the **Write tool** to `.flow/brief-<item>.md`. Never compose it as a shell string.
 
