@@ -82,6 +82,8 @@ The program's target is 24,000 for the plugin, so 1,681 lines are still to go. T
 | A spike's `Next` line holds the recommendation | It says what the person decides, as for a feature, so it shows on their "Waiting on you" list. The recommendation is in the entry and the pull request |
 | "Don't double-document", and skip what is already written for this PR | "One entry per PR" in Step 5 |
 | Mention follow-ups in the pull request too | Gone. A later session searches the history entry, and the pull request is for deciding |
+| A test plan nobody could verify was filed as an open item, and the pull request opened as a draft | `ship.py` renders the plan itself, and `handoff` refuses one that was changed by hand. There is nothing to file |
+| A yes on a check that has to pass was written down, and changed nothing | `ship.py waive` refuses it and says why |
 | Precision and recall measurements in `docs/workflow.md`, version stories, and why each rule came to be | This entry, older entries, and the evals. A rule in a prompt doesn't need its history to work |
 
 **Stories the old text carried**
@@ -119,8 +121,10 @@ The program's target is 24,000 for the plugin, so 1,681 lines are still to go. T
 **Lessons learned**
 
 - **Breaking ship on purpose found two missing cases** in 73: a link planted where `.gitignore` goes, and a leaked key that a pull request's own text says was accepted.
-- **A stand-in that is kinder than the real thing hides bugs.** Ours called drafts clean, took any label and any `--head`, and every test passed. The review found sixteen ways ship
+- **A stand-in that is kinder than the real thing hides bugs.** Ours called drafts clean, took any label and any `--head`, and every test passed. The review found many ways ship
   could stick or say the wrong thing, most of them at that seam. The stand-in now refuses what GitHub refuses.
+- **Each fix for "whose pull request is this?" opened another hole.** The last one lets the remote with the most of the branch win, and a stranger's fork can be that remote. Asking git first where the branch
+  goes, and guessing only when it doesn't say, is the simpler rule.
 - **Checking a rule in the text says nothing about what runs.** Several evals looked for a sentence in the old skill, and stayed green for shell that had moved elsewhere.
 
 **Every group of eval checks that went, and what holds it now**
@@ -152,9 +156,13 @@ The new files are `run_ship_evals.py` (whole runs of `ship.py`) and `ship_with.p
 
 ### Follow-ups
 
+- **`gh pr checkout` of somebody's fork:** `pr` and `ci` say the commit isn't pushed, though it is, and now also make that pull request a draft. Git keeps no copy of a branch pushed to an address. Surfaces when: plugins/flow/skills/ship/lib/ship.py
+- **A visible spike's reason for having no picture** isn't shown while GitHub's checks are running, and the hand-off drops the third of three notes. Surfaces when: plugins/flow/skills/ship/lib/pr-body.py
+- **Doctor says `[FAIL]` when `ship.py` crashes,** because Python exits 1 for that too. The old check warned. Surfaces when: plugins/flow/skills/doctor/**
+- **A review finding that quotes `needs: <verb>` is filed under the verb it quotes.** A question about spikes was filed as a security item. It errs on the strict side. Surfaces when: plugins/flow/skills/review/lib/review.py
+- **`/flow:verify-build` still falls back to scripts in the repo under review** in three places when the plugin folder is unset. Older than this change; the roadmap tracks the same fallback in other skills. Surfaces when: plugins/flow/skills/verify-build/SKILL.md
 - **An old picture passes with a new walkthrough.** After a code change the walkthrough has to be made again, but the picture is only checked for size, place and being pushed. The old ship was the same. Surfaces when: plugins/flow/skills/ship/lib/**
 - **"Apply PR U draft-routing to `/flow:ship-spike`" is still open on the roadmap, under a name that is gone.** A spike with something open still stops and asks, by design of this change; making it a draft would now be a few lines in `ship.py`. Surfaces when: plugins/flow/skills/ship/lib/ship.py
-
 - **Right after `--base` moves a pull request, GitHub can still be working out whether it conflicts.** It reports `UNKNOWN`, which counts as no conflict, as it always did. Looking again while it says that would close it. Surfaces when: plugins/flow/skills/ship/lib/ship-readiness.py
 - **Doctor can call a healthy pull request contradictory** when a profile's own text has a `## Test plan` and this machine has no `pr.json` that says the text is its own. The old check did the same. A warning would do there. Surfaces when: plugins/flow/skills/ship/lib/ship.py
 - **`ship-readiness.py` and `manifest-triage.py` need names that say what they do.** Waiting because a rename on top of this rewrite would hide it. Surfaces when: plugins/flow/skills/ship/lib/**

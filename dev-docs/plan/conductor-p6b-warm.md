@@ -2,7 +2,7 @@
 
 Branch: conductor/p6b-warm
 Deliverable: a PR
-Next: build `ship.py`, then the skill, then the references and evals
+Next: waiting for the orchestrator: whether to fix how ship picks the repo a branch is pushed to, and have that fix read
 
 ## Approvals
 
@@ -52,42 +52,42 @@ Goal. `/flow:ship` says what has to be true and one script does the shell, so an
 
 ### Done means
 
-- [ ] `/flow:ship` is under 600 lines. *Verify:* `wc -l`, held by `run_ship_evals.py`.
-- [ ] Every `ship.py` subcommand the skill names exists, and every one that exists is named by a skill. *Verify:* same file.
-- [ ] A PR with anything open is a draft that lists it, one with nothing open is ready, and a waived check that has to pass is still a draft. *Verify:* same file, whole runs against a stand-in GitHub.
-- [ ] An answer lands on the item it was given for, or is refused. *Verify:* same file: the list changes after it was shown, and a finding is reworded.
-- [ ] A PR write that didn't take is an error, however `gh` exits. *Verify:* same file: a `gh` that says yes and changes nothing, and one that fails with the old project-board error, where the other route is used.
-- [ ] The title sent is the title checked. *Verify:* same file: a title that reads as an option or holds shell characters arrives unchanged, and one that names a private project in a retro clone never leaves.
-- [ ] Red, running and unreadable CI each keep the PR a draft and say which. A red one carries the proposed fix, unapplied. A green answer about another commit doesn't count. *Verify:* same file and `run_ship_readiness_evals.py`.
-- [ ] The doc gate answers as it does today. *Verify:* `run_two_pr_evals.py`, every existing case, against `ship.py docs`.
-- [ ] A visual change without a current walkthrough and picture is not ready, and `check` names what is missing. *Verify:* `run_ship_evals.py`.
-- [ ] A spike ships through `/flow:ship`: titled `spike:`, labelled, a draft only on red CI or while something in it is open that stops ship. *Verify:* same file.
-- [ ] `ship-spike` is gone. *Verify:* `git grep` finds it only where Out allows it, in this record, in roadmap items, in saved lessons (`.flow-lessons/`, `dev-docs/contributions-rescue/`), and in the migration guide's list of a project's own old skills; paired with a known hit.
-- [ ] No unset plugin folder makes ship run a script the reviewed repo brought along. *Verify:* `run_review_evals.py`.
-- [ ] No pinned model name in a commit trailer; no word or line cap in a brief; no skill description over 1,000 characters. *Verify:* `run_plugin_desc_evals.py`, each with a planted positive.
-- [ ] `/flow:retro` still runs only after a merge, and never at the end of ship. *Verify:* `run_skill_composition_evals.py`.
-- [ ] The lessons step points at "Consolidate before you add". *Verify:* `run_ship_evals.py`.
-- [ ] Every rule removed is listed with what holds it now, or why it can go. *Verify:* read the table in the history entry against the diff.
+- [x] `/flow:ship` is under 600 lines. *Verify:* `wc -l`, held by `run_ship_evals.py`.
+- [x] Every `ship.py` subcommand the skill names exists, and every one that exists is named by a skill. *Verify:* same file.
+- [x] A PR with anything open is a draft that lists it, one with nothing open is ready, and a waived check that has to pass is still a draft. *Verify:* same file, whole runs against a stand-in GitHub.
+- [x] An answer lands on the item it was given for, or is refused. *Verify:* same file: the list changes after it was shown, and a finding is reworded.
+- [x] A PR write that didn't take is an error, however `gh` exits. *Verify:* same file: a `gh` that says yes and changes nothing, and one that fails with the old project-board error, where the other route is used.
+- [x] The title sent is the title checked. *Verify:* same file: a title that reads as an option or holds shell characters arrives unchanged, and one that names a private project in a retro clone never leaves.
+- [x] Red, running and unreadable CI each keep the PR a draft and say which. A red one carries the proposed fix, unapplied. A green answer about another commit doesn't count. *Verify:* same file and `run_ship_readiness_evals.py`.
+- [x] The doc gate answers as it does today. *Verify:* `run_two_pr_evals.py`, every existing case, against `ship.py docs`.
+- [x] A visual change without a current walkthrough and picture is not ready, and `check` names what is missing. *Verify:* `run_ship_evals.py`.
+- [x] A spike ships through `/flow:ship`: titled `spike:`, labelled, a draft only on red CI or while something in it is open that stops ship. *Verify:* same file.
+- [x] `ship-spike` is gone. *Verify:* `git grep` finds it only where Out allows it, in this record, in roadmap items, in saved lessons (`.flow-lessons/`, `dev-docs/contributions-rescue/`), and in the migration guide's list of a project's own old skills; paired with a known hit.
+- [x] No unset plugin folder makes ship run a script the reviewed repo brought along. *Verify:* `run_review_evals.py`.
+- [x] No pinned model name in a commit trailer; no word or line cap in a brief; no skill description over 1,000 characters. *Verify:* `run_plugin_desc_evals.py`, each with a planted positive.
+- [x] `/flow:retro` still runs only after a merge, and never at the end of ship. *Verify:* `run_skill_composition_evals.py`.
+- [x] The lessons step points at "Consolidate before you add". *Verify:* `run_ship_evals.py`.
+- [x] Every rule removed is listed with what holds it now, or why it can go. *Verify:* read the table in the history entry against the diff.
 - [ ] Every eval is green by exit code here and in CI. *Verify:* `tools/eval-sweep.sh` and the PR's checks.
 - [ ] The PR reports the net line change for plugin and evals, the program total against 24,000, and the five largest files over their target. *Verify:* line counts against `origin/main`.
 
-- [ ] Ship compares with, and opens onto, `defaultBranch` when it is set, then origin's own. *Verify:* `run_ship_evals.py`, for `start`, the doc gate and the pull request.
-- [ ] The behavior check uses the short spike version only when the record says `Mode: spike`. A record with no mode, or two, gets the full one. *Verify:* `run_record_evals.py`, with verify-build's own block.
-- [ ] On a spike the person can go on without a check, and it is listed as their answer: a human's words, quoted, never the agent's own. A leaked key still stops it. *Verify:* `run_ship_evals.py`, and the skill's text.
+- [x] Ship compares with, and opens onto, `defaultBranch` when it is set, then origin's own. *Verify:* `run_ship_evals.py`, for `start`, the doc gate and the pull request.
+- [x] The behavior check uses the short spike version only when the record says `Mode: spike`. A record with no mode, or two, gets the full one. *Verify:* `run_record_evals.py`, with verify-build's own block.
+- [x] On a spike the person can go on without a check, and it is listed as their answer: a human's words, quoted, never the agent's own. A leaked key still stops it. *Verify:* `run_ship_evals.py`, and the skill's text.
 - [ ] Doctor's check of the open pull request fails only on a contradiction, and warns when there is no branch or GitHub can't be read. *Verify:* `run_ship_evals.py` runs doctor's block.
 - [ ] Ship reads and writes only the pull request from the repo this branch is pushed to, and says it can't tell when that isn't known. *Verify:* same file: a fork at our own commit, and a remote that names no repo.
-- [ ] A profile's own text is sent as written. It stays a draft while anything is open, and the hand-off names what is open. *Verify:* same file.
-- [ ] `--base` sets the branch a pull request goes onto, on an open one too. That and the spike label are read back. *Verify:* same file.
-- [ ] A draft becomes ready only after the checks on this commit are read, and a title or text that is refused makes a ready pull request a draft. *Verify:* same file.
-- [ ] An answer about something nobody checked covers only the code it was given for. A docs commit keeps it, a code change asks again. *Verify:* same file.
-- [ ] An answer counts only when it was given here, or is in the text of a pull request the signed-in person opened. One the branch brought in a file doesn't count, and ship says so. *Verify:* same file, both sides: the brought answer refused, the real one accepted.
-- [ ] The test plan shows what the behavior check found, also after a commit that only adds docs. After a code change it says no check ran. *Verify:* same file.
-- [ ] `pr`, `ci` and `handoff` refuse a commit that isn't pushed, and `handoff` refuses while GitHub shows another commit or another draft state. *Verify:* same file.
+- [x] A profile's own text is sent as written. It stays a draft while anything is open, and the hand-off names what is open. *Verify:* same file.
+- [x] `--base` sets the branch a pull request goes onto, on an open one too. That and the spike label are read back. *Verify:* same file.
+- [x] A draft becomes ready only after the checks on this commit are read, and a title or text that is refused makes a ready pull request a draft. *Verify:* same file.
+- [x] An answer about something nobody checked covers only the code it was given for. A docs commit keeps it, a code change asks again. *Verify:* same file.
+- [x] An answer counts only when it was given here, or is in the text of a pull request the signed-in person opened. One the branch brought in a file doesn't count, and ship says so. *Verify:* same file, both sides: the brought answer refused, the real one accepted.
+- [x] The test plan shows what the behavior check found, also after a commit that only adds docs. After a code change it says no check ran. *Verify:* same file.
+- [x] `pr`, `ci` and `handoff` refuse a commit that isn't pushed, and `handoff` refuses while GitHub shows another commit or another draft state. *Verify:* same file.
 - [ ] Whatever stops ship from writing the pull request makes a ready one a draft, a spike's too. *Verify:* same file.
-- [ ] `ciWaitSeconds` limits the wait: 0 looks without waiting, and a value that isn't a whole number warns and waits up to 600. *Verify:* same file.
-- [ ] Ship refuses a `pr.json` the branch brought, and says how to take it out. *Verify:* same file, `pr` with the file committed: exit 1, nothing sent.
-- [ ] A spike passes the same doc gate as a feature: a history entry, and a release note or a reason for none. *Verify:* `run_two_pr_evals.py`, a spike with and without the reason.
-- [ ] A spike isn't asked for the record's rows or a walkthrough, and the review's open items still stop it. One that changes a screen includes a picture. If none can be taken, the pull request says so in its opening lines, and that alone doesn't make it a draft. *Verify:* `run_ship_evals.py`, a visible spike.
+- [x] `ciWaitSeconds` limits the wait: 0 looks without waiting, and a value that isn't a whole number warns and waits up to 600. *Verify:* same file.
+- [x] Ship refuses a `pr.json` the branch brought, and says how to take it out. *Verify:* same file, `pr` with the file committed: exit 1, nothing sent.
+- [x] A spike passes the same doc gate as a feature: a history entry, and a release note or a reason for none. *Verify:* `run_two_pr_evals.py`, a spike with and without the reason.
+- [x] A spike isn't asked for the record's rows or a walkthrough, and the review's open items still stop it. One that changes a screen includes a picture. If none can be taken, the pull request says so in its opening lines, and that alone doesn't make it a draft. *Verify:* `run_ship_evals.py`, a visible spike.
 
 ### Assumptions
 
@@ -109,6 +109,14 @@ Goal. `/flow:ship` says what has to be true and one script does the shell, so an
 | plan | fresh read | pass | eac107d | two readers who didn't write it, in the rows below |
 | plan | plan critic | pass | eac107d | `/flow:critique-plan`: 3 follow-ups; all folded in |
 | plan | auditor | pass | eac107d | `/flow:audit-plan`: 2 unverified assumptions, 1 recall; all folded in |
+| build | tests | not needed | 815bffd | flow.config.json has no preflightCmd |
+| verify | behavior | not needed | 815bffd | platform is library, so there is nothing to run |
+| review | correctness | pass | 815bffd | a fresh reader, 8 of 8 files: 5 smaller findings |
+| review | security | fail | 815bffd | a fresh reader, 8 of 8 files: 1 open |
+| review | accessibility | not needed | 815bffd | no file with an accessibility surface changed |
+| review | design | not needed | 815bffd | no UI/asset files in the diff: not visually significant |
+| review | coverage | fail | 815bffd | a fresh reader, 66 of 66 files: 1 open |
+| review | plan match | pass | 815bffd | a fresh reader, 66 of 66 files: 3 smaller findings |
 
 ## Decisions
 
@@ -127,4 +135,5 @@ Goal. `/flow:ship` says what has to be true and one script does the shell, so an
 
 ## Open questions
 
-- None.
+- Ship can take a stranger's pull request for ours when their fork is a remote in this clone and `origin`'s copy of the branch is behind or missing. The last review round found it, in that round's own fix. The proposed fix was tried on a copy and is not in this branch, because nobody would have read it.
+- Can the person take an unvetted new dependency as it is on a spike? Today they can't, and no pull request opens. The coverage reader suggests they can, in their own words.
