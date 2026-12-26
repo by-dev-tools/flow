@@ -2,7 +2,7 @@
 
 Branch: conductor/p6b-warm
 Deliverable: a PR
-Next: have the `pushRemote` fix read by security and correctness
+Next: waiting for Ben: one last small change to ship, so an address git lists as a remote doesn't count either, and one more read of it?
 
 ## Approvals
 
@@ -89,7 +89,7 @@ Goal. `/flow:ship` says what has to be true and one script does the shell, so an
 - [x] An answer counts only when it was given here, or is in the text of a pull request the signed-in person opened. One the branch brought in a file doesn't count, and ship says so. *Verify:* same file, both sides: the brought answer refused, the real one accepted.
 - [x] The test plan shows what the behavior check found, also after a commit that only adds docs. After a code change it says no check ran. *Verify:* same file.
 - [x] `pr`, `ci` and `handoff` refuse a commit that isn't pushed, and `handoff` refuses while GitHub shows another commit or another draft state. *Verify:* same file.
-- [x] Whatever stops ship from writing the pull request makes a ready one a draft, a spike's too. One exception: when something fails right after a new spike's pull request is opened, such as GitHub refusing the label, it isn't made a draft until ship runs again. *Verify:* same file.
+- [ ] Whatever stops ship from writing the pull request makes a ready one a draft, a spike's too. One exception: when something fails right after a new spike's pull request is opened, such as GitHub refusing the label, it isn't made a draft until ship runs again. *Verify:* same file.
 - [x] `ciWaitSeconds` limits the wait: 0 looks without waiting, and a value that isn't a whole number warns and waits up to 600. *Verify:* same file.
 - [x] Ship refuses a `pr.json` the branch brought, and says how to take it out. *Verify:* same file, `pr` with the file committed: exit 1, nothing sent.
 - [x] A spike passes the same doc gate as a feature: a history entry, and a release note or a reason for none. *Verify:* `run_two_pr_evals.py`, a spike with and without the reason.
@@ -116,14 +116,14 @@ Goal. `/flow:ship` says what has to be true and one script does the shell, so an
 | plan | fresh read | pass | eac107d | two readers who didn't write it, in the rows below |
 | plan | plan critic | pass | eac107d | `/flow:critique-plan`: 3 follow-ups; all folded in |
 | plan | auditor | pass | eac107d | `/flow:audit-plan`: 2 unverified assumptions, 1 recall; all folded in |
-| build | tests | not needed | 36c737c | flow.config.json has no preflightCmd |
-| verify | behavior | not needed | 36c737c | platform is library, so there is nothing to run |
-| review | correctness | fail | 36c737c | a fresh reader, 3 of 3 files: 1 open |
-| review | security | fail | 36c737c | a fresh reader, 3 of 3 files: 1 open |
-| review | accessibility | not needed | 36c737c | no file with an accessibility surface changed |
-| review | design | not needed | 36c737c | no UI/asset files in the diff: not visually significant |
-| review | coverage | fail | 36c737c | a fresh reader, 66 of 66 files: 1 open |
-| review | plan match | fail | 36c737c | a fresh reader, 66 of 66 files: 1 open |
+| build | tests | not needed | 593be83 | flow.config.json has no preflightCmd |
+| verify | behavior | not needed | 593be83 | platform is library, so there is nothing to run |
+| review | correctness | pass | 593be83 | a fresh reader, 2 of 2 files: 13 smaller findings |
+| review | security | pass | 593be83 | a fresh reader, 2 of 2 files: nothing found |
+| review | accessibility | not needed | 593be83 | no file with an accessibility surface changed |
+| review | design | not needed | 593be83 | no UI/asset files in the diff: not visually significant |
+| review | coverage | pass | 593be83 | a fresh reader, 66 of 66 files: 3 smaller findings |
+| review | plan match | fail | 593be83 | a fresh reader, 66 of 66 files: 1 open |
 
 ## Decisions
 
@@ -150,8 +150,11 @@ Goal. `/flow:ship` says what has to be true and one script does the shell, so an
 - 2026-12-26, the last read of 36c737c: security found a blocker, so by the answer above the code stays as it is and the pull request stays a draft. `gh pr checkout` writes a contributor's address into `branch.<name>.pushRemote`, the one setting ship trusts. Correctness and plan match found the same and filed it as a question.
 - 2026-12-26, the orchestrator, reopening that ruling "for one narrow case": "Yes: accept pushRemote only when it names one of the clone's remotes, with paired evals. One read, security and correctness, on that change only. If it's clean, mark the PR ready. If it finds anything, the PR stays a draft and you stop. This time that really is final." The orchestrator's approval, not Ben's.
 - 2026-12-26, the orchestrator, on whether a pull request from a fork should let the project's maintainers push to it again: "Not now. It's a behavior choice, it's untested on org-owned forks, and it's Ben's call. Leave it as a question in the PR." So the loss is known, the release note says it, and the question goes to Ben without blocking this.
+- 2026-12-26, the read of 593be83: security is clean, and `gh pr checkout` no longer leads to a contributor's pull request. Correctness and coverage found only small things, but the first of correctness's is the same harm in a rare setup, and plan match asked about two more exceptions to "whatever stops ship". By the answer above, anything found means the pull request stays a draft and the code stays as it is. The second of those boxes is unticked again: its exception, as approved in revision 6, was too narrow.
 
 ## Open questions
+
+- For Ben, and what the pull request waits for: may one last change go in, and be read? (1) Take `pushRemote` only when that remote has an address of its own. After `git fetch --filter=... <address>` by hand, git lists the bare address as a remote, and ship accepts it. One line, tried by the reader on a copy. (2) When something fails right after a new pull request is opened, make it a draft, a feature's or a spike's. (3) When ship can't tell whose pull request is ours, say that an open one may still show an old "safe to merge". It can't make a draft of one it can't place. (4) Test an address in `remote.pushDefault` again. Recommended: yes. High confidence in 1, 3 and 4, medium in 2, which nobody has tried.
 
 - For Ben, and not for this pull request: one opened from a fork no longer lets the project's maintainers push to it, which `gh pr create` did. Should ship turn that on again? Recommended: yes. Medium confidence, because GitHub may refuse it for a fork an organization owns, and that isn't tested.
 
