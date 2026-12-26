@@ -14,10 +14,13 @@ Revision 2 adds the last eight "Done means" lines, which the review's coverage r
 
 Revision 3 adds the six "Done means" lines the second coverage read asked for, about fixes the first review round led to. A spike's pull request is now also a draft
 while something open stops ship from updating it.
+- plan revision 4: "Lines 1 and 2: yes. Line 3: yes, with one change.", the orchestrator, 2026-12-26. The orchestrator's approval, not Ben's. The change: a spike that changes a screen includes a picture, or its pull request says in its opening lines that there is none.
+
+Revision 4 adds the last three "Done means" lines, which the third coverage read asked for.
 
 Ben handed plan approval to a machine check on 2026-12-22 ("Yes on all", decision 2: each phase's plan is approved by `/flow:critique-plan` and `/flow:audit-plan`; it returns to him only on a LOW call). Those checks have rows below. The decision also names `/flow:gate`. It sends anything under `sensitivePaths` to a person, as it should, and `ship/**` is one of them. Ben's yes above is that person's answer, as it was for 6a. The spec is `dev-docs/handoffs/2026-12-22-model-era-workflow-refresh.md`, Phase 6, narrowed by the orchestrator's brief of 2026-12-26. The sizes come from `dev-docs/research/2026-12-flow-inventory.md`.
 
-## Plan (revision 3)
+## Plan (revision 4)
 
 **Mode:** feature · **Surface:** non-visual
 
@@ -82,6 +85,9 @@ Goal. `/flow:ship` says what has to be true and one script does the shell, so an
 - [ ] `pr`, `ci` and `handoff` refuse a commit that isn't pushed, and `handoff` refuses while GitHub shows another commit or another draft state. *Verify:* same file.
 - [ ] Whatever stops ship from writing the pull request makes a ready one a draft, a spike's too. *Verify:* same file.
 - [ ] `ciWaitSeconds` limits the wait: 0 looks without waiting, and a value that isn't a whole number warns and waits up to 600. *Verify:* same file.
+- [ ] Ship refuses a `pr.json` the branch brought, and says how to take it out. *Verify:* same file, `pr` with the file committed: exit 1, nothing sent.
+- [ ] A spike passes the same doc gate as a feature: a history entry, and a release note or a reason for none. *Verify:* `run_two_pr_evals.py`, a spike with and without the reason.
+- [ ] A spike isn't asked for the record's rows or a walkthrough, and the review's open items still stop it. One that changes a screen includes a picture. If none can be taken, the pull request says so in its opening lines, and that alone doesn't make it a draft. *Verify:* `run_ship_evals.py`, a visible spike.
 
 ### Assumptions
 
@@ -115,6 +121,9 @@ Goal. `/flow:ship` says what has to be true and one script does the shell, so an
 - 2026-12-26, the orchestrator, on the eight lines: "the person's answer means a human's words, quoted. The agent never supplies it for itself." And the PR body says that ship now prefers `defaultBranch` over origin's HEAD, so Ben sees the change in order.
 
 - 2026-12-26, after the first review round: its two design questions were settled toward the stricter answer. An answer about something nobody checked covers only the code it was given for. A draft's checks are read again once it is ready, before anything says "safe to merge". Both keep what the old ship did or tighten it, so neither needed a person.
+
+- 2026-12-26, the orchestrator, after the third review round: "Yes to a fourth round, read only on what the fixes changed." All four readers run in it: correctness, security, coverage and plan match. "If any reader finds a blocker, open the PR as a draft that names it. No fifth round."
+- 2026-12-26, after the third review round: `ciWaitSeconds: 0` doesn't wait for checks to finish, but ship still pauses a few times for GitHub to show a new commit's checks at all. Without that pause a project with no CI would never be ready. The "Done means" line above says it shorter; the schema and `docs/workflow.md` say it in full.
 
 ## Open questions
 

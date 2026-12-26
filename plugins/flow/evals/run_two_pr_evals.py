@@ -128,6 +128,7 @@ def test_the_retired_rules_do_conflict():
 
 HIST = "docs/history/2026-01-02-x.md"
 NOTE = "changelog/2026-01-02-x.md"
+SPIKE = {"docs/plan/work.md": "# Work\n\nBranch: work\n\n## Plan (revision 1)\n\n**Mode:** spike\n"}
 GATE_CASES = [
     # (name, files the branch adds, config override, want exit, want text)
     ("history-and-note", {HIST: "## h\n", NOTE: "## n\n"}, {}, 0, "Release note: changelog/"),
@@ -153,6 +154,9 @@ GATE_CASES = [
     ("empty-reason-in-a-crlf-file", {HIST: "## h\r\n\r\n**Changelog:** none — \r\n"}, {}, 1, "no release note"),
     ("accented-names", {"docs/history/2026-01-02-café.md": "h\n", "changelog/2026-01-02-é.md": "n\n"},
      {}, 0, "café"),
+    ("a-spike-with-no-entry", SPIKE, {}, 1, "no history entry"),
+    ("a-spike-without-a-reason", {**SPIKE, HIST: "## Spike: x\n"}, {}, 1, "no release note"),
+    ("a-spike-with-one", {**SPIKE, HIST: "## Spike: x\n\n**Changelog:** none — it answers a question\n"}, {}, 0, "reason given"),
     ("no-changelog-slot", {HIST: "## h\n"}, {"changelogPath": None}, 0, "N/A"),
     ("changelog-slot-points-nowhere", {HIST: "## h\n"}, {"changelogPath": "nope"}, 0, 'changelogPath to "nope"'),
     ("single-file-docs", {"H.md": "old\nnew\n", "C.md": "old\nnew\n"},

@@ -4,7 +4,7 @@
 
 `SAFETY` because ship is what stands between an open problem and a pull request that says "safe to merge".
 
-**What.** `/flow:ship` was 937 lines, mostly shell the agent pasted in order. It is now 180 lines of goals and rules, and
+**What.** `/flow:ship` was 937 lines, mostly shell the agent pasted in order. It is now 181 lines of goals and rules, and
 `skills/ship/lib/ship.py` does the work in eight commands: `start`, `docs`, `check`, `waive`, `pr`, `ci`, `handoff`, `coherent`.
 `/flow:ship-spike` is gone: `Mode: spike` in the feature record changes what ship asks for. The prompt-audit findings are fixed:
 no model name in a commit trailer, no word or line caps in a brief, no skill description over 1,000 characters.
@@ -16,10 +16,10 @@ Bash call to the next. Most of ship's text warned about getting that wrong. A sc
 
 | | before (`b4564ba`) | after | change |
 |---|---|---|---|
-| Shipped plugin, without evals | 28,757 | 25,637 | −3,120 |
-| Evals | 31,613 | 30,032 | −1,581 |
+| Shipped plugin, without evals | 28,757 | 25,681 | −3,076 |
+| Evals | 31,613 | 30,135 | −1,478 |
 
-The program's target is 24,000 for the plugin, so 1,637 lines are still to go. The five files furthest over their size in
+The program's target is 24,000 for the plugin, so 1,681 lines are still to go. The five files furthest over their size in
 `dev-docs/research/2026-12-flow-inventory.md`:
 
 | File | Lines | Its size there |
@@ -41,6 +41,10 @@ The program's target is 24,000 for the plugin, so 1,637 lines are still to go. T
   branch itself brought don't count either, nor those in a pull request somebody else opened. "Whatever stops" holds for a spike and for a write GitHub refused. "Ship it without the check" covers the code
   it was said about, so a later redesign asks again; the old text matched forever. A result read for one pull request, or onto one base branch, doesn't count for another, and the hand-off is
   refused while GitHub shows something else. `--base` moves a pull request that is already open, and the read-back covers it and the spike label.
+- **Nothing unread counts as an answer about whose it is.** When GitHub can't say who opened a pull request, or whether a renamed repo is ours, ship stops with "can't tell".
+  Taken as a no, the first would have erased the person's answers and the second would have opened a second pull request.
+- **A spike** passes the same doc gate as a feature. It isn't asked for the record's step rows or a walkthrough, as before. One that changes a screen and brings no picture says so in its opening
+  lines; the old skill only asked for one "if there is something to look at", and nothing showed that it was missing.
 - **Changed:** ship compares with the same base branch as the review: `defaultBranch` when it is set, then `origin`'s own. It used to ask `origin` first, against
   what the schema says, so the two could read different diffs. A picture counts as owed when verify-build saw a visible change, and `docs` now says so too.
 - **A draft's checks are read twice.** Some projects skip their checks on a draft, and GitHub never calls a draft clean, so an answer read from one is enough to mark it ready
@@ -151,6 +155,8 @@ The new files are `run_ship_evals.py` (whole runs of `ship.py`) and `ship_with.p
 - **An old picture passes with a new walkthrough.** After a code change the walkthrough has to be made again, but the picture is only checked for size, place and being pushed. The old ship was the same. Surfaces when: plugins/flow/skills/ship/lib/**
 - **"Apply PR U draft-routing to `/flow:ship-spike`" is still open on the roadmap, under a name that is gone.** A spike with something open still stops and asks, by design of this change; making it a draft would now be a few lines in `ship.py`. Surfaces when: plugins/flow/skills/ship/lib/ship.py
 
+- **Right after `--base` moves a pull request, GitHub can still be working out whether it conflicts.** It reports `UNKNOWN`, which counts as no conflict, as it always did. Looking again while it says that would close it. Surfaces when: plugins/flow/skills/ship/lib/ship-readiness.py
+- **Doctor can call a healthy pull request contradictory** when a profile's own text has a `## Test plan` and this machine has no `pr.json` that says the text is its own. The old check did the same. A warning would do there. Surfaces when: plugins/flow/skills/ship/lib/ship.py
 - **`ship-readiness.py` and `manifest-triage.py` need names that say what they do.** Waiting because a rename on top of this rewrite would hide it. Surfaces when: plugins/flow/skills/ship/lib/**
 - **An answer given on one machine isn't seen on another that has its own record of answers.** Reading both would cost a GitHub call per command. The person is asked again, never skipped. Surfaces when: plugins/flow/skills/ship/lib/ship.py
 - **The five files above.** The next phase's, not this one's.

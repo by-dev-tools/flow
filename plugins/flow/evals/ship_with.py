@@ -36,7 +36,7 @@ def words(argv):
     run = SHIP.Run(args)
     run._live = {"url": args.pr, "body": Path(args.pr_body).read_text(encoding="utf-8") if args.pr_body else ""} if args.pr else {}
     run.answers_there = lambda: SHIP.TRIAGE.waivers_in(run._live.get("body", ""))      # who opened it is run_ship_evals.py's to test
-    run.spike, run.owed = args.spike, lambda: []
+    run.record, run.spike, run.owed = run.record, args.spike, lambda: []
     run.checks = lambda: {"state": args.ci, "said": SHIP.BODY.CI[args.ci][1], "early": False}
     a, facts = SHIP.pr_input(), run.facts()
     text = SHIP.BODY.body(a, facts) if args.what == "body" else SHIP.BODY.handoff(a, facts)

@@ -14,8 +14,9 @@ Each takes `--record FILE` when the feature record is a page or in the conversat
 The pull request's title and text come from `.flow/pr.json`; `pr-body.py` lists its fields.
 
 What is open is never kept: every command asks each check again. Only the person's answers are, in `.flow/` and in the pull request.
-`Mode: spike` in the record changes three things: a spike has no list of open items, so anything open stops it; its title starts
-`spike:` and it carries that label; and of GitHub's checks only a failing one makes it a draft.
+`Mode: spike` in the record changes four things: a spike has no list of open items, so anything open in the review stops it; it isn't
+asked for the record's rows or a walkthrough, and one that changes a screen without a picture says so in its opening lines; its title
+starts `spike:` and it carries that label; and of GitHub's checks only a failing one makes it a draft.
 
 Exit 0 is yes, 1 is no with the reason, 2 is "could not tell", which is never a yes, and 3 is "something is open".
 Stdlib only, Python 3.7+.
@@ -101,13 +102,20 @@ class Run:
         self.branch, self.head = RECORD.current_branch(), git("rev-parse", "HEAD")
         if not self.branch:
             raise CantTell("no branch is checked out here, so there is no telling what to ship. Check out the feature's branch")
+        self._live = self._change = None
+
+    def __getattr__(self, name):
+        """The record's text and whether it is a spike's, read when first asked for, so that one nobody can read doesn't stop ship before an old
+        yes is taken down."""
+        if name not in ("record", "spike"):
+            raise AttributeError(name)
         try:
-            path = args.record or RECORD.record_path(args)
+            path = self.args.record or RECORD.record_path(self.args)
             text = Path(path).read_text(encoding="utf-8") if path and Path(path).is_file() else ""
         except (OSError, UnicodeDecodeError) as exc:
             raise CantTell(f"the feature record can't be read: {exc}")
         self.record, self.spike = text, RECORD.mode(text) == "spike"
-        self._live = self._change = None
+        return getattr(self, name)
 
     def change(self):
         self._change = self._change or REVIEW.Change(self.args.record, self.args.docs_dir)
@@ -130,25 +138,36 @@ class Run:
         if self._live is None or again:
             at = self.pushed_to()
             said = sh("gh", "pr", "list", "--head", self.branch, "--state", "open", "--limit", "20",
-                      "--json", "id,number,url,title,body,isDraft,headRefOid,baseRefName,labels,headRepository,headRepositoryOwner,author")
+                      "--json", "id,number,url,title,body,isDraft,headRefOid,baseRefName,labels,headRepository,headRepositoryOwner")
             if said.returncode:
                 raise CantTell(f"GitHub couldn't say whether a pull request is open: {said.stderr.strip()[:300]}")
-            found = json.loads(said.stdout or "[]")
+            try:
+                found = json.loads(said.stdout or "[]")
+            except ValueError:
+                raise CantTell(f"GitHub's list of pull requests can't be read: {said.stdout.strip()[:100]!r}")
             ours = [p for p in found if source(p) == at]
             if found and not ours:      # a repo that was renamed or moved still answers to the address this clone has
-                now = sh("gh", "repo", "view", at, "--json", "nameWithOwner", "-q", ".nameWithOwner").stdout.strip().lower()
-                ours = [p for p in found if now and source(p) == now]
+                host = found[0]["url"].split("/")[2]
+                now = sh("gh", "repo", "view", f"{host}/{at}", "--json", "nameWithOwner", "-q", ".nameWithOwner")
+                if now.returncode or not now.stdout.strip():
+                    raise CantTell(f"a pull request from a branch of this name is open, and GitHub couldn't say whether {at} is where it comes "
+                                   f"from: {now.stderr.strip()[:300]}")
+                ours = [p for p in found if source(p) == now.stdout.strip().lower()]
             self._live = ours[0] if ours else {}
         return self._live or None
 
     def pushed_to(self):
         """`owner/repo` this branch is pushed to. Anybody can open a pull request from a fork with this branch's name and this very
         commit, and push other code to it later, so only the repo tells ours from theirs."""
-        remote = git("for-each-ref", "--format=%(push:remotename)", f"refs/heads/{self.branch}")
-        if remote in ("", "."):     # it tracks nothing, or a branch of this clone: then where it was pushed says it
-            has = [r for r in git("remote").split() if git("rev-parse", "-q", "--verify", f"refs/remotes/{r}/{self.branch}")]
-            remote = has[0] if len(has) == 1 else "origin"
-        at = "/".join(REVIEW.flow_profile.normalize_remote(git("remote", "get-url", "--push", remote)).split("/")[-2:])
+        remote, names = git("for-each-ref", "--format=%(push:remotename)", f"refs/heads/{self.branch}"), git("remote").split()
+        url = remote        # `gh pr checkout` writes a fork's address where a remote's name goes
+        if remote in ("", ".", *names):     # what it tracks can be where it started, so the remote that has the most of it comes first
+            lacks = {r: int(git("rev-list", "--count", "HEAD", "--not", f"refs/remotes/{r}/{self.branch}")) for r in names
+                     if git("rev-parse", "-q", "--verify", f"refs/remotes/{r}/{self.branch}")}
+            most = [r for r in lacks if lacks[r] == min(lacks.values())]
+            remote = most[0] if len(most) == 1 else remote if remote in names else "origin"
+            url = git("remote", "get-url", "--push", remote)
+        at = "/".join(REVIEW.flow_profile.normalize_remote(url).split("/")[-2:])
         if not at:
             raise CantTell(f"the address of the remote {remote!r} doesn't name a repository, so which pull request is ours isn't known")
         return at
@@ -171,20 +190,28 @@ class Run:
         except (OSError, ValueError, KeyError, TypeError) as exc:
             if path.exists():
                 print(f"⚠️ [ship] {path} can't be used ({exc}), so the answers come from the pull request", file=sys.stderr)
-            kept, new = self.answers_there(), new or (None,)
+            kept = self.answers_there()
+            new = new or ((None,) if kept is not None else ())      # answers that were turned down aren't written over with nothing
+            kept = kept or []
         if new:
             kept += [{k: e[k] for k in ("fingerprint", "kind", "finding")} for e in new if e]
             path.write_text(json.dumps({"waivers": kept}, indent=2), encoding="utf-8")
         return kept
 
     def answers_there(self):
-        """Those in the pull request's text, when the person signed in here opened it. Whoever wrote a branch can put anything in there."""
+        """Those in the pull request's text, or None when the person signed in here didn't open it: whoever wrote a branch can put anything in there."""
         pr = self.live()
         there = TRIAGE.waivers_in(pr["body"]) if pr else []
-        if there and (pr["author"] or {}).get("login") != sh("gh", "api", "--hostname", pr["url"].split("/")[2], "user", "-q", ".login").stdout.strip():
-            print(f"⚠️ [ship] #{pr['number']} was opened by somebody else, so the answers in its text aren't this person's", file=sys.stderr)
-            return []
-        return there
+        if not there:
+            return there
+        mine = sh("gh", "api", "--hostname", pr["url"].split("/")[2], "graphql", "-f", "query=query($id:ID!){node(id:$id){... on PullRequest{viewerDidAuthor}}}",
+                  "-f", f"id={pr['id']}", "-q", ".data.node.viewerDidAuthor")
+        if mine.returncode or mine.stdout.strip() not in ("true", "false"):
+            raise CantTell(f"#{pr['number']} holds answers, and GitHub couldn't say whether the person signed in here opened it: {mine.stderr.strip()[:300]}")
+        if mine.stdout.strip() == "true":
+            return there
+        print(f"⚠️ [ship] #{pr['number']} was opened by somebody else, so the answers in its text aren't this person's", file=sys.stderr)
+        return None
 
     def unseen(self):
         """What a person would be missing on a visible change, or ""."""
@@ -210,7 +237,7 @@ class Run:
         return [self.entry(*e) for e in json.loads(listed.read_text(encoding="utf-8"))], said
 
     def owed(self):
-        """What the record says is missing, and what a person would need to see. A spike answers for neither."""
+        """What the record says is missing, and what a person would need to see. A spike answers for neither; without a picture, its text says so."""
         ready = sh(sys.executable, FLOW / "skills/flow/lib/record.py", "check", *([self.args.record] if self.args.record else []),
                    *self.docs(), "--for", "merge")
         if ready.returncode:
@@ -244,9 +271,10 @@ class Run:
         if self.spike and items["residual"]:
             raise No("a spike has no list to carry what is open. Settle it, or have the person take it as it is:\n" + listed(items))
         ran = self.checks()
-        ci = "ci-pending" if not ran or ran["early"] else ran["state"]
+        ci = "ci-pending" if not ran or ran["early"] and not items["residual"] else "ci-early" if ran["early"] else ran["state"]
         return BODY.Facts(self.args, self.live(), ci, self.record, self.spike, items, *review, fix=self.fix(),
-                          walked=(REVIEW.behavior_buffer(self.change()) or {}).get("commit"))
+                          walked=(REVIEW.behavior_buffer(self.change()) or {}).get("commit"),
+                          unseen=self.spike and self.change().visible()[0] and not pr_input(must=False).get("picture"))
 
     # ---------------------------------------------------------------------------------------------- GitHub's checks
 
@@ -310,14 +338,14 @@ def pr_input(must=True):
     return a
 
 
-def publish(run, base=None):
-    """Write the pull request from what is true now, and read it back from GitHub."""
-    run.pushed()
+@contextlib.contextmanager
+def no_old_yes(run):
+    """Whatever goes wrong in here makes the open pull request a draft: what it says now may be "safe to merge", about other code."""
     pr = run.live()
     try:
-        send(run, pr, base)
+        yield pr
     except Exception:
-        if pr:      # whatever went wrong, what it says now may be "safe to merge", about other code
+        if pr:
             try:
                 set_draft(pr, True)
             except No as exc:
@@ -325,12 +353,19 @@ def publish(run, base=None):
         raise
 
 
+def publish(run, base=None):
+    """Write the pull request from what is true now, and read it back from GitHub."""
+    with no_old_yes(run) as pr:
+        run.pushed()
+        send(run, pr, base)
+
+
 def send(run, pr, base):
     facts, a = run.facts(), pr_input()
     title, plain = BODY.title(a, run.spike), a.get("plain")
     text = Path(ASK.text(plain, "plain")).read_text(encoding="utf-8") if plain else BODY.body(a, facts)
-    if plain and COHERE.has_manifest(text):
-        raise ASK.Bad("a body written by hand can't hold flow's not-ready list")
+    if plain and (BODY.LEAD in text or COHERE.has_manifest(text)):
+        raise ASK.Bad(f"a body written by hand can't hold flow's not-ready list or its heading, {BODY.LEAD!r}")
     BODY.keep_out(title, text)
     # A draft isn't called ready until the checks on this commit have been read.
     draft = facts.draft or bool(pr and pr["isDraft"] and not run.checks())
@@ -469,8 +504,13 @@ def wait_for(run, pr, end):
 
 def cmd_ci(args):
     run = Run(args)
-    run.pushed()
-    pr = run.live()
+    with no_old_yes(run) as pr:
+        run.pushed()
+        return watch(run, pr)
+
+
+def watch(run, pr):
+    """Wait for the checks and write the pull request with what they said."""
     if not pr:
         raise No("there is no pull request yet, and checks start with one. Run `ship.py pr`")
     fix = ASK.scratch(FIX)

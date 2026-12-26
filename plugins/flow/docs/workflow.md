@@ -650,7 +650,7 @@ Listed in loop order. **Invocation:** HUMAN (you type it; carries `disable-model
 | `specPath` | `core-docs/spec.md` (consumers) / `dev-docs/spec.md` (flow's own repo) | clarify, `/flow:ship` step 5 |
 | `feedbackPath` | `core-docs/feedback.md` (schema default) — **a directory is preferred**: `core-docs/feedback/` (consumers) / `dev-docs/feedback/` (flow's own repo), one file per entry | clarify, `/flow:ship` step 4 |
 | `changelogPath` | `CHANGELOG.md` (schema default) — **a directory is preferred**: `changelog/`, one file per release note | `/flow:ship` step 5 |
-| `ciWaitSeconds` | `600` | `/flow:ship` step 7: how long it waits for GitHub's checks. `0` reads them once. Running out of time is not a pass |
+| `ciWaitSeconds` | `600` | `/flow:ship` step 7: how long it waits for GitHub's checks. `0` doesn't wait for them to finish; ship still gives GitHub a moment to show them. Running out of time is not a pass |
 | `referenceGlob` | `core-docs/*.md` | `/flow:critique-plan` preprocessor |
 | `verifyEnabled` | `true` | `/flow:verify-build` skip-path (project-wide opt-out) |
 | `verifyFindingsPath` | `.flow/verify-findings.json` | written by `/flow:verify-build`, read by `/flow:review` and `/flow:ship` |

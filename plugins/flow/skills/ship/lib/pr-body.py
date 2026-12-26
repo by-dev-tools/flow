@@ -52,10 +52,12 @@ SCOPES = ("docs-only", "new feature", "bugfix", "refactor", "test", "chore", "mi
 CI = {  # state: (words for the verdict line, what is open when nothing else says it)
     "pass": ("CI green", ""),
     "ci-pending": ("CI still running", "GitHub's checks are still running"),
+    "ci-early": ("CI is read again once this is ready", ""),     # nothing red on the draft, and something else is open
     "ci-failing": ("CI failing", "A GitHub check is failing"),
     "ci-unknown": ("CI not confirmed", "Nobody could confirm that GitHub's checks pass"),
 }
 LEAD = "## What you need to decide"
+UNSEEN = "This changes a screen, and there is no picture of it."
 OWNED = re.compile(r"^#{1,6}\s+(What you need to decide|Test plan|Waived at ship|Flow run)\b", re.M | re.I)
 SAFE = re.compile(r"\b(?:safe|ready|fine|ok|okay|good)\s+to\s+(?:merge|ship|land)\b", re.I)
 FOLD = re.compile(r"<(?=/?(?:details|summary)\b)", re.I)
@@ -70,11 +72,11 @@ def run(*cmd, stdin=None):
 class Facts:
     """What `ship.py` found out about this branch. None of it comes from the input."""
 
-    def __init__(self, args, pr, ci, record, spike, items, review, answered, walked=None, fix=""):
+    def __init__(self, args, pr, ci, record, spike, items, review, answered, walked=None, fix="", unseen=False):
         """`pr` is the open pull request or None, `items` what triage says, and `review` the finished `review.py verdict`, whose every
         open item the person `answered` or not. `walked` is the commit /flow:verify-build ran, when only docs changed since, and `fix` what the agent
-        proposes for a red check."""
-        self.walked = walked
+        proposes for a red check. `unseen` is a spike that changes a screen and brings no picture."""
+        self.walked, self.unseen = walked, unseen
         self.args, self.pr, self.ci, self.record, self.spike, self.triage = args, pr and pr["url"], ci, record, spike, items
         if self.pr:
             ASK.https(self.pr, "the pull request's link")
@@ -247,7 +249,7 @@ def body(a, facts):
     if len(notes) > ASK.NOTES:
         raise Bad(f"`notes` is a list of at most {ASK.NOTES} lines")
     lead += ["\n".join(f"- {n}" for n in notes)] if notes and not facts.asks else []
-    lead.insert(2 if facts.draft else 1, picture(a))
+    lead.insert(2 if facts.draft else 1, UNSEEN if facts.unseen else picture(a))
     # The list's own markers start a line. Any other tag in it was quoted by a finding.
     open_items = "\n".join(ln if ln.startswith("<!--") else ASK.harmless(ln) for ln in TRIAGE.render_manifest(facts.triage).split("\n"))
     inside = [open_items, detail(a), test_plan(a, facts), waived(facts), flow_run(facts)]
@@ -283,6 +285,7 @@ def handoff(a, facts):
     else:
         notes = ((["The pull request stays a draft until this is settled"] if facts.draft else [])
                  + ([f"{len(rest)} more after this one, " + ("listed in the pull request" if facts.listed else "in the list below")] if rest else []))
+    notes = ([UNSEEN] if facts.unseen else []) + (notes or a.get("notes") or [])
     # When nothing is open, this branch's `Next` line holds this same question, in whatever words it had when it was pushed.
-    return ASK.message({**one, **{k: a[k] for k in ("to", "picture") if a.get(k)}, "notes": notes or a.get("notes") or [],
+    return ASK.message({**one, **{k: a[k] for k in ("to", "picture") if a.get(k)}, "notes": notes[:ASK.NOTES],
                         "more": facts.pr}, facts.args, asked_next=spike or not facts.asks, also=unlisted)

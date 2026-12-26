@@ -73,7 +73,7 @@ def test_producers():
         ("security", "unknown", "it never ran", []), ("behavior", "unknown", review.toolchain.SKIP_REASON_PREFIX + " it", []),
         ("behavior", "fail", "e", [("QUESTION", "the plan", 'Declared criterion (too vague): "it works" needs: declare + fence')])]
     ship = (SHIP / "ship.py").read_text(encoding="utf-8")
-    own = set(re.findall(r'self\.entry\("([a-z-]+)"', ship)) | {k for k in load(SHIP / "ship.py").BODY.CI if k != "pass"}
+    own = set(re.findall(r'self\.entry\("([a-z-]+)"', ship)) | {k for k, (_, opens) in load(SHIP / "ship.py").BODY.CI.items() if opens}
     expect("together they cover the list", sorted({k for k, _, _, _ in review.entries(judged)} | own), sorted(TRIAGE.KINDS))
 
 

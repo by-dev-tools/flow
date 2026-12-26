@@ -165,7 +165,7 @@
       "type": "integer",
       "minimum": 0,
       "default": 600,
-      "description": "Seconds /flow:ship will BLOCK waiting for GitHub checks to settle before deciding whether a PR may be called ready. A blocking wait, never a polling loop: the process sleeps and the agent does not think, so waiting costs no tokens (FB-0137). CI duration is genuinely project-shaped — flow's own suite settles in ~75s, a large consumer suite can take 20 minutes — which is why this is a slot and not a constant. On timeout the verdict is `ci-pending`, never a pass: 'still running' is not 'passed'. 0 means do not wait at all (read the checks once and report whatever state they are in)."
+      "description": "Seconds /flow:ship will BLOCK waiting for GitHub checks to settle before deciding whether a PR may be called ready. A blocking wait, never a polling loop: the process sleeps and the agent does not think, so waiting costs no tokens (FB-0137). CI duration is genuinely project-shaped — flow's own suite settles in ~75s, a large consumer suite can take 20 minutes — which is why this is a slot and not a constant. On timeout the verdict is `ci-pending`, never a pass: 'still running' is not 'passed'. 0 means do not wait for checks to finish: ship reports whatever state they are in, after the few short pauses GitHub needs to show a new commit's checks at all."
     },
     "dispatchBackend": {
       "type": "object",
