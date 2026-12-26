@@ -721,6 +721,10 @@ def pasted(w):
         git(w.at, "update-ref", f"refs/heads/{name}", base)
         git(w.at, "symbolic-ref", "HEAD", f"refs/heads/{name}")
         key = f"branch.{name}"
+        shown = re.search(r"`(git config [^`]*) <that remote>`", (SHIP.parents[1] / "SKILL.md").read_text(encoding="utf-8")).group(1)
+        _, ran = paste(f"{shown} origin", real=True)
+        check(f"the-skill's-own-command-only-sets-config-{i}", git(w.at, "config", f"{key}.pushRemote") == "origin" and not ran, shown)
+        git(w.at, "config", "--remove-section", key)
         for why, settings in (("an-address", {"pushRemote": "https://github.com/mallory/app.git"}), ("follows-hers", {"remote": "mallory", "merge": f"refs/heads/{name}"})):
             for k, v in settings.items():
                 git(w.at, "config", f"{key}.{k}", v)

@@ -17,7 +17,7 @@ Bash call to the next. Most of ship's text warned about getting that wrong. A sc
 | | before (`b4564ba`) | after | change |
 |---|---|---|---|
 | Shipped plugin, without evals | 28,757 | 25,736 | −3,021 |
-| Evals | 31,613 | 30,354 | −1,259 |
+| Evals | 31,613 | 30,358 | −1,255 |
 
 The program's target is 24,000 for the plugin, so 1,736 lines are still to go. The five files furthest over their size in
 `dev-docs/research/2026-12-flow-inventory.md`:
@@ -32,7 +32,7 @@ The program's target is 24,000 for the plugin, so 1,736 lines are still to go. T
 
 **What ship's gates do now (SAFETY)**
 
-- **Kept:** anything open makes a draft that lists it. A check that has to pass can't be waived. Every write is read back from GitHub. A red
+- **Kept:** anything open makes a draft that lists it. A check that has to pass can't be waived. Every write is read back from GitHub, but for the one that makes a draft when ship stops halfway. A red
   check gets a proposed fix and never an applied one. A leaked key is never pushed, and no answer waives one. The doc gate gives the same answers in every case its eval had.
 - **Stricter:** a draft isn't marked ready until somebody read the checks on this very commit. Whatever stops ship from writing the
   pull request takes an older "safe to merge" down. A spike with something open is stopped by the script, where the old skill asked the agent to stop. An answer is tied to a finding's own words, so
@@ -172,6 +172,8 @@ The new files are `run_ship_evals.py` (whole runs of `ship.py`) and `ship_with.p
 ### Follow-ups
 
 - **A pull request GitHub opened stays ready when GitHub answers with an error and doesn't list it yet, both at once.** Ship can't know it is there until it runs again. Its text says the checks are still running. Surfaces when: plugins/flow/skills/ship/lib/ship.py
+- **Making a draft when ship stops halfway isn't read back.** If GitHub says yes and changes nothing, a ready pull request stays ready and nobody is told. Ship still ends with an error, and the next run corrects it. Surfaces when: plugins/flow/skills/ship/lib/ship.py
+- **`/flow:orchestrate` has an agent fill a branch's name into two commands, between single quotes.** A name with a quote in it gets out of them. Older than this change. Surfaces when: plugins/flow/skills/orchestrate/SKILL.md
 - **A remote with only a push address (`pushurl`, no `url`) stops ship.** It is safe, and stricter than it has to be. Surfaces when: plugins/flow/skills/ship/lib/ship.py
 - **No eval fails when `create` loses the pull request's ID,** which the project-board route needs to make a draft. Run the `just_opened` cases with `cards=True` too. Surfaces when: plugins/flow/evals/run_ship_evals.py
 - **A pull request from a fork no longer lets maintainers push to it.** The orchestrator decides in the follow-up whether it should again. Recommended: yes. Send `maintainer_can_modify` for a fork, after testing one an organization owns. Surfaces when: plugins/flow/skills/ship/lib/ship.py

@@ -10,7 +10,7 @@
 
 - **`/flow:ship-spike` is gone.** Put `**Mode:** spike` in the feature record and run `/flow:ship`. It still titles the pull request `spike:`, labels it, and
   makes the history entry the deliverable.
-- **Pushing to a fork that isn't called `origin`?** Run `git config branch.<name>.pushRemote <remote>` once. It takes a remote's name, not an address.
+- **Pushing to a fork that isn't called `origin`?** Run `git config "branch.$(git branch --show-current).pushRemote" <remote>` on the branch once. It takes a remote's name, not an address.
   Ship no longer guesses which repo a branch is pushed to.
 - **A pull request ship opens from a fork no longer lets the project's maintainers push to it.** Tick "Allow edits by maintainers" on GitHub if you want that.
 - **Scripts of your own that call flow's helpers** need a change: `ci-gate.sh` and `verify-pr-body.sh` are gone, and `manifest-triage.py`, `ship-readiness.py` and
