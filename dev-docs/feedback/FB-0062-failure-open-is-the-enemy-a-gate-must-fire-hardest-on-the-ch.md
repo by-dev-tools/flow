@@ -24,7 +24,7 @@
 **Incidents**
 - FB-0062: a visually significant PR reached ready because verify-build certified itself.
 - FB-0047: Test plans were self-attested. FB-0056: hand-authored buffers rendered as non-forgeable; a missing plan ran spike checks.
-- FB-0048: undeclared behavior shipped under an all-green plan. FB-0008: four reviewers converged on a stale-base diff.
+- FB-0048 (*"proceed with PR 2"*): undeclared behavior shipped under an all-green plan. FB-0008: four reviewers converged on a stale-base diff.
 - FB-0043 / FB-0054 / FB-0064: stale status docs, undeclared and unfenced.
 - FB-0069: a visual spike with no `Visual-walk` block rendered no frames.
 

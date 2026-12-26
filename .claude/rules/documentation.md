@@ -7,7 +7,7 @@ paths:
 
 These rules ensure consistent formatting across dev-docs files.
 
-**Relationship to `plugins/flow/skills/documentation/SKILL.md` (FB-0085 / Phase 00 / 00c):** that file is the plugin's shipped, project-agnostic counterpart; this one is scoped to this repo's own `dev-docs/` paths. The history.md/feedback.md field lists below were synced to the plugin's more evolved wording in this pass (it had since gained fields this file never backported). Keep the two in sync going forward, or note here why this occurrence is deliberately different.
+**Relationship to `plugins/flow/skills/documentation/SKILL.md` (FB-0085 / Phase 00 / 00c):** that file is the plugin's shipped, project-agnostic counterpart; this one is scoped to this repo's own `dev-docs/` paths. The history.md/feedback.md field lists below were synced to the plugin's more evolved wording in this pass (it had since gained fields this file never backported). Keep the two in sync going forward, or note here why this occurrence is deliberately different. One is, for now: the plugin copy lacks the "something was out of reach" paragraph under Recorded rejections, because the 2026-12-26 consolidation could not edit `plugins/`.
 
 ## history.md format
 

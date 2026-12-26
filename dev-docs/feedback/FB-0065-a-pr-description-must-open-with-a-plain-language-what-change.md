@@ -5,7 +5,7 @@
 
 **PR body**
 - Opens with a **Scope** label (`docs-only | new feature | bugfix | refactor | test | chore | mixed`; `spike`) and one or two plain sentences readable without the diff. This is an added top layer; no detail is cut to make room.
-- A `## Flow run` table: one row per loop step, ran or skipped with the reason named, a note only when real (`—` otherwise). **Honesty cuts both ways:** never imply a step ran that didn't, or was skipped that ran; evaluate a conditional ("if X is not shipped, say so") against the code before encoding it. The table points at follow-ups; the roadmap holds them.
+- A `## Flow run` table: one row per loop step, ran or skipped with the reason named, a note only when real (`—` otherwise). **Honesty cuts both ways:** never imply a step ran that didn't, or was skipped that ran; evaluate a conditional (FB-0019, the user: *"if security/a11y are not-yet-shipped in this flow version, say so"*) against the code before encoding it. The table points at follow-ups; the roadmap holds them.
 
 **Any human-facing artifact**
 - Understandable on its own: no internal codes, exit codes or enum names in the chrome.
