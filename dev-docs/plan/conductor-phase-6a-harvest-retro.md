@@ -11,10 +11,11 @@ Waiting: Ben, on the ten saved lessons (under Open questions). It doesn't hold u
 - plan revision 2: approved by the orchestrator, 2026-12-26, not by Ben. It adds six "Done means" lines the review's coverage reader asked for. The fourth was
   approved because it matches the inventory's verdict for `lib/arg_placeholders.py` ("a check on flow's own skill files; move to evals/"), which is part of the
   program Ben approved. The PR says plainly what consumer projects lose, so Ben sees it at merge.
+- plan revision 3: approved by the orchestrator, 2026-12-26, not by Ben. It adds the "Done means" line on commit authors ("2 yes").
 
 Ben handed plan approval to a machine check on 2026-12-22 ("Yes on all", decision 2: each phase's plan is approved by `/flow:critique-plan` and `/flow:audit-plan`; it returns to him only on a LOW call). Those checks have rows below. The decision also names `/flow:gate`. It sends anything under `sensitivePaths` to a person, as it should, and Ben's yes above is that person's answer. The spec is `dev-docs/handoffs/2026-12-22-model-era-workflow-refresh.md`, "Decisions after Phase 0" item 2 and Phase 6, narrowed by the orchestrator's brief of 2026-12-26. The deletions are the `6` rows of `dev-docs/research/2026-12-flow-inventory.md`.
 
-## Plan (revision 2)
+## Plan (revision 3)
 
 **Mode:** feature · **Surface:** non-visual
 
@@ -53,6 +54,7 @@ Goal. Flow still learns from the projects that use it, with one question at `/fl
 - [x] The consolidation rule is in the documentation skill and the retro, and the feedback entry quotes Ben exactly. *Verify:* `run_retro_question_evals.py` for the first two; read against the brief for the quote.
 - [x] A contribute-labelled PR no longer skips the drift check. *Verify:* `check-flow-drift.py --selftest`.
 - [x] A home path, link, email address or design token is refused in the brief even when no project is named, and in a push or the PR unless flow already shows it. *Verify:* `run_retro_question_evals.py`.
+- [x] As a commit's author or committer only, a listed name passes when flow's history already shows it, or when it is the person's whole GitHub account in a noreply address. Anywhere else it still blocks. *Verify:* `run_retro_question_evals.py` (`from-their-own-account`, `that-account-in-a-file`, `a company's account`).
 - [x] `--allow` lets through only the word given, and the retro uses it only on the person's yes. *Verify:* same file.
 - [x] The agent that builds the PR gets only the brief and the clone, and the person sees the brief with the link. *Verify:* same file, on the skill text.
 - [x] `/flow:doctor` no longer checks a project's own skills for arguments put into shell commands. Flow still checks its own. *Verify:* `run_arg_safety_evals.py`, and the release note says it.
@@ -112,11 +114,11 @@ Goal. Flow still learns from the projects that use it, with one question at `/fl
 - The `.flow-lessons` exception in `record.py` went too: nothing writes there now.
 - Five roadmap items close because what they describe is gone. They are named in the history entry.
 
-## Open questions
+- A fourth review round, past the usual three. The orchestrator, 2026-12-26, not Ben: "1 yes, scoped: run a fourth round only on the last fix commit's diff, with only the
+  readers that bear on it (correctness and security). Not a full re-review. If that round finds another blocker, stop and open the PR as a draft that names it;
+  don't start a fifth."
 
-**Add one "Done means" line for commit authors?** The review asked for it in its third round. Recommendation: yes, high confidence. It describes what is built and tested, and both
-names are public already. The line: "As a commit's author or committer only, a listed name passes when flow's history already shows it, or when it is the person's whole GitHub
-account in a noreply address. Anywhere else it still blocks. *Verify:* `run_retro_question_evals.py`."
+## Open questions
 
 **What happens to the ten lessons harvest had saved?** They are in `.flow-lessons/`, and the first three are also in `dev-docs/contributions-rescue/`.
 Nothing reads them now. Recommendation: fold four into rules that exist, drop six, then delete both folders in a small docs PR. High confidence on
