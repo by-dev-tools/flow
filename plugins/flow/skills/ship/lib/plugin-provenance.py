@@ -259,10 +259,11 @@ def read_branch(root: Path, ran_sha: str | None) -> dict:
 # ------------------------------------------------------------- executor arms
 
 
-def which_libs(root: Path) -> dict:
-    """The copy this script is part of. Ship runs it beside the others, so it answers for them."""
-    ours = Path(__file__).resolve().parents[3] == (root / CHECKOUT_PLUGIN).resolve()
-    return {"state": "checkout" if ours else "installed"}
+def which_libs(root: Path, ran_tree: Path | None) -> dict:
+    """The copy this script is part of. Ship runs it beside the others, so it answers for them. It can be a third one, as with `--plugin-dir`."""
+    mine = Path(__file__).resolve().parents[3]
+    return {"state": "checkout" if mine == (root / CHECKOUT_PLUGIN).resolve() else
+            "installed" if ran_tree and mine == ran_tree.resolve() else "elsewhere"}
 
 
 def _names(d: Path, suffix: str) -> set[str] | None:
@@ -355,7 +356,7 @@ def collect(home: Path, root: Path) -> dict:
         "restart_pending": restart_pending,
         "marketplace_head": marketplace,
         "branch": branch,
-        "libs": which_libs(root),
+        "libs": which_libs(root, ran_tree),
         "surface_drift": surface_drift(ran_tree, installed.get("state"), root),
         "report_drift": (_differ(ran_id, content_id(root / CHECKOUT_PLUGIN, root))
                          if branch["state"] != "not_flow_checkout" else None),
@@ -496,8 +497,10 @@ def render_rows(d: dict) -> list[str]:
     from_install = ("⚠️ these came from the older installed copy, so any such script this branch changed "
                     "would not have run here." if stale else "✓ same copy as the skill instructions")
     if libs["state"] == "installed":
-        rows.append(_row(L_LIBS, "the installed copy", from_install) if installed else
-                    _row(L_LIBS, "UNKNOWN", f"⚠️ not this checkout's, and which copy could not be determined: {_why(inst['state'])}."))
+        rows.append(_row(L_LIBS, "the installed copy", from_install))
+    elif libs["state"] == "elsewhere":
+        rows.append(_row(L_LIBS, "UNKNOWN", "⚠️ these ran from a copy that is neither this checkout nor an install on record, so which version it is "
+                         "can't be told."))
     else:
         rows.append(_row(L_LIBS, "your working tree",
                          "⚠️ TWO VERSIONS IN ONE RUN: these ran from your working tree while the "

@@ -89,6 +89,7 @@ BASE_TREE = {
     "plugins/flow/.claude-plugin/plugin.json": '{"name": "flow"}',
     "plugins/flow/skills/ship/SKILL.md": "ship v1\n",
     "plugins/flow/skills/ship/lib/manifest-triage.py": "# probe\n",
+    "plugins/flow/skills/ship/lib/plugin-provenance.py": ENGINE.read_text(encoding="utf-8"),
     "plugins/flow/agents/auditor.md": "auditor\n",
     "README.md": "readme\n",
 }
@@ -128,7 +129,10 @@ class World:
 
 
 def run(home: Path, root: Path, *, as_json: bool = True,
-        engine: Path = ENGINE) -> tuple[int, str]:
+        engine: Path | None = None) -> tuple[int, str]:
+    if engine is None:      # ship runs the installed one
+        engine = Path(_engine.read_installed(home, root).get("install_path") or "/nonexistent") / "skills/ship/lib" / ENGINE.name
+        engine = engine if engine.is_file() else ENGINE
     env = {k: v for k, v in os.environ.items() if k != "CLAUDE_PLUGIN_ROOT"}      # as the Bash tool runs it
     p = subprocess.run([sys.executable, str(engine), "report", "--home", str(home), "--root",
                         str(root), *(["--json"] if as_json else [])],
@@ -474,8 +478,6 @@ def test_unreadable_states_stay_distinct():
             first = row(out, ROW_LABELS[0])
             check("UNKNOWN" in first and "⚠️" in first, f"{name}: must be loud: {first}")
             check(all(row(out, l) for l in ROW_LABELS), f"{name}: all four rows must render:\n{out}")
-            away = "\n".join(_engine.render_rows({**d, "libs": {"state": "installed"}}))
-            check("UNKNOWN" in row(away, ROW_LABELS[2]) and "✓" not in row(away, ROW_LABELS[2]), f"{name}: which copy ran can't be told: {away}")
             check("itself failed" not in out, f"{name}: the reporter crashed:\n{out}")
             check(not any(s in out for s in _engine._REASON), f"{name}: leaked a state id:\n{out}")
             check(d["update_available"] is None and d["report_drift"] is None,
@@ -519,7 +521,8 @@ def test_executor_arms():
         tree = w.install(w.first)
         w.market()
         root = w.checkout()
-        for at, state, words in ((tree, "installed", "the installed copy"), (root / "plugins/flow", "checkout", "your working tree")):
+        third = Path(t) / "somewhere/plugins/flow"
+        for at, state, words in ((tree, "installed", "the installed copy"), (root / "plugins/flow", "checkout", "your working tree"), (third, "elsewhere", "UNKNOWN")):
             mine = at / "skills/ship/lib" / ENGINE.name
             mine.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(ENGINE, mine)
@@ -532,6 +535,9 @@ def test_executor_arms():
         newer.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(ENGINE, newer)
         check("TWO VERSIONS" in both(w.home, w.root, engine=newer)[1], "a mixed run is still said")
+        (w.home / ".claude/plugins/installed_plugins.json").unlink()
+        gone = both(w.home, root, engine=tree / "skills/ship/lib" / ENGINE.name)[1]
+        check("UNKNOWN" in row(gone, ROW_LABELS[2]) and "✓" not in row(gone, ROW_LABELS[2]), f"with no install on record, nothing is claimed: {gone}")
 
 
 def test_consumer_project():

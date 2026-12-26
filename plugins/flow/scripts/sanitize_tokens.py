@@ -35,7 +35,7 @@ SHAPES = [
     ("home path", re.compile(r"(?:/Users/|/home/|/root/|/workspaces?/|~/|\b[A-Za-z]:\\)[^\s\"'`)]+")),
     # The system's own folders name nobody. A letter, dot or variable before the slash makes it part of something else.
     ("absolute path", re.compile(r"(?<![\w./~$})\]*?+-])/(?!(?:usr|bin|sbin|dev|etc|proc|tmp|home|root|Users|workspaces?)/)[\w.@-]+(?:/[\w.@-]+)+")),
-    ("link", re.compile(r"https?://[^\s\"'`)]+|(?<![\w./@:-])(?:[a-z0-9-]+\.)+(?!(?:py|sh|md|js|ts|json|html|yml|yaml|txt)/)[a-z]{2,}/[^\s\"'`)]+", re.I)),
+    ("link", re.compile(r"[a-z][a-z0-9+.-]*://[^\s\"'`)]+|(?<![\w./@-])(?://)?(?:[a-z0-9-]+\.)+(?!(?:py|sh|md|js|ts|json|html|yml|yaml|txt)[:/])[a-z]{2,}(?::\d+)?/[^\s\"'`)]+", re.I)),
     ("email address", re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")),
     # At least one inner hyphen, so ordinary flags like --mode don't match.
     ("design token", re.compile(r"--[a-z][a-z0-9]*-[a-z0-9\-]+")),
@@ -130,8 +130,8 @@ def project_names(repo, flow, extra=(), allow=()):
     # Co-authored-by, Reviewed-by, Signed-off-by: a squashed merge keeps people only here, and not always in the last paragraph. An address
     # that starts with `noreply` is a tool's, not a colleague's.
     helped = re.findall(r"^[ \t>*-]*[A-Za-z-]+-by:[ \t]*([^<\n]+?)[ \t]*(?:<([^>\n]*)>.*)?$", git(repo, "log", "--all", "--format=%B"), re.M | re.I)
-    # Without an address, small letters are words: "Fixed-by: the new parser".
-    people += [name for name, address in helped if (address or name != name.lower() or " " not in name) and not address.lower().startswith("noreply@")]
+    # "Fixed-by: the new parser" names nobody. Anything else might, whatever its letters.
+    people += [name for name, address in helped if (address or not re.match(r"(?:the|a|an) ", name)) and not address.lower().startswith("noreply@")]
     found += {p.strip() for p in people if full_name(p.strip()) and "[bot]" not in p}
     me = git(repo, "config", "user.name", ok=(0, 1)).strip()
     known = {squash(w) for w in [me, "Claude Code", *flow.split("/"), *allow]}
@@ -165,7 +165,7 @@ class Guard:
 
     def known(self, s):
         s = s.rstrip(".,;:!?|<>*\\")
-        whole = s if "://" in s else f"https://{s}"
+        whole = s if "://" in s else f"https://{s.lstrip('/')}"
         ours = tuple(f"https://{h}/{self.flow}/".lower() for h in ("github.com", "raw.githubusercontent.com"))
         return (whole + "/").lower().startswith(ours) or bool(git(".", "grep", "-lF", "-e", s, self.base, ok=(0, 1)))
 

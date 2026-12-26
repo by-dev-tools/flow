@@ -581,10 +581,10 @@ def main() -> int:
     wrong = [f"{name(p)}: {m.group(0)}" for p, text in pages.items() for m in WRONG.finditer(code(p, text))]
     check("flow-scripts-run-only-from-the-plugin", len(pages) > 25 and not wrong, "; ".join(wrong))
     # The same for a snippet: `python3 -c` and `-m` look for modules in the folder they run in first, so a repo's own `json.py` would run.
-    LOOSE = re.compile(r"\bpython3?(?![^\n|;&]*\s-I\s)(?:\s+-[A-Za-z]+)*\s+(?:-[A-Za-z]*[cm]\b|-(?=\s|$))")
-    for bad in ("x | python3 -c 'import json'", "python3 -m json.tool f", "python3 -u -c 'x'", "python3 - <<'EOF'"):
+    LOOSE = re.compile(r"\bpython3?(?![^\n|;&]*\s-I\s)(?:\s+-(?![cm]\b)[A-Za-z]+(?:[ ]+\w+)?)*\s+(?:-[A-Za-z]*[cm]\b|-(?=\s|$)|<<)|\|\s*python3?\s*$", re.M)
+    for bad in ("x | python3 -c 'import json'", "python3 -m json.tool f", "python3 -u -c 'x'", "python3 - <<'EOF'", "python3 <<'EOF'", "x | python3", "python3 -X utf8 -c 'x'"):
         check(f"loose-python-search-finds: {bad}", bool(LOOSE.search(bad)))
-    for good in ("x | python3 -I -c 'import json'", "python3 -I -m json.tool f", 'python3 "${CLAUDE_PLUGIN_ROOT}/lib/f.py" -c x'):
+    for good in ("x | python3 -I -c 'import json'", "python3 -I -m json.tool f", "python3 -I <<'EOF'", "x | python3 f.py", "(python3 missing, or old)", 'python3 "${CLAUDE_PLUGIN_ROOT}/lib/f.py" -c x'):
         check(f"loose-python-search-leaves: {good}", not LOOSE.search(good))
     told = {**pages, **{p: p.read_text(encoding="utf-8") for d in ("skills", "lib", "scripts") for g in ("*.py", "*.sh") for p in sorted((PLUGIN_ROOT / d).rglob(g))}}
     loose = [f"{name(p)}: {m.group(0)}" for p, text in told.items() for m in LOOSE.finditer(code(p, text))]

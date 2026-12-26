@@ -607,8 +607,8 @@ def cmd_waive(args):
 
 
 def cmd_pr(args):
-    run, base = Run(args), onto(args.base)      # looked up first: a mistyped one says nothing about the pull request
-    publish(run, base)
+    run, args.base = Run(args), onto(args.base)     # looked up first: a refused one changes nothing on GitHub
+    publish(run, args.base)
 
 
 def look(run, pr, settled):

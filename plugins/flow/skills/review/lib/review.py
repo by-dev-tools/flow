@@ -851,8 +851,8 @@ def entries(judged):
                 continue            # a question that doesn't say what it needs isn't a result: its lens is listed above to run again
             text = NEEDS.sub("", text).strip()
             what, _, fix = text.partition(" · ")
-            # The reader's own verb comes last. A line of code it quotes can hold another, and must not make a leaked key waivable.
-            verb = next((v for v in verbs if v in TRIAGE.OUT_OF_SESSION_VERBS), verbs[-1] if verbs else "regression fix")
+            # The reader's own verb comes last, and one it wrote beside it must not make a leaked key waivable.
+            verb = next((v for v in ("secret rotation", *TRIAGE.OUT_OF_SESSION_VERBS) if v in verbs), verbs[-1] if verbs else "regression fix")
             # Whoever found it, what must happen outside this session (a leaked key) is never one word to wave through.
             kind = "security" if verb in TRIAGE.OUT_OF_SESSION_VERBS else KIND.get(lens, "review")
             vague = what.startswith("Declared criterion (too vague)")

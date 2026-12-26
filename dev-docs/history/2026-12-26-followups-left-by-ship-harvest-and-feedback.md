@@ -43,6 +43,9 @@ changes in `[w:fub]`'s pull request; the orchestrator approved it and asked for 
 
 - **A refused `--base` leaves the pull request as it was.** Any other failure makes it a draft, because what it says may be about older code. A mistyped number
   says nothing about the code.
+- **A finding that names a leaked key and a dependency is a key.** Letting a spike take a dependency made it matter which one `review.py` picks: it took the first
+  it read, so a key quoted beside `needs: dep vetting` could have been taken too. That is one line in `review.py`, the same line as in `[w:fub]`'s pull request, which owns
+  the file. A first try blocked it in ship and did nothing, because `review.py` takes the words out before ship sees them; its eval passed on text made by hand.
 - **The person's words about a dependency are read once and deleted,** also when `waive` then fails. Writing them again is cheap; letting them answer for another
   dependency isn't.
 
@@ -57,7 +60,7 @@ changes in `[w:fub]`'s pull request; the orchestrator approved it and asked for 
 
 - A bot that edits the pull request's text makes ship ask again about what was accepted, on a machine that doesn't remember the answer.
 - When GitHub answers with an error, ship may look for up to 17 seconds before it stops. A plain refusal isn't waited on.
-- The leak check refuses more: paths and links without `https://` that flow's main doesn't already hold. On this repo's last 12 merges that was 0 to 9 new
+- The leak check refuses more: paths and links without `https://` that flow's main doesn't already hold. On this repo's last 12 merges that was 0 to 10 new
   refusals for a large merge, nearly all of them real links.
 - Taking the same picture again needs a new file name, because to git an unchanged file is an old one.
 
@@ -85,7 +88,7 @@ changes in `[w:fub]`'s pull request; the orchestrator approved it and asked for 
 | #211 | Doctor says `[FAIL]` when `ship.py` crashes | Fixed. It warns |
 | #211 | A finding that quotes `needs:` is filed under it | With `[w:fub]`, who owns `review.py` |
 | #211 | `/flow:verify-build` can run scripts from the reviewed repo | Fixed, and in every other skill |
-| #211 | An old picture passes with a new walkthrough | Fixed |
+| #211 | An old picture passes with a new walkthrough | Fixed where docs live in the repo. Under a profile it waits: nothing there dates a picture |
 | #211 | Roadmap: draft-routing for `/flow:ship-spike` | Obsolete. Spikes go through `/flow:ship` |
 | #211 | `UNKNOWN` merge state counts as no conflict | Fixed |
 | #211 | Doctor calls a profile's own test plan a contradiction | Fixed. It warns |
@@ -135,6 +138,8 @@ listed the four as known broken is gone. The last two close because no such call
 
 ### Follow-ups
 
+- **An old picture still passes under a profile that keeps docs outside the repo.** Ship dates a picture by its commit, and there is none there. It needs another way to
+  tell. Surfaces when: plugins/flow/skills/ship/lib/ship.py
 - **The two ship libraries keep their old names.** Renaming them changes no behaviour and touches files another worker owns. Surfaces when: plugins/flow/skills/ship/lib/manifest-triage.py
 - **Ship and the record each show a raw list for an unfinished record** in two places. One plain list needs `record.py` to return data. Surfaces when: plugins/flow/skills/flow/lib/record.py
 - **A leftover from the leak check:** `gh repo fork --remote`, for a person who can't push to flow, was never tried. It needs an account without that right. Surfaces when: plugins/flow/skills/retro/SKILL.md

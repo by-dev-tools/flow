@@ -44,7 +44,7 @@ Goal. Clear the follow-ups that #208, #209, #210 and #211 left in their history 
 
 **Out**
 
-- `plugins/flow/skills/flow/`, `skills/review/`, `skills/review-brief/`, `skills/gate/`: `[w:fub]` owns them, and since 2026-12-26 also `NEXT_MOVE`, `as_ask` and `unread_ask` in `manifest-triage.py` and `own_ask` in `pr-body.py`. Three `ask.py` items, one `review.py` item, the second-reader names and the record's question go to that worker, the last two as a patch. In `gate` only the plugin-root command lines change here.
+- `plugins/flow/skills/flow/`, `skills/review/`, `skills/review-brief/`, `skills/gate/`: `[w:fub]` owns them, and since 2026-12-26 also `NEXT_MOVE`, `as_ask` and `unread_ask` in `manifest-triage.py` and `own_ask` in `pr-body.py`. Three `ask.py` items, one `review.py` item, the second-reader names and the record's question go to that worker, the last two as a patch. In `gate` only the plugin-root command lines change here, and in `review.py` one line of `entries()`, the same as in that worker's pull request ("Yes. Copy fub's line and its test exactly", the orchestrator, 2026-12-26).
 - Bigger pieces with a phase of their own: the five files over their size, deleting `/flow:handoff`, renaming the two libraries.
 - Roadmap edits. They wait for the regroom, as the documentation rules say.
 
@@ -66,7 +66,7 @@ Ship, on GitHub:
 
 Answers:
 
-- [x] On a spike, `waive` takes an unvetted dependency only with the person's words in `.flow/said.txt`. The words show in the pull request and survive another machine. Without words it is refused, whoever wrote the answer. A leaked key is refused with or without words, and the refusal doesn't speak of a draft. A key filed under another verb it quotes is still a key. Words are read once, so they never answer for a second item. On a feature nothing changes. *Verify:* same file, `spike`, and `run_manifest_triage_evals.py`.
+- [x] On a spike, `waive` takes an unvetted dependency only with the person's words in `.flow/said.txt`. The words show in the pull request and survive another machine. Without words it is refused, whoever wrote the answer. A leaked key is refused with or without words, and the refusal doesn't speak of a draft. A finding that names a key and a dependency is a key. Words are read once, so they never answer for a second item. On a feature nothing changes. *Verify:* same file, `spike`, `run_manifest_triage_evals.py`, and `run_review_evals.py` for the key beside a dependency.
 - [x] Answers in a pull request's text count only when the signed-in person opened it and nobody else is among its editors. An editor GitHub can't name, or more edits than one page shows, counts as somebody else. Otherwise ship says so and asks again. *Verify:* `run_ship_evals.py`, `something_open`, with a second editor, an unnamed one and a second page.
 
 What people see:
@@ -120,7 +120,7 @@ Skills and docs:
 ## Decisions
 
 - 2026-12-26: `docs/workflow.md` also carries three sentences about the LOW gate in `[w:fub]`'s words, to match its change. The orchestrator approved that change and asked for the wording exactly as sent.
-- 2026-12-26: a refused `--base` leaves the pull request as it was. Everything else that fails still makes it a draft: what it says may then be about older code, and a mistyped number says nothing about the code.
+- 2026-12-26: a refused `--base` leaves the pull request as it was. Everything else that fails still makes it a draft: what it says may then be about older code, and a mistyped number says nothing about the code. If newer code was pushed meanwhile, the pull request was out of date before the command too, and the next run of ship takes that up.
 - 2026-12-26: the check "is this repo flow's own?" goes together with the plain defaults. It read a `plugin.json` that any repo can bring, and it only ever ran when the plugin's folder was missing, where a clear message is better. (Same choice as FB-0142: remove the default, don't add a second arm.)
 - 2026-12-26: `--base` stops taking a branch's name instead of gaining quotes. Quotes in a sentence are a habit each agent has to keep; a number can't hold a command. (FB-0108: fix the interface, not the call sites.)
 - 2026-12-26: a new pull request still opens ready when nothing is open. Opening each one as a draft first would also close the "error, but it opened" gap, but some projects skip their checks on a draft, and some repos don't allow drafts at all.

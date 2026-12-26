@@ -976,6 +976,10 @@ def stacked_and_plain(w):
     w.input()
     w.ship("pr", "--base", "default"), w.ship("ci")
     green = "safe to merge" in w.pr["body"]
+    for same in ("1", "default"):
+        w.github(below={"1": {**below, "headRefName": "main"}, "5": below})
+        w.ship("pr", "--base", same)
+        check(f"an-answer-about-this-base-is-kept-{same}", "safe to merge" in w.pr["body"] and not w.pr["isDraft"], w.pr)
     w.ship("pr", "--base", "5")
     check("an-answer-about-another-base-isn't-reused", green and "safe to merge" not in w.pr["body"], w.pr["body"])
     text.write_text("Exports open offline.\n\nAnd one more thing.\n", encoding="utf-8")
