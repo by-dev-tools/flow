@@ -1,0 +1,70 @@
+# A second look while iterating, and asks that only need a human
+
+Branch: conductor/followups-fub
+Deliverable: a PR
+Next: build
+
+## Approvals
+
+- plan revision 1: "Merge 211, then work on the follow ups", Ben, 2026-12-26, passed on by the orchestrator. Ben handed plan approval to a machine check on 2026-12-22 ("Yes on all", decision 2), so `/flow:critique-plan` and `/flow:audit-plan` stand in; their row is below.
+
+What he asked for, in his words:
+
+- "if I give feedback/iterate after the reviews have already run, I may want a fast way to re-review or get a design/eng/design Eng opinion on changes. I probably shouldn't have to ask for this. If I make a major change through an iteration, it should use the relevant perspectives to make sure the change is properly reviewed. At the same time, I only want to do this when necessary. I don't want to burn tokens or add a lot of time to iteration cycles. This may get caught during shipping anyway, but I want those perspectives on hand when things are changing."
+- "when something isn't high confidence, I want you to get it there yourself if you can. If something isn't high confidence and only I can solve it, it makes sense to present that to me. It doesn't make sense to present something to me that isn't high confidence when the reason it isn't high confidence is because you haven't done enough work to figure it out. Only give me things that I need to act on."
+- And then: "But don't force it. If something needs me then I'd rather see it. I just don't want to see things where there's an obvious next step for you that doesn't need me that I'm going to ask for anyway"
+
+## Plan (revision 1)
+
+**Mode:** feature · **Surface:** non-visual
+
+Goal. When Ben changes something the reviews already read, the right perspectives read that change without him asking, and a tweak costs nothing. When flow asks him something, only he could have answered it.
+
+**In**
+
+1. **One rule sorts a change** (`skills/review/lib/iteration.py`). It reads a diff and says `ux`, `approach`, both or neither, with the fact behind it. Values and words changed where they stand, or a few lines that add no structure, are a tweak. A kind of change it doesn't know gets its readers.
+2. **`review.py pick --iteration`** applies it to what the branch changed since the review last read it, and writes a job for each reader: `design` (the review's own design lens, plus what a design engineer looks for), `ux` and `approach`. The words come from the plan-stage agents' pages, so there is no second copy. Changes that only fix what the review found start nobody, unless the record holds new words from the person.
+3. **The results are ordinary reports.** `verdict --iteration` prints their rows for the feature record. `/flow:ship` finds them current and doesn't read that change again. A second look that never ran shows up there as work to do.
+4. **A prototype gets the same.** `prototype-gate.py second-look` compares it with the version the person was last shown.
+5. **Asks.** `ask.py` takes two more fields. `yours` says why the decision is the person's: an approval, taste, a fact only they have, their account, cost, permanence or risk. `only_you` is needed below high confidence and says what only they can supply. An ask that recommends the agent's own next step is refused, and told to take it. Gate, autoplan, prototype and ship's hand-off follow. A gate escalation whose only red axis is confidence is sent back to be worked on, unless it says what only the person can supply.
+6. **#208's `ask.py` follow-ups**, one line each in the history entry.
+
+**Out**
+
+- Any new agent, gate or stop. The person is never asked whether a second look should run.
+- Judging whether a person's request was right. The reader judges how it was done.
+- `skills/ship/**`, `skills/orchestrate/`, `skills/retro/`, `docs/workflow.md`, `skills/documentation/` and `sanitize_tokens.py`: another worker owns them. Ship builds its own asks, so item 5 needs a small change there, and the orchestrator decides who makes it.
+
+### Done means
+
+- [ ] A tweak starts no reader; a layout, flow or visual change starts the design and UX readers; a change to approach, data or failure handling starts the staff engineer. *Verify:* `run_review_evals.py`, one case for each, through `pick --iteration` on a repo that was already reviewed.
+- [ ] Each reader's job names only the files and commits of that iteration, and the approved plan or prototype. *Verify:* `run_review_evals.py` reads the written jobs.
+- [ ] After a second look, a full `pick` calls the same change `current` for those readers, and `verdict` prints a row for each. A second look that was needed and never ran keeps the review from being clean. *Verify:* `run_review_evals.py`, both ways.
+- [ ] Fixing what the review found starts no reader, and the person's new words in the record do. *Verify:* `run_review_evals.py`, paired.
+- [ ] A prototype changed after it was shown is sorted the same way. *Verify:* `run_prototype_gate_evals.py`, a tweak and a moved button.
+- [ ] The loop page and the review page tell the agent to do this without being asked, and to keep working while the readers read. *Verify:* `run_loop_evals.py`, with the sentence taken out as the planted break.
+- [ ] An ask that isn't the person's is refused, one below high confidence that doesn't say what only they can supply is refused, and each of the seven reasons still goes through. *Verify:* `run_ask_evals.py`, paired.
+- [ ] A gate escalation held up only by confidence is sent back; the same one with what only the person can supply goes out. *Verify:* `run_gate_evals.py`, paired.
+- [ ] Every scripted ask, ship's included, still renders. *Verify:* `run_ask_evals.py`, `run_autoplan_evals.py`, `run_manifest_triage_evals.py`, `run_pr_body_evals.py`.
+- [ ] #208's `ask.py` follow-ups are fixed or marked obsolete. *Verify:* one line each in the history entry, with an eval for each fix.
+- [ ] The cost of one second look is measured against a full review. *Verify:* token counts from live readers on one change, in the history entry.
+- [ ] The net line change is reported. *Verify:* `git diff --numstat origin/main...`.
+
+### Assumptions
+
+- **HIGH** · A script can tell a tweak from a major change well enough. On 440 commits of five public repos about half sort as tweaks, and the review at ship still reads everything. If it flips: the thresholds move, in one file.
+- **MEDIUM** · Three readers on a layout change cost much less than a full review. Measured before shipping. If it flips: `ux` and `design` become one reader.
+- **HIGH** · A second look's report can stand for the same lens at ship, because it is written and checked the same way. If it flips: ship reads the change again, which is today's cost.
+
+## Steps
+
+| step | pass | result | commit | evidence |
+|---|---|---|---|---|
+
+## Decisions
+
+- The three perspectives become readers of the review stage instead of a new stage, so aging, leaked keys, the verdict and the record rows all come with them.
+- The design perspective is the review's own design lens with the design engineer's questions added. A separate reader would look at the same pictures twice.
+- "Was this the person's feedback?" is read from the state, not judged: the last verdict had nothing to fix, or the record holds words it didn't hold then.
+
+## Open questions
