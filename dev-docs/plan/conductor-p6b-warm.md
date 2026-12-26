@@ -2,7 +2,7 @@
 
 Branch: conductor/p6b-warm
 Deliverable: a PR
-Next: have the four changes read by security and correctness, then try the new ship once on GitHub
+Next: read the branch once more after its rebase onto #210, then mark the pull request ready
 
 ## Approvals
 
@@ -84,7 +84,7 @@ Goal. `/flow:ship` says what has to be true and one script does the shell, so an
 - [x] The behavior check uses the short spike version only when the record says `Mode: spike`. A record with no mode, or two, gets the full one. *Verify:* `run_record_evals.py`, with verify-build's own block.
 - [x] On a spike the person can go on without a check, and it is listed as their answer: a human's words, quoted, never the agent's own. A leaked key still stops it. *Verify:* `run_ship_evals.py`, and the skill's text.
 - [x] Doctor's check of the open pull request fails only on a contradiction, and warns when there is no branch or GitHub can't be read. If ship's own script crashes, doctor says `[FAIL]` too. *Verify:* `run_ship_evals.py` runs doctor's block.
-- [ ] Ship reads and writes only the pull request from the repo this branch is pushed to, and says it can't tell when that isn't known. *Verify:* same file: a fork at our own commit, and a remote that names no repo.
+- [x] Ship reads and writes only the pull request from the repo this branch is pushed to, and says it can't tell when that isn't known. *Verify:* same file: a fork at our own commit, and a remote that names no repo.
 - [x] A profile's own text is sent as written. It stays a draft while anything is open, and the hand-off names what is open. *Verify:* same file.
 - [x] `--base` sets the branch a pull request goes onto, on an open one too. That and the spike label are read back. *Verify:* same file.
 - [x] A draft becomes ready only after the checks on this commit are read, and a title or text that is refused makes a ready pull request a draft. *Verify:* same file.
@@ -92,13 +92,13 @@ Goal. `/flow:ship` says what has to be true and one script does the shell, so an
 - [x] An answer counts only when it was given here, or is in the text of a pull request the signed-in person opened. One the branch brought in a file doesn't count, and ship says so. *Verify:* same file, both sides: the brought answer refused, the real one accepted.
 - [x] The test plan shows what the behavior check found, also after a commit that only adds docs. After a code change it says no check ran. *Verify:* same file.
 - [x] `pr`, `ci` and `handoff` refuse a commit that isn't pushed, and `handoff` refuses while GitHub shows another commit or another draft state. *Verify:* same file.
-- [ ] Whatever stops ship from writing the pull request makes a ready one a draft, a spike's too, and one it has just opened. When ship can't tell whose pull request is ours it touches none, and says that an open one may be out of date. *Verify:* same file, `just_opened`, `spike` and `whose_it_is`.
+- [x] Whatever stops ship from writing the pull request makes a ready one a draft, a spike's too, and one it has just opened. When ship can't tell whose pull request is ours it touches none, and says that an open one may be out of date. *Verify:* same file, `just_opened`, `spike` and `whose_it_is`.
 - [x] `ciWaitSeconds` limits the wait: 0 looks without waiting, and a value that isn't a whole number warns and waits up to 600. *Verify:* same file.
 - [x] Ship refuses a `pr.json` the branch brought, and says how to take it out. *Verify:* same file, `pr` with the file committed: exit 1, nothing sent.
 - [x] A spike passes the same doc gate as a feature: a history entry, and a release note or a reason for none. *Verify:* `run_two_pr_evals.py`, a spike with and without the reason.
 - [x] A spike isn't asked for the record's rows or a walkthrough, and the review's open items still stop it. One that changes a screen includes a picture. If none can be taken, the pull request says so in its opening lines, and that alone doesn't make it a draft. *Verify:* `run_ship_evals.py`, a visible spike.
 - [x] Text a tool adds below ours is accepted. A change inside ours, or an addition that says it is safe to merge or carries a not-ready list, a test plan, a decision or answers, is refused. *Verify:* `run_ship_evals.py`, `added_below`.
-- [ ] The new ship itself opens a draft on GitHub, and the title, the text, the draft state and the label read back as sent. *Verify:* one throwaway pull request from a scratch branch, closed afterwards. Its number and what was seen are in the history entry.
+- [x] The new ship itself opens a draft on GitHub, and the title, the text, the draft state and the label read back as sent. *Verify:* one throwaway pull request from a scratch branch, closed afterwards. Its number and what was seen are in the history entry.
 
 ### Assumptions
 
@@ -157,6 +157,10 @@ Goal. `/flow:ship` says what has to be true and one script does the shell, so an
 - 2026-12-26, the read of 593be83: security is clean, and `gh pr checkout` no longer leads to a contributor's pull request. Correctness and coverage found only small things, but the first of correctness's is the same harm in a rare setup, and plan match asked about two more exceptions to "whatever stops ship". By the answer above, anything found means the pull request stays a draft and the code stays as it is. The second of those boxes is unticked again: its exception, as approved in revision 6, was too narrow.
 - 2026-12-26, Ben: "1. Yes", to the question in the orchestrator's hands: may one last small change go in, and be read once more? Its four parts: `pushRemote` counts only when it names a remote with an address of its own; a failure right after a new pull request opens makes it a draft; ship warns when it can't tell whose pull request is ours; the eval for an address in `remote.pushDefault` comes back.
 - 2026-12-26, the orchestrator, on how: "One read on that change, by security and correctness. Add coverage and plan match only if the change makes them stale. If any reader finds another fork or remote case, don't patch it. Switch to the simpler rule: when ship can't tell for certain that the PR is ours, it stops and says why. Then one more read of that." And a real run with the new ship: "open one throwaway draft PR in by-dev-tools/flow from a scratch branch", check it, close it and delete the branch. "Not in this PR: fork maintainer-edit and the spike dependency question. Those go in a follow-up."
+- 2026-12-26, the orchestrator, on a remote that has only a push address, where ship stops: "No, it doesn't count. Ship stops and changes nothing, which is the rule. Fix the wording in the message if it's a one-line change with no logic touched". The wording is fixed. So ship keeps its rule, and the simpler one wasn't needed.
+- 2026-12-26, the real run: the ship of this branch opened #212, a draft, from a scratch branch. The title, with `$`, `&`, quotes and backticks in it, and the text came back exactly as sent, and so did the draft state. Run again as a spike, the title, the text and the `spike` label did too, and it stayed a draft. Before the push, ship refused. #212 is closed and its branch deleted. It ran on this branch after the rebase, wording fix included.
+- 2026-12-26, known when the "Whatever stops ship" box was ticked: if GitHub opens a pull request, answers with an error and doesn't list it yet, all at once, ship can't know that it is there. It stays ready until ship runs again. Its text says that the checks are still running. Two readers saw it and neither held the change for it; it is a follow-up.
+- 2026-12-26: rebased onto main after #210. Commits named above from before that are no longer on the branch.
 
 ## Open questions
 

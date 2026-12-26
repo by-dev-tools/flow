@@ -165,8 +165,13 @@ The new files are `run_ship_evals.py` (whole runs of `ship.py`) and `ship_with.p
 | The fixture `resolution-confidence-routing/expected/ship-routing.md` | `[render]` in `run_manifest_triage_evals.py` holds the words it pinned |
 | `test_preflight_retry.py`: ship-spike's copy of the retry rules | The same file, for the one skill |
 
+**Tried on GitHub.** This branch's ship opened #212 as a draft from a scratch branch. The title, the text and the draft state came back exactly as sent, and in a second run as a spike the label did too. #212 is closed and its branch is deleted.
+
 ### Follow-ups
 
+- **A pull request GitHub opened stays ready when GitHub answers with an error and doesn't list it yet, both at once.** Ship can't know it is there until it runs again. Its text says the checks are still running. Surfaces when: plugins/flow/skills/ship/lib/ship.py
+- **A remote with only a push address (`pushurl`, no `url`) stops ship.** It is safe, and stricter than it has to be. Surfaces when: plugins/flow/skills/ship/lib/ship.py
+- **No eval fails when `create` loses the pull request's ID,** which the project-board route needs to make a draft. Run the `just_opened` cases with `cards=True` too. Surfaces when: plugins/flow/evals/run_ship_evals.py
 - **A pull request from a fork no longer lets maintainers push to it.** Whether it should again is Ben's to decide. Recommended: yes. Send `maintainer_can_modify` for a fork, after testing one an organization owns. Surfaces when: plugins/flow/skills/ship/lib/ship.py
 - **A branch pushed to a fork without `-u` gets "no open pull request", not "can't tell".** Name the repos the open ones come from. Surfaces when: plugins/flow/skills/ship/lib/ship.py
 - **With `GH_REPO` set, ship looks in one repo and opens in another.** `gh repo view` ignores it and `gh pr list` doesn't. Surfaces when: plugins/flow/skills/ship/lib/ship.py
