@@ -1,6 +1,6 @@
 ## 2026-12-26 — Say each feedback rule once
 
-**Branch:** conductor/fbc-warm · **PR:** [pending]
+**Branch:** conductor/fbc-warm · **PR:** #210
 **Changelog:** none — dev-tracking docs and this repo's own rules; nothing a flow user installs changes
 
 **What.** 139 feedback entries became 35 (3,772 lines to 908, README aside). Entries stating one rule were merged into a holder that lists the ids it holds; six were retired because code or a later decision covers them (`dev-docs/feedback/README.md` names what). Four of the ten saved lessons were folded into `.claude/rules/`; `.flow-lessons/` and `dev-docs/contributions-rescue/` are gone.

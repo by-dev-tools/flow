@@ -2,7 +2,7 @@
 
 Branch: conductor/fbc-warm
 Deliverable: a PR
-Next: waiting for Ben: merge the pull request, which approves the deletions
+Next: waiting for Ben: merge https://github.com/by-dev-tools/flow/pull/210, which approves the deletions
 
 ## Approvals
 
@@ -44,8 +44,8 @@ Goal. Flow's own feedback entries and saved lessons say each rule once. Ben's ru
 | review | accessibility | not needed | ae607cc | no file with an accessibility surface changed |
 | review | design | not needed | ae607cc | no UI/asset files in the diff: not visually significant |
 | verify | behavior | not needed | ae607cc | platform is library, so there is nothing to run |
-| review | coverage | pass | ae607cc | a fresh reader, 2 of 2 files: nothing found |
-| review | plan match | pass | ae607cc | a fresh reader, 2 of 2 files: 1 smaller findings |
+| review | coverage | pass | 623a8c5 | a fresh reader: nothing found |
+| review | plan match | pass | 623a8c5 | a fresh reader: nothing found |
 
 ## Decisions
 
