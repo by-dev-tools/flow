@@ -60,7 +60,7 @@ class World:
             (seed / f.name).write_bytes(f.read_bytes())
         (seed / "note.md").write_text("one\n")
         self.git(seed, "add", ".")
-        self.git(seed, "commit", "-qm", "flow")
+        self.git(seed, "-c", "user.email=sam@old.example", "commit", "-qm", "flow")
         self.remote = self.tmp / "flow.git"
         self.git(self.tmp, "clone", "-q", "--bare", str(seed), str(self.remote))
 
@@ -122,6 +122,7 @@ def test_the_brief(w):
         ("split-over-two-lines", "at Acme\nPay", "AcmePay"), ("a-colleague", "Priya Raman said so", "Priya Raman"),
         ("a-home-path", "see /Users/sam/x.md", "home path"), ("a-link", "see https://example.com/x", "link"),
         ("an-address", "ask jo@example.com", "email address"), ("a-token", "uses --space-inset-md", "design token"),
+        ("roots-home", "see /root/x.md", "home path"), ("a-cloud-workspace", "see /workspace/x.md", "home path"), ("a-windows-path", "see C:\\work\\x", "home path"),
     ):
         rc, out = w.brief(text=clean + text + "\n")
         check(f"brief-refuses/{name}", rc == 1 and sees in out and "REFUSED" in out, (rc, out))
@@ -129,6 +130,10 @@ def test_the_brief(w):
     check("a-name-git-cannot-know/other-order-is-not-it", rc == 0, out)
     rc, out = w.brief("--name", "Project Falcon", text="ProjectFalcon stopped.\n")
     check("a-name-git-cannot-know", rc == 1 and "Project Falcon" in out, out)
+    rc, out = w.brief("--name", "Sam Doe", text="Sam Doe said so.\n")
+    check("nothing-cancels-a-given-name", rc == 1 and "Sam Doe" in out, out)
+    rc, out = w.brief("--name", "***", text="fine\n")
+    check("fails-closed/a-name-with-no-letter", rc == 2 and "no letter or digit" in out, (rc, out))
     rc, out = w.brief("--allow", "ledger-web", text="In ledger-web it stops, at AcmePay.\n")
     check("allow-lets-one-word-through", rc == 1 and "ledger-web" not in out and "AcmePay" in out, out)
     rc, out = w.brief(text=clean + "at AcmePay\n")
@@ -153,12 +158,22 @@ def test_the_brief(w):
     w.git(short, "config", "user.email", "sam@pagolab.it")
     rc, out = w.brief(cwd=short, text="It should flag it once.\n")
     check("a-country-ending-is-no-name", rc == 0 and "pagolab" in out and "acmepay" in out, (rc, out))
+    # A rewrite can also hide the owner. Both addresses count.
+    for key in ("url", "pushurl"):
+        at = w.repo(w.tmp / f"rewritten-{key}", "https://mirror.example/a1/core.git")
+        w.git(at, "config", f"remote.origin.{key}", "https://git.acmepay.com/billing/core.git")
+        w.git(at, "config", "url.https://mirror.example/a1/.insteadOf", "https://git.acmepay.com/billing/")
+        rc, out = w.brief(cwd=at, text="Seen at AcmePay.\n")
+        check(f"brief-refuses/an-owner-a-rewrite-hides/{key}", "acmepay" not in w.git(at, "remote", "-v") and rc == 1 and "acmepay" in out, (rc, out))
     # A repo can be called something that also names a host or a folder.
     for name in ("live", "source", "app"):
         rc, out = w.brief(cwd=w.repo(w.tmp / name, f"git@github.com:acmepay/{name}.git"), text=f"In {name}, billing stops.\n")
         check(f"brief-refuses/a-repo-called-{name}", rc == 1 and f"`{name}`" in out, (rc, out))
     for url, want in (("ssh://git@git.acmepay.com:2222/pay/core.git", {"acmepay", "pay", "core"}),
-                      ("https://dev.azure.com/acmepay/pay/_git/core", {"acmepay", "pay", "core"}), ("git@github.com-work:acmepay/2048.git", {"acmepay", "2048"})):
+                      ("https://dev.azure.com/acmepay/pay/_git/core", {"acmepay", "pay", "core"}), ("git@github.com-work:acmepay/2048.git", {"acmepay", "2048"}),
+                      ("git@eu.git.acmepay.com:pay/core.git", {"acmepay", "pay", "core"}), ("https://de.acmepay.info/pay/core", {"acmepay", "pay", "core"}),
+                      ("git@git.hp.com:pay/core.git", {"hp", "pay", "core"}), ("git@github.com-falcon:pay/core.git", {"falcon", "pay", "core"}),
+                      ("gh:pay/core.git", {"pay", "core"})):
         at = w.repo(w.tmp / re.sub(r"\W", "", url), url)
         rc, out = w.brief(cwd=at)
         names = set(re.findall(r"[\w. -]+", out.partition("checked for:")[2].replace(", ", "\n")))
@@ -195,6 +210,8 @@ def test_the_pushes(w):
     attempt("an address", "email address", lambda: commit(w, clone, {"note.md": "one\njo@example.com\n"}))
     attempt("a design token", "design token", lambda: commit(w, clone, {"note.md": "one\n--space-inset-md\n"}))
     attempt("an author's address nobody has seen", "email address", lambda: commit(w, clone, ok, email="sam@elsewhere.example"))
+    attempt("an author's address without a dot", "email address", lambda: commit(w, clone, ok, email="sam@build-box"))
+    attempt("a company's account", "AcmePay", lambda: commit(w, clone, ok, email="7+sam_acmepay@users.noreply.github.com"))
     attempt("after a carriage return", "AcmePay", lambda: commit(w, clone, {"note.md": b"one\ntwo\racmepay\n"}))
     w.git(clone, "config", "log.diffMerges", "off")
 
@@ -206,6 +223,20 @@ def test_the_pushes(w):
         w.git(clone, "merge", "-q", "--no-commit", "--no-ff", "side")
         commit(w, clone, {"side.md": "x\nacmepay\n"})
     attempt("inside a merge", "AcmePay", merge)
+
+    def submodule():
+        w.git(clone, "update-index", "--add", "--cacheinfo", "160000," + w.git(clone, "rev-parse", "HEAD").strip() + ",vendor/acmepay")
+        w.git(clone, "commit", "-qm", "x")
+    for key, value in (("diff.submodule", "log"), ("diff.ignoreSubmodules", "all")):
+        w.git(clone, "config", key, value)
+        attempt(f"a submodule's path, with {key}", "AcmePay", submodule)
+        w.git(clone, "config", "--unset", key)
+
+    def root():
+        w.git(clone, "checkout", "-q", "--orphan", "no-history")
+        commit(w, clone, {"note.md": "acmepay\n"})
+    w.git(clone, "config", "log.showRoot", "false")
+    attempt("a first commit", "AcmePay", root)
     attempt("a file nobody can read", "nobody can read", lambda: commit(w, clone, {"shot.png": b"\x89PNG\0\1\2AcmePay"}))
     attempt("named, then taken out again", "AcmePay", lambda: (commit(w, clone, {"note.md": "AcmePay\n"}), commit(w, clone, ok)))
     w.git(clone, "tag", "v1", "origin/main")
@@ -216,6 +247,7 @@ def test_the_pushes(w):
     w.git(clone, "checkout", "-q", "-b", "coverage-renames", "origin/main")
     known = "https://github.com/by-dev-tools/flow/blob/main/README.md"
     commit(w, clone, {"note.md": f"one\ntwo, see {known}\n"}, email="7+samdoe@users.noreply.github.com")
+    commit(w, clone, {"other.md": "x\n"}, email="sam@old.example")       # in flow's history already
     rc, out = w.run(clone, "git", "push", "-u", "origin", "coverage-renames")
     check("a-clean-push-goes-through", rc == 0 and "refs/heads/coverage-renames" in w.heads(), out)
     check("with-the-same-author-in-both", "Sam Doe" in w.git(w.work, "log", "--format=%an") and "Sam Doe" in w.git(clone, "log", "-1", "--format=%an"))
@@ -224,6 +256,24 @@ def test_the_pushes(w):
     rc, out = w.run(clone, "git", "push")
     check("the-second-push-is-read-too", rc != 0 and "AcmePay" in out and w.heads() == before, out)
     w.git(clone, "reset", "-q", "--soft", "HEAD~1")
+
+    # A person's project can sit under their own account. Only that account's exact name gets through, and only as the author.
+    own = w.repo(w.tmp / "own-account", "git@github.com:sdoe42/ledger.git")
+    rc, out = w.brief("--name", "Br\u00e4uwerk", cwd=own)
+    mine = w.tmp / f"clone{w.tries}"
+    w.git(mine, "config", "user.email", "7+sdoe42@users.noreply.github.com")
+    commit(w, mine, {"note.md": "one\nfour\n"})
+    rc, out = w.run(mine, "git", "push", "origin", "HEAD:refs/heads/renames-once")
+    check("a-clean-push-goes-through/from-their-own-account", rc == 0 and "renames-once" in w.heads(), out)
+    before = w.heads()
+    commit(w, mine, {"note.md": "one\nsdoe42\n"})
+    rc, out = w.run(mine, "git", "push", "origin", "HEAD:refs/heads/renames-once")
+    check("push-refuses/that-account-in-a-file", rc != 0 and "a file or its name: the name `sdoe42`" in out and w.heads() == before, out)
+    w.git(mine, "reset", "-q", "--hard", "HEAD~1")
+    w.git(mine, "config", "i18n.logOutputEncoding", "ISO-8859-1")
+    commit(w, mine, {"note.md": "one\nfive\n"}, message="As Br\u00e4uwerk does")
+    rc, out = w.run(mine, "git", "push", "origin", "HEAD:refs/heads/renames-once")
+    check("push-refuses/a-message-in-another-encoding", rc != 0 and "a commit message" in out and w.heads() == before, out)
 
     # Whatever it can't check, it refuses.
     kept = clone / ".git/flow-guard"
@@ -265,12 +315,14 @@ def test_fails_closed(w):
 
 
 def test_flow_itself(w):
-    for n, url in enumerate(("git@github.com:by-dev-tools/flow.git", "https://github.com/By-Dev-Tools/flow")):
+    for n, url in enumerate(("git@github.com:by-dev-tools/flow.git", "https://github.com/By-Dev-Tools/flow", "git@github.com-personal:by-dev-tools/flow.git",
+                             "ssh://git@ssh.github.com:443/by-dev-tools/flow.git", "https://www.github.com/by-dev-tools/flow")):
         own = w.repo(w.tmp / f"own{n}", url)
         rc, out = w.brief(cwd=own)
         check(f"flow-itself-has-nothing-to-hide/{n}", rc == 0 and "nothing to keep out" in out, (rc, out))
     for name, url in (("a-private-fork", "git@github.com:AcmePay/flow.git"), ("a-project-with-flow-beside-it", "git@github.com:AcmePay/ledger.git"),
-                      ("the-same-name-on-another-host", "git@git.acmepay.com:by-dev-tools/flow.git")):
+                      ("the-same-name-on-another-host", "git@git.acmepay.com:by-dev-tools/flow.git"),
+                      ("a-host-that-starts-like-github", "git@github.com-acmepay.com:by-dev-tools/flow.git")):
         at = w.repo(w.tmp / name, url)
         w.git(at, "remote", "add", "upstream", "https://github.com/by-dev-tools/flow.git")
         rc, out = w.brief(cwd=at, text="at AcmePay\n")
@@ -304,6 +356,11 @@ def test_the_pull_request(tmp):
         s.detail.write_text(text, encoding="utf-8")
         rc, out = s.say("body", **change)
         check(f"pull-request-refuses/{name}", rc != 0 and sees in out and not written(), (rc, out, written()))
+    git("config", "core.hooksPath", ".husky")
+    s.detail.write_text(named, encoding="utf-8")
+    rc, out = s.say("body", title=title)
+    check("pull-request-refuses/when-the-hooks-setting-moved", rc != 0 and "LedgerWeb" in out and not written(), (rc, out))
+    git("config", "core.hooksPath", kept)
     s.detail.write_text(clean, encoding="utf-8")
     (kept / "names.json").write_text("{")
     rc, out = s.say("body", title=title)

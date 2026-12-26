@@ -8,10 +8,13 @@ Waiting: Ben, on the ten saved lessons (under Open questions). It doesn't hold u
 ## Approvals
 
 - plan revision 1: "1. Yes", Ben, 2026-12-26, passed on by the orchestrator. Item 1 was starting Phase 6.
+- plan revision 2: approved by the orchestrator, 2026-12-26, not by Ben. It adds six "Done means" lines the review's coverage reader asked for. The fourth was
+  approved because it matches the inventory's verdict for `lib/arg_placeholders.py` ("a check on flow's own skill files; move to evals/"), which is part of the
+  program Ben approved. The PR says plainly what consumer projects lose, so Ben sees it at merge.
 
 Ben handed plan approval to a machine check on 2026-12-22 ("Yes on all", decision 2: each phase's plan is approved by `/flow:critique-plan` and `/flow:audit-plan`; it returns to him only on a LOW call). Those checks have rows below. The decision also names `/flow:gate`. It sends anything under `sensitivePaths` to a person, as it should, and Ben's yes above is that person's answer. The spec is `dev-docs/handoffs/2026-12-22-model-era-workflow-refresh.md`, "Decisions after Phase 0" item 2 and Phase 6, narrowed by the orchestrator's brief of 2026-12-26. The deletions are the `6` rows of `dev-docs/research/2026-12-flow-inventory.md`.
 
-## Plan (revision 1)
+## Plan (revision 2)
 
 **Mode:** feature · **Surface:** non-visual
 
@@ -45,10 +48,15 @@ Goal. Flow still learns from the projects that use it, with one question at `/fl
 - [x] The check works from flow's own repo too: there is nothing to keep out, and it says so. *Verify:* same file.
 - [x] No harvest left. *Verify:* `git grep` for each deleted name finds only history, release notes, feedback, archives, and the two eval checks that forbid them; paired with a known hit.
 - [x] `tools/memory/`, `skills/exploration/` and `lib/arg_placeholders.py` are gone, and the four skills that name an argument file still get the same path. *Verify:* `run_arg_safety_evals.py`, and the same `git grep` with `tools/memory` and `memoryHardCap`.
-- [x] A bare `/flow:retro` still starts where the last one stopped. *Verify:* `run_merge_status_evals.py` runs the shipped block with an old file in place.
+- [x] A bare `/flow:retro` starts where the last one stopped when the old file was in the default place. Otherwise it looks back 7 days. No reviewer promises that pushback is logged. *Verify:* `run_merge_status_evals.py` runs the shipped block with an old file in place; `run_retro_question_evals.py` for the promise.
 - [x] A follow-up marked `Surfaces when:` can still be found. *Verify:* `run_two_pr_evals.py` and `run_profile_evals.py` run the documented search.
 - [x] The consolidation rule is in the documentation skill and the retro, and the feedback entry quotes Ben exactly. *Verify:* `run_retro_question_evals.py` for the first two; read against the brief for the quote.
 - [x] A contribute-labelled PR no longer skips the drift check. *Verify:* `check-flow-drift.py --selftest`.
+- [x] A home path, link, email address or design token is refused in the brief even when no project is named, and in a push or the PR unless flow already shows it. *Verify:* `run_retro_question_evals.py`.
+- [x] `--allow` lets through only the word given, and the retro uses it only on the person's yes. *Verify:* same file.
+- [x] The agent that builds the PR gets only the brief and the clone, and the person sees the brief with the link. *Verify:* same file, on the skill text.
+- [x] `/flow:doctor` no longer checks a project's own skills for arguments put into shell commands. Flow still checks its own. *Verify:* `run_arg_safety_evals.py`, and the release note says it.
+- [x] A deferred item that names a touched file is raised with the person, not built unasked. *Verify:* `run_retro_question_evals.py`.
 - [x] The PR reports the net line change for plugin and evals, and the program total against 24,000. *Verify:* `git diff --numstat` against `origin/main`.
 
 ### Assumptions
@@ -82,23 +90,18 @@ Goal. Flow still learns from the projects that use it, with one question at `/fl
 - One command checks the brief and makes the clone, not two (`scan`, then `guard`) as planned. With two, a name given to one could be missing from the other. `/simplify` found it.
 - "No harvest left" is read with three exceptions the eval names: the roadmap (a backlog; `Closes` lines end its items), `tools/rule-activation/` (recorded runs and
   the prompts that made them), and the point-in-time research note of 2026-08-22.
-- The check gained rules the plan didn't list, all in the refusing direction: every remote must be flow's before a project counts as flow, and a commit
-  author's address must be one flow already shows or a noreply one.
+- The check gained rules the plan didn't list: every remote must be flow's before a project counts as flow, and a commit author's address must be one flow
+  already shows or a noreply one.
+- An author's GitHub noreply address is still searched for names, and only a name equal to the whole account passes. The review suggested leaving those addresses
+  out, but a company-managed account (`sam_acmepay`) has the company in it. A first-time contributor whose surname is also their email domain has to
+  ask for `--allow`; that is rare, and it errs the safe way.
+- A two-letter part of a host counts as a name only when it is the main one (`hp.com`, not `eu.acmepay.com`). The review suggested dropping all of them, which would
+  have let a company with a two-letter name through.
 - Doctor's Check 1.5 went with `arg_placeholders.py`. It also read a project's own skills. The PR names it.
 - The `.flow-lessons` exception in `record.py` went too: nothing writes there now.
 - Five roadmap items close because what they describe is gone. They are named in the history entry.
 
 ## Open questions
-
-**Add six "Done means" lines the coverage reader asked for?** Recommendation: yes, high confidence. All six describe what is built, and none adds scope. The first
-three, the fifth and the sixth have checks in `run_retro_question_evals.py`; the fourth has `run_arg_safety_evals.py` and the release note.
-
-1. A home path, link, email address or design token is refused in the brief even when no project is named, and in a push or the PR unless flow already shows it.
-2. `--allow` lets through only the word given, and the retro uses it only on the person's yes.
-3. The agent that builds the PR gets only the brief and the clone, and the person sees the brief with the link.
-4. `/flow:doctor` no longer checks a project's own skills for arguments put into shell commands. Flow still checks its own.
-5. A deferred item that names a touched file is raised with the person, not built unasked.
-6. No reviewer promises that pushback is logged. And a bare retro picks up where the last one stopped only when the old file was in the default place; otherwise it looks back 7 days.
 
 **What happens to the ten lessons harvest had saved?** They are in `.flow-lessons/`, and the first three are also in `dev-docs/contributions-rescue/`.
 Nothing reads them now. Recommendation: fold four into rules that exist, drop six, then delete both folders in a small docs PR. High confidence on

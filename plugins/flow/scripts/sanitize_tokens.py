@@ -12,8 +12,8 @@ git name and flow's own name are left out, because flow's history already shows 
 product, a customer. Nothing cancels one of those. `--allow` lets one ordinary word through, and only the person may decide that.
 
 It also looks for shapes: home paths, links, email addresses, design tokens. The brief may hold none. Commits and the pull
-request may hold one that flow's main already has, or a link into flow's own repo. A commit's author may have an address that
-flow's history already shows, or a GitHub noreply one.
+request may hold one that flow's main already has, or a link into flow's own repo. A commit's author may have a name or address
+that flow's history already shows. A new one is searched for names too, and a new address has to be a GitHub noreply one.
 
 It reads names and shapes, not meaning. This file holds no project's name.
 
@@ -38,8 +38,8 @@ SHAPES = [
     ("design token", re.compile(r"--[a-z][a-z0-9]*-[a-z0-9\-]+")),
 ]
 # Parts of a host or an email domain that name nobody. Never used on an owner, a repo or a folder: one can be called `live`.
-GENERIC = set("""git gitlab github bitbucket codeberg azure visualstudio ssh www code source scm dev corp internal local localhost
-    com net org edu gov io co ai app gmail googlemail icloud me mac outlook hotmail live yahoo proton protonmail pm
+GENERIC = set("""git gh gitlab github bitbucket codeberg azure visualstudio ssh www code source scm dev corp internal local localhost
+    com net org edu gov io co ai app info biz xyz tech gmail googlemail icloud me mac outlook hotmail live yahoo proton protonmail pm
     fastmail hey users noreply work personal""".split())
 GUARD = "flow-guard"
 
@@ -75,15 +75,16 @@ def remote_parts(url):
     m = re.match(r"(?:[a-z][a-z0-9+.-]*://)?(?:[^@/]*@)?([^:/]*)[:/](.*)$", url.strip(), re.I)
     host, path = m.groups() if m else ("", url.strip())
     parts = [re.sub(r"\.git$", "", p) for p in re.sub(r"^\d+/", "", path).split("/") if p and p not in ("v3", "_git")]
-    return host.lower().replace("com-", "com."), parts if host else parts[-1:]     # an ssh alias: github.com-acme
+    return host.lower(), parts if host else parts[-1:]
 
 
 def host_names(host):
-    """The parts of a host that can name someone. A two-letter ending is a country."""
-    parts = host.split(".")
+    """The parts of a host that can name someone. Two letters are a country or a region, unless they are its main name: `hp.com`."""
+    parts = host.replace("com-", "com.").split(".")       # an ssh alias: github.com-acme
     if len(parts) > 1 and len(parts[-1]) == 2:
         parts.pop()
-    return [p for p in parts if p.lower() not in GENERIC and not p.isdigit()]
+    parts = [p for p in parts if p and p not in GENERIC and not p.isdigit()]
+    return [p for p in parts if len(p) > 2 or p == parts[-1]]
 
 
 def flow_url():
@@ -100,8 +101,12 @@ def project_names(repo, flow, extra=(), allow=()):
     # `remote -v` prints where a shortened address really goes: "origin<tab>address (fetch)", then "(push)".
     remotes = [remote_parts(ln.partition("\t")[2].rpartition(" (")[0]) for ln in git(repo, "remote", "-v").splitlines()]
     # Every remote, on flow's own host: a private repo or fork can have flow as a second remote.
-    if remotes and all((host, "/".join(path).lower()) == ("github.com", flow.lower()) for host, path in remotes):
+    github = re.compile(r"(?:ssh\.|www\.)?github\.com(?:-[^.]*)?")
+    if remotes and all(github.fullmatch(host) and "/".join(path).lower() == flow.lower() for host, path in remotes):
         return None
+    # The person's git settings can rewrite an address, and the one they wrote can be the one with the name in it.
+    written = git(repo, "config", "-z", "--get-regexp", r"^remote\..*\.(url|pushurl)$", ok=(0, 1)).split("\0")
+    remotes += [remote_parts(entry.partition("\n")[2]) for entry in written if entry]
     common = Path(git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir").strip())
     found = [common.parent.name if common.name == ".git" else re.sub(r"\.git$", "", common.name)]
     email = git(repo, "config", "user.email", ok=(0, 1)).strip()
@@ -144,8 +149,19 @@ class Guard:
         ours = tuple(f"https://{h}/{self.flow}/".lower() for h in ("github.com", "raw.githubusercontent.com"))
         return (s + "/").lower().startswith(ours) or bool(git(".", "grep", "-lF", "-e", s, self.base, ok=(0, 1)))
 
-    def known_author(self, s):
-        return s.lower().endswith("@users.noreply.github.com") or s in git(".", "log", self.base, "--format=%ae%n%ce").splitlines()
+    def authors(self, commits, show):
+        """Names and addresses, read one by one. What flow's history already shows is no news."""
+        people = ["-s", "--format=%an%n%ae%n%cn%n%ce"]
+        seen = set(git(".", *show, *people, self.base).split("\n"))
+        lines = git(".", *show, *people, "--no-walk", "--stdin", stdin=commits).split("\n")
+        hits = [h for name in lines[0::2] if name not in seen for h in look(name, self.names)]
+        for address in set(lines[1::2]) - seen:
+            account = re.fullmatch(r"(?:\d+\+)?([^@+]+)@users\.noreply\.github\.com", address, re.I)
+            if not account:
+                hits.append(f"email address `{address}`")
+            # The pull request shows the person's account anyway, and their project can sit under it. A longer one can hold a company.
+            hits += [f"the name `{n}`" for n in self.names if pattern(n).search(address) and not (account and squash(n) == squash(account[1]))]
+        return hits
 
     def push(self, refs):
         hits = []
@@ -158,15 +174,15 @@ class Guard:
             if not commits:
                 continue
             # Said out loud, because the person's own git settings can switch each of these off.
-            show = ["-c", "core.quotePath=false", "-c", "log.showRoot=true", "-c", "i18n.logOutputEncoding=UTF-8", "log", "--no-walk", "--stdin",
+            show = ["-c", "core.quotePath=false", "-c", "log.showRoot=true", "-c", "i18n.logOutputEncoding=UTF-8", "log",
                     "--no-color", "--no-show-signature"]
-            who = git(".", *show, "-s", "--format=%an <%ae>%n%cn <%ce>", stdin=commits)
-            hits += [f"a commit's author or committer: {h}" for h in look(who, self.names, self.known_author)]
+            hits += [f"a commit's author or committer: {h}" for h in self.authors(commits, show)]
+            show += ["--no-walk", "--stdin"]
             said = git(".", *show, "-s", "--format=%B", stdin=commits)
             hits += [f"a commit message: {h}" for h in look(said, self.names, self.known)]
             added = []
-            for ln in git(".", *show, "-p", "--diff-merges=separate", "--ignore-submodules=none", "-U0", "--no-renames", "--no-ext-diff", "--no-textconv", "--format=",
-                          stdin=commits).split("\n"):
+            for ln in git(".", *show, "-p", "--diff-merges=separate", "--ignore-submodules=none", "--submodule=short", "-U0", "--no-renames",
+                          "--no-ext-diff", "--no-textconv", "--format=", stdin=commits).split("\n"):
                 if ln.startswith("Binary files ") and not ln.endswith(" and /dev/null differ"):
                     hits.append(f"a file nobody can read here: {ln}")
                 elif ln.startswith(("+", "diff --git ")):

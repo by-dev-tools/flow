@@ -23,7 +23,8 @@ They close because what they describe is gone, not because it was fixed.
 - **Kept:** it refuses when it finds a name, a path, a link, an address or a design token, and it never says "clean" when it couldn't look.
 - **Stronger:** it works out the names itself, from the project's remotes, folder, log and work email. Before, it read a list that harvest filled in, and
   an unreadable list was a warning that let the text pass. Now that stops everything, and so does having no name to look for.
-- **New:** a commit's author needs an address flow's history already shows, or a GitHub noreply one.
+- **New:** a commit's author needs an address flow's history already shows, or a GitHub noreply one. A person whose project sits under their own account can
+  use that account's address.
 - **New:** the clone gets a pre-push hook that reads branch names, authors, messages, file names and added lines in every new commit, so a name
   added and then removed is still caught. `pr-body.py` runs the same check on the title and text.
 - **Looser in one place:** a link, path, flag or address in a commit or the PR's text passes when flow's main already holds it. Flow's own files are full of
@@ -63,6 +64,8 @@ They close because what they describe is gone, not because it was fixed.
 - **The review found four more**, each a rule that dropped a name without saying so: flow as a second remote made a private repo count as flow itself, any
   word of the person's git name cancelled a real name, text after a lone carriage return went unread, and people older than 5,000 commits were
   skipped. A list of names to keep out has to say what it leaves out.
+- **A fix opened the next leak.** Reading `git remote -v` found the owner behind a shortened address, and lost the owner a rewrite hides. The next review round caught
+  it. The list now takes both addresses: for a list of things to keep out, a second source is added, not swapped in.
 - **Breaking the check on purpose found a missing case.** Fifteen of sixteen breaks were caught. A new empty file, whose name appears nowhere but
   the diff's header, was not tested.
 

@@ -457,7 +457,8 @@ nothing in that PR may show where the lesson came from.
      the one that counts.
    - Branch, make the change as the clone's `CLAUDE.md` asks, and record the person's yes as the
      plan's approval. No right to push? `gh repo fork --remote` first.
-   - Open the PR with `/flow:ship`, with the same `title` in its input file as on the PR. Never merge it.
+   - Open the PR with `/flow:ship`, and give `gh` the `title` that was checked: `--title "$(jq -r .title <input file>)"`.
+     Never merge it.
    - Every push is checked, and so are the PR's title and text. When a check refuses, say it
      another way; for a commit's author, set the clone's `user.email` to a GitHub noreply address.
      Never pass `--no-verify`, and never turn the hook off.
