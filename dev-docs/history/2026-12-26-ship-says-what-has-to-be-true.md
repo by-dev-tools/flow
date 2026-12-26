@@ -41,6 +41,8 @@ The program's target is 24,000 for the plugin, so 1,716 lines are still to go. T
   branch itself brought don't count either, nor those in a pull request somebody else opened. "Whatever stops" holds for a spike and for a write GitHub refused. "Ship it without the check" covers the code
   it was said about, so a later redesign asks again; the old text matched forever. A result read for one pull request, or onto one base branch, doesn't count for another, and the hand-off is
   refused while GitHub shows something else. `--base` moves a pull request that is already open, and the read-back covers it and the spike label.
+- **Known gap, open when this was written:** `gh pr checkout` of a contributor's pull request writes their address into `branch.<name>.pushRemote`, and ship takes that as the
+  person's word. So after taking over such a branch, ship can rewrite their pull request and call it ready to merge. The ship before this change trusted the same setting. The fix is the first follow-up below.
 - **Nothing unread counts as an answer about whose it is.** When GitHub can't say who opened a pull request, or whether a renamed repo is ours, ship stops with "can't tell".
   Taken as a no, the first would have erased the person's answers and the second would have opened a second pull request.
 - **Text a tool adds below ours is fine.** Ours has to come first and unchanged, and nothing below it may say it is safe to merge, or carry a list, a test plan or answers of its own.
@@ -126,9 +128,10 @@ The program's target is 24,000 for the plugin, so 1,716 lines are still to go. T
 - **Breaking ship on purpose found two missing cases** in 73: a link planted where `.gitignore` goes, and a leaked key that a pull request's own text says was accepted.
 - **A stand-in that is kinder than the real thing hides bugs.** Ours called drafts clean, took any label and any `--head`, and every test passed. The review found many ways ship
   could stick or say the wrong thing, most of them at that seam. The stand-in now refuses what GitHub refuses.
-- **Each fix for "whose pull request is this?" opened another hole, until ship stopped guessing.** It once let the remote with the most of the branch win, then the one the branch follows, and a
+- **Each fix for "whose pull request is this?" left another hole.** It once let the remote with the most of the branch win, then the one the branch follows, and a
   stranger's fork can be both. Now it is `origin`, or what git's push settings name; the remote itself is asked whether it has the commit; and a new pull request names where it comes from.
-  After the second patch in the same place, look for what makes the guess necessary.
+  Even that wasn't the end: a setting
+  that reads as the person's own word can be written by a tool. After the second patch in the same place, look for what makes the guess necessary, and for everything that writes what you trust.
 - **Measure an assumption on the real thing.** Conductor adds a link below a pull request's text the moment it opens. No stand-in did, so the comparison with what was sent would have failed on a good write.
 - **Checking a rule in the text says nothing about what runs.** Several evals looked for a sentence in the old skill, and stayed green for shell that had moved elsewhere.
 
@@ -161,6 +164,14 @@ The new files are `run_ship_evals.py` (whole runs of `ship.py`) and `ship_with.p
 
 ### Follow-ups
 
+- **Ship can still take a contributor's pull request for ours after `gh pr checkout` (the open blocker).** `gh` writes `pushRemote` as an address, and `git push -u origin HEAD` leaves it. Accept `pushRemote` only when it
+  names one of the clone's remotes, and stop with "can't tell" on an address. Tried on a copy, in both sequences, with every ship eval passing. Surfaces when: plugins/flow/skills/ship/lib/ship.py
+- **A pull request from a fork no longer lets maintainers push to it.** Send `maintainer_can_modify` for a fork, after testing one an organization owns. Surfaces when: plugins/flow/skills/ship/lib/ship.py
+- **A new spike's pull request stays ready without its label when GitHub refuses the label,** because it is opened first and labelled second. Open it as a draft instead. Surfaces when: plugins/flow/skills/ship/lib/ship.py
+- **A branch pushed to a fork without `-u` gets "no open pull request", not "can't tell".** Name the repos the open ones come from. Surfaces when: plugins/flow/skills/ship/lib/ship.py
+- **With `GH_REPO` set, ship looks in one repo and opens in another.** `gh repo view` ignores it and `gh pr list` doesn't. Surfaces when: plugins/flow/skills/ship/lib/ship.py
+- **No eval fails when `create` loses `--hostname`,** which decides the host on a company's own GitHub. Surfaces when: plugins/flow/evals/run_ship_evals.py
+- **Tools that watch for `gh pr create` don't see ship open a pull request.** Conductor's `gh` wrapper is one. Whether it links the workspace another way isn't known. Surfaces when: plugins/flow/skills/ship/lib/ship.py
 - **Small gaps in how ship reads its text back:** a profile's own text with its end cut off passes when GitHub dropped the write, and `__safe__ to merge` or a heading with a space in front gets through below a draft. Surfaces when: plugins/flow/skills/ship/lib/ship.py
 - **On a spike, a dependency nobody vetted is refused like a leaked key,** and the refusal talks about a draft that isn't there. Whether the person may take it as it is, is Ben's to decide: it would loosen a security refusal. Recommended: yes, in their own words, and listed in the pull request. Surfaces when: plugins/flow/skills/ship/lib/manifest-triage.py
 - **A visible spike's reason for having no picture** isn't shown while GitHub's checks are running, and the hand-off drops the third of three notes. Surfaces when: plugins/flow/skills/ship/lib/pr-body.py

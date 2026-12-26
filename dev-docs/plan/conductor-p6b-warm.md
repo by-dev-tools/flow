@@ -2,7 +2,7 @@
 
 Branch: conductor/p6b-warm
 Deliverable: a PR
-Next: have the last change read by security and correctness
+Next: waiting for Ben: add the small fix that stops ship from taking a contributor's pull request for ours, after `gh pr checkout`?
 
 ## Approvals
 
@@ -72,7 +72,7 @@ Goal. `/flow:ship` says what has to be true and one script does the shell, so an
 - [x] The lessons step points at "Consolidate before you add". *Verify:* `run_ship_evals.py`.
 - [x] Every rule removed is listed with what holds it now, or why it can go. *Verify:* read the table in the history entry against the diff.
 - [ ] Every eval is green by exit code here and in CI. *Verify:* `tools/eval-sweep.sh` and the PR's checks.
-- [ ] The PR reports the net line change for plugin and evals, the program total against 24,000, and the five largest files over their target. *Verify:* line counts against `origin/main`.
+- [x] The PR reports the net line change for plugin and evals, the program total against 24,000, and the five largest files over their target. *Verify:* line counts against `origin/main`.
 
 - [x] Ship compares with, and opens onto, `defaultBranch` when it is set, then origin's own. *Verify:* `run_ship_evals.py`, for `start`, the doc gate and the pull request.
 - [x] The behavior check uses the short spike version only when the record says `Mode: spike`. A record with no mode, or two, gets the full one. *Verify:* `run_record_evals.py`, with verify-build's own block.
@@ -113,14 +113,14 @@ Goal. `/flow:ship` says what has to be true and one script does the shell, so an
 | plan | fresh read | pass | eac107d | two readers who didn't write it, in the rows below |
 | plan | plan critic | pass | eac107d | `/flow:critique-plan`: 3 follow-ups; all folded in |
 | plan | auditor | pass | eac107d | `/flow:audit-plan`: 2 unverified assumptions, 1 recall; all folded in |
-| build | tests | not needed | cd8ddaa | flow.config.json has no preflightCmd |
-| verify | behavior | not needed | cd8ddaa | platform is library, so there is nothing to run |
-| review | correctness | fail | cd8ddaa | a fresh reader, 2 of 2 files: 1 open |
-| review | security | fail | cd8ddaa | a fresh reader, 2 of 2 files: 1 open |
-| review | accessibility | not needed | cd8ddaa | no file with an accessibility surface changed |
-| review | design | not needed | cd8ddaa | no UI/asset files in the diff: not visually significant |
-| review | coverage | fail | cd8ddaa | a fresh reader, 2 of 2 files: 1 open |
-| review | plan match | fail | cd8ddaa | a fresh reader, 2 of 2 files: 1 open |
+| build | tests | not needed | 36c737c | flow.config.json has no preflightCmd |
+| verify | behavior | not needed | 36c737c | platform is library, so there is nothing to run |
+| review | correctness | fail | 36c737c | a fresh reader, 3 of 3 files: 1 open |
+| review | security | fail | 36c737c | a fresh reader, 3 of 3 files: 1 open |
+| review | accessibility | not needed | 36c737c | no file with an accessibility surface changed |
+| review | design | not needed | 36c737c | no UI/asset files in the diff: not visually significant |
+| review | coverage | fail | 36c737c | a fresh reader, 66 of 66 files: 1 open |
+| review | plan match | fail | 36c737c | a fresh reader, 66 of 66 files: 1 open |
 
 ## Decisions
 
@@ -144,6 +144,11 @@ Goal. `/flow:ship` says what has to be true and one script does the shell, so an
 - 2026-12-26, the orchestrator, after two more such cases were found: "Yes to the one change that ends the guessing. The approach is right: origin by default, the push settings as the only override, the remote asked directly, and the head named explicitly. Give each of the three cases (yours and both new ones) a paired eval: the stranger's fork is refused, and the normal push to origin works. Same two readers, on that change only. If either finds a blocker, stop: the PR stays a draft that names it, and Ben decides in the morning. No more rounds after that."
 - 2026-12-26, while building it: of git's two push settings only `branch.<name>.pushRemote` settles it when the branch follows another repo's branch of the same name. `remote.pushDefault` is about every branch, so ship stops and asks there.
 
+- 2026-12-26, the last read of 36c737c: security found a blocker, so by the answer above the code stays as it is and the pull request stays a draft. `gh pr checkout` writes a contributor's address into `branch.<name>.pushRemote`, the one setting ship trusts. Correctness and plan match found the same and filed it as a question.
+
 ## Open questions
+
+- For Ben, and what the pull request waits for: may the fix for that go in, and be read? Ship would accept `pushRemote` only when it names one of the clone's remotes, and stop on a bare address. Tried on a copy: both ways to get there stop, and all of ship's evals pass. Recommended: yes. High confidence.
+- For Ben: a pull request opened from a fork no longer lets the project's maintainers push to it, which `gh pr create` did. No "Done means" line says so. Recommended: send the setting for forks. Medium confidence, because GitHub may refuse it for a fork an organization owns, and that isn't tested.
 
 - For Ben, and not for this pull request: on a spike, may the person take a dependency nobody vetted as it is? Today it is refused like a leaked key. Recommended: yes, in their own words, and listed in the pull request. Medium confidence.
