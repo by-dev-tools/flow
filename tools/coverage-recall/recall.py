@@ -121,8 +121,8 @@ def skill_text(before: bool) -> str:
 
 
 def _assert_base_not_stale(workdir: Path, base: str) -> None:
-    """Refuse to render across a moved base. FB-0008 / `/flow:ship` Step 1a, which every shipped
-    skill enforces and this harness did not.
+    """Refuse to render across a moved base. FB-0008: ship checks that a branch isn't behind,
+    and this harness did not.
 
     MEASURED, and it cost a whole reviewer pass: a render taken minutes before #171 merged was
     scored after it merged, so `origin/main..HEAD` showed #171's ADDITIONS as deletions. The

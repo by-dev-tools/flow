@@ -16,10 +16,10 @@ Bash call to the next. Most of ship's text warned about getting that wrong. A sc
 
 | | before (`b4564ba`) | after | change |
 |---|---|---|---|
-| Shipped plugin, without evals | 28,757 | 25,604 | −3,153 |
-| Evals | 31,613 | 29,927 | −1,686 |
+| Shipped plugin, without evals | 28,757 | 25,637 | −3,120 |
+| Evals | 31,613 | 30,032 | −1,581 |
 
-The program's target is 24,000 for the plugin, so 1,604 lines are still to go. The five files furthest over their size in
+The program's target is 24,000 for the plugin, so 1,637 lines are still to go. The five files furthest over their size in
 `dev-docs/research/2026-12-flow-inventory.md`:
 
 | File | Lines | Its size there |
@@ -38,8 +38,8 @@ The program's target is 24,000 for the plugin, so 1,604 lines are still to go. T
   pull request takes an older "safe to merge" down. A spike with something open is stopped by the script, where the old skill asked the agent to stop. An answer is tied to a finding's own words, so
   it can't land on another item, and a spike's answers are listed in its pull request, so another machine finds them. Only a pull request from the repo this branch is pushed to
   is ours. Anybody can open one from a fork with the same branch name and commit, with answers in its text; ship ignores it. Answers in a file the
-  branch itself brought don't count either. "Ship it without the check" covers the code
-  it was said about, so a later redesign asks again; the old text matched forever. A result read for one pull request doesn't count for another, and the hand-off is
+  branch itself brought don't count either, nor those in a pull request somebody else opened. "Whatever stops" holds for a spike and for a write GitHub refused. "Ship it without the check" covers the code
+  it was said about, so a later redesign asks again; the old text matched forever. A result read for one pull request, or onto one base branch, doesn't count for another, and the hand-off is
   refused while GitHub shows something else. `--base` moves a pull request that is already open, and the read-back covers it and the spike label.
 - **Changed:** ship compares with the same base branch as the review: `defaultBranch` when it is set, then `origin`'s own. It used to ask `origin` first, against
   what the schema says, so the two could read different diffs. A picture counts as owed when verify-build saw a visible change, and `docs` now says so too.
@@ -76,6 +76,8 @@ The program's target is 24,000 for the plugin, so 1,604 lines are still to go. T
 | Reading a pull request falls back to REST when project boards make `gh` fail | Only writes need it. `gh` fails when it asks for the board, and ship names the fields it reads. A read that does fail is "can't tell" |
 | A spike's pull request has sections of its own: research question, answer, recommendation, what happens to the code, the full write-up | It opens with the question the answer leaves and the recommendation, like every pull request. The rest is in the history entry, which is the deliverable, and in the plan |
 | A spike's `Next` line holds the recommendation | It says what the person decides, as for a feature, so it shows on their "Waiting on you" list. The recommendation is in the entry and the pull request |
+| "Don't double-document", and skip what is already written for this PR | "One entry per PR" in Step 5 |
+| Mention follow-ups in the pull request too | Gone. A later session searches the history entry, and the pull request is for deciding |
 | Precision and recall measurements in `docs/workflow.md`, version stories, and why each rule came to be | This entry, older entries, and the evals. A rule in a prompt doesn't need its history to work |
 
 **Stories the old text carried**
@@ -113,7 +115,7 @@ The program's target is 24,000 for the plugin, so 1,604 lines are still to go. T
 **Lessons learned**
 
 - **Breaking ship on purpose found two missing cases** in 73: a link planted where `.gitignore` goes, and a leaked key that a pull request's own text says was accepted.
-- **A stand-in that is kinder than the real thing hides bugs.** Ours called drafts clean, took any label and any `--head`, and every test passed. The review found eleven ways ship
+- **A stand-in that is kinder than the real thing hides bugs.** Ours called drafts clean, took any label and any `--head`, and every test passed. The review found sixteen ways ship
   could stick or say the wrong thing, most of them at that seam. The stand-in now refuses what GitHub refuses.
 - **Checking a rule in the text says nothing about what runs.** Several evals looked for a sentence in the old skill, and stayed green for shell that had moved elsewhere.
 
@@ -139,6 +141,9 @@ The new files are `run_ship_evals.py` (whole runs of `ship.py`) and `ship_with.p
 | `run_arg_safety_evals.py`: ship's `written()` keeps its `${1}` | Nothing: that shell is gone. The lint over every skill stays |
 | `run_ping_label_evals.py`: spawn's stated line budget matches its brief | Nothing: the budget is gone |
 | `run_profile_evals.py`: ship and ship-spike each act on a profile's docs line | The same file, against `ship.py` in both modes |
+| `run_skill_composition_evals.py` and `run_finish_check_evals.py`: ship-spike calls the review, and a session that skipped it is sent back | The same files, for `/flow:ship`. The other name is gone |
+| `run_coverage_inventory_evals.py`: the audit-coverage description carries its measured number | Reversed on purpose. The number is in the skill's body, and `run_plugin_desc_evals.py` holds the 1,000 characters |
+| The fixture `resolution-confidence-routing/expected/ship-routing.md` | `[render]` in `run_manifest_triage_evals.py` holds the words it pinned |
 | `test_preflight_retry.py`: ship-spike's copy of the retry rules | The same file, for the one skill |
 
 ### Follow-ups

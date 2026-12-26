@@ -15,7 +15,7 @@ The pull request's title and text come from `.flow/pr.json`; `pr-body.py` lists 
 
 What is open is never kept: every command asks each check again. Only the person's answers are, in `.flow/` and in the pull request.
 `Mode: spike` in the record changes three things: a spike has no list of open items, so anything open stops it; its title starts
-`spike:` and it carries that label; and only a failing check makes it a draft.
+`spike:` and it carries that label; and of GitHub's checks only a failing one makes it a draft.
 
 Exit 0 is yes, 1 is no with the reason, 2 is "could not tell", which is never a yes, and 3 is "something is open".
 Stdlib only, Python 3.7+.
@@ -128,19 +128,27 @@ class Run:
     def live(self, again=False):
         """The open pull request as GitHub has it now, or None."""
         if self._live is None or again:
+            at = self.pushed_to()
             said = sh("gh", "pr", "list", "--head", self.branch, "--state", "open", "--limit", "20",
-                      "--json", "id,number,url,title,body,isDraft,headRefOid,baseRefName,labels,headRepository,headRepositoryOwner")
+                      "--json", "id,number,url,title,body,isDraft,headRefOid,baseRefName,labels,headRepository,headRepositoryOwner,author")
             if said.returncode:
                 raise CantTell(f"GitHub couldn't say whether a pull request is open: {said.stderr.strip()[:300]}")
-            ours = [p for p in json.loads(said.stdout or "[]") if source(p) == self.pushed_to()]
+            found = json.loads(said.stdout or "[]")
+            ours = [p for p in found if source(p) == at]
+            if found and not ours:      # a repo that was renamed or moved still answers to the address this clone has
+                now = sh("gh", "repo", "view", at, "--json", "nameWithOwner", "-q", ".nameWithOwner").stdout.strip().lower()
+                ours = [p for p in found if now and source(p) == now]
             self._live = ours[0] if ours else {}
         return self._live or None
 
     def pushed_to(self):
         """`owner/repo` this branch is pushed to. Anybody can open a pull request from a fork with this branch's name and this very
         commit, and push other code to it later, so only the repo tells ours from theirs."""
-        remote = git("for-each-ref", "--format=%(push:remotename)", f"refs/heads/{self.branch}") or "origin"
-        at = "/".join(REVIEW.flow_profile.normalize_remote(git("ls-remote", "--get-url", remote)).split("/")[-2:])
+        remote = git("for-each-ref", "--format=%(push:remotename)", f"refs/heads/{self.branch}")
+        if remote in ("", "."):     # it tracks nothing, or a branch of this clone: then where it was pushed says it
+            has = [r for r in git("remote").split() if git("rev-parse", "-q", "--verify", f"refs/remotes/{r}/{self.branch}")]
+            remote = has[0] if len(has) == 1 else "origin"
+        at = "/".join(REVIEW.flow_profile.normalize_remote(git("remote", "get-url", "--push", remote)).split("/")[-2:])
         if not at:
             raise CantTell(f"the address of the remote {remote!r} doesn't name a repository, so which pull request is ours isn't known")
         return at
@@ -156,17 +164,27 @@ class Run:
         path = ASK.scratch(f"ship-state-{RECORD.slug(self.branch)}.json")
         try:
             if path.exists() and REVIEW.brought(path):
+                if new:
+                    raise No(f"the branch holds {path}, so nothing written there counts. Take it out: git rm --cached {path}")
                 raise ValueError("the branch brought it, so it isn't this person's")
             kept = json.loads(path.read_text(encoding="utf-8"))["waivers"]
         except (OSError, ValueError, KeyError, TypeError) as exc:
             if path.exists():
                 print(f"⚠️ [ship] {path} can't be used ({exc}), so the answers come from the pull request", file=sys.stderr)
-            pr = self.live()
-            kept, new = TRIAGE.waivers_in(pr["body"]) if pr else [], new or (None,)
+            kept, new = self.answers_there(), new or (None,)
         if new:
             kept += [{k: e[k] for k in ("fingerprint", "kind", "finding")} for e in new if e]
             path.write_text(json.dumps({"waivers": kept}, indent=2), encoding="utf-8")
         return kept
+
+    def answers_there(self):
+        """Those in the pull request's text, when the person signed in here opened it. Whoever wrote a branch can put anything in there."""
+        pr = self.live()
+        there = TRIAGE.waivers_in(pr["body"]) if pr else []
+        if there and (pr["author"] or {}).get("login") != sh("gh", "api", "--hostname", pr["url"].split("/")[2], "user", "-q", ".login").stdout.strip():
+            print(f"⚠️ [ship] #{pr['number']} was opened by somebody else, so the answers in its text aren't this person's", file=sys.stderr)
+            return []
+        return there
 
     def unseen(self):
         """What a person would be missing on a visible change, or ""."""
@@ -226,21 +244,21 @@ class Run:
         if self.spike and items["residual"]:
             raise No("a spike has no list to carry what is open. Settle it, or have the person take it as it is:\n" + listed(items))
         ran = self.checks()
-        ci = "ci-pending" if not ran or ran["early"] and not items["residual"] else ran["state"]
+        ci = "ci-pending" if not ran or ran["early"] else ran["state"]
         return BODY.Facts(self.args, self.live(), ci, self.record, self.spike, items, *review, fix=self.fix(),
                           walked=(REVIEW.behavior_buffer(self.change()) or {}).get("commit"))
 
     # ---------------------------------------------------------------------------------------------- GitHub's checks
 
     def checks(self):
-        """{state, said, early}: what they said about this commit in this pull request, or None when nobody has looked.
+        """{state, said, early}: what they said about this commit in this pull request, onto this branch, or None when nobody has looked.
 
         `early` is an answer read from a draft that a ready pull request can change: some projects skip their checks on a draft, and GitHub
         never calls a draft clean. It is enough to mark the pull request ready, not to call it safe."""
         try:
-            ran = json.loads(ASK.scratch(RAN).read_text(encoding="utf-8"))
+            ran, pr = json.loads(ASK.scratch(RAN).read_text(encoding="utf-8")), self.live() or {}
             return ran if ran["head"] == self.head and ran["state"] in BODY.CI and isinstance(ran["said"], str) and isinstance(
-                ran["early"], bool) and ran["pr"] == (self.live() or {}).get("number") else None
+                ran["early"], bool) and (ran["pr"], ran["base"]) == (pr.get("number"), getattr(self.args, "base", None) or pr.get("baseRefName")) else None
         except (OSError, ValueError, KeyError, TypeError):
             return None
 
@@ -277,6 +295,8 @@ def same(text):
 
 def pr_input(must=True):
     path = ASK.scratch(BODY.INPUT)
+    if REVIEW.brought(path):
+        raise No(f"the branch brought {path}, so nobody here wrote it. Take it out: git rm --cached {path}")
     try:
         a = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -295,16 +315,23 @@ def publish(run, base=None):
     run.pushed()
     pr = run.live()
     try:
-        facts, a = run.facts(), pr_input()
-        title, plain = BODY.title(a, run.spike), a.get("plain")
-        text = Path(ASK.text(plain, "plain")).read_text(encoding="utf-8") if plain else BODY.body(a, facts)
-        if plain and COHERE.has_manifest(text):
-            raise ASK.Bad("a body written by hand can't hold flow's not-ready list")
-        BODY.keep_out(title, text)
+        send(run, pr, base)
     except Exception:
-        if pr and not pr["isDraft"]:      # whatever went wrong, what it says now may be "safe to merge", about other code
-            set_draft(pr, True)
+        if pr:      # whatever went wrong, what it says now may be "safe to merge", about other code
+            try:
+                set_draft(pr, True)
+            except No as exc:
+                print(f"⚠️ [ship] it couldn't be made a draft either, so what {pr['url']} says may be out of date: {exc}", file=sys.stderr)
         raise
+
+
+def send(run, pr, base):
+    facts, a = run.facts(), pr_input()
+    title, plain = BODY.title(a, run.spike), a.get("plain")
+    text = Path(ASK.text(plain, "plain")).read_text(encoding="utf-8") if plain else BODY.body(a, facts)
+    if plain and COHERE.has_manifest(text):
+        raise ASK.Bad("a body written by hand can't hold flow's not-ready list")
+    BODY.keep_out(title, text)
     # A draft isn't called ready until the checks on this commit have been read.
     draft = facts.draft or bool(pr and pr["isDraft"] and not run.checks())
     out = ASK.scratch("pr-body.md")
@@ -314,10 +341,11 @@ def publish(run, base=None):
     if pr:
         if draft and not pr["isDraft"]:
             set_draft(pr, True)
-        write(pr, sh("gh", "pr", "edit", pr["number"], f"--title={title}", "--body-file", out, *([f"--base={base}"] if base else []),
-                     *(["--add-label", "spike"] if run.spike else [])),
+        write(pr, sh("gh", "pr", "edit", pr["number"], f"--title={title}", "--body-file", out, *([f"--base={base}"] if base else [])),
               "-X", "PATCH", f"repos/{{owner}}/{{repo}}/pulls/{pr['number']}", "-f", f"title={title}", "-F", f"body=@{out}",
               *(["-f", f"base={base}"] if base else []))
+        if run.spike and not has_label(pr):
+            write(pr, sh("gh", "api", "--hostname", pr["url"].split("/")[2], f"repos/{{owner}}/{{repo}}/issues/{pr['number']}/labels", "-f", "labels[]=spike"))
         if pr["isDraft"] and not draft:
             set_draft(pr, False)
     else:
@@ -419,7 +447,8 @@ def look(run, pr, settled):
         return "nothing", CHECKS.ci_condition(None, unreadable_reason="GitHub couldn't be asked about the checks, which is not evidence that they pass.")
     if blob.get("headRefOid") != run.head:
         return "earlier", CHECKS.ci_condition(None, unreadable_reason="GitHub still shows an earlier commit, so its checks aren't about this one.")
-    return "some" if blob.get("statusCheckRollup") else "none", CHECKS.ci_condition(blob, settled=settled)
+    none = not blob.get("statusCheckRollup") and blob.get("mergeStateStatus") not in CHECKS.CONTRADICTS       # a conflict explains itself
+    return "none" if none else "some", CHECKS.ci_condition(blob, settled=settled)
 
 
 def wait_for(run, pr, end):
@@ -452,18 +481,20 @@ def cmd_ci(args):
         print(f"⚠️ [ship] ciWaitSeconds must be a whole number of seconds, not {str(wait)[:40]!r}; waiting up to 600", file=sys.stderr)
         wait = 600
     end = time.monotonic() + wait
+    if (run.checks() or {}).get("early") and not pr["isDraft"]:
+        pause(20)       # `pr` just made it ready, which can start checks that skip a draft; until then GitHub shows the old ones
     for again in (False, True):
         seen, told = wait_for(run, pr, end)
         kind = told["kind"]
-        early = pr["isDraft"] and seen in ("none", "some") and kind in (None, "ci-unknown")
-        ASK.scratch(RAN).write_text(json.dumps({"head": run.head, "pr": pr["number"], "early": early, "state": kind or "pass",
+        early = pr["isDraft"] and (kind is None or seen == "none")
+        ASK.scratch(RAN).write_text(json.dumps({"head": run.head, "pr": pr["number"], "base": pr["baseRefName"], "early": early, "state": kind or "pass",
                                                 "said": told["reason"]}), encoding="utf-8")
         print(f"[ship] {told['reason']}" + "".join(f"\n- {f['name']}: {f['url']}" for f in told["failing"]))
         publish(run)
         pr = run.live()
         if again or not early or pr["isDraft"]:
             break
-        pause(20)       # it just became ready, which can start checks that skip a draft
+        pause(20)       # the same, made ready here
     if kind == "ci-failing" and not fix.exists():
         print(f"Read the log and write the fix you propose, in plain words, to {fix}. Then run this again. Don't apply it: the person decides")
     return 3 if kind else 0
@@ -471,8 +502,10 @@ def cmd_ci(args):
 
 def coherent(pr):
     """What contradicts itself in a pull request flow wrote, in words, or ""."""
-    mine = pr_input(must=False).get("plain")        # a profile's own text can hold a test plan of its own
-    wrong = [COHERE.contradiction(pr["body"], pr["isDraft"]), not mine and COHERE.forged_test_plan(pr["body"], required=BODY.LEAD in pr["body"])]
+    ours, theirs = BODY.LEAD in pr["body"], False
+    with contextlib.suppress(No):       # a file nobody can use says nothing about the pull request
+        theirs = not ours and pr_input(must=False).get("plain")      # a profile's own text can hold a test plan of its own
+    wrong = [COHERE.contradiction(pr["body"], pr["isDraft"]), not theirs and COHERE.forged_test_plan(pr["body"], required=ours)]
     return "; ".join(filter(None, wrong))
 
 
@@ -481,7 +514,7 @@ def cmd_coherent(args):
     wrong = coherent(pr) if pr else ""
     if wrong:
         raise No(f"#{pr['number']} contradicts itself: {wrong}. Don't edit it by hand; run `ship.py pr`")
-    print(f"[ship] #{pr['number']} says what flow wrote" if pr else "[ship] no open pull request for this branch")
+    print(f"[ship] #{pr['number']} " + ("says what flow wrote" if BODY.LEAD in pr["body"] else "holds a text flow didn't write, and it doesn't contradict its state") if pr else "[ship] no open pull request for this branch")
 
 
 def cmd_handoff(args):

@@ -11,6 +11,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -24,7 +25,7 @@ NOT_READY = "🚫 NOT READY TO MERGE"
 failures, checks = [], []
 
 GH = r'''#!%s
-import json, os, sys
+import json, os, sys, time
 from pathlib import Path
 at = Path(os.environ["GH_STATE"])
 s, a = json.loads(at.read_text()), sys.argv[1:]
@@ -42,7 +43,7 @@ what = a[:2]
 if s.get("down"):
     sys.exit("error connecting to api.github.com")
 if what == ["pr", "list"]:
-    ours = {"id": "NODE", "headRepositoryOwner": {"login": "Acme"}, "headRepository": {"name": "app"}}
+    ours = {"id": "NODE", "author": {"login": s.get("opened_by", "ben")}, "headRepositoryOwner": {"login": "Acme"}, "headRepository": {"name": "app"}}
     print(json.dumps([{k: {**ours, **p}.get(k) for k in val("--json").split(",")} for p in s.get("others", []) + ([pr] if pr else [])]))
 elif what == ["pr", "create"]:
     s["pr"] = {"number": 7, "url": "https://github.com/acme/app/pull/7", "title": val("--title"), "body": Path(val("--body-file")).read_text(),
@@ -51,28 +52,40 @@ elif what == ["pr", "create"]:
     save(); print(s["pr"]["url"])
 elif what == ["pr", "view"] and "statusCheckRollup" in val("--json"):
     next_ = lambda k, d: s[k].pop(0) if len(s.get(k) or []) > 1 else (s.get(k) or [d])[0]
-    seen = next_("on_draft" if pr["isDraft"] and "on_draft" in s else "checks", [])
+    old = pr["isDraft"] or time.time() - s.get("made_ready", 0) < s.get("lag", 0)       # GitHub takes a moment to start what skipped the draft
+    seen = next_("on_draft" if old and "on_draft" in s else "checks", [])
     shows = next_("shows", pr["headRefOid"])
     at.write_text(json.dumps(s))
     print(json.dumps({"statusCheckRollup": [{"__typename": "CheckRun", "name": n, "conclusion": c, "status": st, "detailsUrl": "https://ci.example.com/" + n}
-                      for n, (c, st) in seen], "mergeStateStatus": "BLOCKED" if pr["isDraft"] else s.get("merge", "BLOCKED"), "headRefOid": shows}))
+                      for n, (c, st) in seen], "mergeStateStatus": "DIRTY" if s.get("conflict") else "BLOCKED" if pr["isDraft"] else s.get("merge", "BLOCKED"), "headRefOid": shows}))
 elif what == ["label", "create"]:
     s["label"] = val("--description"); save()
-elif "spike" in (val("--label"), val("--add-label")) and "label" not in s:
+elif a[0] == "api" and "/labels" in " ".join(a):
+    if not s.get("unlabelled"):
+        pr["labels"].append({"name": a[-1].split("=")[1]}); save()
+elif val("--label") == "spike" and "label" not in s:
     sys.exit("could not add label: 'spike' not found")
 elif what == ["pr", "edit"]:
     cards()
-    pr.update(title=val("--title"), body=Path(val("--body-file")).read_text(), baseRefName=val("--base") or pr["baseRefName"],
-              labels=pr["labels"] + [{"name": n} for n in [val("--add-label")] if n]); save()
+    if s.get("refuses"):
+        sys.exit("HTTP 502: Bad Gateway")
+    pr.update(title=val("--title"), body=Path(val("--body-file")).read_text(), baseRefName=val("--base") or pr["baseRefName"]); save()
 elif what == ["pr", "ready"]:
-    cards(); pr["isDraft"] = "--undo" in a; save()
+    cards()
+    if pr["isDraft"] and "--undo" not in a:
+        s["made_ready"] = time.time()
+    pr["isDraft"] = "--undo" in a; save()
 elif what == ["pr", "checks"]:
-    sys.exit(1)
+    time.sleep(s.get("slow", 0)); sys.exit(1)
+elif a[0] == "api" and "user" in a:
+    print("ben")
 elif a[0] == "api" and "graphql" in a:
     pr["isDraft"] = "convertPullRequestToDraft" in " ".join(a) and "id=NODE" in a; save()
 elif a[0] == "api" and "PATCH" in a:
     f = dict(x.split("=", 1) for i, x in enumerate(a) if a[i - 1] in ("-f", "-F"))
     pr.update(title=f["title"], body=Path(f["body"][1:]).read_text(), baseRefName=f.get("base", pr["baseRefName"])); save()
+elif what == ["repo", "view"] and len(a) > 2 and not a[2].startswith("-"):
+    print(s.get("now", a[2]))
 elif what == ["repo", "view"]:
     print('{"nameWithOwner":"acme/app","isPrivate":false}')
 else:
@@ -159,7 +172,7 @@ class Work(Asker):
     def github(self, **change):
         now = json.loads(self.file.read_text()) if self.file.exists() else {}
         now.update(change, head=git(self.at, "rev-parse", "HEAD"))
-        if now.get("pr"):
+        if now.get("pr") and not now.get("moved"):
             now["pr"]["headRefOid"] = now["head"]
         self.file.write_text(json.dumps(now))
 
@@ -229,6 +242,12 @@ def something_open(w):
     # Another machine: no scratch, only what GitHub has.
     for f in (w.at / ".flow").glob("ship-state-*"):
         f.unlink()
+    kept = next((w.at / ".flow").glob("ship-state-*"), None)
+    check("nothing-is-kept-here-now", kept is None, kept)
+    w.github(opened_by="mallory")
+    told("an-answer-in-somebody-else's-pull-request-isn't-this-person's", w.ship("check"), 3, "opened by somebody else")
+    w.github(opened_by="ben")
+    OpenItems(w.at).state.unlink()
     told("an-answer-survives-another-machine", w.ship("check"), 0)
 
 
@@ -275,6 +294,8 @@ def record_not_ready(w):
     git(w.at, "add", "-f", str(state))
     commit(w.at, {}, "bring it")
     told("one-the-branch-brought-doesn't", w.ship("check"), 3, "coverage-")
+    told("and-that-is-said", w.ship("check"), 3, "the branch brought it")
+    told("nor-can-one-be-written-into-it", w.ship("waive", w.open_id()), 1, "git rm --cached")
     check("and-that-was-the-difference", given, state)
     git(w.at, "rm", "-q", "--cached", str(state))
     commit(w.at, {}, "take it out")
@@ -354,6 +375,16 @@ def refused_text(w):
     told("and-a-whole-text-written-by-hand", w.ship("coherent"), 1, "wasn't written by flow")
     w.input(plain="mine.md")
     told("unless-the-profile-wants-its-own", w.ship("coherent"), 0)
+    ticked = pr["body"].replace("- [ ] Open the guide.", "- [x] Open the guide.").split("\n## 🚫")[0]
+    w.github(pr={**pr, "body": ticked})
+    told("which-flow's-own-text-isn't", w.ship("coherent"), 1, "changed by hand")
+    w.github(pr={**pr, "body": "Mine.\n\n## Test plan\n\n- [x] tests pass\n"})
+    git(w.at, "add", "-f", ".flow/pr.json")
+    told("nor-one-the-branch-says-is", w.ship("coherent"), 1, "wasn't written by flow")
+    git(w.at, "rm", "-q", "--cached", ".flow/pr.json")
+    (w.at / ".flow/pr.json").write_text("{")
+    w.github(pr={**pr, "body": pr["body"].split("\n## 🚫")[0]})
+    told("a-broken-file-here-is-no-contradiction-there", w.ship("coherent"), 0)
 
 
 def titles(w):
@@ -439,6 +470,21 @@ def drafts(w):
     check("one-command-is-enough", rc == 0 and w.pr["isDraft"] is False and "safe to merge" in w.pr["body"], out)
     rc, out = answered(first=False, checks=[[("evals", RED)]], on_draft=[skipped])
     check("and-it-looks-again-too", rc == 3 and w.pr["isDraft"] and "CI is failing: evals" in w.pr["body"], out)
+    w.github(lag=3)
+    w.env["FLOW_CI_SETTLE_SECONDS"] = "3.5"
+    for first in (True, False):
+        rc, out = answered(first=first, checks=[[("evals", RED)]], on_draft=[skipped])
+        check(f"what-the-draft-skipped-isn't-taken-for-an-answer-{first}", rc == 3 and w.pr["isDraft"] and "CI is failing: evals" in w.pr["body"], out)
+    w.env["FLOW_CI_SETTLE_SECONDS"] = "0"
+    w.github(lag=0)
+    # A conflict explains an empty list, so there is nothing to look at twice, and nobody gets told the pull request is ready.
+    w.github(pr=None, checks=[[("evals", GREEN)]], merge="CLEAN")
+    w.ship("pr")
+    w.github(pr={**w.pr, "isDraft": True}, checks=[[]], on_draft=[[]], conflict=True)
+    Path(str(w.file) + ".log").unlink()
+    rc, out = w.ship("ci")
+    check("a-draft-with-a-conflict-stays-one", rc == 3 and "DIRTY" in out and ["pr", "ready", "7"] not in w.calls(), (out, w.calls()))
+    w.github(conflict=False)
     # Not every empty list is a second look: the first one here was about the commit before.
     w.github(pr=None, checks=[[], [], [("evals", RED)]], shows=["0" * 40, git(w.at, "rev-parse", "HEAD")], merge="CLEAN")
     w.ship("pr")
@@ -457,7 +503,20 @@ def stale(w):
         check(f"an-old-yes-comes-down-with-{name}", not was["isDraft"] and "safe to merge" in was["body"] and rc and w.pr["isDraft"], (rc, out, w.pr))
         mends()
     w.ship("pr"), w.ship("ci")
+    was = w.pr
+    w.github(refuses=True)
+    rc, out = w.ship("pr")
+    check("and-when-github-refuses-the-write", rc == 1 and "502" in out and "safe to merge" in was["body"] and w.pr["isDraft"], (rc, out, w.pr))
+    w.github(refuses=False)
+    w.ship("pr"), w.ship("ci")
     told("handing-over-what-it-shows", w.ship("handoff"), 0, "Ready to merge")
+    w.github(pr={**w.pr, "headRefOid": "0" * 40}, moved=True)
+    told("not-another-commit", w.ship("handoff"), 1, "contradict")
+    w.github(moved=False)
+    commit(w.at, {"docs/more.md": "x\n"}, "unpushed")
+    for cmd in ("pr", "ci", "handoff"):
+        told(f"{cmd}-refuses-an-unpushed-commit", w.ship(cmd), 1, "isn't pushed")
+    git(w.at, "reset", "-q", "--hard", "HEAD~1")
     w.ask("coverage", "declare + fence", "Nothing says why")
     told("not-what-it-doesn't", w.ship("handoff"), 1, "contradict")
     w.ship("pr")
@@ -467,6 +526,20 @@ def stale(w):
     w.github(pr=None)
     rc, out = w.ship("pr")
     check("another-pull-request-starts-its-own-checks", rc == 0 and "CI still running" in w.pr["body"], out)
+
+
+def waiting(w):
+    """`ciWaitSeconds` is the most ship waits; the stand-in takes a minute over it when asked."""
+    w.ship("pr")
+    for value, takes, says in ((0, 30, ""), (1, 30, ""), ("soon", 0, "waiting up to 600"), (-1, 0, "waiting up to 600"), (True, 0, "waiting up to 600")):
+        commit(w.at, {"flow.config.json": json.dumps({"platform": "library", "ciWaitSeconds": value}) + "\n"}, "settings")
+        w.ready()
+        w.github(checks=[[("evals", RUNNING)]], slow=takes)
+        began, (rc, out) = time.monotonic(), w.ship("ci")
+        watched = any(c[:2] == ["pr", "checks"] for c in w.calls())
+        Path(str(w.file) + ".log").unlink()
+        check(f"a-wait-of-{value!r}", rc == 3 and "still running" in out and time.monotonic() - began < 25 and says in out
+              and ("must be a whole number" in out) == bool(says) and watched is (value != 0), (watched, out))
 
 
 def before_there_is_a_pr(w):
@@ -486,6 +559,23 @@ def before_there_is_a_pr(w):
     check("gh-works-out-whose-fork-it-is", not any("--head" in c for c in w.calls() if c[:2] == ["pr", "create"]), w.calls())
     check("a-stranger's-branch-of-the-same-name-is-left-alone", w.pr and w.pr["number"] == 7 and not any("3" in c for c in w.calls()), w.calls())
     told("the-handoff-links-ours", w.ship("handoff"), 0, "/pull/7")
+    # The same repo under the name it had before, or one this clone pushes to and doesn't fetch from.
+    git(w.at, "remote", "set-url", "origin", "https://github.com/old/name.git")
+    told("a-renamed-repo-isn't-a-stranger", w.ship("coherent"), 0, "no open pull request")
+    w.github(now="Acme/App")
+    told("once-github-says-its-name", w.ship("coherent"), 0, "#7 says what flow wrote")
+    git(w.at, "remote", "set-url", "--push", "origin", "git@github.com:acme/app.git")
+    w.github(now="")
+    told("where-it-is-pushed-counts", w.ship("coherent"), 0, "#7 says what flow wrote")
+    git(w.at, "config", "--unset", "remote.origin.pushurl")
+    git(w.at, "remote", "add", "mine", "https://github.com/acme/app.git")
+    git(w.at, "update-ref", "-d", "refs/remotes/origin/feat/a")
+    git(w.at, "update-ref", "refs/remotes/mine/feat/a", "HEAD")
+    git(w.at, "config", "branch.feat/a.remote", ".")
+    git(w.at, "config", "branch.feat/a.merge", "refs/heads/main")
+    told("a-branch-that-tracks-a-local-one", w.ship("coherent"), 0, "#7 says what flow wrote")
+    git(w.at, "remote", "remove", "mine")
+    git(w.at, "update-ref", "refs/remotes/origin/feat/a", "HEAD")
     git(w.at, "remote", "set-url", "origin", str(w.base))
     told("no-telling-whose-it-is-is-no-yes", w.ship("pr"), 2, "isn't known")
 
@@ -505,9 +595,16 @@ def stacked_and_plain(w):
     w.github(cards=False)
     w.ship("pr")
     check("and-stays-put-when-not", w.pr["baseRefName"] == "feat/below", w.pr)
+    w.input()
+    w.ship("pr", "--base", "main"), w.ship("ci")
+    green = "safe to merge" in w.pr["body"]
+    w.ship("pr", "--base", "feat/below")
+    check("an-answer-about-another-base-isn't-reused", green and "safe to merge" not in w.pr["body"], w.pr["body"])
+    w.input(plain=str(text))
     w.github(silent=True)
     told("a-move-that-didn't-take-is-an-error", w.ship("pr", "--base", "main"), 1, "the branch it goes onto")
     w.github(silent=False)
+    w.ship("pr")
     check("a-profile's-own-text-is-sent-as-written", w.pr["body"].strip() == "Exports open offline.", w.pr["body"])
     w.github(checks=[[("evals", RED)]])
     w.ship("ci")
@@ -543,6 +640,8 @@ def visible(w):
     commit(w.at, {"src/App.tsx": "export const A = () => <button>later</button>\n"}, "code")
     w.push()
     told("new-code-does", w.ship("check"), 3, "visual-deliverable")
+    w.ship("pr")
+    check("and-then-the-test-plan-says-nothing-ran", "No behavioral gate ran" in w.pr["body"] and "- [x] " not in w.pr["body"], w.pr["body"])
     w.ship("waive", w.open_id("visual-deliverable"))
     check("the-person-can-go-without", "visual-deliverable" not in w.ship("check")[1], w.ship("check"))
     commit(w.at, {"dev-docs/history/2026-01-03-y.md": "words\n"}, "docs")
@@ -566,8 +665,11 @@ def spike(w):
             (w.at / ".flow/ci-fix.txt").write_text("Sort the names first.")
             w.ship("ci")
             check("a-spike's-proposed-fix-is-shown", "Sort the names first" in w.pr["body"], w.pr["body"])
-    w.github(pr={**w.pr, "labels": []}, cards=True)
+    w.github(pr={**w.pr, "labels": []}, unlabelled=True)
     told("a-label-that-didn't-take-is-an-error", w.ship("pr"), 1, "the spike label")
+    w.github(cards=True, unlabelled=False)
+    w.ship("pr")
+    check("an-open-one-gets-the-label-on-either-route", w.pr["labels"] == [{"name": "spike"}] and not w.pr["isDraft"], w.pr)
     w.github(cards=False)
     w.input(title="Spike: files open offline")
     w.ship("pr")
@@ -578,6 +680,7 @@ def spike(w):
     w.ask("review", "regression fix", "It can't answer the question")
     rc, out = w.ship("pr")
     check("anything-open-stops-a-spike", rc == 1 and "review-" in out and w.pr["body"] == before["body"], out)
+    check("and-takes-its-old-yes-down", not before["isDraft"] and w.pr["isDraft"], w.pr)
     w.ship("waive", w.open_id("review"))
     told("until-the-person-answers", w.ship("pr"), 0)
     w.ask("unread", "re-run", "The security check has no result for this code")
@@ -604,6 +707,7 @@ def start():
         up = git_repo(Path(t) / "up", {"a.txt": "a\n", "flow.config.json": '{"branchPrefix": "me/"}'})
         root = Path(t) / "clone"
         git(t, "clone", "-q", str(up), str(root))
+        git(root, "remote", "set-url", "--push", "origin", "https://github.com/acme/app.git")
         bin_, state = Path(t) / "bin", Path(t) / "gh.json"
         bin_.mkdir()
         (bin_ / "gh").write_text(GH, encoding="utf-8")
@@ -666,7 +770,7 @@ def skill():
 
 
 def main():
-    works = [nothing_open, default_first, something_open, cannot_be_waived, record_not_ready, skipping_check, writes, doctor, refused_text, titles, red, not_green, drafts, stale,
+    works = [nothing_open, default_first, something_open, cannot_be_waived, record_not_ready, skipping_check, writes, doctor, refused_text, titles, red, not_green, drafts, stale, waiting,
              before_there_is_a_pr, stacked_and_plain, feature_dressed_as_spike]
 
     def one(test):
