@@ -6,6 +6,7 @@
 - **Ship checks that a draft really became a draft,** and looks again when GitHub returns an error but opens the pull request anyway.
 - **A pull request from your fork lets the project's maintainers push to it again.** When GitHub doesn't allow that, ship says so and goes on.
 - **On a spike, you can take a dependency nobody vetted, in your own words.** The pull request quotes you. A leaked key still can't be taken.
+- **`/flow:orchestrate` and `/flow:spawn` read up to 500 open pull requests,** not 60, and tell you when there may be more.
 - **The leak check knows more names and shapes:** companies called `bb`, `gl` or `ghe`, reviewers named in commit messages, names without a space, paths, and
   links without `https://`.
 

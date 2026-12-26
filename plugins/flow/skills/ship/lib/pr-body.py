@@ -27,6 +27,7 @@ from __future__ import annotations
 import html
 import importlib.util
 import json
+import os
 import re
 import subprocess
 import sys
@@ -149,7 +150,7 @@ def decisions(a, facts, chat):
 def visibility(link):
     """`public` only when GitHub says so about the repo this link is in. Signed out, a private image is a 404."""
     try:
-        said = json.loads(run("gh", "repo", "view", "--json", "nameWithOwner,isPrivate").stdout)
+        said = json.loads(run("gh", "repo", "view", *filter(None, [os.environ.get("GH_REPO")]), "--json", "nameWithOwner,isPrivate").stdout)
         return "public" if said["isPrivate"] is False and link.lower().startswith(
             f"https://github.com/{said['nameWithOwner']}/blob/".lower()) else "private"
     except (OSError, ValueError, KeyError, TypeError):

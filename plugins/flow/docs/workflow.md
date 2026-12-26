@@ -26,7 +26,7 @@ Plus the seven plan-stage readers `/flow:review-brief` sends out together (`audi
 
 This is **hybrid managed autonomy**, not pure autonomous coding. The human stays in the loop at two load-bearing gates: (1) **one pre-execution gate** before any code is written — **plan approval** on the classic path, or **prototype approval** on D1's prototype-first path for UI-surface work — and (2) **Merge** at the end. The pre-execution gate **moves** between those two shapes; it never doubles, and it is never absent (see § "2. Pre-execution gate"). Between those, the agent operates with autonomy-friendly primitives — spec-walk checkboxes, confidence verdicts, preflight gates, `/simplify`, one `/flow:review` of the finished change, agent self-feedback memory.
 
-Confidence gates explicitly add a third gate when an assumption is LOW — surfacing a question that must be resolved before the plan can proceed. The implicit gate at Execute time (new scope discovered → re-plan → re-approve) is currently judgment-based, not enforced; extending the confidence-gate primitive into Execute is a roadmap item.
+Confidence gates add a third gate when an assumption is LOW: the plan stops until it is settled. If work can settle it, the agent does the work and writes down what it found; if only the person can, it asks them and waits. The implicit gate at Execute time (new scope discovered → re-plan → re-approve) is currently judgment-based, not enforced; extending the confidence-gate primitive into Execute is a roadmap item.
 
 The doctrine is: **more human gates than pure autonomous, fewer than fully manual.** The agent does the work it can do well; the human stays in the loop where the cost of being wrong is high.
 
@@ -222,7 +222,7 @@ The plan-critic reviews the plan against the user's request and the reference do
 
 **User approves, redirects, or asks for revision. Claude does not start executing until the plan is approved.**
 
-The critic informs the user's decision; it does not replace the human gate. **LOW-confidence plans cannot proceed until the assumption is resolved by an explicit user answer** — see § "Confidence gates".
+The critic informs the user's decision; it does not replace the human gate. **LOW-confidence plans cannot proceed until the assumption is settled, by work the agent does and writes down, or by the user's explicit answer when only they can settle it** — see § "Confidence gates".
 
 ## 3. Execute
 
@@ -490,7 +490,7 @@ Every plan must declare confidence per load-bearing assumption. The trigger for 
 |---|---|---|
 | **HIGH** | The assumption is well-supported by docs, prior decisions, or unambiguous user direction. Proceed normally. | Plan can be approved; Execute proceeds on user OK. |
 | **MEDIUM** | Reasonable assumption but a different choice was defensible. The plan works either way; the specific solution might not. | Plan can be approved; the work goes ahead on the recommended option, the record says so, and the PR lists the ones that turned out to matter. |
-| **LOW** | A load-bearing assumption could flip the entire approach. Examples: ambiguous user intent, unresolved spec, conflicting prior decisions, unknown user preference on a one-way-door choice. | **Automatic human gate. The plan cannot proceed.** Surface the question to the user in step 2 and wait for an explicit answer that resolves the assumption (which then becomes HIGH or MEDIUM). `/flow:critique-plan` should treat LOW-confidence plans as REDIRECT findings; the human gate is the actual enforcement. |
+| **LOW** | A load-bearing assumption could flip the entire approach. Examples: ambiguous user intent, unresolved spec, conflicting prior decisions, unknown user preference on a one-way-door choice. | **Automatic gate. The plan cannot proceed.** First do what needs nobody: read the code, look it up, measure it, try it. If that settles it, write down what you found and raise the rating. If only the user can settle it, ask them in step 2 and wait for an explicit answer (it then becomes HIGH or MEDIUM). `/flow:critique-plan` should treat LOW-confidence plans as REDIRECT findings; this gate is the actual enforcement. |
 
 ### How to write a confidence verdict
 

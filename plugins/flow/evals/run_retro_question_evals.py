@@ -125,6 +125,7 @@ def test_the_brief(w):
         ("a-home-path", "see /Users/sam/x.md", "home path"), ("a-link", "see https://example.com/x", "link"),
         ("an-address", "ask jo@example.com", "email address"), ("a-token", "uses --space-inset-md", "design token"),
         ("roots-home", "see /root/x.md", "home path"), ("a-cloud-workspace", "see /workspace/x.md", "home path"), ("a-path-from-the-root", "see /srv/billing/x.py", "absolute path"),
+        ("a-path-after-a-colon", "at:/srv/billing/x.py", "absolute path"), ("a-path-after-a-bracket", "log >/srv/billing/x", "absolute path"),
         ("a-link-with-no-scheme", "see billing.example.com/x", "link"), ("a-windows-path", "see C:\\work\\x", "home path"),
     ):
         rc, out = w.brief(text=clean + text + "\n")
@@ -171,14 +172,15 @@ def test_the_brief(w):
     check("brief-refuses/a-colleague-who-only-co-wrote", rc == 1 and "Priya Raman" in out, (rc, out))
     # A colleague can be named by other lines, away from the end, or by a name with no space in it.
     for body in ("Reviewed-by: Dana Fox <d@x.y>\n\nMore words after it.", "* fix\n  Signed-off-by: Omar Haddad", "Co-authored-by: \u738b\u5c0f\u660e <w@x.y>",
-                 "Co-authored-by: Bash Tool <NoReply@tools.example>\nCo-authored-by: octo[bot] <1+octo[bot]@users.noreply.github.com>\nCo-authored-by: Lint Bot[bot] <l@x.y>\nCo-authored-by: jdoe <j@x.y>"):
+                 "Co-authored-by: Bash Tool <NoReply@tools.example>\nCo-authored-by: octo[bot] <1+octo[bot]@users.noreply.github.com>\nCo-authored-by: Lint Bot[bot] <l@x.y>\nCo-authored-by: jdoe <j@x.y>",
+                 "Co-Authored-By: Lena Moss <l@x.y>\nREVIEWED-BY: Tariq Aziz", "Assisted-by: Claude Code\nFixed-by: the new parser"):
         w.git(squashed, "commit", "-q", "--allow-empty", "-m", "x\n\n" + body)
     w.git(squashed, "-c", "user.name=Kim Berg", "commit", "-q", "--allow-empty", "-m", "x", "--author", "Sam Doe <s@x.y>")
     w.git(squashed, "commit", "-q", "--allow-empty", "-m", "x", "--author", "Release Train[bot] <r@x.y>")
-    for name in ("Dana Fox", "Omar Haddad", "\u738b\u5c0f\u660e", "Kim Berg"):
+    for name in ("Dana Fox", "Omar Haddad", "\u738b\u5c0f\u660e", "Kim Berg", "Lena Moss", "Tariq Aziz"):
         rc, out = w.brief(cwd=squashed, text=f"{name} said so\n")
         check(f"brief-refuses/a-colleague-called-{name}", rc == 1 and f"`{name}`" in out, (rc, out))
-    rc, out = w.brief(cwd=squashed, text="Claude Opus 5.6, Bash Tool, Lint Bot[bot], Release Train[bot] and jdoe said so\n")
+    rc, out = w.brief(cwd=squashed, text="Claude Code, Claude Opus 5.6, the new parser, Bash Tool, Lint Bot[bot], Release Train[bot] and jdoe said so\n")
     check("a-tool-is-no-colleague", rc == 0, (rc, out))
     # `it` ends a country's address and is in every brief. A shortened address still names the owner.
     short = w.repo(w.tmp / "short", "gh:core.git")
@@ -209,7 +211,9 @@ def test_the_brief(w):
                       # A company can be called what git hosts are called for short.
                       ("git@git.bb.com:pay/core.git", {"bb", "pay", "core"}), ("git@gl.co:pay/core.git", {"gl", "pay", "core"}), ("git@git.bb.com.br:pay/core.git", {"bb", "pay", "core"}),
                       ("git@ghe.io:pay/core.git", {"ghe", "pay", "core"}), ("https://ghe.com/pay/core", {"pay", "core"}), ("git@bb.acmepay.com:pay/core.git", {"acmepay", "pay", "core"}),
-                      ("git@github.enterprise.acmepay.com:pay/core.git", {"acmepay", "pay", "core"}),
+                      ("git@github.enterprise.acmepay.com:pay/core.git", {"acmepay", "pay", "core"}), ("git@git.enterprise.com:pay/core.git", {"enterprise", "pay", "core"}),
+                      ("codeberg-acmepay:pay/core.git", {"acmepay", "pay", "core"}), ("acmepay-azure:pay/core.git", {"acmepay", "pay", "core"}),
+                      ("visualstudio-hp:pay/core.git", {"hp", "pay", "core"}), ("hp-ghe:pay/core.git", {"hp", "pay", "core"}), ("codeberg-hp:pay/core.git", {"hp", "pay", "core"}), ("azure-hp:pay/core.git", {"hp", "pay", "core"}),
                       ("gh-acmepay:pay/core.git", {"acmepay", "pay", "core"}), ("acmepay-github:pay/core.git", {"acmepay", "pay", "core"}), ("bitbucket.org-acmepay:pay/core.git", {"acmepay", "pay", "core"}),
                       ("git@gitlab-acmepay:pay/core.git", {"acmepay", "pay", "core"}), ("git@bitbucket-acmepay:pay/core.git", {"acmepay", "pay", "core"}), ("hp-gh:pay/core.git", {"hp", "pay", "core"})):
         at = w.repo(w.tmp / re.sub(r"\W", "", url), url)

@@ -580,6 +580,15 @@ def main() -> int:
     code = lambda p, text: "\n".join(ln for ln in text.splitlines() if not ln.lstrip().startswith("#"))  # noqa: E731
     wrong = [f"{name(p)}: {m.group(0)}" for p, text in pages.items() for m in WRONG.finditer(code(p, text))]
     check("flow-scripts-run-only-from-the-plugin", len(pages) > 25 and not wrong, "; ".join(wrong))
+    # The same for a snippet: `python3 -c` and `-m` look for modules in the folder they run in first, so a repo's own `json.py` would run.
+    LOOSE = re.compile(r"\bpython3?(?![^\n|;&]*\s-I\s)(?:\s+-[A-Za-z]+)*\s+(?:-[A-Za-z]*[cm]\b|-(?=\s|$))")
+    for bad in ("x | python3 -c 'import json'", "python3 -m json.tool f", "python3 -u -c 'x'", "python3 - <<'EOF'"):
+        check(f"loose-python-search-finds: {bad}", bool(LOOSE.search(bad)))
+    for good in ("x | python3 -I -c 'import json'", "python3 -I -m json.tool f", 'python3 "${CLAUDE_PLUGIN_ROOT}/lib/f.py" -c x'):
+        check(f"loose-python-search-leaves: {good}", not LOOSE.search(good))
+    told = {**pages, **{p: p.read_text(encoding="utf-8") for d in ("skills", "lib", "scripts") for g in ("*.py", "*.sh") for p in sorted((PLUGIN_ROOT / d).rglob(g))}}
+    loose = [f"{name(p)}: {m.group(0)}" for p, text in told.items() for m in LOOSE.finditer(code(p, text))]
+    check("no-snippet-picks-up-a-repo's-own-modules", len(told) > len(pages) and not loose, "; ".join(loose))
     # The other half: they are still called that way, and each one is there. Pinned, because a page that lost its calls would
     # otherwise just leave the search.
     calls = {p.parent.name: set(RIGHT.findall(text)) for p, text in pages.items() if p.name == "SKILL.md"}

@@ -112,7 +112,7 @@ Already run. Copy these lines into the report as they are:
 
 !`python3 "${CLAUDE_PLUGIN_ROOT}/lib/profile.py" doctor 2>/dev/null || echo "[WARN] settings lookup UNCHECKED, not clean: it could not run. Fix: install python3, or reinstall the flow plugin."`
 
-The repo's own `flow.config.json` wins. Without one, flow uses the profile whose `match:` fits this repo; the page lives outside the repo, and `bootstrap.sh` doesn't apply, because it copies files in. Checks 2.2, 2.3, 2.4, 2.7 and 2.11 read `flow.config.json`, so under a profile they have nothing to report.
+The repo's own `flow.config.json` wins. Without one, flow uses the profile whose `match:` fits this repo; the page lives outside the repo, and `bootstrap.sh` doesn't apply, because it copies files in. Checks 2.2, 2.3, 2.4, 2.7, 2.11 and 2.12 read `flow.config.json`, so under a profile they have nothing to report.
 
 **Check 2.2 — flow.config.json parses as valid JSON**
 

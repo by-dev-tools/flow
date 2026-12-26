@@ -966,11 +966,13 @@ def stacked_and_plain(w):
     w.github(cards=False)
     w.ship("pr")
     check("and-stays-put-when-not", w.pr["baseRefName"] == "feat/below", w.pr)
+    w.github(isDraft=False)
     for name, base, code, says in (("a-name", "main", 1, "doesn't take a branch's name"), ("a-merged-one", "6", 1, "use `--base default`"), ("a-fork's", "8", 1, "comes from a fork"),
                                    ("one-github-doesn't-know", "99", 2, "couldn't say which branch #99 is on")):
         since = len(w.calls())
         told(f"not-onto-{name}", w.ship("pr", "--base", base), code, says)
-        check(f"and-nothing-is-written-for-{name}", not [c for c in w.calls()[since:] if c[:2] == ["pr", "edit"]] and w.pr["baseRefName"] == "feat/below", w.pr)
+        check(f"and-nothing-is-written-for-{name}", not [c for c in w.calls()[since:] if c[:2] in (["pr", "edit"], ["pr", "ready"], ["pr", "create"]) or "PATCH" in c or "graphql" in c]
+              and w.pr["baseRefName"] == "feat/below" and w.pr["isDraft"] is False, (w.calls()[since:], w.pr))
     w.input()
     w.ship("pr", "--base", "default"), w.ship("ci")
     green = "safe to merge" in w.pr["body"]
@@ -1103,7 +1105,7 @@ def spike(w):
     said.write_text("Leave the key in.")
     rc, out = w.ship("waive", w.open_id("security"))
     check("or-in-whose-words", rc == 1 and "Settle it first" in out and "draft" not in out, out)
-    said.unlink()
+    check("words-about-one-item-are-gone-after-it", not said.exists())
     items = OpenItems(w.at)
     items.put(("security", "dep vetting", "leftpad-ng has one maintainer", ""))
     told("a-dependency-nobody-vetted-stops-it-too", w.ship("pr"), 1, "in their own words")
@@ -1111,6 +1113,12 @@ def spike(w):
     told("and-needs-the-person's-words", w.ship("waive", one), 1, "exactly what they said to ")
     items.waive("security", "leftpad-ng has one maintainer")
     told("an-answer-without-them-doesn't-count", w.ship("check"), 3, "leftpad-ng")
+    said.write_text("Leave the old one in.")
+    told("a-mistyped-name-takes-nothing", w.ship("waive", "security-000000"), 1, "no open item is called")
+    told("and-its-words-don't-answer-the-next-one", w.ship("waive", one), 1, "exactly what they said to ")
+    said.write_text("Words from last time.")
+    w.ship("start")
+    check("nor-do-words-from-an-earlier-run", not said.exists())
     said.write_text("Take it,\nit's thrown away on Friday: <b>fine</b>.\n")
     git(w.at, "add", "-f", str(said))
     told("nor-with-words-the-branch-brought", w.ship("waive", one), 1, "git rm --cached")

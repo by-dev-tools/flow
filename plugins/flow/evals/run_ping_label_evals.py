@@ -112,6 +112,8 @@ naming -- `wall 1`, `store 1` -- which is the FB-0010 fan-out class in a single 
   cross-step5-precondition-at-step-5 -- step 5 carries its own precondition (and the reason),
                        not only \u00a78's skip rationale -- step 5 is on the BOOT path too, so a
                        \u00a78-scoped pin would let the rule vanish from the step that acts.
+  open-prs-*        -- `/flow:orchestrate` and `/flow:spawn` read up to 500 open pull requests, and say
+                       so when there may be more. Run, not searched for: the command goes to a stand-in `gh`.
   orch-0-section-present -- the status section exists at all; a gate, since an absent section
                        makes every orch check above vacuous.
 
@@ -134,8 +136,11 @@ from __future__ import annotations
 
 import functools
 import importlib.util
+import os
 import re
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).parent
@@ -584,6 +589,32 @@ def test_orchestrate() -> None:
     check("first-message-has-no-lost-reference", "ready line" not in t and "`pattern_source` is in a note" in t, "")
 
 
+FAKE_GH = """#!/usr/bin/env python3
+import json, os, subprocess, sys
+a = sys.argv[1:]
+if a[:2] != ["pr", "list"] or os.environ["OPEN"] == "none": sys.exit(1)
+rows = [{"number": n} for n in range(min(int(os.environ["OPEN"]), int(a[a.index("--limit") + 1])))]
+sys.exit(subprocess.run(["jq", "-r", a[a.index("--jq") + 1]], input=json.dumps(rows), text=True).returncode)
+"""
+
+
+def test_open_pr_list() -> None:
+    """Both skills run their own `gh pr list`. Cut short, it must say so: a missed pull request looks like a free branch."""
+    print("\n3b. OPEN PULL REQUESTS -- read to 500, and a list that may be cut short says so")
+    with tempfile.TemporaryDirectory() as t:
+        gh = Path(t) / "gh"
+        gh.write_text(FAKE_GH, encoding="utf-8")
+        gh.chmod(0o755)
+        for skill in ("orchestrate", "spawn"):
+            found = re.findall(r"^gh pr list --state open(?:.*\\\n)+.*$", (ORCH.parents[1] / skill / "SKILL.md").read_text(encoding="utf-8"), re.M)
+            if not check(f"open-prs-{skill}-has-one-command", len(found) == 1, str(found)):
+                continue
+            for count, shown, more, gone in (("0", 0, False, False), ("499", 499, False, False), ("500", 500, True, False), ("900", 500, True, False), ("none", 0, False, True)):
+                out = subprocess.run(["bash", "-c", found[0]], capture_output=True, text=True, env={**os.environ, "OPEN": count, "PATH": f"{t}:{os.environ['PATH']}"}).stdout
+                check(f"open-prs-{skill}-with-{count}", (out.count('"number"'), "read 500 open pull requests, there may be more" in out, "gh unavailable" in out)
+                      == (shown, more, gone) and (count == "none" or bool(out.strip())), out[-300:])
+
+
 # --------------------------------------------------------------------- SELFTEST
 MUTATIONS = {
     # (label, mutate-fn, the predicate keys that MUST reject the mutation)
@@ -688,6 +719,7 @@ def main() -> int:
     sites = test_sites()
     test_per_site(sites)
     test_orchestrate()
+    test_open_pr_list()
     # The selftest runs ALWAYS, never behind a flag. A validation step you have to remember
     # to pass a flag for is a validation step that does not run in CI -- and CI passes no
     # flags. Hence no `--selftest` option: it would have been a flag whose only effect was

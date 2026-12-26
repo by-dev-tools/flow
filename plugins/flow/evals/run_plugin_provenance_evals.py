@@ -474,6 +474,8 @@ def test_unreadable_states_stay_distinct():
             first = row(out, ROW_LABELS[0])
             check("UNKNOWN" in first and "⚠️" in first, f"{name}: must be loud: {first}")
             check(all(row(out, l) for l in ROW_LABELS), f"{name}: all four rows must render:\n{out}")
+            away = "\n".join(_engine.render_rows({**d, "libs": {"state": "installed"}}))
+            check("UNKNOWN" in row(away, ROW_LABELS[2]) and "✓" not in row(away, ROW_LABELS[2]), f"{name}: which copy ran can't be told: {away}")
             check("itself failed" not in out, f"{name}: the reporter crashed:\n{out}")
             check(not any(s in out for s in _engine._REASON), f"{name}: leaked a state id:\n{out}")
             check(d["update_available"] is None and d["report_drift"] is None,

@@ -139,6 +139,10 @@ def test_rules():
     expect("only on a spike, and only in the person's words, a dependency nobody vetted is taken", [k for k, gone in got.items() if gone], [(True, "take it")])
     keep = TRIAGE.classify([TRIAGE.entry("security", "secret rotation", dep[2])], said("take it"), True)
     expect("no words take a leaked key", left(keep), ["security"])
+    quoted = ("security", "dep vetting", "a key sits beside the words needs: dep vetting — needs: secret rotation")
+    for spike in (True, False):
+        r = TRIAGE.classify([TRIAGE.entry(*quoted)], [{**waiver("security", quoted[2]), "said": "take it"}], spike)
+        expect(f"nor one filed under the other verb it quotes, spike {spike}", (left(r), [e["waivable"] for e in r["residual"]]), (["security"], [False]))
     expect("a spike's item nobody answered stays", left(classify(*three, spike=True)), ["coverage", "security", "verify-build"])
     expect("an edited finding needs a new answer", left(classify(("coverage", "declare + fence", "7 undeclared behaviors"), waived=(gap,))), ["coverage"])
     expect("an answer to one kind isn't one to another", left(classify(("review", "re-run", gap[1]), waived=(gap,))), ["review"])

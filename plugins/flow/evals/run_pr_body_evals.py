@@ -352,6 +352,15 @@ def pictures(tmp):
         w.gh(private)
         top = before_fold(w.say("body", **shown)[1])
         check(f"any-other-repo-links-it-{private}", "<img" not in top and f"]({link})" in top, top)
+    # `gh repo view` ignores GH_REPO, so the repo is named to it. Here only the named one is public.
+    fake = w.base / "bin/gh"
+    fake.write_text('#!/bin/sh\n[ "$3" = acme/app ] && P=false || P=true\necho "{\\"nameWithOwner\\":\\"acme/app\\",\\"isPrivate\\":$P}"\n')
+    for repo, seen in (("acme/app", True), ("", False)):
+        w.env["GH_REPO"] = repo
+        top = before_fold(w.say("body", **shown)[1])
+        check(f"it-asks-about-the-repo-ship-uses-{repo or 'unset'}", ("<img" in top) is seen, top)
+    del w.env["GH_REPO"]
+    w.gh("null")
     out = w.say("message", **shown)[1]
     (w.at / ".flow/verify-report.html").write_text("<p>walkthrough</p>")
     whole = w.say("body", **shown)[1]

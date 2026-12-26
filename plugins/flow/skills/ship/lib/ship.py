@@ -481,8 +481,7 @@ def publish(run, base=None):
     """Write the pull request from what is true now, and read it back from GitHub."""
     with no_old_yes(run) as pr:
         run.pushed()
-        run.args.base = onto(base)
-        send(run, pr, run.args.base)
+        send(run, pr, base)
 
 
 def send(run, pr, base):
@@ -566,6 +565,8 @@ def cmd_start(args):
         raise No(f"this is the default branch. Run: git checkout -b {shlex.quote(prefix + '<short-name>')}")
     for name in (BODY.INPUT, RAN, FIX, SAID):
         ASK.scratch(name)       # clears links a cloned branch planted
+    if ASK.scratch(SAID).exists() and not REVIEW.brought(ASK.scratch(SAID)):
+        ASK.scratch(SAID).unlink()      # words left over from an earlier run
     pr = run.live()
     print(f"[ship] {run.branch} onto {base} · mode {'spike' if run.spike else 'feature or tiny'} · "
           + (f"updating {pr['url']}" if pr else run.none()))
@@ -582,29 +583,32 @@ def cmd_check(args):
 
 
 def cmd_waive(args):
-    run = Run(args)
+    run, words, said = Run(args), ASK.scratch(SAID), ""
+    theirs = REVIEW.brought(words)
+    if words.exists() and not theirs:
+        said = ASK.one_line(words.read_text(encoding="utf-8"))
+        words.unlink()      # read once, whatever happens next, so it can't pass for an answer about another one
     found = [e for e in run.open()[0]["residual"] if ident(e) == args.id]
     if not found:
         raise No(f"no open item is called {args.id}. Run `ship.py check` for the list as it is now; a reworded item needs a new answer")
-    one, words = found[0], ASK.scratch(SAID)
+    one = found[0]
     if not one["waivable"]:
         raise No(f"{args.id} can't be taken as it is, " + ("whatever anybody says. Settle it first" if run.spike else
                                                           "so the pull request stays a draft. They can mark it ready on GitHub themselves"))
     if one["needs"] == "dep vetting":
-        if REVIEW.brought(words):
+        if theirs:
             raise No(f"the branch brought {words}, so it isn't what the person said. Take it out: git rm --cached {shlex.quote(str(words))}")
-        one["said"] = ASK.one_line(words.read_text(encoding="utf-8")) if words.exists() else ""
-        if not one["said"]:
+        one["said"] = said
+        if not said:
             raise No(f"nobody vetted that dependency, so only the person's own words can let it through. Ask them, write exactly what they said to {words}, "
                      "and run this again. The pull request quotes it")
     run.answers(one)
-    if "said" in one:
-        words.unlink()      # so it can't pass for an answer about the next one
     print(f"[ship] taken as it is: {one['finding']}")
 
 
 def cmd_pr(args):
-    publish(Run(args), args.base)
+    run, base = Run(args), onto(args.base)      # looked up first: a mistyped one says nothing about the pull request
+    publish(run, base)
 
 
 def look(run, pr, settled):

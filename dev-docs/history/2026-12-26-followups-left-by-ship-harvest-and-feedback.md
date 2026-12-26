@@ -22,6 +22,8 @@ Every other one is fixed, already done, or waits for a stated reason. The table 
 - **The fix.** The exact form everywhere, and a plain test that the file is there. The second-chance copies in the repo are gone too, including the ones behind
   "is this flow's own checkout?", since any repo can bring a `plugin.json` that says so.
 - **What pins it.** One search over every shipped skill, agent and doc, paired with the list of scripts each skill must still call.
+- **Snippets too.** `/flow:orchestrate` piped into `python3 -c`, which loads a `json.py` the repo brings before Python's own. It runs with `-I` now, and the same
+  search refuses the open form in every skill and script.
 - **The PR's "which copy ran" row** worked from the same wrong idea and said "your working tree" when the installed copy had run. The script now looks at where
   it is itself.
 
@@ -30,7 +32,19 @@ Every other one is fixed, already done, or waits for a stated reason. The table 
 1. "A PR opened from a fork lets maintainers push to it again, as `gh pr create` did. Where GitHub refuses (for example an org-owned fork), ship warns and goes on; it never fails on this."
 2. "On a spike, a dependency nobody vetted can be taken as it is, but only in the person's own quoted words. The PR lists it. A leaked key still can't be taken."
 
+**Two things the review found undeclared,** approved by the orchestrator: "Yes to both. On 2: when the list hits the 500 cap, say so ("read 500, there may be more"),
+so the old silent miss can't come back at a bigger number." The first is that `enterprise` counts as a name only as a company's own domain. The second is that
+`/flow:orchestrate` and `/flow:spawn` read 500 open pull requests, not 60.
+
+**Also here, for the pull request beside this one:** three sentences in `docs/workflow.md` say that work the agent does can settle a LOW assumption. The rule itself
+changes in `[w:fub]`'s pull request; the orchestrator approved it and asked for the wording here.
+
 **Technical decisions**
+
+- **A refused `--base` leaves the pull request as it was.** Any other failure makes it a draft, because what it says may be about older code. A mistyped number
+  says nothing about the code.
+- **The person's words about a dependency are read once and deleted,** also when `waive` then fails. Writing them again is cheap; letting them answer for another
+  dependency isn't.
 
 - **`--base` takes a number, not a name.** A branch's name can hold a command. Quotes in a sentence are a habit every agent has to keep; a number can't hold one.
 - **A pull request still opens ready when nothing is open.** Opening each one as a draft first would also close the "error, but it opened" gap. Some projects skip
@@ -78,7 +92,7 @@ Every other one is fixed, already done, or waits for a stated reason. The table 
 | #211 | Two libraries need better names | Waits: it changes no behaviour and touches `[w:fub]`'s files |
 | #211 | An answer isn't seen on a second machine with its own record | Waits: the person is asked again, never skipped |
 | #211 | Five files over their size | The next phase's |
-| #209 | A company called `bb`, `gl` or `ghe` is left off | Fixed |
+| #209 | A company called `bb`, `gl` or `ghe` is left off | Fixed, and `enterprise` |
 | #209 | Colleagues in other lines, or with a name without a space | Fixed |
 | #209 | An ssh alias hides the company | Fixed |
 | #209 | "enterprise", and other two-letter shortcuts, count as names | "enterprise" fixed. The rest stay: they only refuse too much |

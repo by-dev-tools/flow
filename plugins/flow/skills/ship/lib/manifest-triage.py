@@ -212,7 +212,8 @@ def classify(entries: list[dict[str, str]], waivers: list[dict[str, str]], spike
     for e in entries:
         outside = e["needs"] in OUT_OF_SESSION_VERBS
         blocked = outside or e["kind"] == "toolchain"
-        waivable = e["needs"] != "secret rotation" if spike else not blocked and e["kind"] not in CHECK_ONLY
+        key = "secret rotation" in (e["needs"], *re.findall(r"needs:\s*(secret rotation)", e["finding"]))     # filed under another verb it quotes, it is still a key
+        waivable = not key if spike else not blocked and e["kind"] not in CHECK_ONLY
         words = said.get(e["fingerprint"])
         gone = waivable and e["fingerprint"] in said and (words or e["needs"] != "dep vetting")
         out["waived" if gone else "residual"].append(

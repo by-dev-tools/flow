@@ -496,7 +496,8 @@ def render_rows(d: dict) -> list[str]:
     from_install = ("⚠️ these came from the older installed copy, so any such script this branch changed "
                     "would not have run here." if stale else "✓ same copy as the skill instructions")
     if libs["state"] == "installed":
-        rows.append(_row(L_LIBS, "the installed copy", from_install))
+        rows.append(_row(L_LIBS, "the installed copy", from_install) if installed else
+                    _row(L_LIBS, "UNKNOWN", f"⚠️ not this checkout's, and which copy could not be determined: {_why(inst['state'])}."))
     else:
         rows.append(_row(L_LIBS, "your working tree",
                          "⚠️ TWO VERSIONS IN ONE RUN: these ran from your working tree while the "

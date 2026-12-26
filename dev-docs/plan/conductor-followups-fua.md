@@ -10,7 +10,9 @@ Next: review
 
 - plan revision 2: "Fix the plugin-root bug in this PR, everywhere: gate, spawn, handoff, orchestrate, retro and doctor, as well as the three you have. In someone else's repo it can run a file that repo supplies, so it shouldn't wait for its own PR. For gate, touch only those command lines; I'm telling fub.", the orchestrator, 2026-12-26
 
-It passed that on for Ben, and asked for one eval over every shipped skill, and for the PR body to name this as a SAFETY fix.
+- two more Done-means lines, marked "added in review" below: "Yes to both. On 2: when the list hits the 500 cap, say so ("read 500, there may be more"), so the old silent miss can't come back at a bigger number.", the orchestrator, 2026-12-26
+
+With revision 2 it asked for one eval over every shipped skill, and for the PR body to name this as a SAFETY fix.
 
 Ben handed plan approval to a machine check on 2026-12-22 ("Yes on all", decision 2: each phase's plan is approved by `/flow:critique-plan` and `/flow:audit-plan`; it returns to him only on a LOW call). Those checks have rows below. The decision also names `/flow:gate`. It sends anything under `sensitivePaths` to a person, as it should, and `ship/**`, `verify-build/**` and `sanitize_tokens.py` are among them. Ben's words above are that person's answer, as they were for 6a and 6b.
 
@@ -54,7 +56,7 @@ Ship, on GitHub:
 - [x] When ship stops halfway and GitHub says yes to making a draft but doesn't, ship says the pull request is still marked ready. *Verify:* same file, `stale`.
 - [x] `create` can't lose the pull request's ID or `--hostname` unseen. *Verify:* same file: `just_opened` also with the project-board error, and a stand-in that refuses an API call without the right host.
 - [x] A new pull request from a fork lets maintainers push to it. If GitHub refuses or doesn't do it, ship warns and the run still succeeds. One from the project's own repo isn't touched. *Verify:* same file, `forks`.
-- [x] `--base` takes an open pull request's number, or `default`. A branch's name, a closed pull request, or one from a fork is refused with the reason, and nothing is written. *Verify:* same file, `stacked_and_plain`.
+- [x] `--base` takes an open pull request's number, or `default`. A branch's name, a closed pull request, or one from a fork is refused with the reason, and nothing is written: one that is ready stays ready. *Verify:* same file, `stacked_and_plain`.
 - [x] While GitHub hasn't worked out whether a pull request can merge, ship looks again. If it never says, that is "couldn't tell" and a draft. *Verify:* same file, `not_green`.
 - [x] A remote with only `pushurl` works. *Verify:* same file, `whose_it_is`.
 - [x] With `GH_REPO` set, ship opens the pull request in the repo it looked in. *Verify:* same file.
@@ -64,7 +66,7 @@ Ship, on GitHub:
 
 Answers:
 
-- [x] On a spike, `waive` takes an unvetted dependency only with the person's words in `.flow/said.txt`. The words show in the pull request and survive another machine. Without words it is refused, whoever wrote the answer. A leaked key is refused with or without words, and the refusal doesn't speak of a draft. On a feature nothing changes. *Verify:* same file, `spike`, and `run_manifest_triage_evals.py`.
+- [x] On a spike, `waive` takes an unvetted dependency only with the person's words in `.flow/said.txt`. The words show in the pull request and survive another machine. Without words it is refused, whoever wrote the answer. A leaked key is refused with or without words, and the refusal doesn't speak of a draft. A key filed under another verb it quotes is still a key. Words are read once, so they never answer for a second item. On a feature nothing changes. *Verify:* same file, `spike`, and `run_manifest_triage_evals.py`.
 - [x] Answers in a pull request's text count only when the signed-in person opened it and nobody else is among its editors. An editor GitHub can't name, or more edits than one page shows, counts as somebody else. Otherwise ship says so and asks again. *Verify:* `run_ship_evals.py`, `something_open`, with a second editor, an unnamed one and a second page.
 
 What people see:
@@ -76,13 +78,16 @@ What people see:
 The leak check:
 
 - [x] It keeps out a company whose main domain is `bb`, `gl` or `ghe`; one named in an ssh alias beside a forge's name (`gh-acmepay`, `acmepay-github`); a colleague in any `…-by:` line anywhere in a message; and one whose name is in a script without capitals. *Verify:* `run_retro_question_evals.py`, each paired with a case that must pass.
+- [x] `enterprise` in front of a company's domain (`github.enterprise.acmepay.com`) isn't a name, and as the main domain (`enterprise.com`) it still is. *(added in review)* *Verify:* same file.
 - [x] It refuses a link without `https://` and an absolute path outside the system folders, and lets flow's own through. *Verify:* same file.
 
 Skills and docs:
 
-- [x] No command in ship's skill, `/flow:orchestrate` or `docs/workflow.md` has a place where an agent types a branch's name. *Verify:* `run_arg_safety_evals.py`, a lint over every shipped page, shown to fail on the old text.
+- [x] No command in ship's skill, `/flow:orchestrate` or `docs/workflow.md` has a place where an agent types a branch's name. (`gh stack init` and `gh stack add` take a new name the agent makes up itself.) *Verify:* `run_arg_safety_evals.py`, a lint over every shipped page, shown to fail on the old text.
 - [x] No shipped page gives `CLAUDE_PLUGIN_ROOT` a default or a guard, or names a flow script by a path in the repo. The skills still call each script they called, at `${CLAUDE_PLUGIN_ROOT}/...`, and each one exists. *Verify:* `run_plugin_desc_evals.py`, one search over every skill, agent and doc, and a pinned list of calls.
-- [x] The PR's row about helper scripts names the copy that ran, without the variable. *Verify:* `run_plugin_provenance_evals.py`, run from an installed copy and from a checkout.
+- [x] `/flow:orchestrate` and `/flow:spawn` read up to 500 open pull requests, and say there may be more when they reach that. *(added in review)* *Verify:* `run_ping_label_evals.py` runs both commands with 0, 499, 500 and 900 open.
+- [x] No snippet a skill runs picks up a Python module from the repo it runs in. *Verify:* `run_plugin_desc_evals.py`, shown to fail on `python3 -c` without `-I`.
+- [x] The PR's row about helper scripts names the copy that ran, without the variable. It says so when it can't tell. *Verify:* `run_plugin_provenance_evals.py`, run from an installed copy and from a checkout.
 - [x] With the plugin folder missing, `/flow:verify-build` runs none of the three scripts a reviewed repo could bring, and says the check didn't run. *Verify:* `run_scratch_isolation_evals.py` runs its blocks with planted scripts.
 - [x] `/flow:prototype` and `/flow:spawn` get the path of `ask.json` from `ask.py`. *Verify:* same file, a link planted there.
 - [x] The "out of reach" paragraph is in the plugin's documentation skill, and the note about its absence is gone from the dev-side copy. *Verify:* `run_retro_question_evals.py`.
@@ -114,6 +119,8 @@ Skills and docs:
 
 ## Decisions
 
+- 2026-12-26: `docs/workflow.md` also carries three sentences about the LOW gate in `[w:fub]`'s words, to match its change. The orchestrator approved that change and asked for the wording exactly as sent.
+- 2026-12-26: a refused `--base` leaves the pull request as it was. Everything else that fails still makes it a draft: what it says may then be about older code, and a mistyped number says nothing about the code.
 - 2026-12-26: the check "is this repo flow's own?" goes together with the plain defaults. It read a `plugin.json` that any repo can bring, and it only ever ran when the plugin's folder was missing, where a clear message is better. (Same choice as FB-0142: remove the default, don't add a second arm.)
 - 2026-12-26: `--base` stops taking a branch's name instead of gaining quotes. Quotes in a sentence are a habit each agent has to keep; a number can't hold a command. (FB-0108: fix the interface, not the call sites.)
 - 2026-12-26: a new pull request still opens ready when nothing is open. Opening each one as a draft first would also close the "error, but it opened" gap, but some projects skip their checks on a draft, and some repos don't allow drafts at all.

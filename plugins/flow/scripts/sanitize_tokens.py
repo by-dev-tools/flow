@@ -34,7 +34,7 @@ from pathlib import Path
 SHAPES = [
     ("home path", re.compile(r"(?:/Users/|/home/|/root/|/workspaces?/|~/|\b[A-Za-z]:\\)[^\s\"'`)]+")),
     # The system's own folders name nobody. A letter, dot or variable before the slash makes it part of something else.
-    ("absolute path", re.compile(r"(?<![\w./:~$})\]*?+>-])/(?!(?:usr|bin|sbin|dev|etc|proc|tmp|home|root|Users|workspaces?)/)[\w.@-]+(?:/[\w.@-]+)+")),
+    ("absolute path", re.compile(r"(?<![\w./~$})\]*?+-])/(?!(?:usr|bin|sbin|dev|etc|proc|tmp|home|root|Users|workspaces?)/)[\w.@-]+(?:/[\w.@-]+)+")),
     ("link", re.compile(r"https?://[^\s\"'`)]+|(?<![\w./@:-])(?:[a-z0-9-]+\.)+(?!(?:py|sh|md|js|ts|json|html|yml|yaml|txt)/)[a-z]{2,}/[^\s\"'`)]+", re.I)),
     ("email address", re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")),
     # At least one inner hyphen, so ordinary flags like --mode don't match.
@@ -44,7 +44,7 @@ SHAPES = [
 GENERIC = set("""git gh gl bb ghe enterprise gitlab github bitbucket codeberg azure visualstudio ssh www code source scm dev corp internal local localhost
     com net org edu gov io co ai app info biz xyz tech gmail googlemail onmicrosoft icloud me mac outlook hotmail live yahoo proton protonmail pm
     fastmail hey users noreply work personal""".split())
-FORGE = r"(?:com|org|github|gitlab|bitbucket|gh|gl|bb)"
+FORGE = r"(?:com|org|github|gitlab|bitbucket|codeberg|azure|visualstudio|gh|gl|bb|ghe)"
 GUARD = "flow-guard"
 
 
@@ -91,7 +91,7 @@ def host_names(host):
     main, own = parts[-2:-1], parts[-1] if country and parts[-1] not in ("co", "com", "org", "net") else "".join(parts[-2:-1])
     # An ssh alias for a forge: github.com-acme, github-acme, gh-acme, acme-github.
     parts = re.sub(rf"-({FORGE})(?=\.|$)", r".\1", re.sub(rf"\b({FORGE})-", r"\1.", ".".join(parts))).split(".")
-    named = [own] if own in ("bb", "gl", "ghe") and whole[-2:] != ["ghe", "com"] else []
+    named = [own] if own in ("bb", "gl", "ghe", "enterprise") and whole[-2:] != ["ghe", "com"] else []
     parts = [p for p in parts if p and p not in GENERIC and not p.isdigit()]
     return named + [p for p in parts if len(p) > 2 or p in main + parts[-1:]]
 
@@ -129,11 +129,12 @@ def project_names(repo, flow, extra=(), allow=()):
     people = git(repo, "log", "--all", "--format=%an%n%cn").splitlines()
     # Co-authored-by, Reviewed-by, Signed-off-by: a squashed merge keeps people only here, and not always in the last paragraph. An address
     # that starts with `noreply` is a tool's, not a colleague's.
-    helped = re.findall(r"^[ \t>*-]*[A-Za-z-]+-by:[ \t]*([^<\n]+?)[ \t]*(?:<([^>\n]*)>.*)?$", git(repo, "log", "--all", "--format=%B"), re.M)
-    people += [name for name, address in helped if not address.lower().startswith("noreply@")]
+    helped = re.findall(r"^[ \t>*-]*[A-Za-z-]+-by:[ \t]*([^<\n]+?)[ \t]*(?:<([^>\n]*)>.*)?$", git(repo, "log", "--all", "--format=%B"), re.M | re.I)
+    # Without an address, small letters are words: "Fixed-by: the new parser".
+    people += [name for name, address in helped if (address or name != name.lower() or " " not in name) and not address.lower().startswith("noreply@")]
     found += {p.strip() for p in people if full_name(p.strip()) and "[bot]" not in p}
     me = git(repo, "config", "user.name", ok=(0, 1)).strip()
-    known = {squash(w) for w in [me, *flow.split("/"), *allow]}
+    known = {squash(w) for w in [me, "Claude Code", *flow.split("/"), *allow]}
     names = sorted({n for n in found if squash(n) and squash(n) not in known} | set(extra))
     if not all(map(squash, extra)):
         raise CantCheck("one of the names has no letter or digit in it, so there is no way to look for it")

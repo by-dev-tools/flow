@@ -63,7 +63,8 @@ If `createWorker` is absent or invalid, **stop and say so**: render the brief an
 ```sh
 # Ref-only round trip; no `git fetch` first (its objects would be read by nothing).
 git ls-remote --heads origin | sed 's|.*refs/heads/||' | grep -i -- "<item-slug>" || echo "no branch for this item"
-gh pr list --state open --json number,title,headRefName --limit 60 2>/dev/null || \
+gh pr list --state open --json number,title,headRefName \
+  --limit 500 --jq '., if length >= 500 then "⚠️ [spawn] read 500 open pull requests, there may be more: say so" else empty end' 2>/dev/null || \
   echo "[spawn] ⚠️ gh unavailable — open-PR check NOT performed; say so."
 ```
 

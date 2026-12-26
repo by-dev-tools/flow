@@ -519,7 +519,7 @@ if [ -n "$FILES" ]; then
   INV=$(printf '%s\n' "$FILES" | python3 "${CLAUDE_PLUGIN_ROOT}/skills/audit-coverage/lib/change-inventory.py" --base "origin/$BASE" --plan "$PLANDOC" 2>/dev/null)
   case "$INV" in
     "[audit-coverage]"*) printf '%s\n' "$INV" ;;
-    *) echo "[audit-coverage] WEAKENED · INVENTORY-UNAVAILABLE — change-inventory.py did not produce a recognisable inventory (python3 missing, CLAUDE_PLUGIN_ROOT unset, or the engine failed). Stage 1 has no hunk checklist, so a clean result below is WEAKER than a normal one, not equal to it. This is NOT a skip." ;;
+    *) echo "[audit-coverage] WEAKENED · INVENTORY-UNAVAILABLE — change-inventory.py did not produce a recognisable inventory (python3 missing, the plugin's folder not found, or the engine failed). Stage 1 has no hunk checklist, so a clean result below is WEAKER than a normal one, not equal to it. This is NOT a skip." ;;
   esac
   # Iterate one path per line via while-read (NOT "git diff -- $FILES"): an unquoted
   # newline-joined var does NOT word-split under zsh, so the multi-path form silently

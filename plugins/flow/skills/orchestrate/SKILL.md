@@ -68,7 +68,8 @@ Render and run `listWorkers`. Live state is the backend's, not a document's: a d
 ```sh
 # `ls-remote` asks the remote directly. The status path starts here, without step 1's fetch.
 git ls-remote --heads origin | sed 's|.*refs/heads/||'
-gh pr list --state open --json number,title,headRefName,isDraft --limit 500 2>/dev/null || \
+gh pr list --state open --json number,title,headRefName,isDraft \
+  --limit 500 --jq '., if length >= 500 then "⚠️ [orchestrate] read 500 open pull requests, there may be more: say so" else empty end' 2>/dev/null || \
   echo "[orchestrate] ⚠️ gh unavailable — open-PR state NOT swept; say so rather than assuming zero."
 ```
 
@@ -124,7 +125,7 @@ Do **not** re-derive the four-axis rule in prose — `/flow:gate` implements it,
 # dependency of every lib this suite calls, and adding jq would oblige this skill
 # to carry the repo's BLOCKING jq guard for one cosmetic line.
 python3 "${CLAUDE_PLUGIN_ROOT}/lib/sensitive_paths.py" --files-file /dev/null \
-  | python3 -c 'import json,sys; print("[orchestrate] sensitivePaths resolved from:", json.load(sys.stdin)["pattern_source"])' \
+  | python3 -I -c 'import json,sys; print("[orchestrate] sensitivePaths resolved from:", json.load(sys.stdin)["pattern_source"])' \
   || echo "⚠️ [orchestrate] the sensitivePaths predicate is NOT available — the gate's stakes axis cannot be computed this session. Reinstall the flow plugin."
 ```
 
