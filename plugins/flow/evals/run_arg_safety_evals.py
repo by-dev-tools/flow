@@ -262,39 +262,6 @@ def test_live_blocks(tmp: Path) -> None:
               not fired, f"EXECUTED via: {sorted(set(fired))}")
 
 
-# ================================================= 4. ${N} REMEDIATION, BEHAVIOURAL
-def test_brace_positionals() -> None:
-    print("\n4. ${N} -- shell positionals survive being invoked WITH arguments")
-    # The bug: `/flow:ship <any argument>` rewrote `$0` inside ship's own provenance
-    # awk to the first argument token, corrupting the one artefact CLAUDE.md tells
-    # every session to read before trusting a green pipeline. Asserted behaviourally
-    # -- the function is extracted from the live skill and RUN, both bare and under a
-    # 3-token argument, and the two results must agree.
-    # `written()` is ship's doc gate: rewritten, it would diff the wrong path and pass or block
-    # on nothing.
-    md = (SKILLS / "ship" / "SKILL.md").read_text(encoding="utf-8")
-    m = re.search(r"^IDX=.*?^written\(\) \{\n.*?^\}\n", md, re.M | re.S)
-    if not check("ship: written() still present", m is not None,
-                 "the function this test protects is gone -- deletion is not a fix"):
-        return
-    with tempfile.TemporaryDirectory() as td:
-        for args in (["init", "-q"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q",
-                                      "--allow-empty", "-m", "x"]):
-            subprocess.run(["git", *args], cwd=td, check=True, capture_output=True)
-        (Path(td) / "docs").mkdir()
-        (Path(td) / "docs" / "entry.md").write_text("e\n")
-        script = "MB=HEAD HIST=docs CLOG=\n" + m.group(0) + 'written docs\n'
-        run = lambda s: subprocess.run(["bash", "-c", s], cwd=td, capture_output=True,  # noqa: E731
-                                       text=True).stdout
-        bare, witharg = run(script), run(AP.render(script, "alpha beta gamma"))
-        check("ship: written() output identical bare vs 3-token argument",
-              bare == witharg == "docs/entry.md\n",
-              f"bare={bare!r} with-arg={witharg!r} -- a $N in this function is being rewritten by "
-              "the host. Spell positionals ${N}.")
-        broken = run(AP.render(script.replace("${1}", "$1"), "alpha beta gamma"))
-        check("the comparison detects a bare $1", broken != bare, "the instrument cannot fail")
-
-
 # ======================================================= 5. THE PROSE CHANNEL IS SAFE
 def test_prose_channel_safe() -> None:
     print("\n5. PROSE CHANNEL -- the host's own escaper makes prose non-executable")
@@ -559,7 +526,6 @@ def main() -> int:
             return 1
         test_lint()
         test_live_blocks(tmp)
-        test_brace_positionals()
         test_prose_channel_safe()
         test_idiom_documented()
         test_host_agreement()

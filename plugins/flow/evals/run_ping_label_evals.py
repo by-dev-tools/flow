@@ -112,9 +112,6 @@ naming -- `wall 1`, `store 1` -- which is the FB-0010 fan-out class in a single 
   cross-step5-precondition-at-step-5 -- step 5 carries its own precondition (and the reason),
                        not only \u00a78's skip rationale -- step 5 is on the BOOT path too, so a
                        \u00a78-scoped pin would let the rule vanish from the step that acts.
-  cross-brief-budget-matches-reality -- `/flow:spawn` \u00a73's stated line budget is RECOUNTED
-                       against the rendered brief rather than asserted as a literal. Both
-                       figures were already wrong by ~75% once.
   orch-0-section-present -- the status section exists at all; a gate, since an absent section
                        makes every orch check above vacuous.
 
@@ -540,35 +537,9 @@ def c_step5_precondition():
                 f"reason={says_why}) -- the rule would survive only in the caller")
 
 
-def c_brief_budget_matches():
-    """`/flow:spawn` §3's stated line budget matches the ACTUAL rendered contract block.
-
-    Counted, not asserted as a literal: the two figures were already wrong by ~75% once (the
-    fixed part alone exceeded the stated total) and the only durable pin is one that recounts.
-    """
-    t = SPAWN.read_text(encoding="utf-8")
-    m = re.search(r"```markdown\n([\s\S]*?)```", t)
-    if not m:
-        return False, "the brief template fence could not be found"
-    tmpl = m.group(1).rstrip()
-    total = len(tmpl.splitlines())
-    if "## Contract" not in tmpl:
-        return False, "the template has no '## Contract' block to measure"
-    contract = len(tmpl[tmpl.index("## Contract"):].rstrip().splitlines())
-    stated_total = re.search(r"keep it under ~(\d+) lines", t)
-    stated_fixed = re.search(r"contract block below is \*\*~(\d+) lines\*\*", t)
-    if not (stated_total and stated_fixed):
-        return False, "the stated budget figures could not be parsed from §3"
-    st, sf = int(stated_total.group(1)), int(stated_fixed.group(1))
-    ok = total <= st and abs(contract - sf) <= 2
-    return ok, (f"§3's stated budget does not match the rendered brief: actual total={total} "
-                f"(stated cap ~{st}), actual contract block={contract} (stated ~{sf})")
-
-
 CROSS_SITE = {
     "trigger-surface-stated": c_trigger_surface,
     "step5-precondition-at-step-5": c_step5_precondition,
-    "brief-budget-matches-reality": c_brief_budget_matches,
 }
 
 

@@ -1,24 +1,12 @@
 ---
 name: audit-coverage
 description: >
-  Audit the workspace diff for behavior changes that no declared **Spec-walk:**
-  criterion covers (under-declaration). A behavior the agent changed but never
-  declared a criterion for is a behavior /flow:verify-build never tested — the
-  rendered Test plan would be honestly all-green while the change ships
-  unverified. Use at the Step 8 readiness boundary and at /flow:ship Step 2: a
-  coverage gap routes to the draft manifest (decision-required), so the PR is
-  mechanically NOT-READY until the criterion is declared + verified or the human
-  waives it. Best-effort LLM judgment — raises the bar on completeness, not a
-  deterministic guarantee. Two input modes: with no argument it reads the workspace
-  DIFF (the /flow:ship Step 2 path, unchanged); given a path
-  (/flow:audit-coverage <path-to-prototype>) it reads an approved prototype's SOURCE
-  TREE instead, so the same completeness judgment can run before any diff exists.
-  Invocable directly (/flow:audit-coverage) or by /flow:ship.
-  RUN IT MORE THAN ONCE IN SOURCE MODE AND UNION THE FINDINGS — measured, +18pp
-  (union 80% -> 100% across 4 runs vs an 82% single-run mean). Union is safe here
-  BECAUSE precision is unblemished across every measured run: unioning independent
-  runs can add true positives and, measured, adds no noise. Diff-mode variance is
-  INPUT-DEPENDENT (measured both ways; see the body), so ship Step 2 stays one pass.
+  Finds behavior a change adds that no declared **Spec-walk:** criterion covers. Nobody tested it, so the
+  rendered Test plan would be honestly all green while it ships unverified. The coverage lens of /flow:review
+  runs it, and a gap keeps the PR a draft until the criterion is declared and verified or the person waives it.
+  Best-effort judgment: it raises the bar on completeness and doesn't guarantee it. With no argument it reads the
+  workspace DIFF; given a path (/flow:audit-coverage <path-to-prototype>) it reads an approved prototype's SOURCE
+  TREE, before any diff exists. In that mode run it more than once and union the findings (see the body).
 disable-model-invocation: false
 context: fork
 agent: flow:auditor

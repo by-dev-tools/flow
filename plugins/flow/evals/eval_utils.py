@@ -52,13 +52,6 @@ def fenced_block(text, heading_substr):
     return m.group(1) if m else None
 
 
-def record_block(ship):
-    """/flow:ship Step 7a.5's second shell block, the one that asks the feature record. The first asks the review
-    stage, and run_review_evals.py runs both."""
-    rest = rest_from(ship, "### 7a.5.")
-    return next(b for b in re.findall(r"```sh\n(.*?)\n```", rest, re.DOTALL) if "record.py" in b)
-
-
 # The host's BANG-span shape (`!` + backtick ... backtick), as distinct from a ```sh fence.
 # Five harnesses had independently spelled this; four agreed and one (added by CV1) did not --
 # a looser non-greedy form that needed a content filter where the anchored form indexes
@@ -188,6 +181,34 @@ def png_rows(path):
         at += 12 + n
     raw, step = zlib.decompress(pixels), size[0] + 1
     return size[0], size[1], [raw[i + 1:i + step] for i in range(0, len(raw), step)]
+
+
+class OpenItems:
+    """Ship's list of open items for one branch of the repo at `at`, and the answers given to them."""
+
+    def __init__(self, at, branch="feat/a"):
+        self.triage = load(Path(__file__).resolve().parent.parent / "skills/ship/lib/manifest-triage.py")
+        self.branch, slug = branch, self.triage._slug(branch)
+        self.list, self.state = Path(at) / f".flow/manifest-{slug}.md", Path(at) / f".flow/ship-state-{slug}.json"
+
+    def fresh(self):
+        self.list.parent.mkdir(exist_ok=True)
+        (self.list.parent / ".gitignore").write_text("*\n", encoding="utf-8")
+        self.list.write_text("", encoding="utf-8")
+        self.state.unlink() if self.state.exists() else None
+        self.triage._write_state(self.branch, str(self.state), lambda d: None)
+
+    def add(self, kind, needs, finding, fix=""):
+        with self.list.open("a", encoding="utf-8") as f:
+            f.write(self.triage.entry_line(kind, needs, self.triage.clean_text(finding), self.triage.clean_text(fix)) + "\n")
+
+    def waive(self, kind, finding):
+        said = {"fingerprint": self.triage._fingerprint(kind, finding), "kind": kind, "finding": finding}
+        self.triage._write_state(self.branch, str(self.state), lambda d: d["waivers"].append(said))
+
+    def answer(self):
+        """What ship makes of the list."""
+        return self.triage.classify(self.triage._load_entries(self.list), self.triage.load_state(self.branch, str(self.state), None))
 
 
 def load(path):

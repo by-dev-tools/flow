@@ -1,12 +1,10 @@
 #!/usr/bin/env python3
 """The pull request's body, and the message that hands it over: the decision first, everything else folded.
 
-    pr-body.py path                           where to write the input, cleared of anything a cloned branch planted
-    pr-body.py picture                        0 when there is a picture good enough to decide on, 1 and why not
     pr-body.py body    --ci STATE [--pr URL]  write the whole PR body to a file, and print its path
     pr-body.py handoff --ci STATE --pr URL    the chat message that asks for the decision
 
-The agent writes the input, a JSON file:
+`ship.py` calls it. The agent writes the input, `.flow/pr.json`:
   what        what changed, in a few plain words ("the export button works offline")
   because     why it is ready, or why you recommend what you recommend
   confidence  high, medium or low
@@ -16,7 +14,7 @@ The agent writes the input, a JSON file:
                                             A spike always has one: go on, change course or stop
   skipped     why no behavior check ran, when none did
   verify      how a person can check it by hand, for that case
-  title       the PR's title, needed only in a clone `/flow:retro` made: there, nothing may name the project the lesson came from
+  title       the PR's title, in plain words. `ship.py` sends this one, after the check on names in a clone `/flow:retro` made
 
 What is open comes from triage, not from the input, and only this script writes "safe to merge": when triage has nothing open,
 the checks passed, and the review is clean or the person answered everything it found. A check nobody ran can't be answered:
@@ -254,10 +252,10 @@ def waived(facts):
         if facts.triage["waived"] else ""
 
 
-def body(a, args):
+def body(a, args, facts=None):
     if a.get("scope") not in SCOPES:
         raise Bad(f"`scope` must be one of: {', '.join(SCOPES)}")
-    facts = Facts(args, a["scope"] == "spike")
+    facts = facts or Facts(args, a["scope"] == "spike")
     lines = [ASK.ask_line(x) for x in decisions(a, facts, chat=False)]
     lead = (["This is a draft, not ready to merge. Answer in chat, by number."] if facts.draft else []) + (
         ["\n".join(f"{n}. {ln}" for n, ln in enumerate(lines, 1))] if len(lines) > 1 else lines)
@@ -274,11 +272,18 @@ def body(a, args):
                                      folded, "</details>", MADE_BY]))
 
 
+def title(a):
+    """The PR's title, on one line. GitHub shows a title as it is, so no tag in it needs hiding."""
+    if not isinstance(a.get("title"), str) or not ASK.one_line(a["title"]):
+        raise Bad("`title` is missing or empty")
+    return ASK.one_line(a["title"])
+
+
 def keep_out(a, whole):
     """In a clone the retro made, the PR's title and text get the same check as every push."""
     guard = Path(ASK.git("rev-parse", "--path-format=absolute", "--git-common-dir")) / "flow-guard"       # the clone's worktrees share it
     if guard.is_dir() or Path(ASK.git("config", "--local", "--get", "core.hooksPath")).name == guard.name:      # either one can go missing
-        said = run(sys.executable, "-I", guard / "sanitize_tokens.py", "pr", "--title", ASK.text(a.get("title"), "title"), stdin=whole)
+        said = run(sys.executable, "-I", guard / "sanitize_tokens.py", "pr", "--title", title(a), stdin=whole)
         if said.returncode:
             raise Bad(said.stderr.strip() or "the check on names could not run")
 
@@ -304,8 +309,6 @@ def handoff(a, args):
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="pr-body.py", description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd")
-    sub.add_parser("path")
-    sub.add_parser("picture")
     for name in ("body", "handoff"):
         p = sub.add_parser(name)
         p.add_argument("--ci", choices=sorted(CI), required=True, help="what the CI gate said")
@@ -315,31 +318,23 @@ def main(argv=None):
         p.add_argument("--docs-dir", help="the profile's docs folder for this repo")
     args = ap.parse_args(argv)
     if not args.cmd:
-        ap.error("pick one of: path, picture, body, handoff")
+        ap.error("pick one of: body, handoff")
     try:
         source = ASK.scratch(INPUT)
-        if args.cmd == "path":
-            print(source)
-            return 0
         a = json.loads(source.read_text(encoding="utf-8"))
         if not isinstance(a, dict):
             raise Bad(f"{source} must hold a JSON object")
-        if args.cmd == "picture":
-            if not isinstance(a.get("picture"), dict):
-                raise Bad("this change has no `picture`, so there is nothing to look at before deciding")
-            print(checked_picture(a["picture"]) or ASK.LOCAL_ONLY)
-        else:
-            args.all, args.records = False, [args.record] if args.record else None
-            if args.cmd == "handoff":
-                print(handoff(a, args))
-                return 0
-            out = ASK.scratch("pr-body.md")
-            if out.exists():
-                out.unlink()
-            whole = body(a, args)
-            keep_out(a, whole)
-            out.write_text(whole + "\n", encoding="utf-8")
-            print(out)
+        args.all, args.records = False, [args.record] if args.record else None
+        if args.cmd == "handoff":
+            print(handoff(a, args))
+            return 0
+        out = ASK.scratch("pr-body.md")
+        if out.exists():
+            out.unlink()
+        whole = body(a, args)
+        keep_out(a, whole)
+        out.write_text(whole + "\n", encoding="utf-8")
+        print(out)
     except Bad as exc:
         print(f"[pr-body] refused: {exc}", file=sys.stderr)
         return 1

@@ -78,7 +78,7 @@ Write it to the canonical path — `.flow/prototypes/<branch-slug>/brief.md`, wh
 
 - **`Mode`** scopes *this phase only* and is **not inherited by the technical plan**, which declares its own. In a brief, `Mode: tiny` means *"this surface does not earn a prototype"* — a copy change, a spacing or token correction, a single-state tweak. It does not relax any classic-path consequence of `tiny`.
 - **`Surface`** is `visual` or `non-visual`. `role: designer` implies `visual` when the line is absent. This is declared rather than inferred **on purpose**: before anything is built there is no diff, so nothing can be measured, and a per-run judgment call would be exactly the un-pinnable input this design rejects.
-- **~80 words total** across the six fields (readable in about 20 seconds). If the brief runs materially longer, emit a `[WARN]` and offer to tighten it — **never block on it**. The cap exists so the brief gets read; a long brief is worth flagging, not worth stopping a gate over.
+- **Keep it short**: one or two plain sentences a field, so the person reads all of it before the prototype. If it runs long, offer to tighten it. Never block on it.
 
 ## 3. Resolve the trigger
 
@@ -269,7 +269,7 @@ The backstop is unchanged: `/flow:audit-coverage` against a real diff at `/flow:
 
 ## Gotchas
 
-- **Never run the ship pipeline from this phase.** No `/flow:ship`, no `/flow:ship-spike`, no `/flow:review`, no `/simplify`, no eval harness, no history or feedback entry. Iteration is the point, and each of those turns a cheap artifact into an expensive one.
+- **Never run the ship pipeline from this phase.** No `/flow:ship`, no `/flow:review`, no `/simplify`, no eval harness, no history or feedback entry. Iteration is the point, and each of those turns a cheap artifact into an expensive one.
 - **Never approve on the human's behalf.** The one rule with no exception.
 - **A `collapsed` or `classic` verdict is a success, not a failure.** Proportionality is a first-class constraint: three review passes and a prototype cost more than a small change is worth. Hand back cleanly.
 - **Don't skip the brief because the change "seems obviously visual."** The brief is where `Mode` and `Surface` are declared; skipping it leaves the trigger with nothing to read, and it fails closed to the classic plan gate.

@@ -34,8 +34,7 @@ FLOW = HERE.parent                      # plugins/flow
 REPO = FLOW.parent.parent               # repo root
 ENGINE = FLOW / "skills" / "ship" / "lib" / "plugin-provenance.py"
 HOOK = REPO / ".claude" / "hooks" / "flow-plugin-currency.sh"
-SHIP = FLOW / "skills" / "ship" / "SKILL.md"
-SPIKE = FLOW / "skills" / "ship-spike" / "SKILL.md"
+SHIP = FLOW / "skills" / "ship" / "lib"
 
 # Imported, NOT re-typed: a second copy of the labels would let the renderer drift from this pin.
 _spec = importlib.util.spec_from_file_location("plugin_provenance", ENGINE)
@@ -626,14 +625,12 @@ def test_nothing_can_forge_the_table():
 
 
 def test_contracts():
-    """Ship and ship-spike render the body, and the renderer runs this engine and never drops its rows."""
-    body = (SHIP.parent / "lib/pr-body.py").read_text(encoding="utf-8")
+    """Ship renders the body, and the renderer runs this engine and never drops its rows."""
+    body = (SHIP / "pr-body.py").read_text(encoding="utf-8")
     check('HERE / "plugin-provenance.py", "report"' in body, "pr-body.py must run this engine, from beside itself")
     check(ROW_LABELS[0] in body, "pr-body.py must still show a row, saying UNKNOWN, when the engine prints nothing")
-    for path in (SHIP, SPIKE):
-        # The second half is not optional: CLAUDE_PLUGIN_ROOT is unset in Bash-tool calls.
-        check("plugins/flow/skills/ship/lib/pr-body.py" in path.read_text(encoding="utf-8"),
-              f"{path.parent.name}/SKILL.md must render the body, with the checkout fallback")
+    ship = (SHIP / "ship.py").read_text(encoding="utf-8")
+    check('HERE / "pr-body.py"' in ship and "BODY.body(" in ship, "ship.py must render the body with pr-body.py, from beside itself")
 
 
 def hook_body() -> list[str]:

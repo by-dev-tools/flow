@@ -110,7 +110,7 @@ Sharpen spec.md § Vision with concrete <X> sentence
 Why: vision was ambient — readers couldn't ground feature decisions in
 a single sentence. Adding one anchors the spec for downstream planning.
 
-Co-Authored-By: Claude Opus 4.7 (1M context) <noreply@anthropic.com>
+Co-Authored-By: Claude <noreply@anthropic.com>
 EOF
 )"
 ```
@@ -209,10 +209,10 @@ You review the PR. CI runs (your project's `.github/workflows/ci.yml` from the b
 | Symptom | Likely cause | Fix |
 |---|---|---|
 | `/flow:critique-plan` returns "no reference docs loaded" | `flow.config.json.referenceGlob` doesn't match any files on disk | `ls -la $(jq -r '.referenceGlob' flow.config.json)` — confirm the path exists; bootstrap.sh defaults to `core-docs/*.md` |
-| `/flow:ship` Step 1a fires BLOCKER on first PR | Branch is stale vs `origin/main` (common immediately after PR-opening another change) | `git fetch origin && git rebase origin/main` then re-run `/flow:ship` |
+| `/flow:ship` stops on the first PR and says the branch is stale | `origin/main` moved (common right after opening another PR) | `git fetch origin && git rebase origin/main` then re-run `/flow:ship` |
 | A `/flow:review-brief` lens agent fails to spawn | `subagent_type: lens-*` resolution failed — likely flow plugin not enabled at project scope OR plugin install incomplete | `/flow:doctor` to confirm install. Re-run `/plugin install flow@flow` if needed. |
-| `/flow:ship` Step 4a writes nothing to feedback.md | No new user-feedback to synthesize (correct behavior on trivial PRs) | None — confirm by re-reading the conversation since branch-start; if you DID say something direction-shifting, prompt `/flow:ship` to re-scan |
-| Memory entry not written at Step 4b | Source-diversity bar didn't hold (only one finding source — normal on trivial PRs) | None — memory entries earn entries on the SECOND occurrence of a pattern, not the first |
+| `/flow:ship` writes nothing to feedback.md | No new user-feedback to synthesize (correct behavior on trivial PRs) | None — confirm by re-reading the conversation since branch-start; if you DID say something direction-shifting, prompt `/flow:ship` to re-scan |
+| No memory entry written | Source-diversity bar didn't hold (only one finding source — normal on trivial PRs) | None — memory entries earn entries on the SECOND occurrence of a pattern, not the first |
 | CI fails on `evals` or `security` job | Project doesn't have these workflows OR scripts they invoke are missing | `bash bootstrap.sh --stack <yours>` ships the stack-specific ci.yml; if you have a custom CI setup, adapt those jobs to your pipeline |
 
 ## Next steps after your first PR

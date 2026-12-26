@@ -2,7 +2,7 @@
 """Stop hook: a session that ran /flow:ship doesn't stop with that branch's commits unpushed or CI failing.
 
 Claude Code runs this whenever a session is about to stop, in every project flow is installed in. It
-acts only when the session ran /flow:ship or /flow:ship-spike on this branch. Exit 2 sends the session back, with
+acts only when the session ran /flow:ship on this branch. Exit 2 sends the session back, with
 stderr as the reason. Everything else exits 0 and lets it stop.
 
 Sending back a session that is waiting on a person is worse than missing an unfinished one, so every
@@ -30,7 +30,7 @@ import sys
 # runs at the end of every turn.
 
 MAX_SENDS = 5
-SHIP = ("flow:ship", "flow:ship-spike")
+SHIP = "flow:ship"
 PLUGIN = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 NEXT = {
@@ -73,7 +73,7 @@ def waiting(message):
 def ship_branches(transcript):
     """-> [[branch ship was run on, the next branch the session moved to]], for the agent's Skill call or the
     user typing it."""
-    found, typed = [], tuple("<command-name>/%s</command-name>" % s for s in SHIP)
+    found, typed = [], "<command-name>/%s</command-name>" % SHIP
     if not os.path.isfile(transcript):
         return found
     with open(transcript, encoding="utf-8", errors="replace") as f:
@@ -93,8 +93,8 @@ def ship_branches(transcript):
                 content = [{"type": "text", "text": content}]
             if any(isinstance(b, dict) and (
                     kind == "assistant" and b.get("name") == "Skill"
-                    and str((b.get("input") or {}).get("skill")).lstrip("/") in SHIP
-                    or kind == "user" and b.get("type") == "text" and any(t in b.get("text", "") for t in typed))
+                    and str((b.get("input") or {}).get("skill")).lstrip("/") == SHIP
+                    or kind == "user" and b.get("type") == "text" and typed in b.get("text", ""))
                    for b in (content if isinstance(content, list) else [])):
                 found.append([entry.get("gitBranch"), None])
     return found
@@ -117,7 +117,7 @@ def ci(pr):
 
 def recorded(pr):
     """Did ship already hand this failing CI over? /flow:ship drafts the PR and lists it in the not-ready
-    block. /flow:ship-spike drafts the PR and has no such block."""
+    block. A spike's draft has no such block."""
     body = pr.get("body") or ""
     return bool(pr.get("isDraft")) and ("[ci-failing]" in body or "flow:not-ready-manifest" not in body)
 

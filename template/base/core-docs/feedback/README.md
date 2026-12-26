@@ -4,7 +4,7 @@ User feedback synthesized into actionable guidance. When the user gives feedback
 
 This is not a transcript. Each entry distills feedback into a rule or preference that applies going forward.
 
-`/flow:ship` writes entries at step 4a (user-feedback layer) — **as a new file**, `YYYY-MM-DD-<slug>.md`.
+`/flow:ship` writes entries **as a new file**, `YYYY-MM-DD-<slug>.md`.
 
 ## One file per entry
 

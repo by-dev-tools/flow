@@ -65,7 +65,7 @@ Flow is a managed-autonomy loop: the agent does the work it can do well; you sta
 
 **Two load-bearing human gates** (non-negotiable): the **pre-execution gate** (step 2) and Merge (step 11). The pre-execution gate is **plan approval**, or **prototype approval** when `/flow:prototype` routes a UI change down the prototype-first path — exactly one of the two, never both and never neither. A third automatic gate fires on LOW-confidence assumptions in the plan.
 
-**Mode flags** declared in the plan: `feature` (default, full loop), `spike` (skips /simplify and the read for bugs; uses /flow:ship-spike), `tiny` (1–3 line fix; skips spec-walk + confidence verdict + /simplify; `/flow:review` still runs; /flow:ship skips synthesis). A **design brief** also declares `Mode`, scoping the pre-prototype phase only — it is not inherited by the technical plan, and `Mode: tiny` there means "this surface doesn't earn a prototype".
+**Mode flags** declared in the plan: `feature` (default, full loop), `spike` (skips /simplify and the read for bugs; the answer in the history entry is the deliverable), `tiny` (1–3 line fix; skips spec-walk + confidence verdict + /simplify; `/flow:review` still runs; /flow:ship skips synthesis). A **design brief** also declares `Mode`, scoping the pre-prototype phase only — it is not inherited by the technical plan, and `Mode: tiny` there means "this surface doesn't earn a prototype".
 
 Long-form rationale with gate semantics, why-the-PR-opens-last, continuous-improvement loop, confidence-gate worked examples, and anti-patterns: `${CLAUDE_PLUGIN_ROOT}/docs/workflow.md`.
 
@@ -75,9 +75,9 @@ Below are the project's flow.config.json values (with built-in defaults shown fo
 
 | Slot | This project | Built-in default | Used by |
 |---|---|---|---|
-| `defaultBranch` | _(see Project context above)_ | discovered via `git symbolic-ref` then literal `main` | `/flow:ship`, `/flow:ship-spike`, `/flow:review` |
-| `typecheckCmd` | _(see Project context)_ | unset → loud `⚠️` warning | `/flow:ship`, `/flow:ship-spike` |
-| `historyPath` | _(see Project context)_ | `dev-docs/history.md` — file or one-file-per-entry directory | `/flow:ship`, `/flow:ship-spike` |
+| `defaultBranch` | _(see Project context above)_ | discovered via `git symbolic-ref` then literal `main` | `/flow:ship`, `/flow:review` |
+| `typecheckCmd` | _(see Project context)_ | unset → loud `⚠️` warning | `/flow:ship` |
+| `historyPath` | _(see Project context)_ | `dev-docs/history.md` — file or one-file-per-entry directory | `/flow:ship` |
 | `planPath` | _(see Project context)_ | `dev-docs/plan.md` | the folder of feature records, one per branch, sits beside it (`dev-docs/plan/<branch>.md`); every skill that reads the plan |
 | `roadmapPath` | _(see Project context)_ | `dev-docs/roadmap.md` | `/flow:ship` |
 | `specPath` | _(see Project context)_ | `dev-docs/spec.md` | `/flow:ship`, `/flow:review` |
@@ -103,7 +103,6 @@ To customize: edit `flow.config.json` at the project root. The schema lives at `
 | `/flow:verify-build` | Plan-driven behavioral gate: tests declared `**Spec-walk:**` criteria via bundled `/verify` |
 | `/flow:audit-coverage` | Coverage auditor: flags behavior no declared `**Spec-walk:**` criterion covers (under-declaration). No argument → the workspace diff; `<path>` → an approved prototype's source tree |
 | `/flow:ship` | `/flow:review` → synthesize feedback → update docs → push → open PR |
-| `/flow:ship-spike` | Lightweight ship pipeline for `mode: spike` PRs |
 | `/flow:workflow-help` | (This skill) print the loop and project config |
 | `/flow:doctor` | Verify flow is installed + configured (PASS/FAIL/WARN punch-list) |
 | `/flow:orchestrate` | Boot/re-boot an orchestrator seat: re-derive live workers, sweep open branches + PRs, silent-worker sweep, re-address the ping channel, load the gate policy. Also a **digest-only path** — ask for "status" and it prints where things stand, derived on demand, skipping the boot-only steps |

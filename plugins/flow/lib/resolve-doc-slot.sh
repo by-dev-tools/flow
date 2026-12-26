@@ -74,7 +74,7 @@ SLOT="${1:?usage: resolve-doc-slot.sh <slotName> <defaultPath>}"
 DEFAULT="${2:?usage: resolve-doc-slot.sh <slotName> <defaultPath>}"
 
 # Match the repo's helper-output convention: every shared lib prefixes its warnings
-# with its own name (`[verify-pr-body]`, `[manifest-triage]`, ...) so a
+# with its own name (`[ship]`, `[manifest-triage]`, ...) so a
 # reader can tell WHICH component is complaining. This one fans out to every prelude.
 WARN='⚠️ [resolve-doc-slot]'
 

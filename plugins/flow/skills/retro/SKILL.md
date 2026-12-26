@@ -1,27 +1,14 @@
 ---
 name: retro
 description: >
-  The workspace retro: the "merged — anything left, or safe to
-  archive?" skill. Run it AFTER PRs merge — one PR, a list of them
-  (`/flow:retro 151 153 154`), or with no argument EVERY PR merged into the default
-  branch since the last retro. It runs the whole close-out once for the group:
-  (1) confirms each PR is actually merged with a MERGE-QUEUE-SAFE gate (a queued PR
-  that hasn't landed yet is "not merged YET", not a failure); (2) synthesizes the
-  merge-gate feedback window /flow:ship structurally can't see (your
-  review→iterate→merge comments) into agent memory; (3) safe-deletes each merged branch (remote only when its tip still equals
-  what the PR merged; never a branch checked out in another worktree); (4) prints a
-  ✅ safe to archive / 🚫 not safe verdict listing every PR; (5) asks once whether
-  anything about flow itself should change, and a yes becomes one PR against flow.
-  Never merges. Trigger phrases: "retro", "run the retro", "close out what merged",
+  The workspace retro: "merged — anything left, or safe to archive?" Run it after PRs merge: one, a list
+  (`/flow:retro 151 153 154`), or with no argument every PR merged since the last retro. Confirms each merge (a
+  queued PR is "not yet", not a failure), saves what the person's comments at the merge taught, deletes the merged
+  branches it safely can, says whether the workspace is safe to archive, and asks once whether anything about flow
+  itself should change. Never merges. Trigger phrases: "retro", "run the retro", "close out what merged",
   "merged — safe to archive?", "workspace retro", "/flow:retro".
-  AUTO-INVOCATION: you MAY invoke this yourself when the user asks for a retro or
-  close-out in words, or when the user tells you PRs have merged — or you have just
-  helped land a batch and the merge is evident in the conversation or from `gh`.
-  Pass the PR numbers when the conversation names them; with none, the default is
-  "everything merged since the last retro". NEVER invoke it mid-loop to get ahead of
-  a merge, at the end of /flow:ship (that PR is OPEN, not merged), or because you
-  expect a PR to merge soon: the question is "did a merge already happen", never "is
-  one about to". Its §2 gate refuses any PR that is not merged.
+  AUTO-INVOCATION: when the user asks for a retro or close-out in words, or PRs have merged. NEVER invoke it
+  mid-loop, at the end of /flow:ship, or ahead of a merge.
 disable-model-invocation: false
 allowed-tools: Read, Edit, Write, Glob, Grep, Bash, Skill, Agent
 ---
@@ -38,6 +25,11 @@ the PR + walkthrough at the merge gate, comment, the agent iterates, you merge. 
 merge-gate window is structurally outside ship's synthesis, and there's no next ship
 on the branch to catch it (FB-0072). `/flow:retro` captures it, along with the
 stale-branch cleanup and the archive-safety check you'd otherwise do by hand.
+
+**When to start this yourself.** When the user asks for a retro or close-out in words, when they tell
+you PRs have merged, or when you just helped land a batch and the merge shows in the conversation or in
+`gh`. Pass the PR numbers when the conversation names them. The question is "did a merge already happen",
+never "is one about to": the PR `/flow:ship` just opened is open, not merged. § 2 refuses anything unmerged.
 
 **The close-out writes nothing to the repo.** Docs need no pass after a merge: each PR carries its own
 record, history entry and release note, and a roadmap item is done when a merged history entry
@@ -222,7 +214,7 @@ say so.
 
 **Lessons sharpen the rules that exist.** Take each lesson to agent memory
 (`~/.claude/projects/<canonical>/memory/`) by the rule in `documentation` § "Consolidate before you
-add". The bar for writing at all is `/flow:ship` Step 4b's. This step does **NOT** write the repo `feedbackPath`
+add". The bar for writing at all is `/flow:ship`'s own (its Lessons step). This step does **NOT** write the repo `feedbackPath`
 doc, which would mean a commit to a branch that has already merged.
 
 **Prune here too.** Look for entries that are out of date, say the same thing twice, or never
@@ -457,8 +449,7 @@ nothing in that PR may show where the lesson came from.
      the one that counts.
    - Branch, make the change as the clone's `CLAUDE.md` asks, and record the person's yes as the
      plan's approval. No right to push? `gh repo fork --remote` first.
-   - Open the PR with `/flow:ship`, and give `gh` the `title` that was checked: `--title "$(jq -r .title <input file>)"`.
-     Never merge it.
+   - Open the PR with `/flow:ship`, which sends `gh` the title it checked. Never merge it.
    - Every push is checked, and so are the PR's title and text. When a check refuses, say it
      another way; for a commit's author, set the clone's `user.email` to a GitHub noreply address.
      Never pass `--no-verify`, and never turn the hook off.

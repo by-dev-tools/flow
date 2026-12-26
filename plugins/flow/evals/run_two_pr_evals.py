@@ -10,7 +10,6 @@ is not files in the repo.
 """
 
 import json
-import os
 import re
 import subprocess
 import sys
@@ -125,7 +124,7 @@ def test_the_retired_rules_do_conflict():
             check(f"{rule}-conflicts-{order[0]}-first", conflicted, "expected a conflict")
 
 
-# --------------------------------------------------------- the doc gate (Step 5b)
+# --------------------------------------------------------- the doc gate (`ship.py docs`)
 
 HIST = "docs/history/2026-01-02-x.md"
 NOTE = "changelog/2026-01-02-x.md"
@@ -171,8 +170,7 @@ def work_clone(t, up):
 
 
 def doc_gate(root):
-    p = subprocess.run(["bash", "-c", fenced_block(SHIP, "### 5b.")], cwd=root, capture_output=True, text=True,
-                       env={**os.environ, "CLAUDE_PLUGIN_ROOT": str(FLOW)})
+    p = subprocess.run([sys.executable, str(FLOW / "skills/ship/lib/ship.py"), "docs"], cwd=root, capture_output=True, text=True)
     return p.returncode, p.stdout + p.stderr
 
 
@@ -319,7 +317,7 @@ def test_no_number_claims():
 
 # Every skill that routes a deferred finding. The reviewers `review` replaced once read `roadmapPath` and
 # told the agent to append there.
-ROUTERS = ("review", "ship", "ship-spike")
+ROUTERS = ("review", "ship")
 
 
 def test_follow_ups_own_file():

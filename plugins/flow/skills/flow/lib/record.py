@@ -194,6 +194,12 @@ def cmd_path(args):
     return 0
 
 
+def cmd_mode(args):
+    path = record_path(args)
+    print(mode(Path(path).read_text(encoding="utf-8", errors="replace")) if path and os.path.isfile(path) else "feature")
+    return 0
+
+
 # ------------------------------------------------------------------------------------------ check
 
 def sections(lines, problems):
@@ -471,9 +477,10 @@ def main(argv=None):
     c.add_argument("--for", dest="gate", choices=sorted(GATES), required=True)
     c.set_defaults(fn=cmd_check)
     sub.add_parser("list", parents=[where]).set_defaults(fn=cmd_list)
+    sub.add_parser("mode", parents=[where]).set_defaults(fn=cmd_mode)
     args = ap.parse_args(argv)
     if not args.cmd:
-        ap.error("pick one of: path, check, list")
+        ap.error("pick one of: path, check, list, mode")
     return args.fn(args)
 
 

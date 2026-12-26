@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PR-H2 fixture: bounded-retry preflight contract for /flow:ship Step 1c.
+"""PR-H2 fixture: bounded-retry preflight contract for /flow:ship Step 1.
 
 The retry contract is prompt-driven (Claude follows N=3 in natural language)
 not shell-driven, so end-to-end iteration behavior is non-deterministic by
@@ -7,12 +7,12 @@ construction. This fixture asserts the SHAPE of the contract that the agent
 reads:
 
   (a) `preflightCmd` slot validates against the schema.
-  (b) Each skill's own Step 1c block runs the command, passes its exit code on, and
+  (b) Ship's own Step 1 block runs the command, passes its exit code on, and
       warns loudly when the slot is unset (never silent no-op).
   (c) Malicious `preflightCmd` value READ via jq is opaque string (no exec).
   (d) `sh -c "$PREFLIGHT_CMD"` IS shell-eval — documented trust model
       paralleling typecheckCmd. Asserts the behavior matches docs.
-  (e) Each SKILL.md (ship + ship-spike) contains the load-bearing contract
+  (e) ship/SKILL.md contains the load-bearing contract
       language: N=3 cap, oscillation detection via diff-hash, fail-fast on
       exit 127, the do-not-disable-tests rule, and the do-not-add-suppressors
       rule. Text-grep against the SKILL.md, not runtime.
@@ -37,7 +37,6 @@ PLUGIN_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(PLUGIN_ROOT / "evals"))
 from eval_utils import commit, git, git_repo  # noqa: E402
 SHIP_SKILL = PLUGIN_ROOT / "skills" / "ship" / "SKILL.md"
-SHIP_SPIKE_SKILL = PLUGIN_ROOT / "skills" / "ship-spike" / "SKILL.md"
 SCHEMA = PLUGIN_ROOT / "schema" / "flow.config.schema.json"
 
 
@@ -64,11 +63,11 @@ def test_schema_declares_preflightCmd() -> None:
     print("  [PASS] schema declares preflightCmd with full description + examples")
 
 
-def test_both_skills_run_the_one_script() -> None:
-    """The command, its warning and its docs-only exit moved into `review.py tests`. Run both skills' own Step 1c block, so a
+def test_ship_runs_the_one_script() -> None:
+    """The command, its warning and its docs-only exit are in `review.py tests`. Run ship's own Step 1 block, so a
     skill that stops calling it, or loses its exit code, fails here."""
-    for skill_path in (SHIP_SKILL, SHIP_SPIKE_SKILL):
-        step = re.search(r"### 1c\..*?(?=\n###\s|\n##\s)", skill_path.read_text(), re.DOTALL).group(0)
+    for skill_path in (SHIP_SKILL,):
+        step = re.search(r"## 1\. Pre-flight.*?(?=\n##\s)", skill_path.read_text(), re.DOTALL).group(0)
         block = re.search(r"```sh\n(.*?)\n```", step, re.DOTALL).group(1)
         where = skill_path.parent.name
         with tempfile.TemporaryDirectory() as td:
@@ -89,7 +88,7 @@ def test_both_skills_run_the_one_script() -> None:
                 assert rc == want and "ran-it" in out, f"{where}, exit {want}: got {rc}, {out}"
             rc, out = step_1c({"preflightCmd": "no-such-command-here"})
             assert rc == 127, f"{where}: a missing command must read as 127, got {rc}"
-    print("  [PASS] ship + ship-spike Step 1c run preflightCmd, pass its exit code on, and warn loudly when it is unset")
+    print("  [PASS] ship Step 1 runs preflightCmd, passes its exit code on, and warns loudly when it is unset")
 
 
 def test_malicious_preflightCmd_jq_read_is_safe() -> None:
@@ -127,7 +126,7 @@ def test_sh_c_preflightCmd_executes_as_documented() -> None:
         marker = cwd / "PWNED_INTENDED_PREFLIGHT"
         cfg = {"preflightCmd": f"touch {marker}; echo ran"}
         (cwd / "flow.config.json").write_text(json.dumps(cfg))
-        # Mimic Step 1c's sh -c invocation
+        # Mimic Step 1's sh -c invocation
         result = subprocess.run(
             ["sh", "-c",
              'PREFLIGHT_CMD=$(jq -r ".preflightCmd // empty" flow.config.json); '
@@ -148,15 +147,15 @@ def test_ship_skill_contains_load_bearing_contract_language() -> None:
     Each load-bearing element must appear in the SKILL.md body. A future edit that
     silently drops one of these is the FB-0010 silent-skip class — caught here.
     """
-    for skill_path in (SHIP_SKILL, SHIP_SPIKE_SKILL):
+    for skill_path in (SHIP_SKILL,):
         body = skill_path.read_text()
         contract_markers = {
             # The cap (N=3 total invocations)
-            "N=3 cap": r"N\s*[≤=]?\s*3|3 attempts|attempt\s+\d+\s+of\s+3|1\.\.3",
+            "N=3 cap": r"at most 3 runs in all",
             # Oscillation detection via diff-hash
-            "diff-hash oscillation": r"oscillation|sha256sum.*git diff|diff.*hash",
+            "diff-hash oscillation": r"a diff you already tried, that is oscillation",
             # Fail-fast on exit 127 (command not found, distinct from test failures)
-            "exit 127 fail-fast": r"exit\s+127|command\s+not\s+found",
+            "exit 127 fail-fast": r"Exit 127\W+ means the command isn't on this machine\. Stop",
             # The reward-hacking guard: do not disable/modify tests to silence preflight
             # Broadened regex (push-further NIT) — accepts "do not", "don't", "never",
             # "must not" + modify/disable/stub/skip/silence + test forms, so future
@@ -168,24 +167,24 @@ def test_ship_skill_contains_load_bearing_contract_language() -> None:
             # Biome (rising ESLint replacement) / Rust / Java conventions.
             "do-not-add-suppressors rule": r"@ts-ignore|noqa|type:\s*ignore|eslint-disable|biome-ignore|#\[allow|SuppressWarnings",
             # Only the exit code drives this loop, never a reviewer's words
-            "loops-on-the-exit-code-only": r"(?i)loop(s)? (only on this exit code|fires only on their exit code)|loop fires only on their exit code",
+            "loops-on-the-exit-code-only": r"Loop only on this exit code",
             # The docs-only early-exit (PR D lineage)
-            "docs-only early-exit": r"only documentation changed",
+            "docs-only early-exit": r"runs nothing when only documentation changed",
         }
         for label, pattern in contract_markers.items():
             assert re.search(pattern, body), (
                 f"{skill_path.name}: contract language missing for {label!r} "
                 f"(regex: {pattern})"
             )
-    print("  [PASS] ship + ship-spike SKILL.md contain every load-bearing contract markers")
+    print("  [PASS] ship/SKILL.md contains every load-bearing contract markers")
 
 
 def main() -> int:
-    print("Security/contract test: /flow:ship + ship-spike Step 1c bounded-retry preflight")
+    print("Security/contract test: /flow:ship Step 1 bounded-retry preflight")
     failed = 0
     for fn in (
         test_schema_declares_preflightCmd,
-        test_both_skills_run_the_one_script,
+        test_ship_runs_the_one_script,
         test_malicious_preflightCmd_jq_read_is_safe,
         test_sh_c_preflightCmd_executes_as_documented,
         test_ship_skill_contains_load_bearing_contract_language,

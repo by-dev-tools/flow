@@ -366,24 +366,20 @@ def render_split_report(repo_root: Path = _REPO_ROOT) -> str:
 # writes, the Step 8 human hand-off). This is a curated classification, not a
 # keyword heuristic: getting the pure fraction wrong sends that decision the
 # wrong way, and a regex over "git commit" would both over- and under-fire
-# (e.g. Step 2a's manifest writer touches git-adjacent scratch files but
-# never commits). A heading not in the table is UNCLASSIFIED, loudly, rather
+# (e.g. Step 2 commits, and its text is mostly about reading a verdict). A heading not in the table is UNCLASSIFIED, loudly, rather
 # than silently guessed at -- the FB-0010 fan-out shape applied to a curated
 # table instead of a hardcoded list.
 #
-# Classified by reading plugins/flow/skills/ship/SKILL.md in full (2026-09,
-# this PR), one entry per `## `-level (h2) heading -- `resolve_ship_section_breakdown`
+# Classified by reading plugins/flow/skills/ship/SKILL.md in full (2026-12-26,
+# when its shell moved into ship.py), one entry per `## `-level (h2) heading -- `resolve_ship_section_breakdown`
 # only extracts h2s, so an h3 sub-step's content and char count are folded into
 # its parent h2's entry, not classified independently. Two sections are
 # AMBIGUOUS on purpose rather than forced into a bucket:
-#   - "1. Pre-flight" runs `git checkout -b` (creates/switches the branch --
-#     a shared git-ref mutation, not a read) and the Step 1c mechanical
-#     fix-and-retry loop (edits real files to make preflight pass). Both are
-#     real side effects, just not ones named in the IMPURE example list.
+#   - "1. Pre-flight" only reads, except for its fix-and-retry loop, which
+#     edits real files to make the project's own checks pass.
 #   - "2. Review" commits the build, then runs /flow:review, whose readers are
-#     read-only but whose fixes are edits and commits. Its h3 sub-steps are
-#     folded in: `_H2_RE` doesn't see h3s, so a key for one would be dead code.
-# "Gotchas" and "Config slots" are reference material, not pipeline steps --
+#     read-only but whose fixes are edits and commits.
+# "Spikes" and "Config slots" are reference material, not pipeline steps --
 # labeled META and excluded from the pure/impure totals so they can't dilute
 # the ratio the Phase 4 decision depends on.
 
@@ -391,29 +387,29 @@ _H2_RE = re.compile(r"^## (.+)$", re.MULTILINE)
 
 SHIP_SECTION_CLASSIFICATION: dict[str, tuple[str, str]] = {
     "Project context (resolved at invocation)": (
-        "PURE", "reads local repo/config state only (cat, git symbolic-ref, git branch --show-current)",
+        "PURE", "reads local repo/config state only (cat, git branch --show-current, the record and doc paths)",
     ),
     "1. Pre-flight": (
-        "AMBIGUOUS", "mixes read-only gates with `git checkout -b` and the Step 1c fix-and-retry file edits",
+        "AMBIGUOUS", "read-only gates plus the fix-and-retry file edits",
     ),
     "2. Review": (
         "AMBIGUOUS",
         "commits the build and applies the fixes the review asks for; the reading itself has no git/gh side effects",
     ),
-    "3. Route follow-ups": (
-        "PURE", "routes findings into plan/roadmap doc edits + a read-only typecheck re-run",
+    "3. Follow-ups": (
+        "PURE", "writes what waits into this PR's own history entry",
     ),
-    "4. Synthesize session feedback (two layers)": (
+    "4. Lessons": (
         "PURE", "judgment + local doc/memory writes; no git/gh calls",
     ),
-    "5. Update project docs": (
-        "PURE", "doc edits + the 5b doc gate; no git commit/push/gh calls",
+    "5. Docs": (
+        "PURE", "doc edits, a picture and `ship.py docs`; no git commit/push/gh calls",
     ),
     "6. Commit": ("IMPURE", "runs `git commit`"),
-    "7. Push and PR": ("IMPURE", "runs `git push` and `gh pr create`/`gh pr edit`, writes the PR body/draft state"),
+    "7. Push and PR": ("IMPURE", "pushes, and `ship.py pr` and `ship.py ci` write the pull request"),
     "8. Hand off": ("IMPURE", "the human hand-off boundary; never forkable by definition"),
-    "Gotchas": ("META", "reference notes, not a pipeline step"),
-    "Config slots (narrative — JSON Schema lands PR 2)": ("META", "reference table, not a pipeline step"),
+    "Spikes": ("META", "how the steps above differ for a spike, not a step"),
+    "Config slots": ("META", "reference table, not a pipeline step"),
 }
 
 

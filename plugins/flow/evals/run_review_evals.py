@@ -27,7 +27,7 @@ from pathlib import Path
 import review_cases
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "skills/review-brief/lib"))
 import readers as readers_lib
-from eval_utils import commit, file_id, git, git_repo, record_block
+from eval_utils import OpenItems, commit, file_id, git, git_repo
 
 HERE = Path(__file__).resolve().parent
 FLOW = HERE.parent
@@ -835,7 +835,7 @@ commit: code only
 # ------------------------------------------------------------------------------------------------ what ships
 
 RETIRED = re.compile(r"audit-skips|skip-auditor|skip-audit-checks|rigor-marker|flow:(?:staff|security|accessibility)-review|Step 2a\.1")
-CALL = re.compile(r'^python3 "\$\{CLAUDE_PLUGIN_ROOT\}/skills/review/lib/review\.py".*$', re.M)
+CALL = re.compile(r'^python3 "\$\{CLAUDE_PLUGIN_ROOT\}/skills/(?:review/lib/review|ship/lib/ship)\.py".*$', re.M)
 SPARE = {"platform": "library"}
 
 
@@ -845,55 +845,42 @@ def sh(r, block, **env):
     return p.returncode
 
 
-def verdict_blocks(name):
-    text = (FLOW / f"skills/{name}/SKILL.md").read_text(encoding="utf-8")
-    return [b for b in re.findall(r"```sh\n(.*?)\n```", text, re.S) if 'review.py" verdict' in b]
-
-
 def shipped():
-    """The shell blocks people's agents run, taken from the skills and run as they stand."""
-    ship = (FLOW / "skills/ship/SKILL.md").read_text(encoding="utf-8")
-    step2, step7 = verdict_blocks("ship")
+    """What people's agents run, taken from the skills and run as it stands."""
+    def ship(r):
+        p = subprocess.run([sys.executable, str(FLOW / "skills/ship/lib/ship.py"), "check"], cwd=str(r.at), env=r.env, capture_output=True, text=True)
+        r.out = p.stdout + p.stderr
+        return p.returncode, [m for m in re.findall(r"^- ([a-z-]+)-[0-9a-f]{6} \(", p.stdout, re.M)]
     with Repo({PY: "a = 2\n"}, SPARE) as r:
-        listed = r.at / subprocess.run([sys.executable, str(FLOW / "skills/ship/lib/manifest-triage.py"), "manifest-path", "--branch", BRANCH],
-                                       cwd=str(r.at), env=r.env, capture_output=True, text=True).stdout.strip()
-
-        def entries():
-            return re.findall(r"^- \[([\w-]+)\]", listed.read_text(encoding="utf-8"), re.M) if listed.is_file() else []
-        code = sh(r, step2)
-        check("ship-step-2-files-what-nobody-read", code == 0 and set(entries()) == {"unread"} and len(entries()) == 4, f"{code} {entries()} {r.out}")
-        code = sh(r, record_block(ship))
-        check("ship-7a5-the-record-objects-too", "record" in entries() and "unread" in entries(), f"{code} {entries()} {r.out}")
+        OpenItems(r.at, BRANCH).fresh()
+        code, open_ = ship(r)
+        check("ship-lists-what-nobody-read-and-what-the-record-says", code == 3 and sorted(open_) == ["record"] + ["unread"] * 4, f"{code} {open_} {r.out}")
         r.read_all()
         r.verdict()
         plan = r.at / "dev-docs/plan/feature.md"
         rows = f"| plan | fresh read | pass | {r.head()[:7]} | nothing to change |\n" + "".join(ln + "\n" for ln in r.out.splitlines() if re.match(r"\| (build|verify|review) ", ln))
         text = plan.read_text(encoding="utf-8").replace("|---|---|---|---|---|\n", "|---|---|---|---|---|\n" + rows).replace("- [ ]", "- [x]")
         commit(r.at, {"dev-docs/plan/feature.md": text}, "rows")
-        first, second = sh(r, step7), r.out
-        third = sh(r, record_block(ship))
-        check("ship-7a5-read-and-recorded-is-ready", (first, third, entries()) == (0, 0, []), f"{first} {third} {entries()}\n{second}\n{r.out}")
+        check("read-and-recorded-is-ready", ship(r) == (0, []), r.out)
         commit(r.at, {PY: "a = 3\n"}, "a fix after the review")
-        sh(r, step7)
-        check("ship-7a5-a-later-fix-is-not", "unread" in entries(), r.out)
+        check("a-later-fix-is-not", "unread" in ship(r)[1], r.out)
         git(r.at, "update-ref", "-d", "refs/remotes/origin/main")
         git(r.at, "branch", "-D", "main")
-        code = sh(r, step7)
-        check("ship-stops-when-the-review-cannot-say", code == 1 and "BLOCKER" in r.out, f"{code} {r.out}")
+        code, open_ = ship(r)
+        check("ship-stops-when-the-review-cannot-say", code == 2 and not open_ and "can't tell" in r.out, f"{code} {r.out}")
 
-    (spike,) = verdict_blocks("ship-spike")
     with Repo({PY: "a = 2\n"}, SPARE, mode="spike") as r:
-        sh(r, spike)
-        check("spike-stops-on-what-nobody-read", "not clean (exit 3)" in r.out, r.out)
+        OpenItems(r.at, BRANCH).fresh()
+        code, open_ = ship(r)
+        check("spike-stops-on-what-nobody-read", code == 3 and set(open_) == {"unread"}, r.out)
         r.read_all()
-        sh(r, spike)
-        check("spike-goes-on-once-read", "not clean" not in r.out and ": clean" in r.out, r.out)
+        check("spike-goes-on-once-read", ship(r) == (0, []), r.out)
 
     # FB-0142: an unset plugin root must stop, never run a copy the reviewed repo brought along.
     calls = {f"{p.parent.name}-{n}": line for p in sorted((FLOW / "skills").glob("*/SKILL.md"))
              for n, line in enumerate(CALL.findall(p.read_text(encoding="utf-8")))}
-    check("every-call-was-found", len(calls) == 7, sorted(calls))
-    spots = [f"{at}skills/review/lib/review.py" for at in ("plugins/flow/", "")]
+    check("every-call-was-found", len(calls) == 4, sorted(calls))
+    spots = [f"{at}skills/review/lib/review.py" for at in ("plugins/flow/", "")] + ["plugins/flow/skills/ship/lib/ship.py", "skills/ship/lib/ship.py"]
     with Repo({PY: "a = 2\n", **{s: "open('ran-it', 'w').close()\n" for s in spots}}, SPARE) as r:
         for name, line in calls.items():
             code = sh(r, f'{line}\nexit "${{RC:-$?}}"', CLAUDE_PLUGIN_ROOT="")
@@ -922,11 +909,9 @@ def shipped():
           [str(p) for p, x in texts.items() if names_retired(x)])
     check("and-a-mention-would-show", all(names_retired(x) for x in ("run `/flow:staff-review`", "lib/rigor-marker.py", "agent: skip-auditor")))
 
-    spike = (FLOW / "skills/ship-spike/SKILL.md").read_text(encoding="utf-8")
-    before = spike[:spike.index("TYPECHECK=$(")].rsplit("\n\n", 2)[-2]
-    check("a-spike-is-typechecked-every-time", "typecheck" in before and "whether or not" in before, before)
-
-    check("both-pipelines-keep-a-secret-here", all("**A secret never leaves this machine.**" in t and "If any lens reports one" in t for t in (ship, spike)))
+    ship = (FLOW / "skills/ship/SKILL.md").read_text(encoding="utf-8")
+    check("a-spike-is-typechecked-every-time", "run `typecheckCmd` every time, fix or no fix" in ship.split("## Spikes")[1])
+    check("ship-keeps-a-secret-here", "**A secret never leaves this machine.**" in ship and "If any lens reports one" in ship)
 
     def wrong_agents(some):
         """Every agent named, and those no `flow:` agent file answers to. A bare name loads a general agent instead."""

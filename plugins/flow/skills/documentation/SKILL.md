@@ -67,7 +67,7 @@ An item that ends with `Surfaces when: <paths>` should come back when someone to
 
 ## memory entry format (failure-pattern memory)
 
-Memory entries live at `~/.claude/projects/<canonical-project>/memory/feedback_<short_snake_name>.md`. They are written at `/flow:ship` step 4b only when the guardrails in `${CLAUDE_PLUGIN_ROOT}/docs/workflow.md` § "Continuous improvement" pass. Required fields:
+Memory entries live at `~/.claude/projects/<canonical-project>/memory/feedback_<short_snake_name>.md`. They are written at `/flow:ship` only when the guardrails in `${CLAUDE_PLUGIN_ROOT}/docs/workflow.md` § "Continuous improvement" pass. Required fields:
 
 - **Source** — which review surfaced it
 - **First seen** — YYYY-MM-DD on branch <name>

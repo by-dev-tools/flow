@@ -18,7 +18,7 @@ allowed-tools: Read, Glob, Grep, Bash, Skill, Agent
 
 # Behavior verification (verify-build)
 
-Cold-runs the built artifact against the plan's Spec-walk acceptance criteria and judges observations against intent, returning a PASS / FAIL / Unknown verdict (exit 1 on FAIL/Unknown). Two callers consume that verdict differently: at the **Step 8/9 readiness boundary** it's the *discovery* gate (only a positive PASS counts as ready — FB-0018); inside **`/flow:review`** its result is one line of the verdict: anything but PASS stays open, so `/flow:ship` opens a draft and `/flow:ship-spike` stops and asks. Invocable directly when the user wants flow's plan-criteria verdict vs bundled `/verify`'s freeform observation.
+Cold-runs the built artifact against the plan's Spec-walk acceptance criteria and judges observations against intent, returning a PASS / FAIL / Unknown verdict (exit 1 on FAIL/Unknown). Two callers consume that verdict differently: at the **Step 8/9 readiness boundary** it's the *discovery* gate (only a positive PASS counts as ready — FB-0018); inside **`/flow:review`** its result is one line of the verdict: anything but PASS stays open, so `/flow:ship` opens a draft, or stops and asks when the plan is a spike. Invocable directly when the user wants flow's plan-criteria verdict vs bundled `/verify`'s freeform observation.
 
 ## When to invoke
 
@@ -237,18 +237,14 @@ Verify-build runs in one of three modes. **Spike's reduced rigor (3 generic smok
 
 | Mode | Trigger | Rigor |
 |---|---|---|
-| **spike** | Trigger 1 ONLY — invoked by `/flow:ship-spike` (caller signals spike context; no shell flag is parsed) | 3-check spike rubric; `metadata.spike_mode=true`; provenance `spike-rubric` |
+| **spike** | Trigger 1 ONLY — the record says `**Mode:** spike`, or `/flow:review` told you it is one | 3-check spike rubric; `metadata.spike_mode=true`; provenance `spike-rubric` |
 | **no-plan fallback** | Trigger 2 (missing plan) or Trigger 3 (no `**Spec-walk:**` block), and NOT an explicit spike | **source-touching ⇒ FULL judged path over diff-derived criteria** (provenance `adversarial-judged`). `metadata.no_plan_fallback=true`. **A docs-only diff never reaches this row** — since the S 1.2 docs-only exit it returns N/A there, whether or not a plan exists. That unification was the point: flow used to answer two different ways on one input shape (no plan ⇒ smoke checks that could PASS; a plan ⇒ the full path, which on a toolchain-less host filed a never-clearable blocker), and the plan's presence does not create behaviour for a build to exercise |
 | **full** | A plan with a `**Spec-walk:**` block exists | Plan-criteria judged path (provenance `adversarial-judged`) |
 
 ```sh
-# PRECEDENCE: trigger 1 (explicit spike) is a CALLER signal, not shell-detectable. When
-# invoked from /flow:ship-spike, set MODE=spike HERE, BEFORE the classification below — an
-# explicit spike must NOT be reclassified to no-plan just because the throwaway plan lacks a
-# Spec-walk block. The classification is guarded on `[ "$MODE" != "spike" ]` so setting it
-# first wins (don't rely on author memory to re-override afterward — FB-0010).
-MODE=full
-# [ "$SHIP_SPIKE_CALLER" = "true" ] && MODE=spike   # set by the agent when the parent is /flow:ship-spike
+# The record decides. A plan that lacks a Spec-walk block is still a spike when it says so, so this comes first.
+MODE=$(python3 "${CLAUDE_PLUGIN_ROOT}/skills/flow/lib/record.py" mode)
+[ "$MODE" = "spike" ] || MODE=full      # /flow:review said this is a spike? Then set MODE=spike here
 PLAN_PATH=$(python3 "${CLAUDE_PLUGIN_ROOT}/skills/flow/lib/record.py" path)
 
 # Absent an explicit spike, a missing/Spec-walk-less plan is NO-PLAN, never spike.
@@ -272,10 +268,10 @@ if [ "$MODE" = "no-plan" ]; then
   # rubric choice. One definition, and it lives in lib/diff_scope.py.
   NO_PLAN_SCOPE=source-touching
   echo "⚠️ [verify-build] WARN: no plan governs this run ($NO_PLAN_REASON); scope=$NO_PLAN_SCOPE." >&2
-  echo "   This is the NO-PLAN FALLBACK, NOT spike — spike's reduced rigor requires /flow:ship-spike." >&2
+  echo "   This is the NO-PLAN FALLBACK, NOT spike — spike's reduced rigor requires `Mode: spike` in the record." >&2
   echo "   /flow:ship will route a source-touching no-plan run to the draft manifest (declare criteria + re-verify, or human-waive)." >&2
 elif [ "$MODE" = "spike" ]; then
-  echo "[verify-build] spike mode (explicit /flow:ship-spike)."
+  echo "[verify-build] spike mode (the record says so)."
 fi
 ```
 
@@ -302,7 +298,7 @@ Every mode applies the same evidence + Unknown discipline (Unknown ⇒ ESCALATE 
 
 ### 2c. Visual-significance verdict (Feature 1a — the ONE authoritative value)
 
-Compute the visual-significance verdict **once, here**, via the shared helper — then stamp it into the findings buffer metadata at Step 8 so every downstream step (`/flow:review`'s design lens, `/flow:ship` Step 5c picture + Step 7 dual-deliverable gate) reads ONE authoritative value instead of re-deriving it (FB-0010 fan-out defense). This is the SAME helper `/flow:ship` falls back to when there is no buffer to read.
+Compute the visual-significance verdict **once, here**, via the shared helper — then stamp it into the findings buffer metadata at Step 8 so every downstream step (`/flow:review`'s design lens, `/flow:ship`'s picture check) reads ONE authoritative value instead of re-deriving it (FB-0010 fan-out defense). This is the SAME helper `/flow:ship` falls back to when there is no buffer to read.
 
 ```sh
 if [ -n "${CLAUDE_PLUGIN_ROOT:-}" ]; then VS="${CLAUDE_PLUGIN_ROOT}/skills/verify-build/lib/visual-significance.py"; else VS="plugins/flow/skills/verify-build/lib/visual-significance.py"; fi
@@ -457,7 +453,7 @@ Write structured JSON to `flow.config.json.verifyFindingsPath` (default `.flow/v
 The schema pins these properties (binding — consumers depend on them):
 
 - **`schema_version`**: `"1.0"` (bumps only on breaking changes; additive changes do not bump).
-- **`metadata`**: branch, head SHA short, plugin version, platform hint (`web`/`ios`/`android`/`tauri`/`cli`/`library`/`none`/`unknown`), verify budget used + overrun flag, **`spike_mode`** (explicit `/flow:ship-spike` ONLY), **`no_plan_fallback`** (Step 2 triggers 2/3 — no governing plan), **`vacuous_criteria_found`** (Step 3's `criterion-specificity.py` output — verbatim text of each declared criterion with no observable predicate; empty/absent when none were flagged), **`visual_significant`** (the §2c verdict — the ONE authoritative value downstream steps read) + **`visual_signals`** (the evidence lines behind it). Stamp both from `<repo-root>/.flow/visual-significance.json` (written at §2c).
+- **`metadata`**: branch, head SHA short, plugin version, platform hint (`web`/`ios`/`android`/`tauri`/`cli`/`library`/`none`/`unknown`), verify budget used + overrun flag, **`spike_mode`** (the record says `Mode: spike`), **`no_plan_fallback`** (Step 2 triggers 2/3 — no governing plan), **`vacuous_criteria_found`** (Step 3's `criterion-specificity.py` output — verbatim text of each declared criterion with no observable predicate; empty/absent when none were flagged), **`visual_significant`** (the §2c verdict — the ONE authoritative value downstream steps read) + **`visual_signals`** (the evidence lines behind it). Stamp both from `<repo-root>/.flow/visual-significance.json` (written at §2c).
 - **`overall_verdict`**: `"PASS"` / `"FAIL"` / `"Unknown"` — aggregated per Step 7.
 - **`exit_code`**: `0` (PASS) or `1` (FAIL or Unknown). Pins the gate-blocking contract.
 - **`criteria[]`**: per-criterion entries with `text` (the plan's line, word for word: `/flow:review` looks each one up here), **`provenance`** (see next bullet), `adversarial_cases`, `observations[]` (each with `type` discriminator: `screenshot` | `a11y_snapshot` | `network` | `console` | `log` | `stdout` | `exit_code` | `narrative`), `verdicts.{correctness,regression,scope-creep}` (each with verdict + exactly-2 evidence quotes + notes), and per-criterion `aggregated_verdict`.
@@ -469,22 +465,9 @@ The schema pins these properties (binding — consumers depend on them):
 
 **Renderer (V3a):** this buffer is the input to `lib/render-report.py`, which emits the ephemeral HTML walkthrough at `flow.config.json.verifyReportPath` (Step 10). The shape is a superset of what the renderer needs — `timestamp_offset_ms` orders the evidence timeline; the `type` discriminator lets each observation lay out distinctly; `grounding` + `open_questions` (V2) fill the rationale + human-question layers.
 
-### How `/flow:ship` Step 4a reads this buffer (Phase 7 integration; stub here)
+### Who reads this buffer
 
-When `/flow:ship` Step 2 invokes `Skill("flow:verify-build")` and verify-build exits, the buffer at `flow.config.json.verifyFindingsPath` is the structured handoff to `/flow:ship` Step 4a (synthesize session feedback). Step 4a:
-
-1. Reads the buffer (defaulting to `.flow/verify-findings.json` if `verifyFindingsPath` unset).
-2. For each criterion with `aggregated_verdict ∈ {FAIL, Unknown}`, derives a candidate feedback entry. The candidate's "What was said" field cites the criterion text + the per-dimension evidence quotes; the "Synthesized rule" field is left for the human-merge gate to author (Step 4a does not invent prose for FB entries).
-3. Routes candidates per the source-diversity bar from `${CLAUDE_PLUGIN_ROOT}/docs/workflow.md` § "Continuous improvement" (2-of-3 evidence: recurrence in time / two reviewers / one review + user correction). Verify-build findings count as one review source; pair with another source before promoting to a written FB entry.
-
-The actual `/flow:ship` Step 4a code edit is Phase 7 work. This section documents the contract Phase 7 implements.
-
-### Findings-buffer lifecycle
-
-- Verify-build creates the buffer fresh at Step 8 (overwrites any prior buffer at the path).
-- `/flow:ship` Step 4a reads the buffer immediately after its `Skill("flow:verify-build")` call returns.
-- After `/flow:ship` completes (PR opened or noop), the buffer is left in place for inspection. Cleanup is the consumer's responsibility (defaults to `/tmp/` so it gets wiped on reboot).
-- Concurrent verify-build runs against the same buffer path WILL clobber each other. If a future workflow runs verify-build in parallel (unlikely but possible), each run should override `verifyFindingsPath` to a unique path via the slot. Single-run-per-ship is the v1 contract.
+`/flow:review` takes its verdict, and `/flow:ship` renders the Test plan from it and weighs each FAIL or Unknown when it writes lessons. It counts there as one review source of the three a lesson is judged by (`${CLAUDE_PLUGIN_ROOT}/docs/workflow.md` § "Continuous improvement"). Each run overwrites the last one's buffer, and nothing cleans it up. Two runs at once need two `verifyFindingsPath` values.
 
 ## 9. Render "what we did NOT test" checklist
 
@@ -524,7 +507,7 @@ The explicit `--assets-dir <report dir>` matches §5a's persist path (`<dirname(
 
 **Ephemeral, not committed.** `verifyReportPath` defaults to a temp path; the report is regenerated every iteration and discarded after merge. What lasts is the picture `/flow:ship` Step 5c keeps beside the feature record.
 
-**Return the report path in the skill's output (Feature 1b).** End the skill with a machine-readable line `[verify-build] report: <verifyReportPath>` (and `[verify-build] findings: <verifyFindingsPath>`) so `/flow:ship` can check it in Step 7a. The PR doesn't name this file, because nobody can open it from there; the picture kept beside the record is what the PR shows. If no buffer was written (verify-build skipped at Step 1.2), say so instead: `[verify-build] report: (none — skipped)`.
+**Return the report path in the skill's output (Feature 1b).** End the skill with a machine-readable line `[verify-build] report: <verifyReportPath>` (and `[verify-build] findings: <verifyFindingsPath>`) so `/flow:ship` can check it. The PR doesn't name this file, because nobody can open it from there; the picture kept beside the record is what the PR shows. If no buffer was written (verify-build skipped at Step 1.2), say so instead: `[verify-build] report: (none — skipped)`.
 
 ## Gotchas
 
@@ -550,5 +533,5 @@ The explicit `--assets-dir <report dir>` matches §5a's persist path (`<dirname(
 | `flow.config.json.uiSurface` | `true` | Step 2c (visual-significance gate 1, via `lib/visual-significance.py`) |
 | `flow.config.json.visualFilePatterns` | falls back to `uiFilePatterns` | Step 2c (visual-significance heuristic) — scopes the "does it DRAW?" question only |
 | `flow.config.json.uiFilePatterns` | UI extensions | Step 2c fallback when `visualFilePatterns` is unset |
-| `flow.config.json.feedbackPath` | `dev-docs/feedback.md` | Read by `/flow:ship` Step 4a (not by verify-build directly) — file or one-file-per-entry directory |
+| `flow.config.json.feedbackPath` | `dev-docs/feedback.md` | Read by `/flow:ship` (not by verify-build directly) — file or one-file-per-entry directory |
 

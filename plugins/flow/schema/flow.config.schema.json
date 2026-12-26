@@ -17,23 +17,23 @@
     },
     "typecheckCmd": {
       "type": "string",
-      "description": "Shell command to run as the project's typecheck. Run via `sh -c` (NOT eval) by /flow:ship Step 3 (after reviewer fixes) and /flow:ship-spike Step 2 (every spike). UNSET behavior: each invoking skill prints a loud ⚠️ warning, never silently no-ops. Project owns this string at the same trust level as package.json scripts or pre-commit hooks. Precedence vs `preflightCmd`: if both are set, BOTH run (preflightCmd at Step 1c with bounded retry; typecheckCmd at Step 3 one-shot after reviewer fixes). To use only one, set the other to empty or unset.",
+      "description": "Shell command to run as the project's typecheck. Run via `sh -c` (NOT eval) by /flow:ship after it changes code. UNSET behavior: it prints a loud ⚠️ warning, never silently no-ops. Project owns this string at the same trust level as package.json scripts or pre-commit hooks. Precedence vs `preflightCmd`: if both are set, BOTH run (preflightCmd before the review, with bounded retry; typecheckCmd once after reviewer fixes). To use only one, set the other to empty or unset.",
       "examples": ["npm run typecheck", "pnpm typecheck", "tsc --noEmit", "cargo check --workspace"]
     },
     "preflightCmd": {
       "type": "string",
-      "description": "Shell command for the project's mechanical preflight (typecheck + lint + fast tests; project owns the composition). Run through the shell (`sh -c`) by `review.py tests` at /flow:ship Step 1c, /flow:ship-spike Step 1c and /flow:review, BEFORE the readers start. On non-zero exit, the skill enters a bounded-retry loop: fix the failure, re-run, up to N=3 total invocations, with oscillation detection via diff-hash (same diff at attempt N as a prior attempt aborts the loop). Invoked ONLY when the diff contains non-doc files (per `sourceFilePatterns`); docs-only PRs skip preflight entirely. UNSET behavior: each invoking skill prints a loud ⚠️ warning and proceeds, never silently no-ops. Project owns this string at the same trust level as `typecheckCmd`. Design rationale: per Anthropic's evaluator-optimizer guidance, agent loops must have mechanical stopping conditions and externally-verifiable success criteria; preflight script exit code is the only loop-exit signal flow trusts (the review stops after three rounds whatever its readers say). See dev-docs/feedback.md FB-0011.",
+      "description": "Shell command for the project's mechanical preflight (typecheck + lint + fast tests; project owns the composition). Run through the shell (`sh -c`) by `review.py tests` at /flow:ship and /flow:review, BEFORE the readers start. On non-zero exit, the skill enters a bounded-retry loop: fix the failure, re-run, up to N=3 total invocations, with oscillation detection via diff-hash (same diff at attempt N as a prior attempt aborts the loop). Invoked ONLY when the diff contains non-doc files (per `sourceFilePatterns`); docs-only PRs skip preflight entirely. UNSET behavior: each invoking skill prints a loud ⚠️ warning and proceeds, never silently no-ops. Project owns this string at the same trust level as `typecheckCmd`. Design rationale: per Anthropic's evaluator-optimizer guidance, agent loops must have mechanical stopping conditions and externally-verifiable success criteria; preflight script exit code is the only loop-exit signal flow trusts (the review stops after three rounds whatever its readers say). See dev-docs/feedback.md FB-0011.",
       "examples": ["npm run preflight", "npm run typecheck && npm run lint && npm test -- --bail", "pnpm preflight", "make preflight"]
     },
     "historyPath": {
       "type": "string",
-      "description": "Path (relative to repo root) to the project's history doc. /flow:ship writes new entries here. /flow:ship-spike writes the spike entry here (it IS the deliverable). Default: dev-docs/history.md (flow's own repo convention). Consumer projects typically set this to core-docs/history/. ACCEPTS EITHER SHAPE: a single .md file, or a DIRECTORY holding one file per entry -- the shape that stops concurrent PRs colliding on a shared insertion point, and the one bootstrap.sh scaffolds for new projects. The DEFAULT stays a single file deliberately: changing it would silently repoint every existing consumer who never set the slot. Readers resolve both via plugins/flow/lib/resolve-doc-slot.sh.",
+      "description": "Path (relative to repo root) to the project's history doc. /flow:ship writes new entries here. A spike's entry is its deliverable. Default: dev-docs/history.md (flow's own repo convention). Consumer projects typically set this to core-docs/history/. ACCEPTS EITHER SHAPE: a single .md file, or a DIRECTORY holding one file per entry -- the shape that stops concurrent PRs colliding on a shared insertion point, and the one bootstrap.sh scaffolds for new projects. The DEFAULT stays a single file deliberately: changing it would silently repoint every existing consumer who never set the slot. Readers resolve both via plugins/flow/lib/resolve-doc-slot.sh.",
       "default": "dev-docs/history.md"
     },
     "changelogPath": {
       "type": "string",
       "default": "CHANGELOG.md",
-      "description": "Consumer-facing changelog. A single file, OR a DIRECTORY holding one file per release note (YYYY-MM-DD-<slug>.md) -- the shape that stops concurrent PRs colliding on a shared insertion point. Written by /flow:ship Step 5; Step 5b fails a ship that adds no release note and gives no reason. Unset, or pointing at nothing: the check is N/A."
+      "description": "Consumer-facing changelog. A single file, OR a DIRECTORY holding one file per release note (YYYY-MM-DD-<slug>.md) -- the shape that stops concurrent PRs colliding on a shared insertion point. Written by /flow:ship, which refuses a ship that adds no release note and gives no reason. Unset, or pointing at nothing: the check is N/A."
     },
     "planPath": {
       "type": "string",
@@ -52,7 +52,7 @@
     },
     "feedbackPath": {
       "type": "string",
-      "description": "Path to the project's user-feedback doc (entries synthesized from user corrections / preferences / direction / review feedback). Written by /flow:ship step 4a; read by every reviewer for context. Default: dev-docs/feedback.md. ACCEPTS EITHER SHAPE: a single .md file, or a DIRECTORY holding one file per entry -- the shape that stops concurrent PRs colliding on a shared insertion point, and the one bootstrap.sh scaffolds for new projects. The DEFAULT stays a single file deliberately: changing it would silently repoint every existing consumer who never set the slot. Readers resolve both via plugins/flow/lib/resolve-doc-slot.sh. NOTE for referenceGlob: the feedback corpus is a reference document for /flow:critique-plan, so if you point this at a directory you must ALSO add that directory to referenceGlob -- otherwise every FB rule silently drops out of the critic's context with no zero-resolution warning, because the other reference docs still resolve.",
+      "description": "Path to the project's user-feedback doc (entries synthesized from user corrections / preferences / direction / review feedback). Written by /flow:ship; read by every reviewer for context. Default: dev-docs/feedback.md. ACCEPTS EITHER SHAPE: a single .md file, or a DIRECTORY holding one file per entry -- the shape that stops concurrent PRs colliding on a shared insertion point, and the one bootstrap.sh scaffolds for new projects. The DEFAULT stays a single file deliberately: changing it would silently repoint every existing consumer who never set the slot. Readers resolve both via plugins/flow/lib/resolve-doc-slot.sh. NOTE for referenceGlob: the feedback corpus is a reference document for /flow:critique-plan, so if you point this at a directory you must ALSO add that directory to referenceGlob -- otherwise every FB rule silently drops out of the critic's context with no zero-resolution warning, because the other reference docs still resolve.",
       "default": "dev-docs/feedback.md"
     },
     "designLanguagePath": {
@@ -86,7 +86,7 @@
     },
     "branchPrefix": {
       "type": "string",
-      "description": "Conventional prefix for feature branches (used by /flow:ship and /flow:ship-spike when they need to create a branch from main). Common values: 'claude/', 'feature/', 'fix/'. Empty string disables the prefix. Default: empty (flow doesn't add a prefix unless this is set).",
+      "description": "Conventional prefix for feature branches (used by /flow:ship when it needs to create a branch from main; a spike's adds 'spike/'). Common values: 'claude/', 'feature/', 'fix/'. Empty string disables the prefix. Default: empty (flow doesn't add a prefix unless this is set).",
       "default": "",
       "examples": ["claude/", "feature/", "fix/"]
     },
@@ -103,7 +103,7 @@
     },
     "verifyFindingsPath": {
       "type": "string",
-      "description": "Path where /flow:verify-build Step 8 writes its structured findings buffer. /flow:ship Step 4a reads this path to derive candidate feedback entries (via source-diversity bar). Default '.flow/verify-findings.json' -- REPO-LOCAL (FB-0082), because the previous global-/tmp default was one filename shared by every project on the machine, so concurrent sessions on different repos read each other's buffers. Repo-local is unique per worktree by construction. '.flow/' self-ignores, so it never dirties the project's git status. Concurrent verify-build runs against the same path will clobber each other; single-run-per-ship is the v1 contract.",
+      "description": "Path where /flow:verify-build Step 8 writes its structured findings buffer. /flow:ship reads it for the Test plan and as one source of candidate lessons. Default '.flow/verify-findings.json' -- REPO-LOCAL (FB-0082), because the previous global-/tmp default was one filename shared by every project on the machine, so concurrent sessions on different repos read each other's buffers. Repo-local is unique per worktree by construction. '.flow/' self-ignores, so it never dirties the project's git status. Concurrent verify-build runs against the same path will clobber each other; single-run-per-ship is the v1 contract.",
       "default": ".flow/verify-findings.json",
       "examples": [".flow/verify-findings.json", ".flow/last-verify.json"]
     },
@@ -165,7 +165,7 @@
       "type": "integer",
       "minimum": 0,
       "default": 600,
-      "description": "Seconds /flow:ship's CI gate (ship 7a.7) will BLOCK waiting for GitHub checks to settle before deciding whether a PR may be called ready. A blocking wait, never a polling loop: the process sleeps and the agent does not think, so waiting costs no tokens (FB-0137). CI duration is genuinely project-shaped — flow's own suite settles in ~75s, a large consumer suite can take 20 minutes — which is why this is a slot and not a constant. On timeout the verdict is `ci-pending`, never a pass: 'still running' is not 'passed'. 0 means do not wait at all (read the checks once and report whatever state they are in)."
+      "description": "Seconds /flow:ship will BLOCK waiting for GitHub checks to settle before deciding whether a PR may be called ready. A blocking wait, never a polling loop: the process sleeps and the agent does not think, so waiting costs no tokens (FB-0137). CI duration is genuinely project-shaped — flow's own suite settles in ~75s, a large consumer suite can take 20 minutes — which is why this is a slot and not a constant. On timeout the verdict is `ci-pending`, never a pass: 'still running' is not 'passed'. 0 means do not wait at all (read the checks once and report whatever state they are in)."
     },
     "dispatchBackend": {
       "type": "object",
