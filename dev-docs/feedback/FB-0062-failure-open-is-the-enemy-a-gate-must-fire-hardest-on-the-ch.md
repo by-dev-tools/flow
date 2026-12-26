@@ -1,14 +1,31 @@
-### FB-0062: Failure-open is the enemy — a gate must fire HARDEST on the change that most needs it; a stage's verdict is trusted only if its canonical artifact EXISTS and matches HEAD
-**Date:** 2026-06-28
-**Source:** user direction
+### FB-0062: A gate fires hardest on the riskiest change, and a verdict counts only with fresh, independent evidence
 
-**What was said:** A visually-significant PR could reach "ready" with no visual walkthrough because (a) verify-build was short-circuited and self-certified its verdict, and (b) the visual deliverables were best-effort — §5c skipped exactly when the buffer lacked grounding or verify-build was short-circuited, i.e. it skipped most on the changes that most needed it. Close both: make the visual deliverables REQUIRED on a visually-significant change (absence → draft, never silent pass), and audit every stage skip so "the agent did it manually" never substitutes for a stage's real pipeline output.
+**Holds:** FB-0008, FB-0043, FB-0047, FB-0048, FB-0054, FB-0056, FB-0064, FB-0069
+**Date:** 2026-05-25 to 2026-07-05 · **Source:** user direction, review feedback
 
-**Synthesized rule:** Two load-bearing disciplines for any gate:
-1. **No failure-open on the high-risk case.** A gate that skips when its inputs are missing/short-circuited is inverted — it goes quiet precisely when the risk is highest. The fix is to make the gate REQUIRE its output on the high-risk path (a hand-authored fallback becomes the *required* path, not an optional workaround), routing absence to the draft manifest the human already sees at the merge gate. Never a silent pass; never a hard mid-loop halt.
-2. **Verdict-without-artifact == skip.** A stage's claimed verdict ("PASS", "ran") is trusted only if its canonical OUTPUT ARTIFACT exists AND matches HEAD (branch + head_sha). A PASS with no fresh artifact is a self-certified short-circuit — the missing artifact is the tell. Audit it mechanically (deterministic ground-truth helper) and route a contradicted/artifact-less claim to a re-run or a draft. Keep skips HONEST, not impossible: a docs-only / backend-only skip whose reason the diff/config backs is LEGITIMATE and must rule clean without noise.
-Apply the predicate that decides "is the high-risk case in play?" from ONE shared helper stamped into the buffer, never re-derived per consumer (FB-0010 fan-out).
+**Rule.**
+- **No failure-open on the high-risk case.** A gate that skips when inputs are missing or short-circuited is inverted. Require the output on that path and route absence to the draft manifest; never a silent pass or a hard halt.
+- **Verdict without artifact is a skip.** A claimed "PASS" or "ran" counts only if its output exists and matches HEAD. Audit mechanically; keep honest skips (docs-only, backend-only) legitimate. Stamp a shared predicate once.
+- **A "tested" signal is a function of machine evidence, never narration.** `## Test plan` checkboxes are machine verdicts only; no current buffer renders "manual verification required", never a forged or stale green. Escape machine-extracted strings.
+- **Verdict provenance has an untrusting default:** absent reads as `hand-authored`, set by the judge, never the implementer. Name the residual seam; don't claim cryptographic enforcement for a cooperative contract.
+- **Reduced rigor is explicitly declared, never a fallback.** A missing plan on a source diff runs the full judged path over diff-derived criteria and drafts.
+- **Completeness is the other half:** declared criteria verified AND no undeclared behavior. That judgment is best-effort, routed to draft, never a hard gate; say the limit where the result is read.
+- **Cheap mechanical checks beat expensive convergence** (stale base: `git merge-base --is-ancestor`, before spawning reviewers).
+- **Enforcement is automatic and in-pipeline,** never a skill a human must remember; harden the pipeline when a gap shows, don't patch the instance. A gate that no-ops on a whole class of projects isn't one.
+- **Opt-in protection has a 100% discovery gap.** Discover what should be enrolled, best-effort: route to draft, never auto-edit an un-enrolled human doc, require a verbatim quote as evidence, scan only when the cause happened, keep the candidate list small, nudge once at setup.
+- **Name the false-positive case at the point of failure** and steer away from the cosmetic edit that defeats the signal.
+- **Where a step no-ops on a declaration the author may not know to write, nudge at authoring time** (not a silent skip, not a hard gate), and fix any doc claim the nudge contradicts. Use the real entrypoint rather than a manual shortcut that skips a later step.
+- **A contract change to a non-forgeable renderer updates every producer and fixture in the same PR;** an eval not wired into CI protects nothing; make a source fingerprint commit-invariant and share it between writer and reader; dogfood the mechanism (zsh doesn't word-split `$FILES`).
 
-**Applies to:** workflow, ship pipeline, verify-build, gate design, agent self-feedback discipline
+**Retired mechanism:** FB-0043/0054/0064 kept status regions current (`statusDocs`); that was removed because concurrent PRs collided on them, and no PR adds a shared status line now. Their rules above stand.
 
-**Validation:** v1.13.0 — Feature 1 (visual-deliverable gate: verify-build mandatory capture + ship §5c required-entry + Step 7a dual-deliverable assertion) + Feature 2 (`/flow:audit-skips` + `lib/skip-audit-checks.py`). Five acceptance cases pinned by `run_visual_significance_evals.py` (11 checks) + `run_skip_audit_evals.py` (17 checks), both wired into CI.
+**The user said** (FB-0043): *"We should be proactively improving our workflow all the time — make the pipeline account for keeping the plan and roadmap fully up to date as part of the pipeline; this stale-docs issue should never happen."* *"is the doctor addition secondary, or will we rely on it? isn't doctor only run manually? I don't want to have to invoke this manually — it should be handled automatically; but if it fits in that skill anyway then we can keep it."* (FB-0047): the workflow to make work is *"human quickly verifies testing was done, then merges"*; *"as long as the plan has passed audit and critique gates, you should proceed"*.
+
+**Incidents**
+- FB-0062: a visually significant PR reached ready because verify-build certified itself.
+- FB-0047: Test plans were self-attested. FB-0056: hand-authored buffers rendered as non-forgeable; a missing plan ran spike checks.
+- FB-0048: undeclared behavior shipped under an all-green plan. FB-0008: four reviewers converged on a stale-base diff.
+- FB-0043 / FB-0054 / FB-0064: stale status docs, undeclared and unfenced.
+- FB-0069: a visual spike with no `Visual-walk` block rendered no frames.
+
+**Applies to:** ship gates, verify-build, audit-coverage, audit-skips, plan authoring.

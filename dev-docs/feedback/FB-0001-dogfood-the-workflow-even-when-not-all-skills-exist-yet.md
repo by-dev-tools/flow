@@ -1,13 +1,14 @@
-### FB-0001: Dogfood the workflow even when not all skills exist yet
-**Date:** 2026-05-24
-**Source:** user direction
+### FB-0001: Run the whole loop on every change to flow, whatever its size
 
-**What was said:** After PR 1 was opened, the user said: "even though all the skills may not be officially built out yet, follow the prompts from the skills in workflow.md to review the PR, taking it through all the stages of the intended workflow that we are implementing."
+**Holds:** FB-0070
+**Date:** 2026-05-24 to 2026-07-06 · **Source:** user direction, user correction · `.claude/rules/general.md` § Workflow discipline
 
-**Synthesized rule:** When a PR builds the workflow infrastructure itself, dogfood every loop step that *can* be run (manually or by emulating the planned skill's prompt via Agent subagents). Don't skip a step because the named skill doesn't exist yet — the loop's value is the *steps*, not the skill packaging. Concrete pattern: spawn 3-4 parallel review-lens Agents (engineer, push-further, security, plan-critic emulation) with the equivalent of the planned SKILL.md prompts; triage findings via the same BLOCKER / NIT / FOLLOW-UP scheme; apply BLOCKER + cheap NIT inline; route FOLLOW-UPs to plan.md; write the history.md entry; push the fix commit so the PR auto-updates.
+**Rule.** When building the workflow itself, dogfood every step that can be run, emulating a missing skill's prompt with subagents; the value is the steps, not the packaging. Manual cold-read is the fallback when even manual review isn't feasible, not the default. Every PR (docs-only, lightweight, contribution) goes through `/flow:ship`; each stage self-skips on its own predicate, and the `SKIPPED` trail is signal.
 
-Don't pre-empt this rule with "no skill, no review" — that defeats the point of building flow at all. Bootstrap exception (manual cold-read) is the *fallback* when even manual review isn't feasible, not the *default* when a manual review would be cheap.
+**The user said** (FB-0001): *"even though all the skills may not be officially built out yet, follow the prompts from the skills in workflow.md to review the PR, taking it through all the stages of the intended workflow that we are implementing."* (FB-0070): *"Why wouldn't you run the full pipeline for a contribution feature? Run everything so the quality stays high."*
 
-**Applies to:** workflow, code review, agent self-feedback discipline
+**Incidents**
+- FB-0001: the manual walk caught three blockers the cold read missed.
+- FB-0070: a contribution PR opened with a hand-rolled `gh pr create`.
 
-**Validation:** the walk-through-the-loop pass on PR 1 caught 3 BLOCKERs the pre-merge cold-read missed (manifest redundancy, two stale `agents/auditor.md` references in shipped prompts, `eval` vs `sh -c`). All three would have been consumer-visible bugs if shipped.
+**Applies to:** flow's own development and ship discipline.

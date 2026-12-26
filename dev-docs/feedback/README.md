@@ -39,6 +39,15 @@ The heading stays inside the file. It keeps a fragment readable when `cat`-ed to
 - **user direction** -- user set strategic direction or priorities
 - **review feedback** -- issues found during code/design review
 
-## Known duplicate — scheduled, not lost
+## Ids with no file of their own
 
-`FB-0072-*-a.md` and `FB-0072-*-b.md` are **two files claiming one FB number**, preserved exactly as they were found in `main`. The `-a` file is a bare heading whose body was silently dropped by a clean auto-merge (PR #80 wrote it; #83/#84/#85 each touched the region); `-b` holds the real entry. Nothing was repaired at migration time — deleting from the durable record is a human judgment, and this is the reversible option. Resolve it whenever someone has the context; merging the two is a thirty-second job.
+An entry that was merged into another is listed on that entry's `**Holds:**` line, so `grep -l FB-0058 dev-docs/feedback/*.md` finds where its rule lives now. These were retired outright:
+
+| Id | Why |
+|---|---|
+| FB-0005 | `/flow:doctor` Check 1.1 checks the marketplace name |
+| FB-0006, FB-0007 | the two review skills are gone; `plugins/flow/skills/review/lib/review.py` picks lenses from the diff |
+| FB-0042 | the visual-history page was removed (`history/2026-12-25-every-decision-fits-on-a-phone.md`, `FB-0147`) |
+| FB-0061 | `/flow:land` was removed (`history/2026-12-24-one-loop-one-record.md`) |
+
+A second `FB-0072` file, a heading with no body, went too; its real entry is held by `FB-0074`.

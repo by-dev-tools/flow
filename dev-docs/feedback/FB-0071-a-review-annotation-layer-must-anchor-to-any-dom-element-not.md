@@ -1,9 +1,18 @@
-### FB-0071: A review-annotation layer must anchor to any DOM element, not a coordinate inside one element type — and it ships as a reusable partial, not welded to one renderer
-**Date:** 2026-07-15
-**Source:** user direction (this session: upstream health-tracker's DOM-general click-to-comment layer into flow, generalizing the FB-0051 image-only overlay)
+### FB-0071: A review overlay anchors to any element, comments by default, and ships as a reusable partial
 
-**What was said:** The v1.7.0 annotation layer (FB-0051) anchors a pin to `{frame, x%, y%}` — a fractional coordinate inside one `<img>` — and binds the click handler only to screenshot wrappers, so a reviewer can never pin a note to a paragraph, a table cell, or an open-question item. Generalize it: a DevTools-style hover-inspect picker over ANY element, keyboard parent/child traversal, a stable content-derived anchor that survives report regeneration, a location-descriptor export (not raw coordinates), shipped as a reusable partial any flow HTML-emitting skill/subagent can inject. Keep the embedded-browser-hardened patterns (no native modals, execCommand clipboard, localStorage, two-step Clear).
+**Holds:** FB-0076
+**Date:** 2026-07-15 to 2026-07-29 · **Source:** user direction · `skills/verify-build/lib/annotation-layer.html`
 
-**Synthesized rule:** A human-in-the-loop review surface should let the human point at *the thing they mean* — the element — not at a coordinate that only resolves inside one element type. Anchor identity (author `data-pin-id`, else nearest-heading + tag + role + text-sample) is separate from the targeting interaction and must never key off DOM tree position/index, because the artifact is regenerated every iteration. And a review affordance that is generically useful (any reviewable HTML page) ships as a self-contained, dependency-free partial with a documented injection contract — not welded into the one renderer that first needed it (the same "shared lib reused by path" pattern as `visual-significance.py` / `pr-coherence.py`). Preserve embedded-browser constraints as hard requirements, not niceties: the in-app browser silently suppresses `window.confirm/alert/prompt` and blocks the async Clipboard API on `file://`. Superseding the FB-0051 note that pins bind to a screenshot region.
+**Rule.**
+- Point at the element the reader means, not a coordinate inside an image. Anchor identity (author `data-pin-id`, else nearest heading + tag + role + text) never uses DOM position, since artifacts are regenerated.
+- A generically useful affordance ships as a self-contained partial with an injection contract.
+- Embedded browsers suppress native modals and block the async clipboard on `file://`: hard requirements.
+- **Commenting is the default state, not a mode you re-arm.** A control that changes what a click does outranks view controls; feedback appears on the control that caused it, never floating over it; always-on capture needs modifier-click passthrough, a text-selection guard and keyboard dismiss.
 
-**Applies to:** `plugins/flow/skills/verify-build/lib/annotation-layer.html` (the partial); `render-report.py` injection (now unconditional — any rendered report is annotatable); reusable across any flow skill/subagent emitting reviewable HTML; FB-0051 (image-only predecessor it generalizes), FB-0053 (durable visual record — complementary), the visual-verification blueprint § 3 (agent-authored grounding/open_questions — complementary, not overlapping).
+**The user said** (FB-0076): *"I wish I didn't have to click Comment again every time… commenting should just be on all the time. That makes me think we don't actually need a separate comment button."* and *"it has no state — it should be something more prominent like a toggle switch"*, *"the way that Delete all has a confirmation state without adding another element — I don't like how the toast covers the buttons"*.
+
+**Incidents**
+- FB-0071: pins could only land on screenshots.
+- FB-0076: six rounds annotating the prototype with itself.
+
+**Applies to:** any flow HTML a human reviews.

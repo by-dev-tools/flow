@@ -1,30 +1,19 @@
-### FB-0016: A negative spike result on a new or fast-evolving capability is one data point, not a verdict to abandon — record a re-test trigger (across un-sampled problem types, incl. UI) instead of writing it off
-**Date:** 2026-05-28
-**Source:** user direction (stated during the dynamic-workflows reviewer-refutation spike)
+### FB-0016: A reason not to do something covers only what it says, and names what would reverse it
 
-**What was said:** The spike returned a negative result — blind independent refutation did not cut the reviewer false-positive tax on one shell-script diff (`bootstrap.sh`). The user directed: write the verdict honestly, but ALSO put it on the roadmap to re-test later with different problem types — "this feature is going to evolve so we don't want to completely write it off yet ... it will be important to test in some other projects with UI as well." Earlier in the same session the user also insisted the experiment run on "something useful and substantive where I will be able to judge the result," and steered the spike's scope to its highest-signal, lowest-cost shape.
+**Holds:** FB-0100, FB-0122
+**Date:** 2026-05-28 to 2026-09-27 · **Source:** user direction, user decision
 
-**Synthesized rule:** When a spike, eval, or experiment yields a negative or surprising result about a **new or fast-evolving capability** (research-preview features, freshly-shipped primitives, anything still changing under us):
+**Rule.**
+- **A negative or surprising spike result on a fast-evolving capability is one data point, not a verdict.** Record it with the limitation that bounds it; add a roadmap § Exploration entry with a `Surfaces when:` trigger naming the problem types not yet sampled (UI especially); capture the most promising untested variant; and scope experiments to substantive, human-judgeable targets up front.
+- **A skip rationale is scoped to what it literally claims and inherits nothing.** "The code is disposable" licenses skipping reviews of that code's quality, not of its commit (a secret survives), of patterns a human approves while looking at it, or of near-free read-only audits. Write the boundary where the rationale lives, and where widening would silently lose a gate, enforce it with an **allowlist of what the rationale reaches, never a denylist**.
+- **When a decision is conditional on a property of your own work, test the property against the artifact,** not your description of it, and re-test after every later edit to the file.
+- **Every justification for an omitted check names the condition that reinstates it.** `git grep` cannot find a premise that just became false. Prefer "deliberately, unless X" over "deliberately". Rank by what depends on the claim, not by how wrong the sentence reads.
 
-```
-(a) Record the result honestly in history.md WITH the named limitation that
-    bounds it (one diff / one problem type / already-reviewed-clean target /
-    single-model / etc.). A conclusion is only as general as the sample.
+**The user said** (FB-0016): *"this feature is going to evolve so we don't want to completely write it off yet ... it will be important to test in some other projects with UI as well."* and wanted the experiment run on *"something useful and substantive where I will be able to judge the result."* (FB-0100): *"flow is actively moving the human gate ONTO prototypes... If prototypes become the artifact where visual and interaction decisions actually get made, then an accessibility flaw in a prototype does not die with the throwaway code — it propagates into the real PR as an approved pattern. That is the opposite of theater."* And: *"ship-spike's stated 'disposable' rationale is specifically about /simplify and staff-review — code quality on code that gets deleted. It does not extend to the accessibility of a PATTERN. Do not let the existing prose be read as covering more than it says."* On the condition: *"verify that your pin actually covers the preflight row, not just the rows that existed before... Do not silently pick whichever is easier."* (FB-0122): *"This is the third surface in a week where the same discipline was missing, so it goes in as one rule and not three incidents: a claim that something need not be done must carry the condition under which it must."* *"`git grep` cannot find a premise that just became false, which is why item 2's grep-first defence does not reach this class."*
 
-(b) Do NOT treat one data point on one problem type as a general verdict to
-    abandon the direction. Create a roadmap § Exploration entry with a
-    `Surfaces when:` trigger to re-test as the capability matures — and
-    enumerate the problem types NOT yet sampled (UI surfaces especially,
-    genuinely-buggy / pre-review diffs, larger/migration scale).
+**Incidents**
+- FB-0016: blind refutation did not help on one shell diff.
+- FB-0100: a denylist let the next stage inherit the spike skip; the drift pin would have passed with an unknown stage row, and was later destroyed by an unrelated splice.
+- FB-0122: a "deliberately no diff condition" comment, made false by the feature beside it, produced a PR that could not merge through any sanctioned path.
 
-(c) Capture the most promising untested variant the experiment pointed at,
-    so the re-test starts ahead of where this one ended (here: informed-
-    independent refutation + a significance rubric, vs the blind variant).
-
-(d) Scope experiments to substantive, human-judgeable targets up front — a
-    trivial or unjudgeable target produces a result you can't trust either way.
-```
-
-**Applies to:** spikes + research passes, evaluating new Claude Code / Anthropic capabilities (dynamic workflows, future primitives), roadmap § Exploration hygiene, history.md verdict entries.
-
-**Validation:** First applied to the 2026-05-28 reviewer-refutation spike — verdict recorded in `history.md` ("Reviewer-refutation spike — verdict") with its single-diff limitation named, and re-test direction captured in `roadmap.md` § Exploration ("Dynamic-workflows-based review: re-test refutation across problem types, incl. UI"). See `dev-docs/research/dynamic-workflows-2026-05.md`.
+**Applies to:** spikes, skip and exemption rationales, doctor `[UNCHECKED]` lines, conditional approvals.

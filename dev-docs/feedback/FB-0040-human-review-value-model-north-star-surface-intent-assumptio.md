@@ -1,26 +1,22 @@
-### FB-0040: Human-review value model (north star) — surface intent / assumptions / subjective questions / rationale FOR the human; automate implementation from clear intent; catalogue feedback + decisions to improve the process
-**Date:** 2026-06-03
-**Source:** user direction (dynamic-workflows alignment conversation — stated as the goal the other constraints serve)
+### FB-0040: Spend human review on intent, assumptions, taste and rationale; keep design and experience lenses
 
-**What was said:** "we're working towards maximizing the value of human review (grounding decisions in user needs, making assumptions clear, raising subjective questions for the human to give input on, and having rationale for everything, then automating the implementation based on clear intent and cataloguing feedback and decisions for future reference to improve the process)."
+**Holds:** FB-0037, FB-0038, FB-0039, FB-0046
+**Date:** 2026-06-03 to 2026-06-09 · **Source:** user direction
 
-**Synthesized rule:** This is the **north star** that FB-0037 (designer lenses), FB-0038 (cost-aware workflow use), and FB-0039 (preserve review/learning artifacts) all serve — and the lens through which every dynamic-workflows adoption decision should be judged. Human review is most valuable when spent on **intent, assumptions, subjective judgment, and rationale** — not on mechanical implementation. So the loop's job is to:
+**North star.** Ground decisions in user needs; make assumptions explicit and confidence-rated; raise subjective questions for the human; carry rationale for everything; then automate from clear intent; and catalogue feedback and decisions. More value is not more gates but richer ones: what a fan-out depends on is resolved at the gate before it, never guessed inside it.
 
-```
-(a) Ground decisions in user needs (cite the need/spec/intent).
-(b) Make assumptions explicit and confidence-rated (existing: confidence
-    verdicts; LOW auto-gates, MEDIUM surfaces at Present).
-(c) Raise SUBJECTIVE questions for human input — the things a machine
-    shouldn't unilaterally decide (taste, priority, one-way doors). Use
-    AskUserQuestion-style surfacing at a gate, not a guess.
-(d) Carry rationale for everything (existing: history.md "why" + tradeoffs,
-    plan confidence verdicts, two-citation reviewer evidence).
-(e) THEN automate implementation from clear intent (the autonomous interior
-    between gates).
-(f) Catalogue feedback + decisions for future reference to improve the
-    process (existing: feedback.md FB-entities, memory pipeline, history.md).
-```
+**Design and experience lenses**
+- `lens-ux-designer`, `lens-design-engineer`, `lens-push-further` and the `designLanguagePath` doc stay **distinct, named** lenses through any orchestration change; fan out more per lens, never merge them into a general reviewer. `reviewLenses` is the opt-out, with a documented reason.
+- **Experience and craft ambition are plan-gate quality gates,** beside the conformance reviewers (auditor, plan-critic), skipped only when they truly don't apply: an experience lens (right experience, ambition, edge states, feel) and push-further on **quality, not scope**, with "nothing to push" a valid output.
 
-**Load-bearing consequence for dynamic workflows:** because a workflow takes **no mid-run input**, every assumption and subjective question a segment depends on must be surfaced and resolved **at the gate that precedes it** — never deferred into the fan-out interior (which can't pause to ask) and never silently guessed. This is the operational tie between this value model and the segment-bounded adoption shape (O4/O5): gates are where (a)–(d) happen; the workflow interior is where (e) happens; (f) is the workflow's durable output (FB-0039). Maximizing human-review value is therefore NOT "more gates" — it's making the two existing gates carry richer, better-grounded, assumption-explicit, subjectively-informed decisions.
+**Dynamic workflows**
+- "Should this be a workflow?" is a predicate, not a default: fan-out scale must earn the cost; a small task gets one subagent pass. No standing ultracode. Keep the existing cost gates and size spend on a slice first.
+- The artifacts are part of a stage's contract: the per-step `## Flow run` table, the visual report a human opens before merge, and the history/plan/roadmap/feedback/memory trail. A workflow returns one answer, so these must be explicit outputs or they vanish. Parallel writers to shared docs need collision-proof naming.
 
-**Applies to:** the whole managed-autonomy loop, dynamic-workflows adoption (esp. O4 segment doctrine + O5 ultracode policy), confidence-gate doctrine, plan/Present gates, AskUserQuestion usage, history.md + feedback.md + memory cataloguing, FB-0037/0038/0039 (this is their shared root)
+**The user said** (FB-0040): *"we're working towards maximizing the value of human review (grounding decisions in user needs, making assumptions clear, raising subjective questions for the human to give input on, and having rationale for everything, then automating the implementation based on clear intent and cataloguing feedback and decisions for future reference to improve the process)."* (FB-0037): *"flow's structure intentionally centers designer perspectives, which I want to preserve even as we fully adopt workflows."* (FB-0038): *"I want the flow process to be able to use dynamic workflows to the fullest extent, but I don't necessarily want to force it off [if] it's not necessary. I want to keep token efficiency and cost in mind."* (FB-0039): *"the format of human review and self learning from feedback (pr structure and companion html files showing visual changes, as well as flow's core docs system and feedback entities) is very important, and I want to preserve that as we adopt dynamic workflows."* (FB-0046) first framed push-further as *"could the *quality* be higher,"* not "could we add more", then: *"the value is not in pixels but in experience, which is the most important thing… Maybe it's more of a product designer (or even design-minded product manager) than a strict UX designer, but experience is the most important thing here and should be a quality gate for plans."*
+
+**Incidents**
+- FB-0037 to FB-0040: the dynamic-workflows alignment conversation.
+- FB-0046: corrects a dismissal of a UX lens before pixels exist.
+
+**Applies to:** plan and merge gates, review lenses, workflow adoption, PR artifacts.
