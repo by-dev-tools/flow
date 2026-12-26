@@ -287,16 +287,13 @@ def unreviewed(tmp):
 def readers(w, draft):
     """Everything that reads a PR body today, on a body in this layout."""
     w.fresh()
-    lessons = "<!-- flow:lesson-flush:begin -->\n<details><summary>1 lesson</summary>\n\n| a |\n\n</details>\n<!-- flow:lesson-flush:end -->"
-    (w.at / ".flow/lesson-manifest.md").write_text(lessons)
     body = w.say("body")[1]
-    (w.at / ".flow/lesson-manifest.md").unlink()
     files = {}
     for name, text in (("ready", body), ("draft", draft)):
         files[name] = w.base / f"{name}.md"
         files[name].write_text(text, encoding="utf-8")
     check("no-step-table-is-said", "No feature record with a step table was found" in body, body)
-    check("lesson-marker", "<!-- flow:lesson-flush:begin -->" in body and body.count("<details>") == 1, body)
+    check("one-fold", body.count("<details>") == 1, body)
     coherent = lambda f, is_draft: w.run(SHIP / "lib/pr-coherence.py", "coherence", "--body-file", files[f], "--is-draft", is_draft)[0]  # noqa: E731
     check("pr-coherence", (coherent("ready", "false"), coherent("draft", "true"), coherent("draft", "false")) == (0, 0, 1))
     got = w.run(SHIP / "lib/pr-coherence.py", "test-plan-provenance", "--body-file", files["ready"])

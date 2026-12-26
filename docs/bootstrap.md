@@ -10,7 +10,7 @@ Can't add files to the repo, at work for example? Don't use this guide. Install 
 
 After bootstrap, your project has:
 
-- The flow plugin installed (`/flow:*` skills available in Claude Code sessions: `ship`, `review`, `review-brief`, `ship-spike`, `workflow-help`, `audit-plan`, `audit-completion`, `critique-plan`, `log-disagreement`).
+- The flow plugin installed (`/flow:*` skills available in Claude Code sessions: `ship`, `review`, `review-brief`, `ship-spike`, `workflow-help`, `audit-plan`, `audit-completion`, `critique-plan`).
 - A `flow.config.json` declaring your project's paths + commands + conventions.
 - `core-docs/` with 5 scaffolded docs (spec, plan, roadmap, history, feedback).
 - `.claude/` with project-shaped safety rule, opt-in hooks for sensitive-file blocking, and (for UI stacks) a `link` skill for the dev server.

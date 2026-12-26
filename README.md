@@ -57,9 +57,9 @@ Each runs as a Claude Code subagent. Full prompts: [`auditor.md`](plugins/flow/a
 
 ## The feedback loop
 
-When a reviewer is wrong, say so in plain language — "finding 2 is a false positive, the spec rule doesn't apply here." The `log-disagreement` skill detects the pushback and captures the exchange to `~/.claude/plugins/data/flow/disagreements/` as a candidate eval fixture for the next round of prompt tuning.
+When a reviewer is wrong, say so in plain language — "finding 2 is a false positive, the spec rule doesn't apply here." If the fix belongs in flow and not in your project, `/flow:retro` asks one question after you merge: "Anything about flow itself that should change?" A yes becomes one short pull request to flow, with every push checked so nothing names your project.
 
-Three layers compound across sessions: user corrections shape *what* gets built, agent memory shapes *how*, and patterns that recur graduate into mechanical preflight checks. Each promotion takes work off the next session's plate. The promotion to a permanent check is user-gated, and the memory corpus is capped and periodically audited to keep it from ossifying.
+Three layers compound across sessions: user corrections shape *what* gets built, agent memory shapes *how*, and patterns that recur graduate into mechanical preflight checks. Each promotion takes work off the next session's plate. A new lesson first sharpens a rule that already exists. The retro proposes what to prune, and nothing is promoted or deleted without your yes.
 
 ## Setup
 
@@ -91,8 +91,8 @@ Adoption guides: [new project](docs/bootstrap.md) · [existing project](docs/mig
 ## Under the hood
 
 - **2 review agents** (`auditor`, `plan-critic`) + **5 plan-stage lenses** (engineer, UX, design-engineer, experience, push-further), all sent out together by `/flow:review-brief` before anything is built. The finished change is read by `/flow:review`, whose lenses are job files rather than agents.
-- **4 rule-skills** Claude loads by judgment from their descriptions — workflow discipline, plan requirements, doc format, exploration triggers. Model-invoked, not path-activated: a plugin cannot ship `.claude/rules/*.md`, so these raise the floor rather than acting as a gate.
-- **A 35-slot `flow.config.json`** ([schema](plugins/flow/schema/flow.config.schema.json)) so every doc path, command, and branch name is configurable, never hardcoded.
+- **3 rule-skills** Claude loads by judgment from their descriptions — workflow discipline, plan requirements, doc format. Model-invoked, not path-activated: a plugin cannot ship `.claude/rules/*.md`, so these raise the floor rather than acting as a gate.
+- **A 30-slot `flow.config.json`** ([schema](plugins/flow/schema/flow.config.schema.json)) so every doc path, command, and branch name is configurable, never hardcoded.
 - **A template directory** (`template/`) with per-stack overlays for web, Swift, and Tauri/Rust/TS — the scaffolding `bootstrap.sh` copies in.
 - **No runtime dependencies.** Python stdlib for preprocessing; Markdown for everything else. No API calls — the plugin delegates to Claude Code subagents.
 
@@ -106,8 +106,7 @@ The canonical reference — every step with its rationale, gate semantics, spike
 | `/flow:workflow-help` | "What's the workflow?" — prints the loop + your config |
 | `/flow:doctor` | After bootstrap, or when something feels off |
 | `/flow:ship-spike` | Throwaway exploratory PRs — skips `/simplify` and the read for bugs, keeps every other check `/flow:review` picks |
-| `/flow:retro` | After you merge — "anything left, or safe to archive?" Takes one PR, a list (`/flow:retro 151 153 154`), or nothing (everything merged since the last retro) and closes the group out in one run: confirms each merge (queue-safe), captures your merge-gate feedback, cleans up each branch, gives one safe-to-archive verdict. Type it, or just ask for a retro |
-| `/flow:log-disagreement` | Fires on its own when you dispute a finding |
+| `/flow:retro` | After you merge — "anything left, or safe to archive?" Takes one PR, a list (`/flow:retro 151 153 154`), or nothing (everything merged since the last retro) and closes the group out in one run: confirms each merge (queue-safe), captures your merge-gate feedback, cleans up each branch, gives one safe-to-archive verdict, and asks whether anything about flow itself should change. Type it, or just ask for a retro |
 | `/flow:review-brief` | One review pass over a queued document — a design brief before a prototype (D1 Phase 1), or a technical plan before Execute (D1 Phase 3): one extraction fanned to seven readers (evidence, scope, approach, UX, design, experience, push-further), one triaged verdict. The caller names the artifact and the next step. Wired into the loop at both points |
 | `/flow:autoplan` | D1 Phase 3 — after prototype approval, writes the technical plan against the approved prototype and gates it by **machine**: criterion quality (deterministic), completeness (coverage union, never passes on silence), conformance + experience. Clean proceeds to Execute; anything unresolved pauses and escalates an answerable question. Prototype-first path only |
 | `/flow:orchestrate` | Boot an orchestrator seat that drives several worker workspaces: re-derive who's live, sweep open branches and PRs, find workers that have gone *silent*, re-address the ping channel, load the gate policy. Ask it for **status** instead of a boot and it prints a derived, phone-sized digest of where everything stands — stored nowhere, so it can't go stale |

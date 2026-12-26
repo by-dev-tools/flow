@@ -55,7 +55,7 @@ thing you may treat as a path. Before running Step 1, do these two steps in orde
 1. **Ask for the target path — do not compose it.** Run, with the `Bash` tool:
 
    ```sh
-   python3 "${CLAUDE_PLUGIN_ROOT}/lib/arg_placeholders.py" --arg-path review-brief
+   python3 "${CLAUDE_PLUGIN_ROOT}/lib/arg_path.py" review-brief
    ```
 
    It prints one absolute path. The name is bound to repo+branch+short-HEAD so a leftover from

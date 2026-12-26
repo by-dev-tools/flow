@@ -1,0 +1,349 @@
+#!/usr/bin/env python3
+"""The retro's question about flow itself, and the check that keeps the project it came from out of the pull request.
+
+The leak check runs for real: a work repo, a clone of a small flow made by the commands the retro prints, and pushes to
+a remote on disk. A refused push must also leave nothing on the remote. The skill text is checked by rules that are first shown to
+fail on a copy with the question removed, asked for each PR, or allowed to merge.
+"""
+
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+from run_pr_body_evals import Ship
+
+FLOW = Path(__file__).resolve().parent.parent
+REPO = FLOW.parent.parent
+TOOL = FLOW / "scripts/sanitize_tokens.py"
+RETRO = (FLOW / "skills/retro/SKILL.md").read_text(encoding="utf-8")
+DOCS = (FLOW / "skills/documentation/SKILL.md").read_text(encoding="utf-8")
+QUESTION = "Anything about flow itself that should change?"
+SEED = (REPO / "README.md", FLOW / "docs/workflow.md", FLOW / "skills/ship/lib/pr-body.py")       # flow's own links, flags and commit trailer
+CHECKOUT = 'checkout "$D/flow"'
+TRAILER = "\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"
+failures, checks = [], []
+
+
+def check(name, ok, detail=""):
+    checks.append(name)
+    if not ok:
+        failures.append(f"{name}: {detail}")
+
+
+def section(text, heading):
+    return text.partition("\n" + heading)[2].partition("\n## ")[0]
+
+
+class World:
+    """One person's machine: a work repo with a colleague in its log, and the public flow it will send a change to."""
+
+    def __init__(self, tmp):
+        self.tmp = Path(tmp)
+        (self.tmp / "other-hooks").mkdir()
+        self.env = {**os.environ, "HOME": str(self.tmp), "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": str(self.tmp / "gitconfig"),
+                    "TMPDIR": str(self.tmp)}
+        for k in [k for k in self.env if k.startswith(("GIT_AUTHOR", "GIT_COMMITTER"))] + ["GIT_DIR"]:
+            self.env.pop(k, None)
+        # A hooks folder set for every repo must not switch the guard off.
+        (self.tmp / "gitconfig").write_text(f"[user]\n\tname = Sam Doe\n\temail = sam@users.noreply.github.com\n[core]\n\thooksPath = "
+                                            f"{self.tmp}/other-hooks\n[init]\n\tdefaultBranch = main\n")
+        self.work = self.tmp / "ledger-web"
+        self.repo(self.work, "git@github.com:AcmePay/ledger-web.git")
+        self.git(self.work, "commit", "-q", "--allow-empty", "-m", "x", "--author", "Priya Raman <priya@acmepay.com>")
+        seed = self.tmp / "seed"
+        self.repo(seed)
+        for f in SEED:
+            (seed / f.name).write_bytes(f.read_bytes())
+        (seed / "note.md").write_text("one\n")
+        self.git(seed, "add", ".")
+        self.git(seed, "commit", "-qm", "flow")
+        self.remote = self.tmp / "flow.git"
+        self.git(self.tmp, "clone", "-q", "--bare", str(seed), str(self.remote))
+
+    def run(self, cwd, *cmd, stdin=None, env=None):
+        p = subprocess.run([str(c) for c in cmd], cwd=str(cwd), input=stdin, capture_output=True, text=True, env=env or self.env)
+        return p.returncode, p.stdout + p.stderr
+
+    def git(self, cwd, *args):
+        rc, out = self.run(cwd, "git", *args)
+        assert rc == 0, (args, out)
+        return out
+
+    def repo(self, at, remote=None):
+        at.mkdir()
+        self.git(at, "init", "-q")
+        self.git(at, "commit", "-q", "--allow-empty", "-m", "start")
+        if remote:
+            self.git(at, "remote", "add", "origin", remote)
+        return at
+
+    def tool(self, *args, stdin=None, cwd=None, env=None):
+        return self.run(cwd or self.work, sys.executable, TOOL, *args, stdin=stdin, env=env)
+
+    def retro(self, brief):
+        """The block the retro prints, as printed, with the brief filled in and flow found on disk."""
+        block = re.search(r"```sh\n(.*?)```", section(RETRO, "## 7."), re.S).group(1)
+        block = re.sub(r"(?m)^ {3}", "", block)
+        assert CHECKOUT in block and "<the brief>" in block, block
+        block = block.replace("<the brief>", brief).replace("${CLAUDE_PLUGIN_ROOT}", str(FLOW)).replace(CHECKOUT, f'{CHECKOUT} --url "{self.remote}"')
+        rc, out = self.run(self.work, "bash", "-c", block)
+        return rc, out, Path(out.strip().split("\n")[-1]) / "flow"
+
+    def heads(self):
+        return self.git(self.remote, "for-each-ref", "--format=%(refname) %(objectname)")
+
+
+def commit(w, at, files, message="Say what a refused push means", **who):
+    for name, text in files.items():
+        f = at / name
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(text) if isinstance(text, bytes) else f.write_text(text, encoding="utf-8")
+    w.git(at, "add", "-A")
+    w.git(at, *(x for k, v in who.items() for x in ("-c", f"user.{k}={v}")), "commit", "-qm", message + TRAILER)
+
+
+def test_the_brief(w):
+    clean = "The coverage reader flags a renamed file twice. It should flag it once.\n"
+    rc, out = w.tool("scan", stdin=clean)
+    check("a-clean-brief-passes", rc == 0 and "clean" in out, (rc, out))
+    for name, text, sees in (
+        ("the-owner", "Seen at AcmePay.", "AcmePay"), ("the-repo", "In ledger-web it stops.", "ledger-web"),
+        ("joined-to-another-word", "class AcmePayCore", "AcmePay"), ("spaced-another-way", "at Acme Pay", "AcmePay"),
+        ("split-over-two-lines", "at Acme\nPay", "AcmePay"), ("a-colleague", "Priya Raman said so", "Priya Raman"),
+        ("a-home-path", "see /Users/sam/x.md", "home path"), ("a-link", "see https://example.com/x", "link"),
+        ("an-address", "ask jo@example.com", "email address"), ("a-token", "uses --space-inset-md", "design token"),
+    ):
+        rc, out = w.tool("scan", stdin=clean + text + "\n")
+        check(f"brief-refuses/{name}", rc == 1 and sees in out and "REFUSED" in out, (rc, out))
+    rc, out = w.tool("scan", "--name", "Project Falcon", stdin="The falcon project stopped.\n")
+    check("a-name-git-cannot-know/other-order-is-not-it", rc == 0, out)
+    rc, out = w.tool("scan", "--name", "Project Falcon", stdin="ProjectFalcon stopped.\n")
+    check("a-name-git-cannot-know", rc == 1 and "Project Falcon" in out, out)
+    rc, out = w.tool("scan", "--allow", "ledger-web", stdin="In ledger-web it stops, at AcmePay.\n")
+    check("allow-lets-one-word-through", rc == 1 and "ledger-web" not in out and "AcmePay" in out, out)
+    rc, out, clone = w.retro("It broke at AcmePay.")
+    check("the-printed-block-stops-at-a-bad-brief", rc != 0 and "REFUSED" in out and not list(w.tmp.glob("tmp*/flow")), out)
+
+
+def test_the_pushes(w):
+    rc, out, clone = w.retro("The coverage reader flags a renamed file twice.")
+    check("the-printed-block-gives-a-guarded-clone", rc == 0 and (clone / ".git/flow-guard/pre-push").is_file(), out)
+    before = w.heads()
+
+    def attempt(name, sees, act, ref=None):
+        w.git(clone, "checkout", "-q", "--detach", "origin/main")
+        branch = ref or "fix-" + re.sub(r"\W", "-", name)
+        w.git(clone, "checkout", "-qb", branch)
+        act()
+        rc, out = w.run(clone, "git", "push", "origin", "HEAD:refs/heads/" + branch)
+        check(f"push-refuses/{name}", rc != 0 and sees in out and "[keep-out]" in out, (rc, out))
+        check(f"push-refuses/{name}/nothing-arrived", w.heads() == before, w.heads())
+
+    ok = {"note.md": "one\ntwo\n"}
+    attempt("branch", "AcmePay", lambda: commit(w, clone, ok), ref="acmepay-rename")
+    attempt("author email", "author", lambda: commit(w, clone, ok, email="sam@acmepay.com"))
+    attempt("author name", "Priya Raman", lambda: commit(w, clone, ok, name="Priya Raman"))
+    attempt("message", "a commit message", lambda: commit(w, clone, ok, message="As seen in ledger-web"))
+    attempt("file name", "ledger-web", lambda: commit(w, clone, {"docs/ledger-web.md": "x\n"}))
+    attempt("an empty file's name", "ledger-web", lambda: commit(w, clone, {"docs/ledger-web.md": ""}))
+    attempt("added line", "AcmePay", lambda: commit(w, clone, {"note.md": "one\nclass AcmePayCore\n"}))
+    attempt("a line that starts with plus", "AcmePay", lambda: commit(w, clone, {"note.md": "one\n++ acmepay\n"}))
+    attempt("a home path", "home path", lambda: commit(w, clone, {"note.md": "one\n/Users/sam/secret/x\n"}))
+    attempt("a link", "link", lambda: commit(w, clone, {"note.md": "one\nhttps://intranet.example/x\n"}))
+    attempt("a file nobody can read", "nobody can read", lambda: commit(w, clone, {"shot.png": b"\x89PNG\0\1\2AcmePay"}))
+    attempt("named, then taken out again", "AcmePay", lambda: (commit(w, clone, {"note.md": "AcmePay\n"}), commit(w, clone, ok)))
+    w.git(clone, "tag", "v1", "origin/main")
+    rc, out = w.run(clone, "git", "push", "origin", "v1")
+    check("push-refuses/a-tag", rc != 0 and "not a branch" in out and w.heads() == before, out)
+
+    # The same change without the name, with links and flags flow's main already has, goes through.
+    w.git(clone, "checkout", "-q", "-b", "coverage-renames", "origin/main")
+    known = "https://github.com/by-dev-tools/flow/blob/main/README.md"
+    commit(w, clone, {"note.md": f"one\ntwo, see {known}\n"})
+    rc, out = w.run(clone, "git", "push", "-u", "origin", "coverage-renames")
+    check("a-clean-push-goes-through", rc == 0 and "refs/heads/coverage-renames" in w.heads(), out)
+    check("with-the-same-author-in-both", "Sam Doe" in w.git(w.work, "log", "--format=%an") and "Sam Doe" in w.git(clone, "log", "-1", "--format=%an"))
+    commit(w, clone, {"note.md": "one\nAcmePay\n"})
+    before = w.heads()
+    rc, out = w.run(clone, "git", "push")
+    check("the-second-push-is-read-too", rc != 0 and "AcmePay" in out and w.heads() == before, out)
+    w.git(clone, "reset", "-q", "--soft", "HEAD~1")
+
+    # Whatever it can't check, it refuses.
+    kept = clone / ".git/flow-guard"
+    names = (kept / "names.json").read_text()
+    commit(w, clone, {"note.md": "one\nthree\n"})
+    for name, broken in (("a-list-it-cannot-read", "{"), ("an-empty-list", json.dumps({**json.loads(names), "names": []})),
+                         ("a-base-it-does-not-have", json.dumps({**json.loads(names), "base": "0" * 40}))):
+        (kept / "names.json").write_text(broken)
+        if "base" in name:
+            commit(w, clone, {"note.md": "one\nsee https://intranet.example/y\n"})
+        rc, out = w.run(clone, "git", "push")
+        check(f"fails-closed/{name}", rc != 0 and "NOT CHECKED" in out and w.heads() == before, out)
+    (kept / "names.json").write_text(names)
+    (kept / "sanitize_tokens.py").rename(kept / "gone")
+    rc, out = w.run(clone, "git", "push")
+    check("fails-closed/the-script-is-gone", rc != 0 and w.heads() == before, out)
+
+
+def test_fails_closed(w):
+    nameless = w.repo(w.tmp / "app")
+    for cmd in (["scan"], ["checkout", str(w.tmp / "x1"), "--url", str(w.remote)]):
+        rc, out = w.tool(*cmd, cwd=nameless, stdin="fine\n")
+        check(f"fails-closed/no-name-to-look-for/{cmd[0]}", rc == 2 and "no name to look for" in out and not (w.tmp / "x1").exists(), (rc, out))
+    rc, out = w.tool("scan", "--name", "Falcon", cwd=nameless, stdin="fine\n")
+    check("until-one-is-given", rc == 0, out)
+    rc, out = w.tool("scan", "--repo", str(w.tmp / "nowhere"), stdin="fine\n")
+    check("fails-closed/no-such-repo", rc == 2 and "NOT CHECKED" in out, (rc, out))
+    rc, out = w.tool("scan", "--file", str(w.tmp / "nowhere.md"))
+    check("fails-closed/no-such-brief", rc == 2 and "NOT CHECKED" in out, (rc, out))
+    fake = w.tmp / "bin"
+    fake.mkdir()
+    for name, body in (("broken", "#!/bin/sh\nexit 1\n"), ("missing", None)):
+        if body:
+            (fake / "git").write_text(body)
+            (fake / "git").chmod(0o755)
+        else:
+            (fake / "git").unlink()
+        rc, out = w.tool("scan", stdin="fine\n", env={**w.env, "PATH": str(fake)})
+        check(f"fails-closed/git-is-{name}", rc == 2 and "NOT CHECKED" in out, (rc, out))
+
+
+def test_flow_itself(w):
+    for n, url in enumerate(("git@github.com:by-dev-tools/flow.git", "https://github.com/By-Dev-Tools/flow")):
+        own = w.repo(w.tmp / f"own{n}", url)
+        rc, out = w.tool("checkout", str(w.tmp / "x2"), cwd=own)
+        check(f"flow-itself-has-nothing-to-hide/{n}", rc == 0 and "nothing to keep out" in out and not (w.tmp / "x2").exists(), (rc, out))
+    fork = w.repo(w.tmp / "fork", "git@github.com:AcmePay/flow.git")
+    rc, out = w.tool("scan", cwd=fork, stdin="at AcmePay\n")
+    check("somebody-else's-flow-is-a-project-like-any-other", rc == 1 and "AcmePay" in out, (rc, out))
+
+
+def test_the_pull_request(tmp):
+    """`pr-body.py`, in a clone with the guard."""
+    s = Ship(tmp)
+    title = "Say what a refused push means"
+    check("no-guard-no-title-needed", s.say("body")[0] == 0)
+    git = lambda *a, stdin=None: s_run(s, "git", *a, stdin=stdin)  # noqa: E731
+    base = git("mktree", stdin="".join(f"100644 blob {git('hash-object', '-w', f).strip()}\t{f.name}\n" for f in SEED)).strip()
+    kept = s.at / ".git/flow-guard"
+    kept.mkdir()
+    (kept / "sanitize_tokens.py").write_bytes(TOOL.read_bytes())
+    owner = Ship.REPO.split("github.com/")[1]
+    (kept / "names.json").write_text(json.dumps({"names": ["LedgerWeb"], "flow": owner, "base": base}))
+    rc, out = s.say("body", title=title)
+    check("a-clean-pull-request-passes", rc == 0 and "Exports open offline" in out, (rc, out))
+    written = lambda: list((s.at / ".flow").rglob("pr-body.md"))  # noqa: E731
+    check("and-is-written", written())
+    clean, named = s.detail.read_text(encoding="utf-8"), "## Summary\n\nledger web opens offline.\n"
+    for name, sees, text, change in (("title", "the title", clean, {"title": "As LedgerWeb does it"}), ("text", "the text", named, {"title": title}),
+                                     ("no-title", "title", clean, {})):
+        s.detail.write_text(text, encoding="utf-8")
+        rc, out = s.say("body", **change)
+        check(f"pull-request-refuses/{name}", rc != 0 and sees in out and not written(), (rc, out, written()))
+    s.detail.write_text(clean, encoding="utf-8")
+    (kept / "names.json").write_text("{")
+    rc, out = s.say("body", title=title)
+    check("pull-request-fails-closed", rc != 0 and "NOT CHECKED" in out and not written(), (rc, out))
+
+
+def s_run(s, *cmd, stdin=None):
+    p = subprocess.run([str(c) for c in cmd], cwd=str(s.at), input=stdin, capture_output=True, text=True, env=s.env)
+    assert p.returncode == 0, (cmd, p.stderr)
+    return p.stdout
+
+
+def question_faults(text):
+    """What is wrong with how the retro asks. Every "never" stands beside the thing it protects."""
+    seven, six, flat = section(text, "## 7."), section(text, "## 6."), " ".join(section(text, "## 7.").split())
+    block = "".join(re.findall(r"```sh\n(.*?)```", seven, re.S))
+    rules = {
+        "the question is asked": f"> {QUESTION}" in seven,
+        "at the end of the hand-off": "End with §7's question" in " ".join(six.split()) and "as the last line of the hand-off" in flat,
+        "once": "Ask it once, for the whole group, never per PR" in flat and not re.search(r"for (each|every) PR", flat),
+        "no answer is a no": "No answer is a no: don't ask again, and save nothing for later" in flat,
+        "a yes becomes one PR through ship": "make one short PR against flow" in flat and "Open the PR with `/flow:ship`" in flat,
+        "and never merges": "Never merge it." in flat and not re.search(r"gh pr merge|(?<!Never )(?i:merge it)\b", text),
+        "the brief is checked before the clone": -1 < block.find("scan --file") < block.find("&&") < block.find("checkout"),
+        "the check stays on": "Never pass `--no-verify`, and never turn the hook off" in flat,
+        "only the person lets a word through": "use it only when the person says that word is fine" in flat,
+    }
+    return [k for k, ok in rules.items() if not ok]
+
+
+def consolidation_faults(docs, retro):
+    rule, flat = section("\n" + docs.replace("\n### ", "\n## "), "## Consolidate before you add"), " ".join(section(retro, "## 3.").split())
+    order = [rule.find(f"**{w}") for w in ("Apply it", "Broaden it", "Replace it", "Add an entry")]
+    rules = {
+        "apply, broaden, replace, and only then add": -1 < order[0] < order[1] < order[2] < order[3],
+        "an added rule says why": "Say why in the entry" in rule,
+        "a deletion needs a yes": "needs the person's yes" in rule and "**The person approves every deletion.**" in flat,
+        "the retro uses the rule": "then apply, broaden or replace an entry" in flat and '`documentation` § "Consolidate before you add"' in flat,
+        "the retro prunes": "Propose them in the hand-off" in flat,
+    }
+    return [k for k, ok in rules.items() if not ok]
+
+
+def test_the_words():
+    check("the-question", not question_faults(RETRO), question_faults(RETRO))
+    check("the-rule", not consolidation_faults(DOCS, RETRO), consolidation_faults(DOCS, RETRO))
+    seven = "\n## 7." + section(RETRO, "## 7.")
+    for old, new, fault in (
+        (f"> {QUESTION}", "> Done.", "the question is asked"), (seven, "", "the question is asked"),
+        ("Ask it once, for the whole group, never per PR", "Ask it for each PR", "once"), ("End with §7's question", "Stop", "at the end of the hand-off"),
+        ("Never merge it.", "Merge it.", "and never merges"), ("Never merge it.", "Never merge it. Run `gh pr merge`.", "and never merges"),
+        ("save nothing for later", "save it for later", "no answer is a no"), ("Open the PR with `/flow:ship`", "Open the PR", "a yes becomes one PR through ship"),
+        ('python3 "$T" scan --file "$D/brief.md" && ', "", "the brief is checked before the clone"),
+        ("Never pass `--no-verify`", "Pass `--no-verify`", "the check stays on"), ("use it only\n   when the person says", "use it when", "only the person lets a word through"),
+    ):
+        bad = RETRO.replace(old, new)
+        check(f"question-rule-can-fail/{fault}/{new[:20]!r}", old in RETRO and fault in question_faults(bad), question_faults(bad))
+    for old, new, fault in (
+        ("**Apply it", "**Add it", "apply, broaden, replace, and only then add"), ("Say why in the entry", "Write it", "an added rule says why"),
+        ("**The person approves every deletion.**", "", "a deletion needs a yes"), ("then apply, broaden or replace an entry", "then add an entry", "the retro uses the rule"),
+        ("Propose them in", "Delete them, then say so in", "the retro prunes"),
+    ):
+        check(f"consolidation-rule-can-fail/{fault}", old in DOCS + RETRO and fault in consolidation_faults(DOCS.replace(old, new), RETRO.replace(old, new)))
+
+
+GONE = ("log-disagreement", "log_disagreement", "harvest_lesson", "contribution_store", "flow:contribute", "skills/contribute", "DISAGREE.md",
+        "tools/memory/", "memoryHardCap", "flowRepoPath", "contributionsQueuePath", "lastHarvestedPath", "contributionThreshold",
+        "lib/arg_placeholders", "skills/exploration", "flow:exploration", "lesson-manifest")
+# What records the past, or what someone wrote before this. The roadmap is a backlog: a history entry's `Closes` line ends an item.
+PAST = ("dev-docs/history/", "dev-docs/feedback/", "dev-docs/plan", "dev-docs/handoffs/", "dev-docs/research/", "dev-docs/roadmap.md",
+        "dev-docs/contributions-rescue/", ".flow-lessons/", "changelog/", "CHANGELOG.md", "research/", "tools/coverage-recall/runs/",
+        "tools/rule-activation/", "plugins/flow/evals/run_retro_question_evals.py")
+
+
+def test_nothing_is_left():
+    p = subprocess.run(["git", "grep", "--untracked", "-nIF", *(x for g in GONE for x in ("-e", g))], cwd=str(REPO), capture_output=True, text=True)
+    hits = p.stdout.splitlines()
+    for g in GONE:
+        check(f"the-search-can-find/{g}", any(g in h for h in hits), "found nowhere, not even in history: is the search right?")
+    left = [h[:160] for h in hits if not h.startswith(PAST)]
+    check("nothing-points-at-what-is-gone", not left, left)
+    for f in ("skills/contribute", "skills/log-disagreement", "skills/exploration", "tools", "DISAGREE.md", "lib/arg_placeholders.py",
+              "scripts/harvest_lesson.py", "scripts/contribution_store.py", "scripts/log_disagreement.py"):
+        check(f"gone/{f}", not (FLOW / f).exists())
+
+
+def main():
+    for test in (test_the_brief, test_the_pushes, test_fails_closed, test_flow_itself):
+        with tempfile.TemporaryDirectory() as tmp:
+            test(World(tmp))
+    with tempfile.TemporaryDirectory() as tmp:
+        test_the_pull_request(tmp)
+    test_the_words()
+    test_nothing_is_left()
+    for f in failures:
+        print("FAIL", f)
+    print(f"{len(checks) - len(failures)}/{len(checks)} checks passed")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

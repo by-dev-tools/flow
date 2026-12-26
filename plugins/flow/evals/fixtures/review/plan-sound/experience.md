@@ -24,4 +24,4 @@ Why it matters: Someone deleting several tasks in a row could lose the Undo for 
 Suggested: A late success for an older task should not replace a newer delete's Undo notice (the returned row is confirmation enough). State which notice wins when an older request fails, and cover it in `test_notice_states`.
 
 ---
-If a finding is wrong, just say so. Your pushback will be logged for prompt tuning.
+If a finding is wrong, just say so.

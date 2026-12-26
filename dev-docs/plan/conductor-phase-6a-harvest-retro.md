@@ -2,7 +2,8 @@
 
 Branch: conductor/phase-6a-harvest-retro
 Deliverable: a PR
-Next: build
+Next: review, then ship
+Waiting: Ben, on the ten saved lessons (under Open questions). It doesn't hold up the PR.
 
 ## Approvals
 
@@ -38,17 +39,17 @@ Goal. Flow still learns from the projects that use it, with one question at `/fl
 
 ### Done means
 
-- [ ] `/flow:retro` asks the flow question once per run, at the end. A yes makes one PR through `/flow:ship` and never merges. *Verify:* `run_retro_question_evals.py` reads the skill text, each "never" paired with the thing it protects, and fails on a planted copy with the question removed, asked per PR, or merging.
-- [ ] A planted project name blocks the PR. *Verify:* `run_retro_question_evals.py` runs the shipped commands against a real work repo and a real clone: a name in the branch, author email, commit message, file name, an added line, the PR title, or the PR body each stops it, and nothing reaches the remote. The same change without the name goes through, with one person as author in both repos, a github.com remote, ship's own commit trailer and a rendered PR body.
-- [ ] The check fails closed. *Verify:* no names to look for, an unreadable list, a missing repo, a file it can't read and a broken git each exit non-zero.
-- [ ] The check works from flow's own repo too: there is nothing to keep out, and it says so. *Verify:* same file.
-- [ ] No harvest left. *Verify:* `git grep` for each deleted name finds only history, release notes, feedback, archives, and the two eval checks that forbid them; paired with a known hit.
-- [ ] `tools/memory/`, `skills/exploration/` and `lib/arg_placeholders.py` are gone, and the four skills that name an argument file still get the same path. *Verify:* `run_arg_safety_evals.py`, and the same `git grep` with `tools/memory` and `memoryHardCap`.
-- [ ] A bare `/flow:retro` still starts where the last one stopped. *Verify:* `run_merge_status_evals.py` runs the shipped block with an old file in place.
-- [ ] A follow-up marked `Surfaces when:` can still be found. *Verify:* `run_two_pr_evals.py` and `run_profile_evals.py` run the documented search.
-- [ ] The consolidation rule is in the documentation skill and the retro, and the feedback entry quotes Ben exactly. *Verify:* `run_retro_question_evals.py` for the first two; read against the brief for the quote.
-- [ ] A contribute-labelled PR no longer skips the drift check. *Verify:* `check-flow-drift.py --selftest`.
-- [ ] The PR reports the net line change for plugin and evals, and the program total against 24,000. *Verify:* `git diff --numstat` against `origin/main`.
+- [x] `/flow:retro` asks the flow question once per run, at the end. A yes makes one PR through `/flow:ship` and never merges. *Verify:* `run_retro_question_evals.py` reads the skill text, each "never" paired with the thing it protects, and fails on a planted copy with the question removed, asked per PR, or merging.
+- [x] A planted project name blocks the PR. *Verify:* `run_retro_question_evals.py` runs the shipped commands against a real work repo and a real clone: a name in the branch, author email, commit message, file name, an added line, the PR title, or the PR body each stops it, and nothing reaches the remote. The same change without the name goes through, with one person as author in both repos, a github.com remote, ship's own commit trailer and a rendered PR body.
+- [x] The check fails closed. *Verify:* no names to look for, an unreadable list, a missing repo, a file it can't read and a broken git each exit non-zero.
+- [x] The check works from flow's own repo too: there is nothing to keep out, and it says so. *Verify:* same file.
+- [x] No harvest left. *Verify:* `git grep` for each deleted name finds only history, release notes, feedback, archives, and the two eval checks that forbid them; paired with a known hit.
+- [x] `tools/memory/`, `skills/exploration/` and `lib/arg_placeholders.py` are gone, and the four skills that name an argument file still get the same path. *Verify:* `run_arg_safety_evals.py`, and the same `git grep` with `tools/memory` and `memoryHardCap`.
+- [x] A bare `/flow:retro` still starts where the last one stopped. *Verify:* `run_merge_status_evals.py` runs the shipped block with an old file in place.
+- [x] A follow-up marked `Surfaces when:` can still be found. *Verify:* `run_two_pr_evals.py` and `run_profile_evals.py` run the documented search.
+- [x] The consolidation rule is in the documentation skill and the retro, and the feedback entry quotes Ben exactly. *Verify:* `run_retro_question_evals.py` for the first two; read against the brief for the quote.
+- [x] A contribute-labelled PR no longer skips the drift check. *Verify:* `check-flow-drift.py --selftest`.
+- [x] The PR reports the net line change for plugin and evals, and the program total against 24,000. *Verify:* `git diff --numstat` against `origin/main`.
 
 ### Assumptions
 
@@ -78,4 +79,25 @@ Goal. Flow still learns from the projects that use it, with one question at `/fl
 
 - Plan review: the critic (2 blockers, 2 follow-ups) and the auditor (4 assumptions) overlapped on three points. All are folded in above: the title, the person's own name and public hosts, and the retro's own calls and watermark.
 
+- Doctor's Check 1.5 went with `arg_placeholders.py`. It also read a project's own skills. The PR names it.
+- The `.flow-lessons` exception in `record.py` went too: nothing writes there now.
+- Five roadmap items close because what they describe is gone. They are named in the history entry.
+
 ## Open questions
+
+**What happens to the ten lessons harvest had saved?** They are in `.flow-lessons/`, and the first three are also in `dev-docs/contributions-rescue/`.
+Nothing reads them now. Recommendation: fold four into rules that exist, drop six, then delete both folders in a small docs PR. High confidence on
+the drops, medium on the four.
+
+| lesson | recommendation |
+|---|---|
+| A note that something was out of reach needs a date to check it again | fold into the documentation rule on recorded rejections |
+| When a check covers less than it says, measure the whole gap before fixing one case | fold into `general.md`, consistency item 4 |
+| A list built by searching can't show that a member left | fold into `general.md`, consistency item 3 |
+| Name a planted break after what it does, and check that it does it | fold into `general.md`, consistency item 4 |
+| Ship never says whether a docs-only change bumps the version | drop: versions are gone |
+| Saving lessons made the review look out of date | drop: both parts are gone |
+| A sweep must include new files | drop: `FB-0133` says it |
+| A rule that is stated isn't a rule that is followed; test the template | drop: item 4 already says to test where the claim is made |
+| Say where an identifier has to be unique | drop: `FB-0132` says it |
+| Wrapping up a worker means archiving its workspace too | drop: `FB-0143` says it |

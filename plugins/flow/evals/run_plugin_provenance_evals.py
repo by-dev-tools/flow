@@ -597,7 +597,7 @@ def _rs_roster():
 
 def test_rule_skill_classifier():
     """Both halves: either alone passes a hardwired answer."""
-    check(len(_rs_roster()) >= 4, "the roster must be populated")
+    check(len(_rs_roster()) >= 3, "the roster must be populated")
     for name in _rs_roster():
         check(_engine._is_rule_skill(name), f"{name} is a rule-skill")
     for name in ("ship", "doctor", "land"):

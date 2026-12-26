@@ -9,4 +9,4 @@ Why uncovered: the only declared criterion exercises the success-toast path; non
 Suggested: Declare a Spec-walk criterion for the rate-limit behavior (e.g. "After 3 submits in 60s, submission is blocked and a 'Too many requests' banner shows") and let /flow:verify-build verify it, or waive it at the merge gate.
 
 ---
-If a finding is wrong, just say so. Your pushback will be logged for prompt tuning.
+If a finding is wrong, just say so.

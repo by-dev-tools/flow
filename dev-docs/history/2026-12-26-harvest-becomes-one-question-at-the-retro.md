@@ -1,0 +1,69 @@
+## 2026-12-26 — SAFETY: lesson harvest becomes one question at the retro
+
+**Branch:** `conductor/phase-6a-harvest-retro` · **Feedback:** `dev-docs/feedback/2026-12-26-lessons-consolidate-instead-of-piling-up.md`, `dev-docs/feedback/FB-0148-self-reflection-must-stay-covered-replace-harvest-with-one-retro-question.md`
+
+`SAFETY` because it rewrites `sanitize_tokens.py`, the check that keeps a private project out of a public pull request.
+
+**What.** `/flow:retro` ends by asking "Anything about flow itself that should change?" A yes becomes one short pull request to flow through
+`/flow:ship`, never merged. Lesson harvest, its queue, its scoring and its drain are gone, with the memory-corpus check, the
+`exploration` rule-skill and doctor's Checks 1.5 and 2.8. Lessons now sharpen a rule that exists before they add one.
+
+**Why.** Harvest was heavy and mostly idle: five pull requests ever. Ben asked for something lighter in its place, not a plain deletion.
+
+**Closes:** Step 4c.iv has no ephemerality predicate — it commits `.flow-lessons/` on every host (FB-0102, staff-review UX lens)
+**Closes:** E2 — `log-disagreement` capture rate, unresolved (`research/2026-09-agents-md-vs-skills.md` §5.2, 2026-09-04)
+**Closes:** Fire-rate×recency memory ranking — blocked on flow controlling injection order (2026-08-27)
+**Closes:** Lesson-contribution rung 2 — auto-ready / auto-merge high-confidence contributions (FB-0059; deferred from v1.11.0)
+**Closes:** Lesson-harvest prescan recall for *taste* signals — the highest-value lesson is the easiest to miss (push-further exploration, from the FB-0059 staff-review)
+
+They close because what they describe is gone, not because it was fixed.
+
+**What the leak check does now (SAFETY)**
+
+- **Kept:** it refuses when it finds a name, a path, a link, an address or a design token, and it never says "clean" when it couldn't look.
+- **Stronger:** it works out the names itself, from the project's remotes, folder, log and work email. Before, it read a list that harvest filled in, and
+  an unreadable list was a warning that let the text pass. Now that stops everything, and so does having no name to look for.
+- **New:** the clone gets a pre-push hook that reads branch names, authors, messages, file names and added lines in every new commit, so a name
+  added and then removed is still caught. `pr-body.py` runs the same check on the title and text.
+- **Looser in one place:** a link, path, flag or address in a commit or the PR's text passes when flow's main already holds it. Flow's own files are full of
+  them, and refusing all of them would have blocked every pull request. The brief still allows none.
+- **What it can't see:** meaning. A brief can describe a private product without naming it, so the person gets the brief with the link.
+
+**Design decisions**
+
+1. **The question comes with a recommendation** when the session showed something, so "yes" is enough. No answer is a no.
+2. **A fresh agent builds the pull request from the brief alone.** `/flow:ship` reads the conversation for feedback, and that conversation is about
+   the other project.
+3. **The person's own git name is allowed**, because flow's history already shows it.
+
+**Technical decisions**
+
+- **A hook, not an instruction.** The agent can forget to run a check. Git can't forget the hook, and the clone sets its own hooks path, so one set
+  for every repo can't replace it.
+- **The hook runs a copy inside `.git`**, so the pull request can't edit the check that judges it.
+- **`lib/arg_path.py` is new.** Four skills used one part of `arg_placeholders.py` at run time. The rest only checks flow's own files, so it moved to
+  `evals/`. Doctor's Check 1.5 went with it.
+- **`Surfaces when:` lost its rule-skill, not its search.** The `documentation` skill now has the one command.
+
+**Tradeoffs**
+
+- A project named with an ordinary word ("app") blocks every push until the person clears the word. That errs the safe way.
+- No queue means a lesson nobody raises is lost. The queue kept them, and mostly nobody read them.
+- Ten saved lessons in `.flow-lessons/`, three of them also in `dev-docs/contributions-rescue/`, are still in the repo. Ben decides about them, because a lesson
+  is the person's to delete.
+
+**Lessons learned**
+
+- **The plan review found the check would have blocked every pull request**, on the person's own name and on github.com. Nothing had tried a clean push yet.
+  The eval now sends one through.
+- **Breaking the check on purpose found a missing case.** Fifteen of sixteen breaks were caught. A new empty file, whose name appears nowhere but
+  the diff's header, was not tested.
+
+### Follow-ups
+
+- **Ship's Step 4a still says "Add new entries"**, and 4b still writes a memory entry per finding. Both should point at "Consolidate before you add". Left
+  because Phase 6b owns the rest of ship. Surfaces when: `plugins/flow/skills/ship/SKILL.md`, `plugins/flow/skills/ship-spike/SKILL.md`.
+- **`tools/rule-activation/` still asks about four rule-skills.** Its prompts match its recorded runs, so change both when it next runs. Surfaces when:
+  `tools/rule-activation/`.
+- **Smaller roadmap notes about harvest** sit inside larger items (the #119 drain list, `dismissed.json`, draft-and-park). Delete them at the next regroom.
+  Surfaces when: `dev-docs/roadmap.md`.

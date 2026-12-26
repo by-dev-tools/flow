@@ -78,7 +78,7 @@ Every output — clean or with findings — ends with one blank line followed by
 
 ```
 ---
-If a finding is wrong, just say so. Your pushback will be logged for prompt tuning.
+If a finding is wrong, just say so.
 ```
 
 Do not omit it. Do not embellish it. Do not rephrase it.

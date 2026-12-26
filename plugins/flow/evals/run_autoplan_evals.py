@@ -566,7 +566,7 @@ def test_depth_provenance_both_polarities() -> None:
 
 def test_arm_b_uses_the_filtered_path() -> None:
     t = SKILL.read_text(encoding="utf-8")
-    check("arm-b-writes-the-arg-file", "--arg-path audit-coverage" in t)
+    check("arm-b-writes-the-arg-file", "arg_path.py audit-coverage" in t)
     check("arm-b-asserts-no-WEAKENED", "WEAKENED" in t,
           "path 2 measures a different procedure from the one the honesty string describes")
     check("arm-b-states-the-figures-were-measured-on-path-1",
@@ -811,7 +811,7 @@ def test_autoplan_output_survives_arm_a() -> None:
 def test_no_path_is_interpolated_into_shell() -> None:
     """#165/FB-0116: substitution precedes parsing, so a placeholder in a shell block
     is code. Delegated to the shipped predicate rather than re-implemented here."""
-    sys.path.insert(0, str(ROOT / "lib"))
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
     import arg_placeholders as AP
     for skill in ("autoplan", "review-brief", "audit-coverage", "prototype"):
         f = ROOT / "skills" / skill / "SKILL.md"
@@ -823,7 +823,7 @@ def test_no_path_is_interpolated_into_shell() -> None:
     t = SKILL.read_text(encoding="utf-8")
     check("autoplan-declares-its-argument-in-prose", "## Argument" in t)
     check("autoplan-uses-the-write-then-path-tier",
-          "--arg-path autoplan" in t and "`Write` the path" in t,
+          "arg_path.py\" autoplan" in t and "`Write` the path" in t,
           "the positive half: the lint above is satisfiable by removing the argument")
 
 

@@ -39,58 +39,22 @@ Use `/clear` between agent phases to keep context small.
 2. Domain Agent: fix until the test passes
 3. Docs Agent: update the record and commit (`SAFETY` marker if error handling changed)
 
-**Feedback iteration (user appended to DISAGREE.md or corrected an audit):**
+**Feedback iteration (user corrected an audit, or said yes at `/flow:retro`):**
 1. Planner Agent: decide whether to address via prompt tuning, new eval fixture, or scope change
 2. Domain/Testing Agent: apply the corrected approach
 3. Docs Agent: document feedback in feedback.md, update history.md
 
-## Orchestrator close-out — record your own lessons as they land (FB-0102)
+## Orchestrator close-out: record your own lessons as they land
 
-**Who this is for:** the coordinating seat — the session that dispatches workers, reviews their PRs
-and holds the merge gate. Not the workers.
-
-**The gap.** Lesson harvest runs only at ship time (`/flow:ship` + `/flow:ship-spike` Step 4c). The
-orchestrator dispatches, reviews and merge-gates but **never ships**, so Step 4c never fires for it
-and every lesson generated at the coordinating seat is structurally unharvestable. In one measured
-session that cost three measurement failures, a capability-claims-expire correction, and an
-FB-collision pattern — all lost at teardown.
-
-**What to do — an instruction, not a mechanism.** Write your own lessons **straight into the
-project's feedback doc** as dated entries, then
-land them as a small docs PR like any other change.
-
-**Do it when the lesson lands, not at archive time.** "Before archiving" is the obvious trigger and
-it is the wrong one: FB-0102 records the human archiving six workspaces in one day without checking
-any of them, which is exactly the failure this section exists to prevent — a close-out step that
-fires only at close-out inherits the same miss. Write the entry in the same session the lesson
-appears, while the evidence is still in context.
-
-**On "never ships":** the seat never ships *the work it dispatches* — that is the worker's job, and
-why Step 4c never fires for it. Landing its own small docs PR is not a counterexample; it is the
-ordinary route for any doc change, and it does not make the seat a feature-shipper.
-
-Resolve the destination from **`flow.config.json.feedbackPath`**, never a hardcoded filename — the
-slot is the contract, and it stays correct if the doc's on-disk shape changes (e.g. a
-one-file-per-entry split). If that path resolves to a directory rather than a single file, add one
-file per entry there (`YYYY-MM-DD-<slug>.md`) using the same fields; the *fields* are the format, the file layout is
-not.
-
-**Why no mechanism.** The queue exists to carry a lesson **across a repo boundary**. The orchestrator
-already sits inside a flow checkout with merge rights — it is already on the far side of that
-boundary and does not need transport. A `/flow:harvest` skill would be a queue-management subsystem
-and a parallel learner, which FB-0059(f) forbids.
-
-**The tradeoff, stated plainly:** lessons written this way skip confidence scoring, dedup, and the
-recurrence counter. That is a real loss of signal, and it is the right trade — the alternative is not
-"scored lessons" but *no lessons at all*, which is the status quo this replaces.
-
-**Deletion criterion (FB-0088):** delete this section if the orchestrator ever gains a ship step of
-its own (Step 4c would then cover it), or if `/flow:contribute` grows a documented orchestrator-seat
-entry point.
+The session that dispatches workers and holds the merge gate never ships, so `/flow:ship` never
+asks it for feedback. Write its lessons in the session they appear, while the evidence is in
+context, not at archive time. Sharpen the feedback entry that already covers it, or add one
+(`.claude/rules/documentation.md` § "Consolidate before you add"), and land it as a small docs PR.
+`/flow:retro` asks for changes to flow itself.
 
 ## Harness-weight audit (roadmap item AB, Step 1, FB-0095)
 
-Parallel to the memory-corpus audit (`plugins/flow/tools/memory/check.mjs --audit-due`, run from `/flow:ship` §4b.vi), but over flow's own **static always-loaded and invoked-per-use surfaces** rather than memory entries. Dev-tooling only — see CLAUDE.md § 3.
+A periodic audit of flow's own **static always-loaded and invoked-per-use surfaces**. Dev-tooling only — see CLAUDE.md § 3.
 
 **Cadence:** run `python3 tools/harness_audit/harness_audit.py --audit-due` periodically (e.g. at the start of a session picking up dev-docs work). Exit 1 means due (every 5 merged PRs to `main`, by commit count since the last audit's marker SHA). Exit 0 means not due yet — skip. **Not a side-effect-free peek:** every call advances the on-disk marker whenever it reports due — run it only when you're actually about to act on a "due" result (spawn the audit agent below), not to preview the count.
 

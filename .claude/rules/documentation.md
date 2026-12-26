@@ -38,6 +38,17 @@ Every entry must include:
 - **Synthesized rule** -- the actionable takeaway
 - **Applies to** -- which areas of the project this affects
 
+### Consolidate before you add
+
+The goal is a few rules that build judgment, not one entry per incident. When a correction or lesson arrives, find the rule closest to it and take the first of these that fits:
+
+1. **Apply it.** The rule already covers this, so nothing is written. If it was missed, fix where it is read, not the rule.
+2. **Broaden it.** Edit the rule so it covers both cases, and add the date.
+3. **Replace it.** The new rule makes the old one wrong or redundant. Deleting the old one needs the person's yes.
+4. **Add an entry.** Nothing covers it. Say why in the entry, in one line.
+
+Pruning happens at `/flow:retro`. A PR that deletes an entry says `Deletes: <path>` in its body.
+
 ## Feature records
 
 `dev-docs/plan/<branch>.md`, one per branch; the layout is on the loop page (`plugins/flow/skills/flow/SKILL.md` § 3). Edit only your own branch's record. `dev-docs/plan.md` is an archive: don't add to it. Never add a shared status line ("current version", "recently shipped", "next up") to any doc -- what shipped is `ls` over the history.
@@ -45,3 +56,7 @@ Every entry must include:
 ## Finished roadmap items
 
 A PR never edits the roadmap to say something shipped. Its history entry says `**Closes:** <item title>`, word for word, and that marks the item done. List them with `grep -rhF '**Closes:**' dev-docs/history`; delete finished items when the roadmap is next regroomed.
+
+## Follow-ups that wait for a file
+
+An item that ends with `Surfaces when: <paths>` should come back when someone touches those files. Before you finish a change, list them with `grep -rn "Surfaces when:" dev-docs/history dev-docs/roadmap.md` and act on any that name a file you touched.

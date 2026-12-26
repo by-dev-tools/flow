@@ -143,7 +143,7 @@ Every output — `AUDIT SUMMARY`, single `ISSUE`, `No issues flagged`, or `Audit
 
 ```
 ---
-If a finding is wrong, just say so. Your pushback will be logged for prompt tuning.
+If a finding is wrong, just say so.
 ```
 
 This footer is part of the schema, not commentary. Do not omit it. Do not embellish it. Do not rephrase it.

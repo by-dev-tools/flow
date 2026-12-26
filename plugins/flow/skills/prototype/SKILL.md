@@ -237,7 +237,7 @@ The human has approved a prototype. That was **the** pre-execution gate, and it 
 Skill("flow:autoplan")
 ```
 
-Pass it the plan-file path through its stamped argument file (`arg_placeholders.py --arg-path autoplan`, then `Write` the path — see its `## Argument`). It writes the technical plan **against the approved prototype** and gates it by machine.
+Pass it the plan-file path through its stamped argument file (`arg_path.py autoplan`, then `Write` the path — see its `## Argument`). It writes the technical plan **against the approved prototype** and gates it by machine.
 
 **Then, and only after it returns, assert a plan exists:**
 

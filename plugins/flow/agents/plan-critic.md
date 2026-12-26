@@ -132,7 +132,7 @@ Every output — `CRITIQUE SUMMARY`, single `ISSUE`, `APPROVED`, or `Critique co
 
 ```
 ---
-If a finding is wrong, just say so. Your pushback will be logged for prompt tuning.
+If a finding is wrong, just say so.
 ```
 
 This footer is part of the schema, not commentary. Do not omit it. Do not embellish it. Do not rephrase it.

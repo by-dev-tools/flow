@@ -6,7 +6,6 @@ The README describes the happy path: drive the loop and it advances on its own b
 
 Each skill has an invocation mode:
 
-- **AUTO** — fires by itself when its trigger condition is met. You never type it. Two skills are AUTO: `/flow:log-disagreement` captures pushback when you dispute a finding in plain language; `/flow:contribute` (v1.11.0) drains the lesson-harvest queue into a draft PR back to the flow plugin, self-triggered by a flow-repo `SessionStart` hook (and an optional local job) so harvested lessons flow upstream without you running anything. `/flow:contribute` still never merges — you gate that.
 - **BOTH** — you can type it, *and* it runs when `/flow:ship` calls it or when a matching phrase plus a diff-to-review triggers it. It won't cold-start on a bare "build me X".
 - **`/flow:ship`** runs itself at the end of a driven loop, when you asked for a pull request, your plan or prototype approval is recorded, and the build is done. A check that can't pass (or can't run here) opens the PR as a draft that says so. It never starts from a cold request.
 
@@ -14,7 +13,7 @@ There is no MANUAL-only skill: every skill is at least model-invocable. Two thin
 
 ## Starting from a bare request
 
-Install flow, open a session, and say "build me X" with no slash commands, and Claude may load `/flow:flow` or one of the four rule-skills. Their descriptions are always in its context; whether it pulls one in is its judgment, not a path match (a plugin cannot ship path-activated rules — see § "Rules" in `plugins/flow/docs/workflow.md`). To be sure, type `/flow:flow` and what you want.
+Install flow, open a session, and say "build me X" with no slash commands, and Claude may load `/flow:flow` or one of the three rule-skills. Their descriptions are always in its context; whether it pulls one in is its judgment, not a path match (a plugin cannot ship path-activated rules — see § "Rules" in `plugins/flow/docs/workflow.md`). To be sure, type `/flow:flow` and what you want.
 
 If it loads `/flow:flow`, it writes a plan or a prototype and asks for your approval before it builds. After your yes it goes on to what you asked for, which can include pushing a branch and opening a pull request. It never merges.
 

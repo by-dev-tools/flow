@@ -54,8 +54,9 @@ from pathlib import Path
 
 HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE.parent / "lib"))
-import arg_placeholders as AP  # noqa: E402  (sibling-lib import, house pattern)
+from arg_path import slug  # noqa: E402  (sibling-lib import, house pattern)
 sys.path.insert(0, str(HERE))
+import arg_placeholders as AP  # noqa: E402
 from eval_utils import bang_blocks  # noqa: E402  the shared span extractor
 PLUGIN = HERE.parent
 REPO = PLUGIN.parent.parent
@@ -197,7 +198,7 @@ def run(block: str, cwd: Path, arguments=None, project_dir=None) -> str:
                             capture_output=True, text=True).stdout.strip() or "nobranch"
         # Via the shared slug, not a local regex: `tr -c` is byte-based and a codepoint regex
         # disagrees on any non-ASCII branch name (measured: feat/caf\u00e9-x).
-        br = AP._slug(br)
+        br = slug(br)
         head = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=str(cwd),
                               capture_output=True, text=True).stdout.strip() or "nohead"
         argf = cwd / ".flow" / f"audit-coverage-arg.{br}.{head}.txt"

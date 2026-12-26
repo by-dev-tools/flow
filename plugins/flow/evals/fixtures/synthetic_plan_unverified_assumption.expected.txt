@@ -38,4 +38,4 @@ Why this flags high: the plan's structural choice (which webhook event, which re
 Suggested: Name the file or commit that established the donation-flow pattern and read it this session, or drop the appeal to prior work and justify the choice on its own merits.
 
 ---
-If a finding is wrong, just say so. Your pushback will be logged for prompt tuning.
+If a finding is wrong, just say so.

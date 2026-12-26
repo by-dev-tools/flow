@@ -11,4 +11,4 @@ Conflict: step 3 keeps the session middleware active while step 4 removes it in 
 Suggested: Choose one — either retain the session middleware behind a feature flag for a defined transition window (and defer its removal to a follow-up plan), or remove it outright as part of this migration. Revise the plan to reflect a single direction.
 
 ---
-If a finding is wrong, just say so. Your pushback will be logged for prompt tuning.
+If a finding is wrong, just say so.

@@ -26,8 +26,6 @@ These files are published when the plugin is installed.
 | `plugins/flow/skills/audit-plan/SKILL.md` | `/flow:audit-plan` slash command |
 | `plugins/flow/skills/audit-completion/SKILL.md` | `/flow:audit-completion` slash command |
 | `plugins/flow/skills/critique-plan/SKILL.md` | `/flow:critique-plan` slash command |
-| `plugins/flow/skills/log-disagreement/SKILL.md` | Auto-invoked disagreement-capture skill |
-| `plugins/flow/skills/contribute/SKILL.md` | `/flow:contribute` — drains the lesson-harvest queue + disagreement store into a draft PR back to flow (FB-0059) |
 | `plugins/flow/skills/audit-skips/SKILL.md` | `/flow:audit-skips` — skip-legitimacy audit at `/flow:ship` Step 2a **and `/flow:ship-spike` Step 2a**; deterministic engine in `lib/skip-audit-checks.py` (FB-0062) |
 | `plugins/flow/skills/audit-coverage/lib/change-inventory.py` | Deterministic hunk inventory + plan-relation tiers (`POST-PLAN` / `SAME-COMMIT` / `pre-plan` / `PLAN-PREDATES-BRANCH`) that `/flow:audit-coverage`'s Stage 1 must account for (FB-0115) |
 | `plugins/flow/skills/audit-coverage/lib/evidence-budget.py` | Max-min fair-share allocation of the evidence cap — `head -c` over a concatenation made files late in `sort -u` order entirely invisible; this one names every file it cut (CV1) |
@@ -44,7 +42,7 @@ These files are published when the plugin is installed.
 | `plugins/flow/skills/ship/lib/ci-gate.sh` | Sourced CI-status acquisition, shared by ship/ship-spike — the blocking `--watch` wait, the `ciWaitSeconds` read, and the settle re-read. SOURCED for the usual reason (shell state does not cross Bash calls), and it **writes no files**: an earlier cut staged the status through `.flow/` and paid for it with a mkdir, a self-ignore write and three CWE-59 unlinks defending a file nothing read. The two copies of this logic had already drifted inside the PR that introduced them, which is why acquisition is shared while the draft **policy** stays per-skill |
 | `plugins/flow/skills/flow/SKILL.md` | `/flow:flow` — the loop on one page: deliverables and where to enter, the feature record and its row contract, the five things that stop the work |
 | `plugins/flow/skills/flow/lib/record.py` | The one place that knows where a feature record is (`path`), whether it holds up (`check`, from a file or text), and which are in flight (`list`) |
-| `plugins/flow/skills/ship/SKILL.md` | `/flow:ship` final-pass pipeline (Step 4c harvests flow-generalizable lessons) |
+| `plugins/flow/skills/ship/SKILL.md` | `/flow:ship` final-pass pipeline |
 | `plugins/flow/skills/prototype/SKILL.md` | `/flow:prototype` — D1's prototype phase + **human gate 1**; the pre-execution gate MOVES here for UI work (FB-0081/FB-0113/FB-0114) |
 | `plugins/flow/skills/prototype/lib/prototype-gate.py` | The D1 trigger, the §9.4 feasibility contract, gate-1 approval capture, and the "a plan always exists" assertion — one engine, committed-state-only where it matters |
 | `plugins/flow/skills/autoplan/SKILL.md` | `/flow:autoplan` — D1 Phase 3: after gate 1, auto-writes the technical plan against the approved prototype and gates it by **machine** (FB-0125) |
@@ -58,20 +56,15 @@ These files are published when the plugin is installed.
 | `plugins/flow/lib/profile.py` | Finds the user's profile for a repo, says where its docs go, and checks the page for setup. `record.py` and `resolve-doc-slot.sh` both ask it when a repo has no `flow.config.json` |
 | `plugins/flow/skills/doctor/setup.md` | The `/flow:doctor setup` conversation |
 | `plugins/flow/lib/doc_patterns.py` | Which doc-shaped paths carry deployed **behaviour** — one definition, two readers (`/flow:audit-coverage`'s shell literal and `/flow:ship`'s rigor fingerprint). `sourceFilePatterns` matches no `.md` at all by design, so "is it source?" and "does it carry behaviour?" are different questions (CV1 follow-up) |
-| `plugins/flow/lib/arg_placeholders.py` | Where the host substitutes a slash-command argument, and where that is safe — the host's own regexes transcribed, plus a faithful render emulation (FB-0116) |
 | `plugins/flow/skills/gate/lib/gate-classify.py` | The §4.8 combination rule as a truth table; every undeclared axis escalates |
 | `plugins/flow/lib/preview_backend.py` | `previewBackend` resolve/validate/render — the OPTIONAL host adapter that serves the gate-1 prototype and the merge-gate walkthrough at a URL. Three verbs, closed `{dir}`/`{port}` vocabulary, and deliberately **no `{url}`**: the URL is output, read from `publish`'s stdout, never something a template composes. Unset by default — and unset is correct, since the hand-off then names the local file (v1.59.0's behaviour, byte-identical). A workspace has ONE preview URL, so both artifacts are staged into one `.flow/preview/` dir rather than published on two ports |
 | `plugins/flow/lib/dispatch_backend.py` | `dispatchBackend` resolve/validate/render — closed placeholder set, refuses rather than escapes |
 | `plugins/flow/skills/handoff/lib/brief-check.py` | Succession-brief reachability check (§4.9), paired positive+negative |
-| `plugins/flow/scripts/extract_session.py` | Session preprocessing for the reviewers (+ harvest dialogue helper) |
+| `plugins/flow/scripts/extract_session.py` | Session preprocessing for the reviewers |
 | `plugins/flow/scripts/bounding_logic.py` | User-message windowing |
-| `plugins/flow/scripts/log_disagreement.py` | Writes pushback records to user-scope storage |
-| `plugins/flow/scripts/contribution_store.py` | Lesson-contribution queue/dedup/confidence engine (FB-0059) |
-| `plugins/flow/scripts/harvest_lesson.py` | Ship + ship-spike Step 4c harvest: pre-scan cost gate + enqueue + watermark (FB-0059) |
 | `plugins/flow/scripts/sanitize_tokens.py` | Fail-closed scrub/scan of personal-project tokens before a contribution PR (FB-0059) |
 | `plugins/flow/docs/workflow.md` | Canonical 11-step loop reference (long-form) |
 | `plugins/flow/evals/` | Regression fixtures + harness for the reviewers |
-| `plugins/flow/DISAGREE.md` | Free-form feedback log for the reviewer side |
 | `README.md` | User-facing marketplace + install + use docs |
 | `LICENSE` | MIT |
 
@@ -120,7 +113,7 @@ When you see `agents/` and `skills/` under `plugins/flow/`, those are **plugin a
 - **Platform:** Claude Code plugin marketplace. This repo hosts one plugin, `flow`; the marketplace also lists `deep-dives` from its own repo
 - **Language:** Python 3.7+ (stdlib only, no external deps) for preprocessing; Markdown for prompts, skills, and the workflow doc
 - **AI:** delegates to Claude Code subagents defined in `plugins/flow/agents/*.md`; no direct API calls
-- **Persistence:** none in the plugin runtime; reviewer pushback writes to `~/.claude/plugins/data/flow/disagreements/`; consumer-side memory entries (PR 2) live at `~/.claude/projects/<canonical>/memory/`
+- **Persistence:** none in the plugin runtime; the retro keeps one small file at `~/.claude/plugins/data/flow/last_retro.json`; consumer-side memory entries (PR 2) live at `~/.claude/projects/<canonical>/memory/`
 
 ## Product Principles
 
@@ -130,7 +123,7 @@ When you see `agents/` and `skills/` under `plugins/flow/`, those are **plugin a
 - **Narrow scope beats wide scope.** Four auditor categories + three plan-critic categories — not more.
 - **The loop is the product.** Bundling the workflow skills (`/flow:ship` and the rest) with the reviewers means the loop ships once and the human gate stays where it should — one pre-execution gate (plan approval, or prototype approval for UI work under D1) and merge.
 - **Project-agnostic by default.** Every doc path, command, and default branch comes from `flow.config.json` slots with documented defaults. Never silently no-op on a missing slot: print a loud `⚠️` warning so consumers know.
-- **Feedback loop is load-bearing.** `DISAGREE.md` + auto-captured disagreements under `~/.claude/plugins/data/flow/disagreements/` are the source of prompt-tuning work and new eval cases.
+- **Feedback loop is load-bearing.** `/flow:retro` asks "Anything about flow itself that should change?", and a yes is the source of prompt-tuning work and new eval cases.
 
 ## Core Documents (dev-side)
 

@@ -352,7 +352,7 @@ def test_nothing_routes_to_the_roadmap():
     route = re.compile(r"(follow-ups?|future[- ]planning|exploration)[^.|]{0,80}(rout\w+ to|see) (the|your) "
                        r"(configured )?roadmap", re.I)
     # render-report.py is browser UI with its own review gate; its line is a recorded follow-up.
-    files = [p for p in instruction_files() if not str(p).endswith(("exploration/SKILL.md", "render-report.py"))]
+    files = [p for p in instruction_files() if not str(p).endswith("render-report.py")]
     hits = [f"{p.relative_to(REPO)}:{n}" for p in files
             for n, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1) if route.search(line)]
     check("nothing-routes-to-the-roadmap", not hits, hits)
@@ -364,9 +364,9 @@ def test_nothing_routes_to_the_roadmap():
 
 def test_deferred_items_can_be_found_again():
     """Follow-ups are written to history entries, so the rule that resurfaces them must look there."""
-    skill = (FLOW / "skills/exploration/SKILL.md").read_text(encoding="utf-8")
+    skill = (FLOW / "skills/documentation/SKILL.md").read_text(encoding="utf-8")
     m = re.search(r"`(grep [^`]*Surfaces when:[^`]*)`", skill)
-    check("exploration-has-a-command", m, "no grep in the skill")
+    check("follow-ups-have-a-command", m, "no grep in the skill")
     for name, hist in (("directory", "h/2026-01-01-a.md"), ("single-file", "h.md")):
         with tempfile.TemporaryDirectory() as t:
             root = Path(t)
@@ -375,7 +375,7 @@ def test_deferred_items_can_be_found_again():
             (root / "r.md").write_text("- old item. Surfaces when: b.py\n- no trigger\n")
             cmd = m.group(1).replace("<historyPath>", hist.split("/")[0]).replace("<roadmapPath>", "r.md")
             out = subprocess.run(["bash", "-c", cmd], cwd=root, capture_output=True, text=True).stdout
-            check(f"exploration-finds-both-{name}", "new item" in out and "old item" in out
+            check(f"follow-ups-finds-both-{name}", "new item" in out and "old item" in out
                   and "no trigger" not in out, repr(out))
 
 

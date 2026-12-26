@@ -46,7 +46,6 @@ REVIEW_BRIEF_SKILL = FLOW / "skills" / "review-brief" / "SKILL.md"
 PROTOTYPE_SKILL = FLOW / "skills" / "prototype" / "SKILL.md"
 AUDIT_COVERAGE_SKILL = FLOW / "skills" / "audit-coverage" / "SKILL.md"
 AUTOPLAN_SKILL = FLOW / "skills" / "autoplan" / "SKILL.md"
-SPIKE_SKILL = FLOW / "skills" / "ship-spike" / "SKILL.md"
 SCHEMA = FLOW / "schema" / "flow.config.schema.json"
 REPO = FLOW.parent.parent
 CI = REPO / ".github" / "workflows" / "ci.yml"
@@ -295,7 +294,7 @@ def test_contracts():
     # while something pins every copy — a guard covering 3 of 6 sites is the exact
     # fan-out-contradiction class this harness exists to prevent.
     idiom_sites = [("ship", SHIP_SKILL), ("verify", VERIFY_SKILL),
-                   ("review-brief", REVIEW_BRIEF_SKILL), ("ship-spike", SPIKE_SKILL),
+                   ("review-brief", REVIEW_BRIEF_SKILL),
                    ("prototype", PROTOTYPE_SKILL),
                    # 9th site, added with the Tier-2 argument channel (FB-0116). A guard
                    # covering 8 of 9 is the fan-out class this harness exists to prevent.
@@ -306,6 +305,8 @@ def test_contracts():
                    # notice a site nobody added to it. The roster is the fan-out defence
                    # AND the fan-out risk — adding a .flow writer means adding it here.
                    ("autoplan", AUTOPLAN_SKILL)]
+    writers = {p for p in (FLOW / "skills").glob("*/SKILL.md") if 'FLOW_SCRATCH="' in p.read_text(encoding="utf-8")}
+    check("contract-every-writer-is-listed", writers == {p for _, p in idiom_sites}, writers ^ {p for _, p in idiom_sites})
     for name, path in idiom_sites:
         t = path.read_text(encoding="utf-8")
         check(f"contract-{name}-idiom", idiom in t and '"$FLOW_SCRATCH/' in t,

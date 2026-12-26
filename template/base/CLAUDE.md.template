@@ -16,7 +16,7 @@ Pre-v1: scaffolding the first feature.
 
 Canonical loop reference: the [flow plugin's `docs/workflow.md`](https://github.com/by-dev-tools/flow/blob/main/plugins/flow/docs/workflow.md). In-session reminder: `/flow:workflow-help`. Setup verification: `/flow:doctor`.
 
-Project-specific configuration: [`flow.config.json`](./flow.config.json) at repo root. 35 slots; defaults documented in the [flow plugin's `schema/flow.config.schema.json`](https://github.com/by-dev-tools/flow/blob/main/plugins/flow/schema/flow.config.schema.json).
+Project-specific configuration: [`flow.config.json`](./flow.config.json) at repo root. 30 slots; defaults documented in the [flow plugin's `schema/flow.config.schema.json`](https://github.com/by-dev-tools/flow/blob/main/plugins/flow/schema/flow.config.schema.json).
 
 > **About `${CLAUDE_PLUGIN_ROOT}` references below:** that env var resolves at skill-invocation time inside the plugin (to the plugin's installed root). When you see it in this doc, it's the symbolic path the plugin uses internally. The corresponding browsable URLs are linked above and throughout. You don't need to set the env var yourself — it's plugin-side machinery.
 
@@ -33,7 +33,6 @@ Three layers, in order of decreasing strength:
 | `general` | Opening a non-trivial request, writing/editing a plan, committing, opening a PR, absorbing new scope, deciding whether to stop and ask | Workflow discipline, scope, autonomy guardrails, "never merge" |
 | `plan-discipline` | Writing, editing, or reviewing a plan; declaring acceptance criteria; choosing a mode | Required plan fields (mode, goal, scope in/out, spec-walk, confidence verdicts) + LOW = automatic human gate |
 | `documentation` | Adding a history entry, synthesizing a correction into a feedback entry, updating roadmap/spec | Format rules (history entry shape, feedback entry shape, memory entry shape) |
-| `exploration` | Finishing code or UI work, before `/flow:ship` | Grep the history entries and `roadmap.md § Exploration` for `Surfaces when:` triggers matching the file you're editing |
 
 **Project-side rules ARE path-activated** — `.claude/rules/*.md` with `paths:` frontmatter is the mechanism that genuinely fires on a file read, and this project owns these files:
 

@@ -19,7 +19,7 @@ is prose the agent drives, but its LOAD-BEARING core is deterministic and pinned
   contract     — the SKILL wires the pieces the way the plan committed: MODEL-invocable with an
                  AUTO-INVOCATION clause (v1.69.0; was human-only), opens no docs PR, uses
                  `branch -d` never `-D`, and writes NO feedbackPath repo doc in v1.
-  schema       — the postMergeWaitSeconds slot exists and the slot count is 35 (a "N slots"
+  schema       — the postMergeWaitSeconds slot exists and the slot count is 30 (a "N slots"
                  fan-out is the most-recurring bug class this repo tracks — FB-0010).
 
 Stdlib only.
@@ -365,7 +365,7 @@ def main() -> int:
           "§2 must still classify and refuse closed-unmerged PRs — it is the guard the flag used to stand in for")
     # Retro no longer opens a docs PR: each PR carries its own record. Paired, so gutting the skill
     # can't pass: what it still has to do is confirm the merge, clean branches and give the verdict.
-    check("skill-opens-no-docs-pr", "docs: land" not in skill and "gh pr create" not in skill, "retro must open no PR")
+    check("skill-opens-no-docs-pr", "docs: land" not in skill and "gh pr create" not in skill, "retro must open no docs PR")
     check("skill-still-does-the-close-out",
           all(w in skill for w in ("## 2. Merge-detect", "## 3. Merge-gate feedback", "## 4. Stale-branch cleanup",
                                    "## 5. Archive-safety verdict")), "a close-out step is gone")
@@ -396,6 +396,26 @@ def main() -> int:
           "--force-with-lease=" in skill and ".protected" in skill and "does not match the repo gh resolved" in skill
           and "git push origin --delete" not in "\n".join(re.findall(r"```sh\n(.*?)```", skill, re.S)),
           "remote delete must be fully-qualified, leased on headRefOid, fail-closed on protection + repo match")
+    # A bare /flow:retro starts where the last one stopped, even when that was saved in the folder harvest used.
+    block = next((b for b in re.findall(r"```sh\n(.*?)```", skill, re.S) if "gh pr list --state merged" in b), "exit 9")
+    for name, new, want in (("carried-over", None, ["12"]), ("a-newer-one-wins", "2026-07-03T00:00:00Z", [])):
+        with tempfile.TemporaryDirectory() as d:
+            data = Path(d) / ".claude/plugins/data/flow"
+            (data / "contributions").mkdir(parents=True)
+            mark = lambda since: json.dumps({"o/r": {"since": since, "done": []}})  # noqa: E731
+            (data / "contributions/last_retro.json").write_text(mark("2026-07-01T12:00:00Z"))
+            if new:
+                (data / "last_retro.json").write_text(mark(new))
+            gh = Path(d) / "bin/gh"
+            gh.parent.mkdir()
+            prs = [{"number": 10, "mergedAt": "2026-07-01T00:00:00Z"}, {"number": 12, "mergedAt": "2026-07-02T00:00:00Z"}]
+            gh.write_text("#!/bin/sh\ncase \"$1\" in repo) echo o/r;; pr) echo '%s';; esac\n" % json.dumps(prs))
+            gh.chmod(0o755)
+            p = subprocess.run(["bash", "-c", block], cwd=str(HERE.parents[2]), capture_output=True, text=True,
+                               env={**os.environ, "HOME": d, "PATH": f"{gh.parent}:{os.environ['PATH']}", "CLAUDE_PLUGIN_ROOT": str(HERE.parent)})
+            got = re.search(r"since the last retro\): (.*)", p.stdout)
+            check(f"skill-old-watermark-{name}", (got.group(1).split() if got else []) == want and (data / "last_retro.json").is_file()
+                  and (want or "nothing has merged" in p.stdout), p.stdout + p.stderr)
     # §5 / §5b are PROSE rules the agent executes — pinned here as text, which is weaker than a
     # behavioral test (stated in the PR body), but a deletion of any condition now fails CI.
     _flat = " ".join(skill.split())   # the prose is hard-wrapped; compare on whitespace-normalized text
@@ -457,7 +477,8 @@ def main() -> int:
         # precondition for repointing it at a one-file-per-release directory.
         # 34 -> 36 with dispatchBackend + sensitivePaths (the orchestrator suite).
         # 35 since the preview, capture, chat-image and visual-history slots went.
-        check("schema-slot-count-35", len(props) == 35, f"slot count = {len(props)} (want 35)")
+        # 30 since lesson harvest and the memory-corpus check went.
+        check("schema-slot-count-30", len(props) == 30, f"slot count = {len(props)} (want 30)")
         # And no shipped surface may contradict it. Deliberately WRAP-TOLERANT: the
         # literal is matched across newlines, because the survivor that slipped this
         # PR's first sweep was `all 30\n  slots` wrapped inside doctor/SKILL.md's
@@ -487,11 +508,11 @@ def main() -> int:
             wrapped = Path(scratch) / "WRAPPED.md"
             # The literal FB-0079 shape: the number and "slots" separated by a newline
             # inside what would be YAML frontmatter — invisible to `grep -n`.
-            wrapped.write_text("---\nname: x\ndescription: all 30\n  slots\n---\n")
+            wrapped.write_text("---\nname: x\ndescription: all 29\n  slots\n---\n")
             lib_stale, lib_scanned = scan_paths([wrapped], expected=len(props))
             check("slot-count-scan-catches-wrapped-fixture",
-                  lib_scanned == 1 and any("30" in s for s in lib_stale),
-                  f"scan_paths() did not catch a newline-wrapped '30\\n  slots' "
+                  lib_scanned == 1 and any("29" in s for s in lib_stale),
+                  f"scan_paths() did not catch a newline-wrapped '29\\n  slots' "
                   f"(scanned={lib_scanned}, stale={lib_stale}) — the exact FB-0079 miss")
 
             # CV1 — the THIRD separator escape. `README.md:89` read "A 24-slot
@@ -500,18 +521,18 @@ def main() -> int:
             # must NOT match, because "be more tolerant" is satisfiable by matching
             # everything -- both were real false positives on the first, looser fix.
             hyph = Path(scratch) / "HYPH.md"
-            hyph.write_text("- **A 30-slot `flow.config.json`** ships today.\n")
+            hyph.write_text("- **A 29-slot `flow.config.json`** ships today.\n")
             h_stale, h_scanned = scan_paths([hyph], expected=len(props))
             check("slot-count-scan-catches-hyphenated-fixture",
-                  h_scanned == 1 and any("30-slot" in s for s in h_stale),
-                  f"scan_paths() did not catch 'A 30-slot' (scanned={h_scanned}, "
+                  h_scanned == 1 and any("29-slot" in s for s in h_stale),
+                  f"scan_paths() did not catch 'A 29-slot' (scanned={h_scanned}, "
                   f"stale={h_stale}) — the exact CV1 miss, in the most-read shipped file")
             quiet = Path(scratch) / "QUIET.md"
             quiet.write_text("(FB-0058 boolean-slot footgun) and the Step 4 config-slot "
                              "consumers are not counts.\n")
             q_stale, q_scanned = scan_paths([quiet], expected=len(props))
             # PAIRED NEGATIVE for the hyphen support, and it is the one that was missing: the
-            # positive above ("30-slot" against 37) passed even while the comparison was broken,
+            # positive above passed even while the comparison was broken,
             # because a broken comparison flags EVERY hyphenated form whatever its number. Only
             # a correct-count hyphenated fixture can tell the two apart (general.md item 4 --
             # validate the instrument on the case where it must stay quiet, too).
