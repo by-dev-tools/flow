@@ -268,7 +268,7 @@ if [ "$MODE" = "no-plan" ]; then
   # rubric choice. One definition, and it lives in lib/diff_scope.py.
   NO_PLAN_SCOPE=source-touching
   echo "⚠️ [verify-build] WARN: no plan governs this run ($NO_PLAN_REASON); scope=$NO_PLAN_SCOPE." >&2
-  echo "   This is the NO-PLAN FALLBACK, NOT spike — spike's reduced rigor requires `Mode: spike` in the record." >&2
+  echo "   This is the NO-PLAN FALLBACK, NOT spike — spike's reduced rigor requires \`Mode: spike\` in the record." >&2
   echo "   /flow:ship will route a source-touching no-plan run to the draft manifest (declare criteria + re-verify, or human-waive)." >&2
 elif [ "$MODE" = "spike" ]; then
   echo "[verify-build] spike mode (the record says so)."
@@ -505,7 +505,7 @@ The explicit `--assets-dir <report dir>` matches §5a's persist path (`<dirname(
 
 **Coverage is established by capture (§5a), not by the renderer.** The renderer is *honest-by-passthrough* — it renders exactly what the buffer carries (every `observations[]` item + the full `not_tested[]` checklist) and does not itself know the declared `Visual-walk` state set. Exhaustiveness therefore depends on §5a writing a `not_tested[]` line for every state it could not capture: with that, every declared state surfaces in the report as either an evidence item or an explicit "not captured" line. A state that §5a silently dropped (no observation AND no `not_tested[]` line) would simply not appear — so §5a's per-state `not_tested[]` write (step 4 above) is the load-bearing coverage guarantee, and the report makes it *visible*, not *enforced*.
 
-**Ephemeral, not committed.** `verifyReportPath` defaults to a temp path; the report is regenerated every iteration and discarded after merge. What lasts is the picture `/flow:ship` Step 5c keeps beside the feature record.
+**Ephemeral, not committed.** `verifyReportPath` defaults to a temp path; the report is regenerated every iteration and discarded after merge. What lasts is the picture `/flow:ship` keeps beside the feature record.
 
 **Return the report path in the skill's output (Feature 1b).** End the skill with a machine-readable line `[verify-build] report: <verifyReportPath>` (and `[verify-build] findings: <verifyFindingsPath>`) so `/flow:ship` can check it. The PR doesn't name this file, because nobody can open it from there; the picture kept beside the record is what the PR shows. If no buffer was written (verify-build skipped at Step 1.2), say so instead: `[verify-build] report: (none — skipped)`.
 

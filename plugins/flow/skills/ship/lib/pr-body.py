@@ -70,9 +70,11 @@ def run(*cmd, stdin=None):
 class Facts:
     """What `ship.py` found out about this branch. None of it comes from the input."""
 
-    def __init__(self, args, pr, ci, record, spike, items, review, answered):
+    def __init__(self, args, pr, ci, record, spike, items, review, answered, walked=None, fix=""):
         """`pr` is the open pull request or None, `items` what triage says, and `review` the finished `review.py verdict`, whose every
-        open item the person `answered` or not."""
+        open item the person `answered` or not. `walked` is the commit /flow:verify-build ran, when only docs changed since, and `fix` what the agent
+        proposes for a red check."""
+        self.walked = walked
         self.args, self.pr, self.ci, self.record, self.spike, self.triage = args, pr and pr["url"], ci, record, spike, items
         if self.pr:
             ASK.https(self.pr, "the pull request's link")
@@ -84,7 +86,7 @@ class Facts:
         self.asks = TRIAGE.open_asks(items)
         self.draft = bool(self.asks) or spike and ci == "ci-failing"
         if CI[ci][1] and not any(e["kind"].startswith("ci-") for e in items["residual"]):
-            self.asks.append(TRIAGE.as_ask({**TRIAGE.entry(ci, "re-run", CI[ci][1]), "class": "ask"}))
+            self.asks.append(TRIAGE.as_ask({**TRIAGE.entry(ci, "re-run", CI[ci][1], fix), "class": "ask"}))
 
     def verdict(self, scope):
         n = len(self.triage["residual"])
@@ -192,10 +194,10 @@ def detail(a):
     return body
 
 
-def test_plan(a):
+def test_plan(a, facts):
     cfg = RECORD.config()
     out = run(sys.executable, HERE / "render-test-plan.py", cfg.get("verifyFindingsPath") or ".flow/verify-findings.json",
-              *(["--skipped", ASK.text(a["skipped"], "skipped")] if a.get("skipped") else [])).stdout.strip()
+              *(["--head-sha", facts.walked] if facts.walked else ["--skipped", ASK.text(a["skipped"], "skipped")] if a.get("skipped") else [])).stdout.strip()
     if "## Test plan" not in out:
         raise CantAsk("render-test-plan.py printed no test plan")
     todo = re.search(r"<how to verify[^>]*>", out)
@@ -248,7 +250,7 @@ def body(a, facts):
     lead.insert(2 if facts.draft else 1, picture(a))
     # The list's own markers start a line. Any other tag in it was quoted by a finding.
     open_items = "\n".join(ln if ln.startswith("<!--") else ASK.harmless(ln) for ln in TRIAGE.render_manifest(facts.triage).split("\n"))
-    inside = [open_items, detail(a), test_plan(a), waived(facts), flow_run(facts)]
+    inside = [open_items, detail(a), test_plan(a, facts), waived(facts), flow_run(facts)]
     folded = FOLD.sub("&lt;", "\n\n".join(filter(None, inside)))
     return "\n\n".join(filter(None, [LEAD, *lead, f"<details>\n<summary>{html.escape(facts.verdict(scope))}</summary>",
                                      folded, "</details>", MADE_BY]))

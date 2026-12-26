@@ -33,5 +33,5 @@
   ],
   "aggregation_rule_applied": "Per /flow:verify-build Step 7 + FB-0011 autonomy bar: any criterion with Unknown verdict on any dimension aggregates to Unknown overall. Any FAIL aggregates to FAIL. All-PASS aggregates to PASS. Exit code: PASS=0, FAIL=1, Unknown=1.",
   "expected_findings_buffer_path": "/tmp/flow-verify-findings.json",
-  "expected_routing": "Step 8 writes the per-criterion + per-dimension verdicts with evidence + notes to the findings buffer. /flow:ship Step 4a reads + merges into feedback.md FB-XXXX format with the Unknown criteria as primary candidates for capture."
+  "expected_routing": "Step 8 writes the per-criterion + per-dimension verdicts with evidence + notes to the findings buffer. /flow:ship's lessons step reads + merges into feedback.md FB-XXXX format with the Unknown criteria as primary candidates for capture."
 }

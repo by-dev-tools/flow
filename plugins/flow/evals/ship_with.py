@@ -21,7 +21,7 @@ real = SHIP.Run.reviewed
 def reviewed(run):
     found, said = real(run)
     at = Path(".flow/test-items.json")
-    return found + [SHIP.TRIAGE.entry(*e) for e in (json.loads(at.read_text(encoding="utf-8")) if at.exists() else [])], said
+    return found + [run.entry(*e) for e in (json.loads(at.read_text(encoding="utf-8")) if at.exists() else [])], said
 
 
 def words(argv):
@@ -36,7 +36,7 @@ def words(argv):
     run = SHIP.Run(args)
     run._live = {"url": args.pr, "body": Path(args.pr_body).read_text(encoding="utf-8") if args.pr_body else ""} if args.pr else {}
     run.spike, run.owed = args.spike, lambda: []
-    run.checks = lambda: {"state": args.ci, "said": SHIP.BODY.CI[args.ci][1]}
+    run.checks = lambda: {"state": args.ci, "said": SHIP.BODY.CI[args.ci][1], "early": False}
     a, facts = SHIP.pr_input(), run.facts()
     text = SHIP.BODY.body(a, facts) if args.what == "body" else SHIP.BODY.handoff(a, facts)
     SHIP.BODY.keep_out(SHIP.BODY.title(a, run.spike), text)

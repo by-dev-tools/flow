@@ -42,19 +42,28 @@ what = a[:2]
 if s.get("down"):
     sys.exit("error connecting to api.github.com")
 if what == ["pr", "list"]:
-    print(json.dumps([{"id": "NODE", **{k: p.get(k) for k in val("--json").split(",") if k != "id"}} for p in s.get("others", []) + ([pr] if pr else [])]))
+    ours = {"id": "NODE", "headRepositoryOwner": {"login": "Acme"}, "headRepository": {"name": "app"}}
+    print(json.dumps([{k: {**ours, **p}.get(k) for k in val("--json").split(",")} for p in s.get("others", []) + ([pr] if pr else [])]))
 elif what == ["pr", "create"]:
     s["pr"] = {"number": 7, "url": "https://github.com/acme/app/pull/7", "title": val("--title"), "body": Path(val("--body-file")).read_text(),
-               "isDraft": "--draft" in a, "headRefOid": s["head"], "base": val("--base"), "labels": [val("--label")]}
+               "isDraft": "--draft" in a, "headRefOid": s["head"], "baseRefName": val("--base"),
+               "labels": [{"name": n} for n in [val("--label")] if n]}
     save(); print(s["pr"]["url"])
 elif what == ["pr", "view"] and "statusCheckRollup" in val("--json"):
-    seen = s["checks"].pop(0) if len(s.get("checks", [])) > 1 else (s.get("checks") or [[]])[0]
+    next_ = lambda k, d: s[k].pop(0) if len(s.get(k) or []) > 1 else (s.get(k) or [d])[0]
+    seen = next_("on_draft" if pr["isDraft"] and "on_draft" in s else "checks", [])
+    shows = next_("shows", pr["headRefOid"])
     at.write_text(json.dumps(s))
     print(json.dumps({"statusCheckRollup": [{"__typename": "CheckRun", "name": n, "conclusion": c, "status": st, "detailsUrl": "https://ci.example.com/" + n}
-                      for n, (c, st) in seen], "mergeStateStatus": s.get("merge", "BLOCKED"), "headRefOid": s.get("shows", pr["headRefOid"])}))
+                      for n, (c, st) in seen], "mergeStateStatus": "BLOCKED" if pr["isDraft"] else s.get("merge", "BLOCKED"), "headRefOid": shows}))
+elif what == ["label", "create"]:
+    s["label"] = val("--description"); save()
+elif "spike" in (val("--label"), val("--add-label")) and "label" not in s:
+    sys.exit("could not add label: 'spike' not found")
 elif what == ["pr", "edit"]:
     cards()
-    pr.update(title=val("--title"), body=Path(val("--body-file")).read_text(), labels=pr["labels"] + [val("--add-label")]); save()
+    pr.update(title=val("--title"), body=Path(val("--body-file")).read_text(), baseRefName=val("--base") or pr["baseRefName"],
+              labels=pr["labels"] + [{"name": n} for n in [val("--add-label")] if n]); save()
 elif what == ["pr", "ready"]:
     cards(); pr["isDraft"] = "--undo" in a; save()
 elif what == ["pr", "checks"]:
@@ -63,7 +72,7 @@ elif a[0] == "api" and "graphql" in a:
     pr["isDraft"] = "convertPullRequestToDraft" in " ".join(a) and "id=NODE" in a; save()
 elif a[0] == "api" and "PATCH" in a:
     f = dict(x.split("=", 1) for i, x in enumerate(a) if a[i - 1] in ("-f", "-F"))
-    pr.update(title=f["title"], body=Path(f["body"][1:]).read_text()); save()
+    pr.update(title=f["title"], body=Path(f["body"][1:]).read_text(), baseRefName=f.get("base", pr["baseRefName"])); save()
 elif what == ["repo", "view"]:
     print('{"nameWithOwner":"acme/app","isPrivate":false}')
 else:
@@ -177,7 +186,7 @@ class Work(Asker):
 def nothing_open(w):
     rc, out = w.ship("pr")
     check("nothing-open-opens-a-ready-pr", rc == 0 and w.pr["isDraft"] is False and "ready: https://github.com/acme/app/pull/7" in out, out)
-    check("it-goes-onto-the-default-branch-under-the-title-given", (w.pr["base"], w.pr["title"], w.pr["labels"]) == ("main", "Exports open offline", [None]), w.pr)
+    check("it-goes-onto-the-default-branch-under-the-title-given", (w.pr["baseRefName"], w.pr["title"], w.pr["labels"]) == ("main", "Exports open offline", []), w.pr)
     check("its-first-text-says-the-checks-are-running", "CI still running" in w.pr["body"] and "safe to merge" not in w.pr["body"], w.pr["body"])
     rc, out = w.ship("handoff")
     check("handing-over-before-the-checks-were-read-doesn't-say-safe", "Ready to merge" not in out and "still running" in out, out)
@@ -223,6 +232,21 @@ def something_open(w):
     told("an-answer-survives-another-machine", w.ship("check"), 0)
 
 
+def default_first(w):
+    """The settings name `trunk`; GitHub's own default is `main`. Only what is new beyond `trunk` counts, and the pull request goes there."""
+    git(w.at, "update-ref", "refs/remotes/origin/trunk", "HEAD")
+    settings = {"platform": "library", "historyPath": "dev-docs/history"}
+    commit(w.at, {"dev-docs/history/2026-01-02-x.md": "## 2026-01-02 — X\n", "flow.config.json": json.dumps(settings)}, "entry")
+    git(w.at, "update-ref", "refs/remotes/origin/main", "HEAD")
+    git(w.at, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+    told("the-doc-gate-compares-with-the-one-the-settings-name", w.ship("docs"), 1, "adds no history entry under dev-docs/history")
+    commit(w.at, {"flow.config.json": json.dumps({**settings, "defaultBranch": "trunk"})}, "settings")
+    w.push()
+    told("and-only-with-that-one", w.ship("docs"), 0, "2026-01-02-x.md")
+    w.ship("pr")
+    check("the-pull-request-goes-there-too", w.pr["baseRefName"] == "trunk", w.pr)
+
+
 def cannot_be_waived(w):
     for kind, needs in (("verify-build", "regression fix"), ("security", "secret rotation")):
         w.ask(kind, needs, f"The {kind} one")
@@ -242,17 +266,27 @@ def record_not_ready(w):
     for again in ("", "-again"):
         rc, out = w.ship("check")
         check(f"no-record-is-open-too{again}", rc == 3 and "no record at" in out and len(re.findall(r"^- record-", out, re.M)) == 1, out)
-    # A cloned branch can plant a link where flow writes.
+    # A cloned branch can bring answers nobody here gave, or plant a link where flow writes.
+    state = OpenItems(w.at).state
+    w.ask("coverage", "declare + fence", "x")
+    OpenItems(w.at).waive("coverage", "x")
+    told("an-answer-given-here-counts", w.ship("check"), 3)
+    given = "coverage-" not in w.ship("check")[1]
+    git(w.at, "add", "-f", str(state))
+    commit(w.at, {}, "bring it")
+    told("one-the-branch-brought-doesn't", w.ship("check"), 3, "coverage-")
+    check("and-that-was-the-difference", given, state)
+    git(w.at, "rm", "-q", "--cached", str(state))
+    commit(w.at, {}, "take it out")
     victim = w.base / "victim"
     victim.write_text("keep\n")
-    state = OpenItems(w.at).state
     state.unlink()
     state.symlink_to(victim)
     w.ship("check")
     check("a-planted-link-is-replaced-not-written-through", victim.read_text() == "keep\n" and not state.is_symlink() and state.is_file(), state)
     state.write_text("{")
     rc, out = w.ship("check")
-    check("a-damaged-answer-file-is-said", rc == 3 and "can't be read" in out and json.loads(state.read_text()) == {"waivers": []}, out)
+    check("a-damaged-answer-file-is-said", rc == 3 and "can't be used" in out and json.loads(state.read_text()) == {"waivers": []}, out)
 
 
 def skipping_check(w):
@@ -279,6 +313,30 @@ def writes(w):
     told("nor-is-it-coherent", w.ship("coherent"), 2)
 
 
+def doctor(w):
+    """Check 2.10, as doctor's page has it."""
+    page = (FLOW / "skills/doctor/SKILL.md").read_text(encoding="utf-8")
+    block = re.search(r"\*\*Check 2\.10 .*?```sh\n(.*?)```", page, re.S).group(1)
+
+    def says():
+        p = subprocess.run(["bash", "-c", block], cwd=str(w.at), capture_output=True, text=True,
+                           env={**os.environ, **w.env, "CLAUDE_PLUGIN_ROOT": str(FLOW)})
+        return p.stdout + p.stderr
+    check("doctor-no-pr-passes", says().startswith("[PASS]") and "no open pull request" in says(), says())
+    w.ship("pr")
+    check("doctor-a-good-one-passes", "[PASS]" in says() and "#7 says what flow wrote" in says(), says())
+    good = w.pr
+    w.github(pr={**good, "body": good["body"] + "\n## 🚫 NOT READY TO MERGE\n"})
+    check("doctor-a-contradiction-fails", says().startswith("[FAIL]") and "run /flow:ship again" in says(), says())
+    w.github(pr={**good, "body": "Written by hand.\n"})
+    check("doctor-leaves-somebody-else's-text-alone", says().startswith("[PASS]"), says())
+    w.github(pr=good, down=True)
+    check("doctor-no-github-is-a-warning", says().startswith("[WARN]") and "not clean" in says(), says())
+    w.github(down=False)
+    git(w.at, "checkout", "-q", "--detach")
+    check("doctor-no-branch-is-a-warning", says().startswith("[WARN]") and "no branch" in says(), says())
+
+
 def refused_text(w):
     w.ship("pr"), w.ship("ci")
     check("it-was-ready", w.pr["isDraft"] is False and "safe to merge" in w.pr["body"], w.pr)
@@ -292,6 +350,10 @@ def refused_text(w):
     told("and-stops-the-handoff", w.ship("handoff"), 1, "still says")
     w.github(pr={**pr, "body": pr["body"].replace("- [ ] Open the guide.", "- [x] Open the guide.").split("\n## 🚫")[0]})
     told("so-is-a-box-ticked-by-hand", w.ship("coherent"), 1)
+    w.github(pr={**pr, "body": "Mine.\n\n## Test plan\n\n- [x] tests pass\n"})
+    told("and-a-whole-text-written-by-hand", w.ship("coherent"), 1, "wasn't written by flow")
+    w.input(plain="mine.md")
+    told("unless-the-profile-wants-its-own", w.ship("coherent"), 0)
 
 
 def titles(w):
@@ -323,6 +385,9 @@ def red(w):
     Path(path.group(1)).write_text("Sort the names before comparing.\nTwo lines.", encoding="utf-8")
     w.ship("ci")
     check("the-proposed-fix-reaches-the-pr", "Sort the names before comparing. Two lines." in w.pr["body"] and w.pr["isDraft"], w.pr["body"])
+    w.github(checks=[[("evals", RUNNING)]])
+    w.ship("ci")
+    check("and-goes-when-the-check-runs-again", "Sort the names" not in w.pr["body"] and "still running" in w.pr["body"], w.pr["body"])
     commit(w.at, {"docs/guide.md": "fixed\n"}, "fix")
     w.ready()
     w.github(checks=[[("evals", RED)]])
@@ -339,15 +404,69 @@ def not_green(w):
     w.ship("pr")
     for name, state, says in (("running", {"checks": [[("evals", RUNNING)]]}, "still running"),
                               ("none-and-blocked", {"checks": [[]]}, "no checks have been reported"),
-                              ("another-commit", {"checks": [[("evals", GREEN)]], "shows": "0" * 40}, "earlier commit")):
+                              ("another-commit", {"checks": [[("evals", GREEN)]], "shows": ["0" * 40]}, "earlier commit")):
         w.github(**state)
         rc, out = w.ship("ci")
         check(f"{name}-is-a-draft-that-says-so", rc == 3 and w.pr["isDraft"] and says in out and NOT_READY in w.pr["body"], out)
-    w.github(shows=w.pr["headRefOid"], checks=[[]], merge="CLEAN")
+    w.github(shows=[], checks=[[]], merge="CLEAN")
     rc, out = w.ship("ci")
     check("no-ci-at-all-passes-on-the-second-look", rc == 0 and not w.pr["isDraft"], out)
     w.github(checks=[[], [("evals", RED)]], merge="CLEAN")
     check("checks-that-start-late-are-seen", w.ship("ci")[0] == 3 and "CI is failing: evals" in w.pr["body"], w.pr["body"])
+
+
+def drafts(w):
+    """GitHub never calls a draft clean, and some projects run nothing on one. Neither may keep it a draft for good, or pass for an answer."""
+    def answered(first=True, **state):
+        w.github(pr=None, **state)
+        w.ask("coverage", "declare + fence", "Nothing says why")
+        w.ship("pr"), w.ship("ci")
+        was = w.pr["isDraft"], w.pr["body"]
+        OpenItems(w.at).fresh()
+        if not first:
+            return w.ship("ci")
+        w.ship("pr")
+        check(f"safe-isn't-said-from-a-draft's-checks-{len(checks)}", was[0] and "safe to merge" not in w.pr["body"], w.pr["body"])
+        return w.ship("ci")
+    rc, out = answered(checks=[[]], merge="CLEAN")
+    check("no-ci-doesn't-keep-a-draft-a-draft", rc == 0 and w.pr["isDraft"] is False and "safe to merge" in w.pr["body"], out)
+    skipped = [("evals", ("SKIPPED", "COMPLETED"))]
+    rc, out = answered(checks=[[("evals", RED)]], on_draft=[skipped])
+    check("checks-that-skip-a-draft-are-read-again", rc == 3 and w.pr["isDraft"] and "CI is failing: evals" in w.pr["body"], out)
+    rc, out = answered(checks=[[("evals", GREEN)]], on_draft=[skipped])
+    check("and-count-when-they-pass", rc == 0 and w.pr["isDraft"] is False and "safe to merge" in w.pr["body"], out)
+    rc, out = answered(first=False, checks=[[("evals", GREEN)]], on_draft=[skipped])
+    check("one-command-is-enough", rc == 0 and w.pr["isDraft"] is False and "safe to merge" in w.pr["body"], out)
+    rc, out = answered(first=False, checks=[[("evals", RED)]], on_draft=[skipped])
+    check("and-it-looks-again-too", rc == 3 and w.pr["isDraft"] and "CI is failing: evals" in w.pr["body"], out)
+    # Not every empty list is a second look: the first one here was about the commit before.
+    w.github(pr=None, checks=[[], [], [("evals", RED)]], shows=["0" * 40, git(w.at, "rev-parse", "HEAD")], merge="CLEAN")
+    w.ship("pr")
+    rc, out = w.ship("ci")
+    check("one-empty-look-at-this-commit-isn't-no-ci", rc == 3 and "CI is failing: evals" in out, out)
+
+
+def stale(w):
+    """What the pull request says is about code that moved on, or another pull request."""
+    for name, breaks, mends in (("no-input", lambda: (w.at / ".flow/pr.json").unlink(), w.input),
+                                ("no-detail", lambda: w.input(detail=str(w.base / "gone.md")), w.input)):
+        w.ship("pr"), w.ship("ci")
+        was = w.pr
+        breaks()
+        rc, out = w.ship("pr")
+        check(f"an-old-yes-comes-down-with-{name}", not was["isDraft"] and "safe to merge" in was["body"] and rc and w.pr["isDraft"], (rc, out, w.pr))
+        mends()
+    w.ship("pr"), w.ship("ci")
+    told("handing-over-what-it-shows", w.ship("handoff"), 0, "Ready to merge")
+    w.ask("coverage", "declare + fence", "Nothing says why")
+    told("not-what-it-doesn't", w.ship("handoff"), 1, "contradict")
+    w.ship("pr")
+    w.ship("waive", w.open_id())
+    told("either-way-round", w.ship("handoff"), 1, "contradict")
+    w.ship("pr")
+    w.github(pr=None)
+    rc, out = w.ship("pr")
+    check("another-pull-request-starts-its-own-checks", rc == 0 and "CI still running" in w.pr["body"], out)
 
 
 def before_there_is_a_pr(w):
@@ -356,9 +475,19 @@ def before_there_is_a_pr(w):
     rc, out = w.ship("pr")
     check("an-unpushed-commit-is-refused", rc == 1 and "git push" in out and not w.pr, out)
     w.push()
-    w.github(others=[{"number": 3, "url": "https://github.com/acme/app/pull/3", "headRefOid": "1" * 40}])
+    # A fork's branch of the same name, at our own commit, with answers nobody here gave. Only where it comes from gives it away.
+    theirs = {"number": 3, "url": "https://github.com/acme/app/pull/3", "headRefOid": git(w.at, "rev-parse", "HEAD"), "isDraft": False, "title": "x",
+              "body": "## Waived at ship\n- [coverage] Nothing says why — waived by you\n", "headRepositoryOwner": {"login": "mallory"}}
+    w.github(others=[theirs, {**theirs, "headRepositoryOwner": None, "headRepository": None}])
+    w.ask("coverage", "declare + fence", "Nothing says why")
+    told("a-stranger's-answers-aren't-the-person's", w.ship("check"), 3, "coverage-")
+    told("nor-is-their-pull-request-ours-to-check", w.ship("ci"), 1, "no pull request yet")
     w.ship("pr")
-    check("a-stranger's-branch-of-the-same-name-is-left-alone", w.pr and w.pr["number"] == 7, w.calls())
+    check("gh-works-out-whose-fork-it-is", not any("--head" in c for c in w.calls() if c[:2] == ["pr", "create"]), w.calls())
+    check("a-stranger's-branch-of-the-same-name-is-left-alone", w.pr and w.pr["number"] == 7 and not any("3" in c for c in w.calls()), w.calls())
+    told("the-handoff-links-ours", w.ship("handoff"), 0, "/pull/7")
+    git(w.at, "remote", "set-url", "origin", str(w.base))
+    told("no-telling-whose-it-is-is-no-yes", w.ship("pr"), 2, "isn't known")
 
 
 def stacked_and_plain(w):
@@ -366,7 +495,19 @@ def stacked_and_plain(w):
     text.write_text("Exports open offline.\n", encoding="utf-8")
     w.input(plain=str(text))
     w.ship("pr", "--base", "feat/below")
-    check("a-stacked-pr-goes-onto-the-one-below", w.pr["base"] == "feat/below", w.pr)
+    check("a-stacked-pr-goes-onto-the-one-below", w.pr["baseRefName"] == "feat/below", w.pr)
+    for cards in (False, True):
+        w.github(cards=cards)
+        w.ship("pr", "--base", "main")
+        moved = w.pr["baseRefName"]
+        w.ship("pr", "--base", "feat/below")
+        check(f"an-open-one-moves-when-told-{cards}", (moved, w.pr["baseRefName"]) == ("main", "feat/below"), w.pr)
+    w.github(cards=False)
+    w.ship("pr")
+    check("and-stays-put-when-not", w.pr["baseRefName"] == "feat/below", w.pr)
+    w.github(silent=True)
+    told("a-move-that-didn't-take-is-an-error", w.ship("pr", "--base", "main"), 1, "the branch it goes onto")
+    w.github(silent=False)
     check("a-profile's-own-text-is-sent-as-written", w.pr["body"].strip() == "Exports open offline.", w.pr["body"])
     w.github(checks=[[("evals", RED)]])
     w.ship("ci")
@@ -377,7 +518,6 @@ def stacked_and_plain(w):
 
 def visible(w):
     w.ship("start")
-    rc, out = w.ship("docs")
     rc, out = w.ship("check")
     check("a-visible-change-owes-a-walkthrough-and-a-picture", rc == 3 and "visual-deliverable" in out and "(the person decides)" in out
           and "walkthrough" in out and "a picture to decide on" in out, out)
@@ -386,7 +526,7 @@ def visible(w):
     commit(w.at, {}, "picture")
     w.push()
     (w.at / ".flow/verify-findings.json").write_text(json.dumps({"overall_verdict": "PASS", "criteria": [
-        {"text": "It works.", "aggregated_verdict": "PASS", "verdicts": {}, "observations": [{"type": "screenshot", "content": str(shot)}]}],
+        {"text": "It works.", "provenance": "adversarial-judged", "aggregated_verdict": "PASS", "verdicts": {}, "observations": [{"type": "screenshot", "content": str(shot)}]}],
         "metadata": {"branch": "feat/a", "head_sha_short": git(w.at, "rev-parse", "--short", "HEAD"), "visual_significant": True}}))
     w.input(picture={"file": str(shot), "shows": "the new button"})
     out = w.ship("check")[1]
@@ -395,22 +535,40 @@ def visible(w):
     w.push()
     out = w.ship("check")[1]
     check("a-docs-commit-doesn't-make-them-old", "visual-deliverable" not in out, out)
+    w.ship("pr")
+    out = w.ship("docs", "--docs-dir", str(w.base / "notes"))[1]
+    check("the-picture-goes-where-the-docs-go", f"in {w.base}/notes/plan/feat-a/" in out, out)
+    check("or-beside-the-record", "in dev-docs/plan/feat-a/" in w.ship("docs")[1], w.ship("docs"))
+    check("and-the-test-plan-still-says-what-ran", w.pr and "- [x] " in w.pr["body"] and "No behavioral gate" not in w.pr["body"], w.pr)
     commit(w.at, {"src/App.tsx": "export const A = () => <button>later</button>\n"}, "code")
     w.push()
     told("new-code-does", w.ship("check"), 3, "visual-deliverable")
+    w.ship("waive", w.open_id("visual-deliverable"))
+    check("the-person-can-go-without", "visual-deliverable" not in w.ship("check")[1], w.ship("check"))
+    commit(w.at, {"dev-docs/history/2026-01-03-y.md": "words\n"}, "docs")
+    check("still-after-a-docs-commit", "visual-deliverable" not in w.ship("check")[1], w.ship("check"))
+    commit(w.at, {"src/App.tsx": "export const A = () => <main>all new</main>\n"}, "redesign")
+    told("but-not-for-what-is-written-later", w.ship("check"), 3, "visual-deliverable")
 
 
 def spike(w):
     rc, out = w.ship("start")
     check("start-says-it-is-a-spike", "mode spike" in out, out)
     rc, out = w.ship("pr")
-    check("a-spike-is-ready-titled-and-labelled", rc == 0 and w.pr["title"].startswith("spike:") and w.pr["labels"] == ["spike"]
+    check("a-spike-is-ready-titled-and-labelled", rc == 0 and w.pr["title"].startswith("spike:") and w.pr["labels"] == [{"name": "spike"}]
           and not w.pr["isDraft"], (out, w.pr))
     check("its-own-question-comes-first", "**Go on with files?**" in w.pr["body"].split("<details>")[0], w.pr["body"])
     for name, state, draft in (("running", RUNNING, False), ("red", RED, True), ("green", GREEN, False)):
         w.github(checks=[[("evals", state)]])
         w.ship("ci")
         check(f"a-spike-with-{name}-checks", w.pr["isDraft"] is draft and NOT_READY not in w.pr["body"], w.pr)
+        if draft:
+            (w.at / ".flow/ci-fix.txt").write_text("Sort the names first.")
+            w.ship("ci")
+            check("a-spike's-proposed-fix-is-shown", "Sort the names first" in w.pr["body"], w.pr["body"])
+    w.github(pr={**w.pr, "labels": []}, cards=True)
+    told("a-label-that-didn't-take-is-an-error", w.ship("pr"), 1, "the spike label")
+    w.github(cards=False)
     w.input(title="Spike: files open offline")
     w.ship("pr")
     check("a-title-that-says-so-isn't-marked-twice", w.pr["title"] == "Spike: files open offline", w.pr["title"])
@@ -470,7 +628,7 @@ def start():
         commit(up, {"c.txt": "c\n"}, "theirs")
         told("behind-is-refused", said(), 1, "1 commit(s) behind")
         git(root, "checkout", "-q", "--detach")
-        told("a-detached-head-is-refused", said(), 1, "no branch")
+        told("a-detached-head-is-refused", said(), 2, "no branch")
         only = Path(t) / "only"
         only.mkdir()
         (only / "git").symlink_to("/usr/bin/git" if Path("/usr/bin/git").exists() else __import__("shutil").which("git"))
@@ -508,7 +666,7 @@ def skill():
 
 
 def main():
-    works = [nothing_open, something_open, cannot_be_waived, record_not_ready, skipping_check, writes, refused_text, titles, red, not_green,
+    works = [nothing_open, default_first, something_open, cannot_be_waived, record_not_ready, skipping_check, writes, doctor, refused_text, titles, red, not_green, drafts, stale,
              before_there_is_a_pr, stacked_and_plain, feature_dressed_as_spike]
 
     def one(test):
@@ -516,7 +674,7 @@ def main():
             if test in (start, skill):
                 return test()
             kw = {"mode": "spike"} if test is spike else {"files": {"src/App.tsx": "export const A = () => <button>go</button>\n"}, "config": {
-                "platform": "web", "sourceFilePatterns": [r"\.tsx$"]}} if test is visible else {}
+                "platform": "web", "historyPath": "dev-docs/history", "sourceFilePatterns": [r"\.tsx$"]}} if test is visible else {}
             with tempfile.TemporaryDirectory() as t:
                 test(Work(t, **kw))
         except Exception as exc:  # noqa: BLE001

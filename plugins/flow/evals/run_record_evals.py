@@ -356,6 +356,15 @@ def test_mode():
         for said, want in (("spike", "spike"), ("tiny", "tiny"), ("feature", "feature"), ("spike\n**Mode:** feature", "feature")):
             commit(root, {"dev-docs/plan/main.md": f"# x\n\n## Plan\n\n**Mode:** {said}\n"}, "record")
             check(f"mode-{said!r}", run(root, "mode") == (0, want, ""), run(root, "mode"))
+        # The step that acts on it. Only a plan that says `spike`, and says it once, gets the short look.
+        page = (FLOW / "skills/verify-build/SKILL.md").read_text(encoding="utf-8")
+        block = re.search(r"^## 2\. .*?```sh\n(.*?)```", page, re.M | re.S).group(1)
+        for said, want in (("spike", "spike"), ("feature", "no-plan"), ("spike\n**Mode:** feature", "no-plan"), ("", "no-plan"),
+                           ("feature\n\n### Done means\n\n- [ ] x", "full"), ("spike\n**Mode:** tiny\n\n### Done means\n\n- [ ] x", "full")):
+            commit(root, {"dev-docs/plan/main.md": f"# x\n\n## Plan\n\n**Mode:** {said}\n"}, "record")
+            p = subprocess.run(["bash", "-c", block + '\necho "MODE=$MODE"'], cwd=str(root), capture_output=True, text=True,
+                               env={**os.environ, "CLAUDE_PLUGIN_ROOT": str(FLOW)})
+            check(f"verify-build-looks-as-{want}-at-{said!r}", p.stdout.endswith(f"MODE={want}\n") and "command not found" not in p.stderr, p.stdout + p.stderr)
 
 
 def test_other_engines_read_the_template():

@@ -361,7 +361,7 @@ def behavior_buffer(ch):
                     str(v.get("notes") or v.get("verdict")) for v in (c.get("verdicts") or {}).values()
                     if v.get("verdict") != "PASS" and "not applicable" not in str(v.get("notes")))))
         tried = {plain(c.get("text", "")) for c in data.get("criteria") or []}
-        return {"verdict": str(data.get("overall_verdict")), "visual": meta.get("visual_significant") is True,
+        return {"commit": commit, "verdict": str(data.get("overall_verdict")), "visual": meta.get("visual_significant") is True,
                 "frames": frames, "unplanned": meta.get("no_plan_fallback") is True, "failed": failed,
                 "untried": [c for c in ch.criteria if plain(c) not in tried and
                                                     ch.mode != "spike" and meta.get("no_plan_fallback") is not True],

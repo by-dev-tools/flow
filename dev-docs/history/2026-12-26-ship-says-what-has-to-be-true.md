@@ -16,10 +16,10 @@ Bash call to the next. Most of ship's text warned about getting that wrong. A sc
 
 | | before (`b4564ba`) | after | change |
 |---|---|---|---|
-| Shipped plugin, without evals | 28,757 | 25,527 | −3,230 |
-| Evals | 31,613 | 29,760 | −1,853 |
+| Shipped plugin, without evals | 28,757 | 25,604 | −3,153 |
+| Evals | 31,613 | 29,927 | −1,686 |
 
-The program's target is 24,000 for the plugin, so 1,527 lines are still to go. The five files furthest over their size in
+The program's target is 24,000 for the plugin, so 1,604 lines are still to go. The five files furthest over their size in
 `dev-docs/research/2026-12-flow-inventory.md`:
 
 | File | Lines | Its size there |
@@ -34,12 +34,18 @@ The program's target is 24,000 for the plugin, so 1,527 lines are still to go. T
 
 - **Kept:** anything open makes a draft that lists it. A check that has to pass can't be waived. Every write is read back from GitHub. A red
   check gets a proposed fix and never an applied one. A leaked key is never pushed, and no answer waives one. The doc gate gives the same answers in every case its eval had.
-- **Stricter:** a draft isn't marked ready until somebody read the checks on this very commit. A title or text that is refused takes an older "safe to merge"
-  down. A spike with something open is stopped by the script, where the old skill asked the agent to stop. An answer is tied to a finding's own words, so
-  it can't land on another item, and a spike's answers are listed in its pull request, so another machine finds them. A branch of the same name in somebody
-  else's fork is left alone.
+- **Stricter:** a draft isn't marked ready until somebody read the checks on this very commit. Whatever stops ship from writing the
+  pull request takes an older "safe to merge" down. A spike with something open is stopped by the script, where the old skill asked the agent to stop. An answer is tied to a finding's own words, so
+  it can't land on another item, and a spike's answers are listed in its pull request, so another machine finds them. Only a pull request from the repo this branch is pushed to
+  is ours. Anybody can open one from a fork with the same branch name and commit, with answers in its text; ship ignores it. Answers in a file the
+  branch itself brought don't count either. "Ship it without the check" covers the code
+  it was said about, so a later redesign asks again; the old text matched forever. A result read for one pull request doesn't count for another, and the hand-off is
+  refused while GitHub shows something else. `--base` moves a pull request that is already open, and the read-back covers it and the spike label.
 - **Changed:** ship compares with the same base branch as the review: `defaultBranch` when it is set, then `origin`'s own. It used to ask `origin` first, against
   what the schema says, so the two could read different diffs. A picture counts as owed when verify-build saw a visible change, and `docs` now says so too.
+- **A draft's checks are read twice.** Some projects skip their checks on a draft, and GitHub never calls a draft clean, so an answer read from one is enough to mark it ready
+  ("checks still running") and never enough to say "safe to merge". Ship then looks again. An empty list of checks means "no CI" only when the same commit shows it twice.
+- **New on GitHub:** a spike creates the `spike` label in a repo that has none, because `gh` refuses a label it doesn't know. The old skill failed there.
 - **Looser in one place:** the walkthrough has to be of this code. It had to be of this exact commit, so committing the picture made it stale and it was made
   twice. A commit that only adds docs no longer does that; a change to code still does.
 
@@ -64,8 +70,12 @@ The program's target is 24,000 for the plugin, so 1,527 lines are still to go. T
 | Spike: a list of open items is never written, and `CI failing` alone makes a draft | Kept, in `ship.py` |
 | `/flow:ship-spike` as a name | Gone with no alias. `/flow:ship` reads the mode from the record |
 | `pr-coherence.py readback` and its `--expect` text | `ship.py` compares the whole title, text and state with what it sent |
+| A pull request's title stays under 50 characters | "Short enough for two lines on a phone". The reason tells an agent more than the number did, and nothing ever checked the number |
 | Spawn's brief under 50 lines, the prototype brief at about 80 words | Gone. Each says what the brief is for. Numbers made agents cut what mattered |
 | "Reviewers can be confidently wrong", "scope creep is a follow-up", "untracked files are invisible to `git diff`" | `/flow:review` says the first two, and its script reads untracked files |
+| Reading a pull request falls back to REST when project boards make `gh` fail | Only writes need it. `gh` fails when it asks for the board, and ship names the fields it reads. A read that does fail is "can't tell" |
+| A spike's pull request has sections of its own: research question, answer, recommendation, what happens to the code, the full write-up | It opens with the question the answer leaves and the recommendation, like every pull request. The rest is in the history entry, which is the deliverable, and in the plan |
+| A spike's `Next` line holds the recommendation | It says what the person decides, as for a feature, so it shows on their "Waiting on you" list. The recommendation is in the entry and the pull request |
 | Precision and recall measurements in `docs/workflow.md`, version stories, and why each rule came to be | This entry, older entries, and the evals. A rule in a prompt doesn't need its history to work |
 
 **Stories the old text carried**
@@ -103,9 +113,38 @@ The program's target is 24,000 for the plugin, so 1,527 lines are still to go. T
 **Lessons learned**
 
 - **Breaking ship on purpose found two missing cases** in 73: a link planted where `.gitignore` goes, and a leaked key that a pull request's own text says was accepted.
+- **A stand-in that is kinder than the real thing hides bugs.** Ours called drafts clean, took any label and any `--head`, and every test passed. The review found eleven ways ship
+  could stick or say the wrong thing, most of them at that seam. The stand-in now refuses what GitHub refuses.
 - **Checking a rule in the text says nothing about what runs.** Several evals looked for a sentence in the old skill, and stayed green for shell that had moved elsewhere.
 
+**Every group of eval checks that went, and what holds it now**
+
+The new files are `run_ship_evals.py` (whole runs of `ship.py`) and `ship_with.py` (runs it with items a test planted).
+
+| Checks that went | Held now by |
+|---|---|
+| `run_manifest_triage_evals.py`: which class each item gets, what an unknown verb does, what a waiver takes off, the build check no waiver clears | The same file, against the library: `[table]`, `[rules]` |
+| Same file: the exact words of each item and block | The same file: `[render]` |
+| Same file: every kind has a step in the skill that files it | The same file: `[producers]`, read from the scripts that file them |
+| Same file: hostile text against `add-entry`, the list's fences and its line shape | `[quoting]` there for what a person reads. The text format, its parser and its command line are gone, so there is nothing else to attack |
+| Same file: the list's file per branch, the state file, attempts, `auto`, "clears when", a missing sibling script | Nothing: none of those exist any more. A damaged, linked or planted answers file is in `run_ship_evals.py` |
+| Same file: the skill's text names the step, the order and the surfaces | `run_ship_evals.py` runs the steps and reads the pull request that comes out |
+| `run_ship_readiness_evals.py`: what each check state adds up to, against recorded GitHub answers | The same file, `[every state]` |
+| Same file: what `ci-gate.sh` and the two skills' text say about waiting, settings, a missing helper and which command to run | `run_ship_evals.py`: green, red, running, none, late and other-commit checks. `[schema]` still holds the setting's default. The wait is one `gh … --watch` call, so there is no loop to look for |
+| `run_pr_coherence_evals.py`: `readback`, and a missing body file | `run_ship_evals.py`: a write that changed nothing, and the whole text compared with what was sent |
+| `run_pr_body_evals.py`: the picture gate and the live text read back, cut from the skill | `run_ship_evals.py`: `visible`, `an-answer-survives-another-machine`, `a-contradiction-is-named` |
+| `run_record_evals.py`: ship drafts when the record says no | `run_ship_evals.py`: `record_not_ready`, `skipping_check` |
+| `run_review_evals.py`: what the review files, and ship's two blocks that asked for it | The same file for `--list`; `run_docs_only_evals.py` runs the real review through ship |
+| `run_scratch_isolation_evals.py`: the skill's blocks that wrote a finding to a file | Nothing: no finding is written to a file by hand. Links planted under `.flow/` are still tried there and in `run_ship_evals.py` |
+| `run_arg_safety_evals.py`: ship's `written()` keeps its `${1}` | Nothing: that shell is gone. The lint over every skill stays |
+| `run_ping_label_evals.py`: spawn's stated line budget matches its brief | Nothing: the budget is gone |
+| `run_profile_evals.py`: ship and ship-spike each act on a profile's docs line | The same file, against `ship.py` in both modes |
+| `test_preflight_retry.py`: ship-spike's copy of the retry rules | The same file, for the one skill |
+
 ### Follow-ups
+
+- **An old picture passes with a new walkthrough.** After a code change the walkthrough has to be made again, but the picture is only checked for size, place and being pushed. The old ship was the same. Surfaces when: plugins/flow/skills/ship/lib/**
+- **"Apply PR U draft-routing to `/flow:ship-spike`" is still open on the roadmap, under a name that is gone.** A spike with something open still stops and asks, by design of this change; making it a draft would now be a few lines in `ship.py`. Surfaces when: plugins/flow/skills/ship/lib/ship.py
 
 - **`ship-readiness.py` and `manifest-triage.py` need names that say what they do.** Waiting because a rename on top of this rewrite would hide it. Surfaces when: plugins/flow/skills/ship/lib/**
 - **An answer given on one machine isn't seen on another that has its own record of answers.** Reading both would cost a GitHub call per command. The person is asked again, never skipped. Surfaces when: plugins/flow/skills/ship/lib/ship.py

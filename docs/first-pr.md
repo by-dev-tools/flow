@@ -174,16 +174,14 @@ Claude runs this itself. Type it only if it stopped before opening the PR.
 
 This is the final-pass pipeline. It will:
 
-1. **Step 1.5** — Verify `gh` + `jq` installed (fail-fast if not).
-2. **Step 1a** — Stale-base check. Will exit 1 BLOCKER if branch is behind `origin/<defaultBranch>`. **Fix: `git fetch origin && git rebase origin/<defaultBranch>`.**
-3. **Step 1b** — Confirm there's something to ship; classify PR-OPEN vs LOCAL-ONLY.
-4. **Step 2** — Run `/flow:review` on anything it hasn't read yet, and list what is still open. On a docs-only change nothing is needed.
-5. **Step 3** — List any FOLLOW-UPs in this PR's history entry.
-6. **Step 4a** — Synthesize user-feedback entries to `core-docs/feedback/` (one dated file each). For this example, you probably have no new user-direction entries to capture — skill skips gracefully.
-7. **Step 4b** — Failure-pattern memory entry to `~/.claude/projects/<canonical>/memory/feedback_*.md` (if source-diversity bar holds — usually NOT on a trivial change).
-8. **Step 5** — Write the history entry as a new file, add a release note if users would notice the change, and bring this branch's feature record up to date. The roadmap isn't touched.
-9. **Step 6** — Commit doc updates.
-10. **Step 7** — Push with `-u` if branch not tracking; open PR via `gh pr create --base <defaultBranch>` (with `flow.config.json.branchPrefix` honored). Never merges.
+1. **Step 1: Pre-flight.** Check that `gh` and `jq` are installed, that the branch isn't behind `origin/<defaultBranch>`, and that there is something to ship. If it is behind: `git fetch origin && git rebase origin/<defaultBranch>`. Then run your `preflightCmd`, when the change isn't only documentation.
+2. **Step 2: Review.** Run `/flow:review` on anything it hasn't read yet. On a docs-only change nothing is needed.
+3. **Step 3: Follow-ups.** List them in this PR's history entry.
+4. **Step 4: Lessons.** Write what you corrected into `core-docs/feedback/`, one dated file each, and a pattern the agent keeps missing into its own memory. A trivial change usually has neither.
+5. **Step 5: Docs.** Write the history entry as a new file, add a release note if users would notice the change, and bring this branch's feature record up to date. The roadmap isn't touched.
+6. **Step 6: Commit** the docs, and check that nothing is still open.
+7. **Step 7: Push and PR.** Open the PR against `<defaultBranch>`, as a draft while anything is open, wait for GitHub's checks and write the PR again with what they said. Never merges.
+8. **Step 8: Hand off.** Tell you what you decide, with the link.
 
 **You'll see a PR URL.** Open it. Verify the PR body, the history entry, the plan update.
 

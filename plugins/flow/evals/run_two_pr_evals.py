@@ -259,7 +259,7 @@ def test_doc_gate_with_docs_outside_the_repo():
             git(root, "checkout", "-q", "--detach")
             if name == "no-entry":
                 (docs / "history/2026-01-02-x.md").write_text("**Branch:**\n")
-                check("outside-docs-an-empty-branch-matches-nothing", doc_gate(root)[0] == 1, doc_gate(root))
+                check("outside-docs-an-empty-branch-matches-nothing", doc_gate(root)[0] == 2, doc_gate(root))
 
 
 # ------------------------------------------------------------- what agents are told

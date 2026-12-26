@@ -97,7 +97,7 @@ sh "${CLAUDE_PLUGIN_ROOT}/lib/resolve-doc-slot.sh" feedbackPath dev-docs/feedbac
 
 For a `DIR`, a new entry is a new file, `YYYY-MM-DD-<slug>.md`, with a `### YYYY-MM-DD — <summary>` heading inside. There is no number to pick, no rollup and no index. For a `FILE`, append with the same heading.
 
-A criterion that `/flow:verify-build` marked FAIL or Unknown (in `verifyFindingsPath`) is one source, not a rule. It earns an entry when a second source agrees: it happened before, another reviewer found it, or the person said so. If that file should be there and can't be read, say so and go on.
+A criterion that `/flow:verify-build` marked FAIL or Unknown (in `verifyFindingsPath`) is one source, not a rule. It earns an entry when a second source agrees: it happened before, another reviewer found it, or the person said so. For an Unknown, write what the check couldn't see and how to see it next time. If that file should be there and can't be read, say so and go on.
 
 **What you got wrong** goes in agent memory, held to the same section and to the format in that skill's memory-entry section. Write one only when two of three sources agree (it came back, two reviewers found it, a reviewer and the person did), no script could catch it, and it doesn't contradict the feedback docs, which win. When a finding matches a memory entry that exists, add today's date to its fire log. At two dates, propose the check that would catch it, as a follow-up; adding the check is the person's call.
 
@@ -159,7 +159,7 @@ Write everything here in plain language, with no names from inside flow. A perso
 **When they answer,** act on it now:
 
 - **A fix they approved:** make it, commit, and go back through Steps 2, 6 and 7. The review reads only what changed.
-- **"Ship it as it is":** quote them under Decisions in the record, then `ship.py waive <the item's name from check>`. Push, and run `ship.py pr`, `ship.py ci` and `ship.py handoff` again.
+- **"Ship it as it is":** only when a person said so. Quote them under Decisions in the record, then `ship.py waive <the item's name from check>`. Push, and run `ship.py pr`, `ship.py ci` and `ship.py handoff` again. If the answer was to go without a check or a picture, it covers this code only: change the code and it is asked again.
 - **"Merge anyway":** quote it under Decisions, push, and give them the link. This skips only the question about code nobody read. The pull request stays a draft, because no answer turns a check nobody saw into one that passed; they mark it ready and merge it themselves.
 
 Push a new `Next` line only when the question changed, since every push starts the checks again. If nobody answers, nothing is stuck: the draft says what it needs.
@@ -171,8 +171,8 @@ Push a new `Next` line only when the question changed, since every push starts t
 A spike answers a question, and its code is thrown away or rebuilt. `**Mode:** spike` in the record is what makes it one, and the plan names the question and what happens to the code (deleted, kept behind a flag, gates the next PR). If it turned into a feature on the way, stop and rewrite the plan as `feature`. Every step above holds, with these differences:
 
 - **Review:** the stage leaves out the read for bugs, and `/simplify` doesn't run, so run `typecheckCmd` every time, fix or no fix. Disposable excuses nothing else: a key stays in git history after the code is gone, and a flaw in a prototype people approve comes back in the real feature. If preflight still fails, or a check can't run, say in the answer what it rests on.
-- **Open items:** there is no list to carry them, so anything open stops you at Step 6. Fix it, or ask with `ask.py render`, the most pressing first (`/flow:flow` § 6). When they choose to go on, quote them in the history entry and run `ship.py waive`. A leaked key can't be waived.
-- **Docs:** the history entry is the deliverable, so write that and the record, and no feedback entry: preferences voiced in a spike wait for the feature that confirms them. Its heading is `Spike: <title>`, with the research question, what was built, what we learned, the recommendation (proceed, pivot or abandon, and what comes next or what would reopen it), and what happens to the code. If the profile's docs line says `NOT KEPT`, it goes in the record, under Decisions. If users wouldn't notice, it carries the `**Changelog:** none` line too.
+- **Open items:** there is no list to carry them, so anything open stops you at Step 6. Fix it, or ask with `ask.py render`, the most pressing first (`/flow:flow` § 6). When they choose to go on, quote their own words in the history entry and run `ship.py waive`. Never give that answer for them. A leaked key can't be waived.
+- **Docs:** the history entry is the deliverable, so write that and the record, and no feedback entry: preferences voiced in a spike wait for the feature that confirms them. Its heading is `Spike: <title>`, with the research question, what was built, what we learned, the recommendation (proceed, pivot or abandon, and what comes next or what would reopen it), and what happens to the code. If it stays behind a flag, a follow-up says whether the next pull request finishes it or removes it. If the profile's docs line says `NOT KEPT`, it goes in the record, under Decisions. If users wouldn't notice, it carries the `**Changelog:** none` line too.
 - **Commit and pull request:** the commit's subject starts with `spike:`, `ask` is what the answer leaves them to decide, and `recommend` is proceed, pivot or abandon. The script marks the title, adds the `spike` label and needs no `scope`. Only a failing check makes it a draft; running or unread checks are said in one line under its question, never as passing.
 
 ## Config slots

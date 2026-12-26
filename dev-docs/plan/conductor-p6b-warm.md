@@ -7,10 +7,13 @@ Next: build `ship.py`, then the skill, then the references and evals
 ## Approvals
 
 - plan revision 1: "1. Yes", Ben, 2026-12-26, passed on by the orchestrator. Item 1 was starting Phase 6.
+- plan revision 2: "Yes, all eight.", the orchestrator, 2026-12-26. The orchestrator's approval, not Ben's.
+
+Revision 2 adds the last eight "Done means" lines, which the review's coverage reader asked for, and changes nothing else.
 
 Ben handed plan approval to a machine check on 2026-12-22 ("Yes on all", decision 2: each phase's plan is approved by `/flow:critique-plan` and `/flow:audit-plan`; it returns to him only on a LOW call). Those checks have rows below. The decision also names `/flow:gate`. It sends anything under `sensitivePaths` to a person, as it should, and `ship/**` is one of them. Ben's yes above is that person's answer, as it was for 6a. The spec is `dev-docs/handoffs/2026-12-22-model-era-workflow-refresh.md`, Phase 6, narrowed by the orchestrator's brief of 2026-12-26. The sizes come from `dev-docs/research/2026-12-flow-inventory.md`.
 
-## Plan (revision 1)
+## Plan (revision 2)
 
 **Mode:** feature · **Surface:** non-visual
 
@@ -36,7 +39,7 @@ Goal. `/flow:ship` says what has to be true and one script does the shell, so an
 **Out**
 
 - `.claude/rules/` and `dev-docs/feedback/` (the other worker's), but for the one line in `general.md` that names `/flow:ship-spike`.
-- `prototype-gate.py`, `autoplan/lib/gate.py`, `render-test-plan.py`, `plugin-provenance.py`, `visual-significance.py`: over their inventory sizes, not touched by this change. The PR lists the five largest.
+- `prototype-gate.py`, `autoplan/lib/gate.py`, `render-test-plan.py`, `plugin-provenance.py`, `visual-significance.py`: over their inventory sizes, and not cut to size here. (Two changed a little; see Decisions.) The PR lists the five largest.
 - What the gates decide. A rule that changes is listed in the PR with its reason.
 - Old names in history, release notes, feedback, archives (`dev-docs/plan/`, `dev-docs/handoffs/`) and past research.
 
@@ -52,7 +55,7 @@ Goal. `/flow:ship` says what has to be true and one script does the shell, so an
 - [ ] The doc gate answers as it does today. *Verify:* `run_two_pr_evals.py`, every existing case, against `ship.py docs`.
 - [ ] A visual change without a current walkthrough and picture is not ready, and `check` names what is missing. *Verify:* `run_ship_evals.py`.
 - [ ] A spike ships through `/flow:ship`: titled `spike:`, labelled, a draft only on red CI, and stopped while its review has something open. *Verify:* same file.
-- [ ] `ship-spike` is gone. *Verify:* `git grep` finds it only where Out allows it, in this record, and in roadmap items that quote the past; paired with a known hit.
+- [ ] `ship-spike` is gone. *Verify:* `git grep` finds it only where Out allows it, in this record, in roadmap items, and in the migration guide's list of a project's own old skills; paired with a known hit.
 - [ ] No unset plugin folder makes ship run a script the reviewed repo brought along. *Verify:* `run_review_evals.py`.
 - [ ] No pinned model name in a commit trailer; no word or line cap in a brief; no skill description over 1,000 characters. *Verify:* `run_plugin_desc_evals.py`, each with a planted positive.
 - [ ] `/flow:retro` still runs only after a merge, and never at the end of ship. *Verify:* `run_skill_composition_evals.py`.
@@ -60,6 +63,15 @@ Goal. `/flow:ship` says what has to be true and one script does the shell, so an
 - [ ] Every rule removed is listed with what holds it now, or why it can go. *Verify:* read the table in the history entry against the diff.
 - [ ] Every eval is green by exit code here and in CI. *Verify:* `tools/eval-sweep.sh` and the PR's checks.
 - [ ] The PR reports the net line change for plugin and evals, the program total against 24,000, and the five largest files over their target. *Verify:* line counts against `origin/main`.
+
+- [ ] Ship compares with, and opens onto, `defaultBranch` when it is set, then origin's own. *Verify:* `run_ship_evals.py`, for `start`, the doc gate and the pull request.
+- [ ] The behavior check uses the short spike version only when the record says `Mode: spike`. A record with no mode, or two, gets the full one. *Verify:* `run_record_evals.py`, with verify-build's own block.
+- [ ] On a spike the person can go on without a check, and it is listed as their answer: a human's words, quoted, never the agent's own. A leaked key still stops it. *Verify:* `run_ship_evals.py`, and the skill's text.
+- [ ] Doctor's check of the open pull request fails only on a contradiction, and warns when there is no branch or GitHub can't be read. *Verify:* `run_ship_evals.py` runs doctor's block.
+- [ ] Ship reads and writes only the pull request from the repo this branch is pushed to, and says it can't tell when that isn't known. *Verify:* same file: a fork at our own commit, and a remote that names no repo.
+- [ ] A profile's own text is sent as written. It stays a draft while anything is open, and the hand-off names what is open. *Verify:* same file.
+- [ ] `--base` sets the branch a pull request goes onto, on an open one too. That and the spike label are read back. *Verify:* same file.
+- [ ] A draft becomes ready only after the checks on this commit are read, and a title or text that is refused makes a ready pull request a draft. *Verify:* same file.
 
 ### Assumptions
 
@@ -87,7 +99,12 @@ Goal. `/flow:ship` says what has to be true and one script does the shell, so an
 - 2026-12-26, the orchestrator: take `/flow:ship-spike` out of `.claude/rules/general.md` in this PR, that line only, so the words go in the same merge as the skill. If #210 merges first, rebase and make the edit then.
 
 - 2026-12-26, while building: a missing picture is an ordinary open item. The plan had `check` say "make it" the first time and ask the person the second. Only the wording changed between the two, and a listing counted as a try. The skill says to do what `check` names before asking, which is the rule that mattered. The box above was reworded for it.
+- 2026-12-26, while building: two files the plan left out were touched. `render-test-plan.py` lost its copy of the test plan's stamp and count, which `manifest_contract.py` now defines once for the writer and the checker. In `visual-significance.py` four comments named steps and a skill that are gone. Neither decides anything differently.
 - 2026-12-26, while building: open items are passed as data and not kept in a file. That removed the parser, its escaping rules and a second run of the review per command.
+
+- 2026-12-26, the orchestrator, on the eight lines: "the person's answer means a human's words, quoted. The agent never supplies it for itself." And the PR body says that ship now prefers `defaultBranch` over origin's HEAD, so Ben sees the change in order.
+
+- 2026-12-26, after the first review round: its two design questions were settled toward the stricter answer. An answer about something nobody checked covers only the code it was given for. A draft's checks are read again once it is ready, before anything says "safe to merge". Both keep what the old ship did or tighten it, so neither needed a person.
 
 ## Open questions
 
