@@ -102,7 +102,7 @@ class Run:
         self.branch, self.head = RECORD.current_branch(), git("rev-parse", "HEAD")
         if not self.branch:
             raise CantTell("no branch is checked out here, so there is no telling what to ship. Check out the feature's branch")
-        self._live = self._change = None
+        self._live = self._change = self.opened = None
 
     def __getattr__(self, name):
         """The record's text and whether it is a spike's, read when first asked for, so that one nobody can read doesn't stop ship before an old
@@ -136,28 +136,37 @@ class Run:
     def live(self, again=False):
         """The open pull request as GitHub has it now, or None."""
         if self._live is None or again:
-            at = self.home()[2]
-            said = sh("gh", "pr", "list", "--head", self.branch, "--state", "open", "--limit", "20",
-                      "--json", "id,number,url,title,body,isDraft,headRefOid,baseRefName,labels,headRepository,headRepositoryOwner")
-            if said.returncode:
-                raise CantTell(f"GitHub couldn't say whether a pull request is open: {said.stderr.strip()[:300]}")
             try:
-                found = json.loads(said.stdout or "[]")
-            except ValueError:
-                raise CantTell(f"GitHub's list of pull requests can't be read: {said.stdout.strip()[:100]!r}")
-            ours = [p for p in found if source(p) == at]
-            if found and not ours:      # a repo that was renamed or moved still answers to the address this clone has
-                host = found[0]["url"].split("/")[2]
-                now = name_now(host, at)
-                ours = [p for p in found if source(p) == now.lower()]
-            self._live = ours[0] if ours else {}
+                self._live = self.ours()
+            except CantTell as exc:
+                raise CantTell(f"{exc}. If this branch has a pull request open, it may still say \"safe to merge\" about older code, so look at it "
+                               "before anybody merges it")
         return self._live or None
+
+    def ours(self):
+        """Of the pull requests open for a branch of this name, the one from the repo this branch is pushed to, or {}."""
+        at = self.home()[2]
+        said = sh("gh", "pr", "list", "--head", self.branch, "--state", "open", "--limit", "20",
+                  "--json", "id,number,url,title,body,isDraft,headRefOid,baseRefName,labels,headRepository,headRepositoryOwner")
+        if said.returncode:
+            raise CantTell(f"GitHub couldn't say whether a pull request is open: {said.stderr.strip()[:300]}")
+        try:
+            found = json.loads(said.stdout or "[]")
+        except ValueError:
+            raise CantTell(f"GitHub's list of pull requests can't be read: {said.stdout.strip()[:100]!r}")
+        ours = [p for p in found if source(p) == at]
+        if found and not ours:      # a repo that was renamed or moved still answers to the address this clone has
+            host = found[0]["url"].split("/")[2]
+            now = name_now(host, at)
+            ours = [p for p in found if source(p) == now.lower()]
+        return ours[0] if ours else {}
 
     def home(self):
         """(the remote this branch is pushed to, its address, `owner/repo`). Anybody can open a pull request from a fork with this branch's
         name and this very commit, and push other code to it later, so only the repo tells ours from theirs. It is `origin`, or what git's
         push settings name. Nothing else here says it: a stranger's fork can be a remote, hold this branch, and be what the branch follows."""
-        names, key = git("remote").split(), f"branch.{self.branch}"
+        # `git remote` lists a bare address too, once git keeps any setting for it.
+        names, key = [n for n in git("remote").split() if git("config", f"remote.{n}.url")], f"branch.{self.branch}"
         said = git("config", f"{key}.pushRemote")
         if said and said not in names:          # `gh pr checkout` writes the contributor's address here, and `git push -u` leaves it
             raise CantTell(f"{key}.pushRemote is an address and not one of this clone's remotes, so it doesn't say whose pull request is ours. Say where "
@@ -321,7 +330,8 @@ def create(run, title, out, base, draft):
              "-f", f"head={owner}:{run.branch}", *(["-f", f"head_repo={name}"] if sibling else []), "-F", f"draft={'true' if draft else 'false'}")
     try:
         made = json.loads(did.stdout) if did.returncode == 0 else {}
-        return {"number": made["number"], "url": made["html_url"]}
+        run.opened = {"number": made["number"], "url": made["html_url"], "id": made.get("node_id", "")}
+        return run.opened
     except (ValueError, KeyError, TypeError):
         raise No(f"GitHub didn't open the pull request: {did.stderr.strip()[:200]} {did.stdout.strip()[:300]}")
 
@@ -383,11 +393,16 @@ def pr_input(must=True):
 
 @contextlib.contextmanager
 def no_old_yes(run):
-    """Whatever goes wrong in here makes the open pull request a draft: what it says now may be "safe to merge", about other code."""
+    """Whatever goes wrong in here makes the open pull request a draft: what it says now may be "safe to merge", about other code. One opened
+    in here counts too, also when GitHub doesn't list it yet, or opened it and answered with an error."""
     pr = run.live()
     try:
         yield pr
     except Exception:
+        pr = pr or run.opened
+        if not pr:
+            with contextlib.suppress(No, CantTell):
+                pr = run.live(again=True)
         if pr:
             try:
                 set_draft(pr, True)
@@ -597,8 +612,8 @@ def cmd_coherent(args):
 
 def cmd_handoff(args):
     run = Run(args)
-    run.pushed()
     pr = run.live()
+    run.pushed()
     if not pr:
         raise No("there is no pull request to hand over. Run `ship.py pr`")
     wrong = coherent(pr)

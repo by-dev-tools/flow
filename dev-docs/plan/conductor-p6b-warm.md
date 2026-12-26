@@ -2,7 +2,7 @@
 
 Branch: conductor/p6b-warm
 Deliverable: a PR
-Next: waiting for Ben: one last small change to ship, so an address git lists as a remote doesn't count either, and one more read of it?
+Next: have the four changes read by security and correctness, then try the new ship once on GitHub
 
 ## Approvals
 
@@ -23,10 +23,13 @@ Revision 5 adds the last "Done means" line, about text another tool adds.
 - plan revision 6: "Yes to both exceptions, as plan revision 6, approved by the orchestrator, not Ben.", the orchestrator, 2026-12-26. The orchestrator's approval, not Ben's.
 
 Revision 6 names one known exception in each of two "Done means" lines: doctor's check, and what makes a ready pull request a draft. Both are follow-ups in the history entry.
+- plan revision 7: "1. Yes", Ben, 2026-12-26, passed on by the orchestrator. Item 1 was the four last changes to ship, listed under Decisions, and the orchestrator says his answer covers a real run of the new ship too.
+
+Revision 7 makes "Whatever stops ship" true without the exception revision 6 gave it, and adds the line about the real run.
 
 Ben handed plan approval to a machine check on 2026-12-22 ("Yes on all", decision 2: each phase's plan is approved by `/flow:critique-plan` and `/flow:audit-plan`; it returns to him only on a LOW call). Those checks have rows below. The decision also names `/flow:gate`. It sends anything under `sensitivePaths` to a person, as it should, and `ship/**` is one of them. Ben's yes above is that person's answer, as it was for 6a. The spec is `dev-docs/handoffs/2026-12-22-model-era-workflow-refresh.md`, Phase 6, narrowed by the orchestrator's brief of 2026-12-26. The sizes come from `dev-docs/research/2026-12-flow-inventory.md`.
 
-## Plan (revision 6)
+## Plan (revision 7)
 
 **Mode:** feature · **Surface:** non-visual
 
@@ -89,12 +92,13 @@ Goal. `/flow:ship` says what has to be true and one script does the shell, so an
 - [x] An answer counts only when it was given here, or is in the text of a pull request the signed-in person opened. One the branch brought in a file doesn't count, and ship says so. *Verify:* same file, both sides: the brought answer refused, the real one accepted.
 - [x] The test plan shows what the behavior check found, also after a commit that only adds docs. After a code change it says no check ran. *Verify:* same file.
 - [x] `pr`, `ci` and `handoff` refuse a commit that isn't pushed, and `handoff` refuses while GitHub shows another commit or another draft state. *Verify:* same file.
-- [ ] Whatever stops ship from writing the pull request makes a ready one a draft, a spike's too. One exception: when something fails right after a new spike's pull request is opened, such as GitHub refusing the label, it isn't made a draft until ship runs again. *Verify:* same file.
+- [ ] Whatever stops ship from writing the pull request makes a ready one a draft, a spike's too, and one it has just opened. When ship can't tell whose pull request is ours it touches none, and says that an open one may be out of date. *Verify:* same file, `just_opened`, `spike` and `whose_it_is`.
 - [x] `ciWaitSeconds` limits the wait: 0 looks without waiting, and a value that isn't a whole number warns and waits up to 600. *Verify:* same file.
 - [x] Ship refuses a `pr.json` the branch brought, and says how to take it out. *Verify:* same file, `pr` with the file committed: exit 1, nothing sent.
 - [x] A spike passes the same doc gate as a feature: a history entry, and a release note or a reason for none. *Verify:* `run_two_pr_evals.py`, a spike with and without the reason.
 - [x] A spike isn't asked for the record's rows or a walkthrough, and the review's open items still stop it. One that changes a screen includes a picture. If none can be taken, the pull request says so in its opening lines, and that alone doesn't make it a draft. *Verify:* `run_ship_evals.py`, a visible spike.
 - [x] Text a tool adds below ours is accepted. A change inside ours, or an addition that says it is safe to merge or carries a not-ready list, a test plan, a decision or answers, is refused. *Verify:* `run_ship_evals.py`, `added_below`.
+- [ ] The new ship itself opens a draft on GitHub, and the title, the text, the draft state and the label read back as sent. *Verify:* one throwaway pull request from a scratch branch, closed afterwards. Its number and what was seen are in the history entry.
 
 ### Assumptions
 
@@ -151,10 +155,10 @@ Goal. `/flow:ship` says what has to be true and one script does the shell, so an
 - 2026-12-26, the orchestrator, reopening that ruling "for one narrow case": "Yes: accept pushRemote only when it names one of the clone's remotes, with paired evals. One read, security and correctness, on that change only. If it's clean, mark the PR ready. If it finds anything, the PR stays a draft and you stop. This time that really is final." The orchestrator's approval, not Ben's.
 - 2026-12-26, the orchestrator, on whether a pull request from a fork should let the project's maintainers push to it again: "Not now. It's a behavior choice, it's untested on org-owned forks, and it's Ben's call. Leave it as a question in the PR." So the loss is known, the release note says it, and the question goes to Ben without blocking this.
 - 2026-12-26, the read of 593be83: security is clean, and `gh pr checkout` no longer leads to a contributor's pull request. Correctness and coverage found only small things, but the first of correctness's is the same harm in a rare setup, and plan match asked about two more exceptions to "whatever stops ship". By the answer above, anything found means the pull request stays a draft and the code stays as it is. The second of those boxes is unticked again: its exception, as approved in revision 6, was too narrow.
+- 2026-12-26, Ben: "1. Yes", to the question in the orchestrator's hands: may one last small change go in, and be read once more? Its four parts: `pushRemote` counts only when it names a remote with an address of its own; a failure right after a new pull request opens makes it a draft; ship warns when it can't tell whose pull request is ours; the eval for an address in `remote.pushDefault` comes back.
+- 2026-12-26, the orchestrator, on how: "One read on that change, by security and correctness. Add coverage and plan match only if the change makes them stale. If any reader finds another fork or remote case, don't patch it. Switch to the simpler rule: when ship can't tell for certain that the PR is ours, it stops and says why. Then one more read of that." And a real run with the new ship: "open one throwaway draft PR in by-dev-tools/flow from a scratch branch", check it, close it and delete the branch. "Not in this PR: fork maintainer-edit and the spike dependency question. Those go in a follow-up."
 
 ## Open questions
-
-- For Ben, and what the pull request waits for: may one last change go in, and be read? (1) Take `pushRemote` only when that remote has an address of its own. After `git fetch --filter=... <address>` by hand, git lists the bare address as a remote, and ship accepts it. One line, tried by the reader on a copy. (2) When something fails right after a new pull request is opened, make it a draft, a feature's or a spike's. (3) When ship can't tell whose pull request is ours, say that an open one may still show an old "safe to merge". It can't make a draft of one it can't place. (4) Test an address in `remote.pushDefault` again. Recommended: yes. High confidence in 1, 3 and 4, medium in 2, which nobody has tried.
 
 - For Ben, and not for this pull request: one opened from a fork no longer lets the project's maintainers push to it, which `gh pr create` did. Should ship turn that on again? Recommended: yes. Medium confidence, because GitHub may refuse it for a fork an organization owns, and that isn't tested.
 

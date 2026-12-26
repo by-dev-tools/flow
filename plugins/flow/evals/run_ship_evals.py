@@ -49,7 +49,7 @@ if what == ["pr", "list"] and s.get("garbled"):
     print("<html>sign in</html>")
 elif what == ["pr", "list"]:
     ours = {"id": "NODE", "headRepositoryOwner": {"login": "Acme"}, "headRepository": {"name": "app"}}
-    print(json.dumps([{k: {**ours, **p}.get(k) for k in val("--json").split(",")} for p in s.get("others", []) + ([pr] if pr else [])]))
+    print(json.dumps([{k: {**ours, **p}.get(k) for k in val("--json").split(",")} for p in s.get("others", []) + ([pr] if pr and not s.get("unlisted") else [])]))
 elif a[0] == "api" and "repos/acme/app/pulls" in a:
     f = dict(x.split("=", 1) for i, x in enumerate(a) if a[i - 1] in ("-f", "-F"))
     if f["head"] not in s.get("heads", ["acme:feat/a"]):
@@ -57,7 +57,10 @@ elif a[0] == "api" and "repos/acme/app/pulls" in a:
     s["pr"] = {"number": 7, "url": "https://github.com/acme/app/pull/7", "title": f["title"], "body": text(f["body"][1:]),
                "isDraft": f["draft"] == "true", "headRefOid": s["head"], "baseRefName": f["base"], "labels": [],
                "headRepositoryOwner": {"login": f["head"].split(":")[0]}, "headRepository": {"name": f.get("head_repo", "app")}}
-    save(); print(json.dumps({"number": 7, "html_url": s["pr"]["url"]}))
+    save()
+    if s.get("hiccup"):
+        sys.exit("gh: HTTP 502")
+    print(json.dumps({"number": 7, "html_url": s["pr"]["url"], "node_id": "NODE"}))
 elif what == ["pr", "view"] and "statusCheckRollup" in val("--json"):
     next_ = lambda k, d: s[k].pop(0) if len(s.get(k) or []) > 1 else (s.get(k) or [d])[0]
     old = pr["isDraft"] or time.time() - s.get("made_ready", 0) < s.get("lag", 0)       # GitHub takes a moment to start what skipped the draft
@@ -69,6 +72,8 @@ elif what == ["pr", "view"] and "statusCheckRollup" in val("--json"):
 elif what == ["label", "create"]:
     s["label"] = val("--description"); save()
 elif a[0] == "api" and "/labels" in " ".join(a):
+    if s.get("no_labels"):
+        sys.exit("gh: Resource not accessible (HTTP 403)")
     if not s.get("unlabelled"):
         pr["labels"].append({"name": a[-1].split("=")[1]}); save()
 elif what == ["pr", "edit"]:
@@ -675,6 +680,21 @@ def before_there_is_a_pr(w):
     told("no-telling-whose-it-is-is-no-yes", w.ship("pr"), 2, "isn't known")
 
 
+def just_opened(w):
+    """What fails after a new pull request opened leaves a draft, and what works leaves it ready."""
+    for name, fault, off in (("its-text-was-changed", {"swaps": ["Exports", "Imports"]}, {"swaps": ["\0", ""]}), ("github-doesn't-list-it-yet", {"unlisted": True}, {"unlisted": False}),
+                             ("github-opened-it-and-said-no", {"hiccup": True}, {"hiccup": False})):
+        w.github(pr=None, **fault)
+        rc, out = w.ship("pr")
+        check(f"{name}-so-it-is-a-draft", rc == 1 and w.pr and w.pr["isDraft"], (out, w.pr))
+        w.github(pr=None, **off)
+        rc, out = w.ship("pr")
+        check(f"{name}-no-more-so-it-is-ready", rc == 0 and not w.pr["isDraft"], (out, w.pr))
+
+
+OLD_YES = 'it may still say "safe to merge" about older code'
+
+
 def whose_it_is(w):
     """Mallory's fork is a remote here, with a branch of our name, and her pull request #3 is open. Ship never touches it, or opens one from there."""
     config = lambda *a: git(w.at, "config", *a)  # noqa: E731
@@ -686,11 +706,12 @@ def whose_it_is(w):
     heads = ["acme:feat/a", "mallory:feat/a", "me:feat/a", "acme:feat/a"]
 
     def goes(name, cmds, code, words="", new=0, edits=0):
-        """Run them, with what they end with, what they open and what they edit. #3 is left alone every time."""
+        """Run them, with what they end with, what they open and what they edit. #3 is left alone every time. Whenever ship can't tell whose pull request
+        is ours, it says that an old one may still be up, and only then."""
         since = len(w.calls())
         done = [w.ship(cmd) for cmd in cmds]
         calls = w.calls()[since:]
-        check(name, [rc for rc, _ in done] == [code] * len(cmds) and all(words in out for _, out in done) and not any("3" in c for c in calls)
+        check(name, [rc for rc, _ in done] == [code] * len(cmds) and all(words in out and (OLD_YES in out) == (code == 2 and "couldn't be asked" not in out) for _, out in done) and not any("3" in c for c in calls)
               and (len(opened(w, since)), len([c for c in calls if c[:3] == ["pr", "edit", "7"]])) == (new, edits), (done, calls))
 
     def follows(remote, merge):
@@ -721,14 +742,17 @@ def whose_it_is(w):
     goes("pushed-with-u-it-just-works", ["pr", "ci"], 0, edits=2)
     # `gh pr checkout` of a pull request that maintainers may edit writes her address as pushRemote, and `git push -u origin HEAD` leaves it.
     hers = "https://github.com/mallory/app.git"
-    for name, remote in (("as-gh-leaves-it", hers), ("then-pushed-with-u", "origin")):
+    for name, remote in (("as-gh-leaves-it", hers), ("then-pushed-with-u", "origin"), ("then-fetched-in-part", "origin")):
+        if name == "then-fetched-in-part":      # `git fetch --filter=...` from an address keeps this, and then `git remote` lists the address
+            config(f"remote.{hers}.promisor", "true")
+            check("git-lists-her-address-as-a-remote", hers in git(w.at, "remote").split(), git(w.at, "remote"))
         follows(remote, "refs/heads/feat/a"), config("branch.feat/a.pushRemote", hers)
         for level, sha in (("behind", before), ("level", head)):
             w.github(hub={"acme/app": head, "mallory/app": sha})
             goes(f"gh-checkout-{name}-her-fork-{level}", ["start", "pr", "ci", "handoff", "coherent"], 2, "git config branch.feat/a.pushRemote <the remote>")
         config("branch.feat/a.pushRemote", "origin")
         goes(f"gh-checkout-{name}-and-origin-named", ["pr", "ci"], 0, edits=2)
-    config("--unset", "branch.feat/a.pushRemote")
+    config("--unset", "branch.feat/a.pushRemote"), config("--remove-section", f"remote.{hers}")
     # 3. No pull request of ours yet, ours open at an older commit, and nothing followed at all.
     config("--unset", "branch.feat/a.remote"), config("--unset", "branch.feat/a.merge")
     w.github(pr=None, hub={"mallory/app": head, "acme/app": ""})
@@ -749,7 +773,7 @@ def whose_it_is(w):
         goes(f"started-from-{remote}", ["pr"], 0, edits=1)
     # A fork of our own, by its remote's name, and one its owner keeps under another name.
     git(w.at, "remote", "add", "mine", "https://github.com/me/app.git")
-    for key, value in (("branch.feat/a.pushRemote", "mine"), ("remote.pushDefault", "mine")):
+    for key, value in (("branch.feat/a.pushRemote", "mine"), ("remote.pushDefault", "mine"), ("remote.pushDefault", "https://github.com/me/app.git")):
         config(key, value)
         w.github(pr=None, hub={"mallory/app": head, "acme/app": head, "me/app": before})
         goes(f"our-fork-without-the-commit-{key}-{value[:5]}", ["pr"], 1, "isn't pushed to me/app")
@@ -852,6 +876,10 @@ def visible(w):
 def spike(w):
     rc, out = w.ship("start")
     check("start-says-it-is-a-spike", "mode spike" in out, out)
+    w.github(no_labels=True)
+    rc, out = w.ship("pr")
+    check("a-new-one-that-can't-be-labelled-is-a-draft", rc == 1 and w.pr["isDraft"] and not w.pr["labels"], (out, w.pr))
+    w.github(no_labels=False, pr=None)
     rc, out = w.ship("pr")
     check("a-spike-is-ready-titled-and-labelled", rc == 0 and w.pr["title"].startswith("spike:") and w.pr["labels"] == [{"name": "spike"}]
           and not w.pr["isDraft"], (out, w.pr))
@@ -999,7 +1027,7 @@ def skill():
 
 def main():
     works = [nothing_open, default_first, something_open, cannot_be_waived, record_not_ready, skipping_check, writes, doctor, refused_text, added_below, titles, red, not_green, drafts, stale, waiting,
-             before_there_is_a_pr, whose_it_is, stacked_and_plain, feature_dressed_as_spike]
+             before_there_is_a_pr, just_opened, whose_it_is, stacked_and_plain, feature_dressed_as_spike]
 
     def one(test):
         try:
