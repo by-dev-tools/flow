@@ -2,7 +2,7 @@
 
 Branch: conductor/p6b-warm
 Deliverable: a PR
-Next: waiting for the orchestrator: whether to fix how ship picks the repo a branch is pushed to, and have that fix read
+Next: have the fix read by security and correctness
 
 ## Approvals
 
@@ -133,7 +133,11 @@ Goal. `/flow:ship` says what has to be true and one script does the shell, so an
 - 2026-12-26, the orchestrator, after the third review round: "Yes to a fourth round, read only on what the fixes changed." All four readers run in it: correctness, security, coverage and plan match. "If any reader finds a blocker, open the PR as a draft that names it. No fifth round."
 - 2026-12-26, after the third review round: `ciWaitSeconds: 0` doesn't wait for checks to finish, but ship still pauses a few times for GitHub to show a new commit's checks at all. Without that pause a project with no CI would never be ready. The "Done means" line above says it shorter; the schema and `docs/workflow.md` say it in full.
 
+- 2026-12-26, the orchestrator, on the blocker the fourth round found (ship could take a stranger's pull request for ours): "Yes. Make the fix and the two smaller fixes in the same function, each with an eval. Have only that change read, by security and correctness. If both pass, mark the PR ready. If either finds a blocker, it stays a draft that names it."
+- 2026-12-26, the orchestrator, on whether the person can take an unvetted dependency as it is on a spike: "Not now. Loosening a security refusal is Ben's call, not mine. Keep today's behavior: an unvetted dependency is refused on a spike as well. Don't add the line." So the stop is meant, and the question goes to Ben in the pull request without blocking it.
+- 2026-12-26, while building that fix: when git doesn't say where the branch is pushed and another remote has a branch of this name, ship stops and names the setting, instead of comparing remotes as the reader proposed. Any comparison can be won by a stranger's fork.
+- 2026-12-26, measured on #211: GitHub gives the text back as sent, but Conductor adds a link below it right after it opens. The medium-confidence assumption above was wrong about that. The orchestrator: "Yes, include it in the change the two readers read. Make the eval pin both sides: text appended after ours is accepted, and a change inside our text, or an appended line that contradicts the verdict (for example 'safe to merge' on a draft), is refused."
+
 ## Open questions
 
-- Ship can take a stranger's pull request for ours when their fork is a remote in this clone and `origin`'s copy of the branch is behind or missing. The last review round found it, in that round's own fix. The proposed fix was tried on a copy and is not in this branch, because nobody would have read it.
-- Can the person take an unvetted new dependency as it is on a spike? Today they can't, and no pull request opens. The coverage reader suggests they can, in their own words.
+- For Ben, and not for this pull request: on a spike, may the person take a dependency nobody vetted as it is? Today it is refused like a leaked key. Recommended: yes, in their own words, and listed in the pull request. Medium confidence.

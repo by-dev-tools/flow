@@ -158,23 +158,28 @@ class Run:
 
     def pushed_to(self):
         """`owner/repo` this branch is pushed to. Anybody can open a pull request from a fork with this branch's name and this very
-        commit, and push other code to it later, so only the repo tells ours from theirs."""
+        commit, and push other code to it later, so only the repo tells ours from theirs. Git's own settings say which it is. Without them
+        this never guesses between two remotes: the one that has the branch can be a stranger's."""
         remote, names = git("for-each-ref", "--format=%(push:remotename)", f"refs/heads/{self.branch}"), git("remote").split()
-        url = remote        # `gh pr checkout` writes a fork's address where a remote's name goes
-        if remote in ("", ".", *names):     # what it tracks can be where it started, so the remote that has the most of it comes first
-            lacks = {r: int(git("rev-list", "--count", "HEAD", "--not", f"refs/remotes/{r}/{self.branch}")) for r in names
-                     if git("rev-parse", "-q", "--verify", f"refs/remotes/{r}/{self.branch}")}
-            most = [r for r in lacks if lacks[r] == min(lacks.values())]
-            remote = most[0] if len(most) == 1 else remote if remote in names else "origin"
-            url = git("remote", "get-url", "--push", remote)
+        said = git("config", f"branch.{self.branch}.pushRemote") or git("config", "remote.pushDefault") or git(
+            "config", f"branch.{self.branch}.merge") == f"refs/heads/{self.branch}"      # what it tracks can also be where it started
+        if not said or remote in ("", "."):
+            has = [r for r in names if git("rev-parse", "-q", "--verify", f"refs/remotes/{r}/{self.branch}")]
+            if len(names) > 1 and has not in ([], ["origin"]):
+                raise CantTell(f"{' and '.join(has)} can have this branch, and git doesn't say where you push it, so which pull request is ours isn't "
+                               f"known. Run: git config branch.{self.branch}.pushRemote <the remote>")
+            remote = names[0] if len(names) == 1 else "origin"
+        # `gh pr checkout` writes a fork's address where a remote's name goes.
+        url = git("remote", "get-url", "--push", remote) if remote in names else remote
         at = "/".join(REVIEW.flow_profile.normalize_remote(url).split("/")[-2:])
         if not at:
             raise CantTell(f"the address of the remote {remote!r} doesn't name a repository, so which pull request is ours isn't known")
         return at
 
     def pushed(self):
-        if git("rev-list", "--count", "HEAD", "--not", "--remotes") != "0":
-            raise No("this commit isn't pushed, and a pull request shows what is. Run: git push -u origin HEAD")
+        """Git keeps no copy of a branch it pushed to an address, so there the pull request says it."""
+        if git("rev-list", "--count", "HEAD", "--not", "--remotes") != "0" and (self.live() or {}).get("headRefOid") != self.head:
+            raise No("this commit isn't pushed, and a pull request shows what is. Run: git push, with -u origin HEAD the first time")
 
     # ------------------------------------------------------------------------------------------------ what is open
 
@@ -321,6 +326,14 @@ def same(text):
     return text.replace("\r\n", "\n").strip()
 
 
+def as_sent(live, text):
+    """Our text first and unchanged. A tool can add a link of its own below it, but nothing that speaks for ship."""
+    live, text = same(live), same(text)
+    more = live[len(text):]
+    return live.startswith(text) and (not more or more[0] == "\n") and not (
+        BODY.SAFE.search(ASK.one_line(more.replace("*", ""))) or BODY.OWNED.search(more))
+
+
 def pr_input(must=True):
     path = ASK.scratch(BODY.INPUT)
     if REVIEW.brought(path):
@@ -394,7 +407,7 @@ def send(run, pr, base):
             pause(wait)
         now = run.live(again=True)
         wrong = ["there is no open pull request"] if not now else [what for what, ok in (
-            ("the title", now["title"] == title), ("the text", same(now["body"]) == same(text)), ("draft or ready", now["isDraft"] == draft),
+            ("the title", now["title"] == title), ("the text", as_sent(now["body"], text)), ("draft or ready", now["isDraft"] == draft),
             ("the branch it goes onto", now["baseRefName"] == (base or now["baseRefName"])),
             ("the spike label", not run.spike or has_label(now))) if not ok]
         if not wrong:

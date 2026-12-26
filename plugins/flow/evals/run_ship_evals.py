@@ -39,6 +39,8 @@ def save():
 def cards():
     if s.get("cards"):
         sys.exit("GraphQL: Projects (classic) is being deprecated (repository.pullRequest.projectCards)")
+def text(path):
+    return Path(path).read_text().replace(*s.get("swaps", ["\0", ""])) + s.get("adds", "")
 what = a[:2]
 if s.get("down"):
     sys.exit("error connecting to api.github.com")
@@ -48,7 +50,7 @@ elif what == ["pr", "list"]:
     ours = {"id": "NODE", "headRepositoryOwner": {"login": "Acme"}, "headRepository": {"name": "app"}}
     print(json.dumps([{k: {**ours, **p}.get(k) for k in val("--json").split(",")} for p in s.get("others", []) + ([pr] if pr else [])]))
 elif what == ["pr", "create"]:
-    s["pr"] = {"number": 7, "url": "https://github.com/acme/app/pull/7", "title": val("--title"), "body": Path(val("--body-file")).read_text(),
+    s["pr"] = {"number": 7, "url": "https://github.com/acme/app/pull/7", "title": val("--title"), "body": text(val("--body-file")),
                "isDraft": "--draft" in a, "headRefOid": s["head"], "baseRefName": val("--base"),
                "labels": [{"name": n} for n in [val("--label")] if n]}
     save(); print(s["pr"]["url"])
@@ -71,7 +73,7 @@ elif what == ["pr", "edit"]:
     cards()
     if s.get("refuses"):
         sys.exit("HTTP 502: Bad Gateway")
-    pr.update(title=val("--title"), body=Path(val("--body-file")).read_text(), baseRefName=val("--base") or pr["baseRefName"]); save()
+    pr.update(title=val("--title"), body=text(val("--body-file")), baseRefName=val("--base") or pr["baseRefName"]); save()
 elif what == ["pr", "ready"]:
     cards()
     if pr["isDraft"] and "--undo" not in a:
@@ -87,7 +89,7 @@ elif a[0] == "api" and "graphql" in a:
     pr["isDraft"] = "convertPullRequestToDraft" in " ".join(a) and "id=NODE" in a; save()
 elif a[0] == "api" and "PATCH" in a:
     f = dict(x.split("=", 1) for i, x in enumerate(a) if a[i - 1] in ("-f", "-F"))
-    pr.update(title=f["title"], body=Path(f["body"][1:]).read_text(), baseRefName=f.get("base", pr["baseRefName"])); save()
+    pr.update(title=f["title"], body=text(f["body"][1:]), baseRefName=f.get("base", pr["baseRefName"])); save()
 elif what == ["repo", "view"] and len(a) > 2 and not a[2].startswith("-"):
     host, _, name = a[2].partition("/")
     if host != "github.com" or not s.get("now", name):
@@ -411,6 +413,31 @@ def refused_text(w):
     check("and-nothing-is-sent", not w.pr and not sent, sent)
 
 
+def added_below(w):
+    """Some tools add a link of their own to a pull request's text the moment it opens."""
+    link = "\n\n<!-- a-tool-link -->\n\n---\n\n[Open in A Tool](https://example.com/w/1)\n"
+    w.github(adds=link)
+    told("a-link-added-below-is-fine-when-it-opens", w.ship("pr"), 0)
+    told("and-when-it-is-written-again", w.ship("ci"), 0)
+    check("it-was-there", w.pr["body"].endswith(link) and "safe to merge" in w.pr["body"], w.pr["body"][-300:])
+    told("and-it-can-be-handed-over", w.ship("handoff"), 0, "Ready to merge")
+    unread = "doesn't show what was sent: the text"
+    for name, change in (("a-word-of-ours-changed", {"swaps": ["Exports open offline.", "Exports open online."]}),
+                         ("a-line-of-ours-gone", {"swaps": ["## Flow run\n", ""]}),
+                         ("words-on-our-last-line", {"swaps": ["claude.com/claude-code)", "claude.com/claude-code) and more"]})):
+        w.github(**{"adds": link, "swaps": ["\0", ""], **change})
+        told(f"not-with-{name}", w.ship("pr"), 1, unread)
+    w.github(swaps=["\0", ""])
+    w.ask("coverage", "declare + fence", "Nothing says why")
+    for name, line in (("safe-to-merge", "This is **safe to** merge."), ("a-test-plan", "## Test plan\n\n- [x] all of it"),
+                       ("a-decision", "## What you need to decide\n\nNothing."), ("an-answer", "## Waived at ship\n- [coverage] Nothing says why — waived by you"),
+                       ("a-second-list", "## 🚫 NOT READY TO MERGE")):
+        w.github(adds=f"{link}\n{line}\n")
+        told(f"nor-{name}-below-a-draft", w.ship("pr"), 1, unread)
+    w.github(adds=link)
+    told("a-draft-with-only-the-link-is-fine", w.ship("pr"), 0, "draft: ")
+
+
 def titles(w):
     odd = '--draft $(touch pwned) `id` "quoted" <b>'
     w.input(title=odd)
@@ -619,30 +646,70 @@ def before_there_is_a_pr(w):
     for cmd in ("coherent", "pr"):
         told(f"{cmd}-a-name-github-can't-look-up-is-can't-tell", w.ship(cmd), 2, "couldn't say whether old/name")
     check("so-no-second-pull-request-is-tried", made == len([c for c in w.calls() if c[:2] == ["pr", "create"]]) == 1, w.calls())
-    # `gh pr checkout` writes the fork's address where a remote's name goes.
-    git(w.at, "config", "branch.feat/a.remote", "https://github.com/acme/app.git")
-    git(w.at, "config", "branch.feat/a.merge", "refs/heads/feat/a")
-    told("a-remote-that-is-an-address", w.ship("coherent"), 0, "#7 says what flow wrote")
-    git(w.at, "remote", "add", "mine", "https://github.com/acme/app.git")
-    git(w.at, "update-ref", "-d", "refs/remotes/origin/feat/a")
-    git(w.at, "update-ref", "refs/remotes/mine/feat/a", "HEAD")
-    git(w.at, "config", "branch.feat/a.remote", ".")
-    git(w.at, "config", "branch.feat/a.merge", "refs/heads/main")
-    told("a-branch-that-tracks-a-local-one", w.ship("coherent"), 0, "#7 says what flow wrote")
-    # Started from another repo's branch, pushed to our fork without `-u`. That repo can have a branch of this name too.
-    git(w.at, "remote", "add", "upstream", "https://github.com/up/stream.git")
-    git(w.at, "config", "branch.feat/a.remote", "upstream")
-    told("a-branch-that-tracks-where-it-started", w.ship("coherent"), 0, "#7 says what flow wrote")
-    git(w.at, "update-ref", "refs/remotes/upstream/feat/a", "HEAD~1")
-    told("an-older-one-there-doesn't-count", w.ship("coherent"), 0, "#7 says what flow wrote")
-    git(w.at, "update-ref", "refs/remotes/upstream/feat/a", "HEAD")
-    git(w.at, "config", "branch.feat/a.remote", "mine")
-    told("the-one-it-tracks-settles-a-tie", w.ship("coherent"), 0, "#7 says what flow wrote")
-    git(w.at, "remote", "remove", "upstream")
-    git(w.at, "remote", "remove", "mine")
-    git(w.at, "update-ref", "refs/remotes/origin/feat/a", "HEAD")
     git(w.at, "remote", "set-url", "origin", str(w.base))
     told("no-telling-whose-it-is-is-no-yes", w.ship("pr"), 2, "isn't known")
+
+
+def whose_it_is(w):
+    """Which repo this branch is pushed to, as git says it. A remote that only has the branch can be a stranger's."""
+    config = lambda *a: git(w.at, "config", *a)  # noqa: E731
+    seen = lambda remote, at="HEAD": git(w.at, "update-ref", f"refs/remotes/{remote}/feat/a", at)  # noqa: E731
+    lost = lambda remote: git(w.at, "update-ref", "-d", f"refs/remotes/{remote}/feat/a")  # noqa: E731
+    ours, unsaid = "#7 says what flow wrote", "git doesn't say where you push it"
+    w.ship("pr"), w.ship("ci")
+    # Mallory's fork is a remote here, with a branch of our name that holds our commit, and her pull request is open.
+    git(w.at, "remote", "add", "mallory", "https://github.com/mallory/app.git")
+    theirs = {**w.pr, "number": 3, "url": "https://github.com/acme/app/pull/3", "title": "hers", "headRepositoryOwner": {"login": "mallory"}}
+    w.github(others=[theirs])
+    config("branch.feat/a.remote", "origin")
+    config("branch.feat/a.merge", "refs/heads/feat/a")
+    seen("mallory")
+    for name, origin_is in (("behind", lambda: seen("origin", "HEAD~1")), ("missing", lambda: lost("origin"))):
+        origin_is()
+        Path(str(w.file) + ".log").unlink()
+        done = [w.ship(cmd) for cmd in ("pr", "ci", "handoff")]
+        touched = [c for c in w.calls() if "3" in c]
+        check(f"a-stranger's-remote-doesn't-win-when-ours-is-{name}", [rc for rc, _ in done] == [0, 0, 0] and "/pull/7" in done[2][1] and not touched
+              and ["pr", "edit", "7"] in [c[:3] for c in w.calls()], (done, touched))
+    # Nothing tracked, or only what it started from: then nobody guesses.
+    config("--unset", "branch.feat/a.merge")
+    for cmd in ("coherent", "pr"):
+        told(f"{cmd}-doesn't-guess-between-remotes", w.ship(cmd), 2, unsaid)
+    config("branch.feat/a.merge", "refs/heads/main")
+    told("nor-from-where-it-started", w.ship("coherent"), 2, unsaid)
+    config("branch.feat/a.remote", ".")
+    told("nor-from-a-branch-of-this-clone", w.ship("coherent"), 2, unsaid)
+    for key in ("branch.feat/a.pushRemote", "remote.pushDefault"):
+        config(key, "origin")
+        told(f"{key}-says-it", w.ship("coherent"), 0, ours)
+        config("--unset", key)
+    lost("mallory")
+    told("with-nobody-else-in-sight-it-is-origin", w.ship("coherent"), 0, ours)
+    # A push remote the person set wins over what the branch tracks, whoever has more of it.
+    seen("mallory"), seen("origin", "HEAD~1")
+    config("branch.feat/a.remote", "mallory")
+    config("branch.feat/a.merge", "refs/heads/feat/a")
+    for key in ("branch.feat/a.pushRemote", "remote.pushDefault"):
+        config(key, "origin")
+        told(f"{key}-wins", w.ship("coherent"), 0, ours)
+        config("--unset", key)
+    # `gh pr checkout` writes a fork's address where a remote's name goes, and git keeps no copy of what is pushed there.
+    config("branch.feat/a.remote", "https://github.com/acme/app.git")
+    lost("mallory"), lost("origin")
+    w.ship("pr")
+    told("a-fork's-branch-that-is-pushed-is-pushed", w.ship("ci"), 0)
+    check("so-it-stays-ready", w.pr["isDraft"] is False and "safe to merge" in w.pr["body"], w.pr)
+    commit(w.at, {"docs/more.md": "x\n"}, "unpushed")
+    w.github(pr={**w.pr}, moved=True)
+    told("and-one-that-isn't-isn't", w.ship("ci"), 1, "isn't pushed")
+    git(w.at, "reset", "-q", "--hard", "HEAD~1")
+    # One remote, whatever it is called.
+    git(w.at, "remote", "remove", "mallory")
+    git(w.at, "remote", "rename", "origin", "home")
+    config("--unset-all", "branch.feat/a.remote")
+    config("--unset-all", "branch.feat/a.merge")
+    seen("home")
+    told("the-only-remote-is-ours", w.ship("coherent"), 0, ours)
 
 
 def stacked_and_plain(w):
@@ -867,8 +934,8 @@ def skill():
 
 
 def main():
-    works = [nothing_open, default_first, something_open, cannot_be_waived, record_not_ready, skipping_check, writes, doctor, refused_text, titles, red, not_green, drafts, stale, waiting,
-             before_there_is_a_pr, stacked_and_plain, feature_dressed_as_spike]
+    works = [nothing_open, default_first, something_open, cannot_be_waived, record_not_ready, skipping_check, writes, doctor, refused_text, added_below, titles, red, not_green, drafts, stale, waiting,
+             before_there_is_a_pr, whose_it_is, stacked_and_plain, feature_dressed_as_spike]
 
     def one(test):
         try:

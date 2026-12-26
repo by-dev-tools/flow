@@ -16,10 +16,10 @@ Bash call to the next. Most of ship's text warned about getting that wrong. A sc
 
 | | before (`b4564ba`) | after | change |
 |---|---|---|---|
-| Shipped plugin, without evals | 28,757 | 25,681 | −3,076 |
-| Evals | 31,613 | 30,135 | −1,478 |
+| Shipped plugin, without evals | 28,757 | 25,694 | −3,063 |
+| Evals | 31,613 | 30,202 | −1,411 |
 
-The program's target is 24,000 for the plugin, so 1,681 lines are still to go. The five files furthest over their size in
+The program's target is 24,000 for the plugin, so 1,694 lines are still to go. The five files furthest over their size in
 `dev-docs/research/2026-12-flow-inventory.md`:
 
 | File | Lines | Its size there |
@@ -43,6 +43,7 @@ The program's target is 24,000 for the plugin, so 1,681 lines are still to go. T
   refused while GitHub shows something else. `--base` moves a pull request that is already open, and the read-back covers it and the spike label.
 - **Nothing unread counts as an answer about whose it is.** When GitHub can't say who opened a pull request, or whether a renamed repo is ours, ship stops with "can't tell".
   Taken as a no, the first would have erased the person's answers and the second would have opened a second pull request.
+- **Text a tool adds below ours is fine.** Ours has to come first and unchanged, and nothing below it may say it is safe to merge, or carry a list, a test plan or answers of its own.
 - **A spike** passes the same doc gate as a feature. It isn't asked for the record's step rows or a walkthrough, as before. One that changes a screen and brings no picture says so in its opening
   lines; the old skill only asked for one "if there is something to look at", and nothing showed that it was missing.
 - **Changed:** ship compares with the same base branch as the review: `defaultBranch` when it is set, then `origin`'s own. It used to ask `origin` first, against
@@ -123,8 +124,9 @@ The program's target is 24,000 for the plugin, so 1,681 lines are still to go. T
 - **Breaking ship on purpose found two missing cases** in 73: a link planted where `.gitignore` goes, and a leaked key that a pull request's own text says was accepted.
 - **A stand-in that is kinder than the real thing hides bugs.** Ours called drafts clean, took any label and any `--head`, and every test passed. The review found many ways ship
   could stick or say the wrong thing, most of them at that seam. The stand-in now refuses what GitHub refuses.
-- **Each fix for "whose pull request is this?" opened another hole.** The last one lets the remote with the most of the branch win, and a stranger's fork can be that remote. Asking git first where the branch
-  goes, and guessing only when it doesn't say, is the simpler rule.
+- **Each fix for "whose pull request is this?" opened another hole, until ship stopped guessing.** One let the remote with the most of the branch win, and a stranger's fork can be that remote.
+  Now git's own settings say where the branch goes. Without them, and with another remote that has the branch, ship stops and names the setting.
+- **Measure an assumption on the real thing.** Conductor adds a link below a pull request's text the moment it opens. No stand-in did, so the comparison with what was sent would have failed on a good write.
 - **Checking a rule in the text says nothing about what runs.** Several evals looked for a sentence in the old skill, and stayed green for shell that had moved elsewhere.
 
 **Every group of eval checks that went, and what holds it now**
@@ -156,7 +158,7 @@ The new files are `run_ship_evals.py` (whole runs of `ship.py`) and `ship_with.p
 
 ### Follow-ups
 
-- **`gh pr checkout` of somebody's fork:** `pr` and `ci` say the commit isn't pushed, though it is, and now also make that pull request a draft. Git keeps no copy of a branch pushed to an address. Surfaces when: plugins/flow/skills/ship/lib/ship.py
+- **On a spike, a dependency nobody vetted is refused like a leaked key,** and the refusal talks about a draft that isn't there. Whether the person may take it as it is, is Ben's to decide: it would loosen a security refusal. Recommended: yes, in their own words, and listed in the pull request. Surfaces when: plugins/flow/skills/ship/lib/manifest-triage.py
 - **A visible spike's reason for having no picture** isn't shown while GitHub's checks are running, and the hand-off drops the third of three notes. Surfaces when: plugins/flow/skills/ship/lib/pr-body.py
 - **Doctor says `[FAIL]` when `ship.py` crashes,** because Python exits 1 for that too. The old check warned. Surfaces when: plugins/flow/skills/doctor/**
 - **A review finding that quotes `needs: <verb>` is filed under the verb it quotes.** A question about spikes was filed as a security item. It errs on the strict side. Surfaces when: plugins/flow/skills/review/lib/review.py
