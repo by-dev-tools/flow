@@ -76,6 +76,17 @@ They close because what they describe is gone, not because it was fixed.
 
 ### Follow-ups
 
+- **The fourth review round found small gaps in the list of names, left as they are.** Fixing them would have needed a fifth round, and `--name` covers each of them.
+  Surfaces when: `plugins/flow/scripts/sanitize_tokens.py`.
+  - A company whose main domain is `bb`, `gl` or `ghe` is left off, against the plan's own decision on two-letter names. Leave those out only when they are the whole host
+    (`ghe` only in `ghe.com`).
+  - A colleague is left off when their `Co-authored-by` line isn't in the last paragraph, when only `Reviewed-by` or `Signed-off-by` names them, or when their full name
+    has no space, as in Chinese or Japanese.
+  - An ssh alias such as `gh-acmepay` or `acmepay-github` hides the company, unless the repo's owner or the work email names it.
+  - In the safe direction: `github-enterprise.acmepay.com` makes "enterprise" a name, and so does any two-letter shortcut other than `gh`, `gl` and `bb`.
+  - No test yet for the `org`, `gitlab` and `bitbucket` aliases, `[bot]` authors, a colleague who only committed, and a tool's address in capitals.
+- **`pr-body.py` removes the last `pr-body.md` before it renders, in every project.** Only a clone the retro made has a test for it. Surfaces when: `plugins/flow/evals/run_pr_body_evals.py`.
+- **The template says "the plugin's four rule-skills"; there are three.** Surfaces when: `template/base/CLAUDE.md.template`.
 - **The host rules guess in two places.** An unusual ending (`acmepay.design`) counts as a name, so a brief can't say "design" until the person allows it. And a two-letter
   company deep inside a host (`hp.eng.corp.net`) is taken for a region and left out; `--name` covers it. Surfaces when: `plugins/flow/scripts/sanitize_tokens.py`.
 - **The PR's title is checked from `pr-body.py`'s input, and ship types it again for `gh`.** The retro passes the checked one

@@ -2,7 +2,7 @@
 
 Branch: conductor/phase-6a-harvest-retro
 Deliverable: a PR
-Next: review, then ship
+Next: waiting for Ben: whether to merge
 Waiting: Ben, on the ten saved lessons (under Open questions). It doesn't hold up the PR.
 
 ## Approvals
@@ -81,14 +81,14 @@ Goal. Flow still learns from the projects that use it, with one question at `/fl
 | plan | fresh read | pass | bbeacdf | two readers who didn't write it, in the rows below |
 | plan | plan critic | pass | bbeacdf | `/flow:critique-plan`: 2 blockers, 2 follow-ups; all folded in |
 | plan | auditor | pass | bbeacdf | `/flow:audit-plan`: 4 unverified assumptions; all folded in |
-| build | tests | not needed | 7b8774a | flow.config.json has no preflightCmd |
-| review | correctness | fail | 7b8774a | a fresh reader, 4 of 4 files: 1 open (third round) |
-| review | security | pass | 7b8774a | a fresh reader, 4 of 4 files: 2 smaller findings |
-| review | accessibility | not needed | 7b8774a | no file with an accessibility surface changed |
-| review | design | not needed | 7b8774a | no UI/asset files in the diff: not visually significant |
-| verify | behavior | not needed | 7b8774a | platform is library, so there is nothing to run |
-| review | coverage | fail | 7b8774a | a fresh reader, 79 of 79 files: 1 open |
-| review | plan match | pass | 7b8774a | a fresh reader, 79 of 79 files: 2 smaller findings |
+| build | tests | not needed | cb222df | flow.config.json has no preflightCmd |
+| review | correctness | pass | cb222df | a fresh reader, 3 of 3 files: 11 smaller findings |
+| review | security | pass | cb222df | a fresh reader, 3 of 3 files: 2 smaller findings |
+| review | accessibility | not needed | cb222df | no file with an accessibility surface changed |
+| review | design | not needed | cb222df | no UI/asset files in the diff: not visually significant |
+| verify | behavior | not needed | cb222df | platform is library, so there is nothing to run |
+| review | coverage | pass | cb222df | a fresh reader, 79 of 79 files: 1 smaller findings |
+| review | plan match | pass | cb222df | a fresh reader, 79 of 79 files: 2 smaller findings |
 
 ## Decisions
 
