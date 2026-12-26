@@ -10,7 +10,7 @@
 - **Skills that share a trigger compose, not merge,** unless the subordinate has no standalone value.
 - **Dependent PRs are a stack,** documented once (`workflow.md`), with a pointer from `/flow:ship`.
 - **Squash merges make `git branch -d` refuse:** report branches left behind, never `-D`; delete a remote head only if its tip equals the PR's `headRefOid`; skip and name branches checked out elsewhere.
-- **A step whose failure mode is being forgotten needs a trigger,** not just a cheaper command; if only the mechanism ships, say so and make the un-acted state honest.
+- **A step whose failure mode is being forgotten needs a trigger,** not just a cheaper command; if only the mechanism ships, say so and make the un-acted state honest. A step gated on an event the agent can't observe isn't reliably fired by anything in the session (a SessionStart hook, model invocation); the durable fix is an event-driven trigger at the source, such as a merge-event GitHub Action or webhook.
 - **Name a skill the word the user reaches for** (`retro`, not `post-merge`). Claude Code has no skill aliases; history keeps the old name.
 
 **The user said** (FB-0144): *"it should be able to handle groups - i want the retro on everything that merged. i shouldn't have to run it every single PR"*; *"if i tell you to run the retro, you should be able to do it"*; it *"can be triggered without me directly calling it"*. (FB-0077): *"land should not be disable-model-invocation - doesn't that defeat the purpose of post merge?"*

@@ -16,7 +16,7 @@
 
 **Lesson learned.** A scripted check of quoted text missed two of the user's quotes that sat outside the field it read. A fresh reader found them.
 
-**Restored after an outside read.** A reader compared all 139 old entries with the result: retirements and quotes held, but 12 rules had lost meaning, mostly a second condition or corollary dropped while compressing. Each is back in its holder. The four reviews had not compared entry by entry, so merging rules needs that comparison as its own pass.
+**Restored after two outside reads.** A reader compared all 139 old entries with the result: retirements and quotes held, but 12 rules had lost meaning, and a second reader found 4 more, mostly a second condition or corollary dropped while compressing. All 16 are back in their holders. The four reviews had not compared entry by entry, so merging rules needs that comparison as its own pass.
 
 ### Follow-ups
 
