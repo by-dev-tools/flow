@@ -169,7 +169,7 @@ class Run:
         names, key = [n for n in git("remote").split() if git("config", f"remote.{n}.url")], f"branch.{self.branch}"
         said = git("config", f"{key}.pushRemote")
         if said and said not in names:          # `gh pr checkout` writes the contributor's address here, and `git push -u` leaves it
-            raise CantTell(f"{key}.pushRemote is an address and not one of this clone's remotes, so it doesn't say whose pull request is ours. Say where "
+            raise CantTell(f"{key}.pushRemote doesn't name one of this clone's remotes that has a `url`, so it doesn't say whose pull request is ours. Say where "
                            f"you push this branch: git config {key}.pushRemote <the remote>. Add a fork of yours with `git remote add` first")
         remote = said or git("config", "remote.pushDefault") or (names[0] if len(names) == 1 else "origin")
         if not said and git("config", f"{key}.remote") not in ("", remote) and git("config", f"{key}.merge") == f"refs/heads/{self.branch}":
