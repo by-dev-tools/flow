@@ -37,6 +37,14 @@ Goal. Flow's own feedback entries and saved lessons say each rule once. Ben's ru
 
 | step | pass | result | commit | evidence |
 |---|---|---|---|---|
+| build | tests | not needed | ae607cc | flow.config.json has no preflightCmd; tools/eval-sweep.sh run by hand: 48 of 48 harnesses green |
+| review | correctness | pass | ae607cc | a fresh reader, 2 of 2 files: 2 smaller findings |
+| review | security | pass | ae607cc | a fresh reader, 2 of 2 files: nothing found |
+| review | accessibility | not needed | ae607cc | no file with an accessibility surface changed |
+| review | design | not needed | ae607cc | no UI/asset files in the diff: not visually significant |
+| verify | behavior | not needed | ae607cc | platform is library, so there is nothing to run |
+| review | coverage | pass | ae607cc | a fresh reader, 2 of 2 files: nothing found |
+| review | plan match | pass | ae607cc | a fresh reader, 2 of 2 files: 1 smaller findings |
 
 ## Decisions
 
