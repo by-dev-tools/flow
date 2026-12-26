@@ -158,6 +158,8 @@ The new files are `run_ship_evals.py` (whole runs of `ship.py`) and `ship_with.p
 
 ### Follow-ups
 
+- **Small gaps in how ship reads its text back:** a profile's own text with its end cut off passes when GitHub dropped the write, and `__safe__ to merge` or a heading with a space in front gets through below a draft. Surfaces when: plugins/flow/skills/ship/lib/ship.py
+- **A general `remote.pushDefault` hides a pull request that was pushed to another remote,** so `coherent` says there is none. Surfaces when: plugins/flow/skills/ship/lib/ship.py
 - **On a spike, a dependency nobody vetted is refused like a leaked key,** and the refusal talks about a draft that isn't there. Whether the person may take it as it is, is Ben's to decide: it would loosen a security refusal. Recommended: yes, in their own words, and listed in the pull request. Surfaces when: plugins/flow/skills/ship/lib/manifest-triage.py
 - **A visible spike's reason for having no picture** isn't shown while GitHub's checks are running, and the hand-off drops the third of three notes. Surfaces when: plugins/flow/skills/ship/lib/pr-body.py
 - **Doctor says `[FAIL]` when `ship.py` crashes,** because Python exits 1 for that too. The old check warned. Surfaces when: plugins/flow/skills/doctor/**

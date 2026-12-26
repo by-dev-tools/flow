@@ -2,7 +2,7 @@
 
 Branch: conductor/p6b-warm
 Deliverable: a PR
-Next: have the fix read by security and correctness
+Next: waiting for the orchestrator: whether to end the guessing about which repo a branch is pushed to with one more change, read like the last one
 
 ## Approvals
 
@@ -109,14 +109,14 @@ Goal. `/flow:ship` says what has to be true and one script does the shell, so an
 | plan | fresh read | pass | eac107d | two readers who didn't write it, in the rows below |
 | plan | plan critic | pass | eac107d | `/flow:critique-plan`: 3 follow-ups; all folded in |
 | plan | auditor | pass | eac107d | `/flow:audit-plan`: 2 unverified assumptions, 1 recall; all folded in |
-| build | tests | not needed | 815bffd | flow.config.json has no preflightCmd |
-| verify | behavior | not needed | 815bffd | platform is library, so there is nothing to run |
-| review | correctness | pass | 815bffd | a fresh reader, 8 of 8 files: 5 smaller findings |
-| review | security | fail | 815bffd | a fresh reader, 8 of 8 files: 1 open |
-| review | accessibility | not needed | 815bffd | no file with an accessibility surface changed |
-| review | design | not needed | 815bffd | no UI/asset files in the diff: not visually significant |
-| review | coverage | fail | 815bffd | a fresh reader, 66 of 66 files: 1 open |
-| review | plan match | pass | 815bffd | a fresh reader, 66 of 66 files: 3 smaller findings |
+| build | tests | not needed | cd8ddaa | flow.config.json has no preflightCmd |
+| verify | behavior | not needed | cd8ddaa | platform is library, so there is nothing to run |
+| review | correctness | fail | cd8ddaa | a fresh reader, 2 of 2 files: 1 open |
+| review | security | fail | cd8ddaa | a fresh reader, 2 of 2 files: 1 open |
+| review | accessibility | not needed | cd8ddaa | no file with an accessibility surface changed |
+| review | design | not needed | cd8ddaa | no UI/asset files in the diff: not visually significant |
+| review | coverage | fail | cd8ddaa | a fresh reader, 2 of 2 files: 1 open |
+| review | plan match | fail | cd8ddaa | a fresh reader, 2 of 2 files: 1 open |
 
 ## Decisions
 
@@ -140,4 +140,5 @@ Goal. `/flow:ship` says what has to be true and one script does the shell, so an
 
 ## Open questions
 
+- Ship can still act on a stranger's pull request in two rare cases, found when the last fix was read. (1) The branch was started from a contributor's branch of the same name and pushed to `origin` without `-u`: git says it tracks theirs, and ship edits theirs. (2) `origin` is behind and only their fork has our commit: ship opens a pull request from their fork.
 - For Ben, and not for this pull request: on a spike, may the person take a dependency nobody vetted as it is? Today it is refused like a leaked key. Recommended: yes, in their own words, and listed in the pull request. Medium confidence.
