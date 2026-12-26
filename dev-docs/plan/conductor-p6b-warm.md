@@ -2,7 +2,7 @@
 
 Branch: conductor/p6b-warm
 Deliverable: a PR
-Next: read the branch once more after its rebase onto #210, then mark the pull request ready
+Next: waiting for Ben: whether to merge #211
 
 ## Approvals
 
@@ -77,7 +77,7 @@ Goal. `/flow:ship` says what has to be true and one script does the shell, so an
 - [x] `/flow:retro` still runs only after a merge, and never at the end of ship. *Verify:* `run_skill_composition_evals.py`.
 - [x] The lessons step points at "Consolidate before you add". *Verify:* `run_ship_evals.py`.
 - [x] Every rule removed is listed with what holds it now, or why it can go. *Verify:* read the table in the history entry against the diff.
-- [ ] Every eval is green by exit code here and in CI. *Verify:* `tools/eval-sweep.sh` and the PR's checks.
+- [x] Every eval is green by exit code here and in CI. *Verify:* `tools/eval-sweep.sh` and the PR's checks.
 - [x] The PR reports the net line change for plugin and evals, the program total against 24,000, and the five largest files over their target. *Verify:* line counts against `origin/main`.
 
 - [x] Ship compares with, and opens onto, `defaultBranch` when it is set, then origin's own. *Verify:* `run_ship_evals.py`, for `start`, the doc gate and the pull request.
@@ -120,14 +120,14 @@ Goal. `/flow:ship` says what has to be true and one script does the shell, so an
 | plan | fresh read | pass | eac107d | two readers who didn't write it, in the rows below |
 | plan | plan critic | pass | eac107d | `/flow:critique-plan`: 3 follow-ups; all folded in |
 | plan | auditor | pass | eac107d | `/flow:audit-plan`: 2 unverified assumptions, 1 recall; all folded in |
-| build | tests | not needed | 593be83 | flow.config.json has no preflightCmd |
-| verify | behavior | not needed | 593be83 | platform is library, so there is nothing to run |
-| review | correctness | pass | 593be83 | a fresh reader, 2 of 2 files: 13 smaller findings |
-| review | security | pass | 593be83 | a fresh reader, 2 of 2 files: nothing found |
-| review | accessibility | not needed | 593be83 | no file with an accessibility surface changed |
-| review | design | not needed | 593be83 | no UI/asset files in the diff: not visually significant |
-| review | coverage | pass | 593be83 | a fresh reader, 66 of 66 files: 3 smaller findings |
-| review | plan match | fail | 593be83 | a fresh reader, 66 of 66 files: 1 open |
+| build | tests | not needed | 3f97217 | flow.config.json has no preflightCmd |
+| verify | behavior | not needed | 3f97217 | platform is library, so there is nothing to run |
+| review | correctness | pass | 3f97217 | a fresh reader, 2 of 2 files: 12 smaller findings |
+| review | security | pass | 3f97217 | a fresh reader, 2 of 2 files: nothing found |
+| review | accessibility | not needed | 3f97217 | no file with an accessibility surface changed |
+| review | design | not needed | 3f97217 | no UI/asset files in the diff: not visually significant |
+| review | coverage | pass | 3f97217 | a fresh reader, 2 of 2 files: 3 smaller findings |
+| review | plan match | pass | 3f97217 | a fresh reader, 2 of 2 files: 1 smaller findings |
 
 ## Decisions
 

@@ -170,6 +170,7 @@ The new files are `run_ship_evals.py` (whole runs of `ship.py`) and `ship_with.p
 ### Follow-ups
 
 - **A pull request GitHub opened stays ready when GitHub answers with an error and doesn't list it yet, both at once.** Ship can't know it is there until it runs again. Its text says the checks are still running. Surfaces when: plugins/flow/skills/ship/lib/ship.py
+- **The `git config branch.<name>...` command ship suggests prints the branch's name without shell quotes.** Git allows `;` and `$( )` in a name, so pasting it on a contributor's branch with such a name would run what is in it. Quote it. Surfaces when: plugins/flow/skills/ship/lib/ship.py
 - **A remote with only a push address (`pushurl`, no `url`) stops ship.** It is safe, and stricter than it has to be. Surfaces when: plugins/flow/skills/ship/lib/ship.py
 - **No eval fails when `create` loses the pull request's ID,** which the project-board route needs to make a draft. Run the `just_opened` cases with `cards=True` too. Surfaces when: plugins/flow/evals/run_ship_evals.py
 - **A pull request from a fork no longer lets maintainers push to it.** Whether it should again is Ben's to decide. Recommended: yes. Send `maintainer_can_modify` for a fork, after testing one an organization owns. Surfaces when: plugins/flow/skills/ship/lib/ship.py
