@@ -155,9 +155,8 @@ BANG_FENCE = re.compile(r"```!\s*\n?([\s\S]*?)\n?```")
 BANG_SPAN = re.compile(r"(?:^|(?<=\s))!`([^`]+)`", re.M)
 
 # Leading whitespace is ALLOWED, deliberately. An anchored `^(?:```|~~~)` sees only
-# column-0 fences, and this repo's skills indent fences constantly inside list items --
-# `ship/SKILL.md` carries 34
-# indented and ZERO at column 0. Missing those inverts the open/close parity, so a real
+# column-0 fences, and this repo's skills indent fences constantly inside list items.
+# Missing those inverts the open/close parity, so a real
 # code fence can land OUTSIDE every computed region and be classified `prose`, i.e.
 # certified safe. That is the "a lint with a gap certifies" class this whole file exists
 # to avoid.

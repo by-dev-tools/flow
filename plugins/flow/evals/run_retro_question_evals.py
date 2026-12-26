@@ -21,6 +21,7 @@ REPO = FLOW.parent.parent
 TOOL = FLOW / "scripts/sanitize_tokens.py"
 RETRO = (FLOW / "skills/retro/SKILL.md").read_text(encoding="utf-8")
 DOCS = (FLOW / "skills/documentation/SKILL.md").read_text(encoding="utf-8")
+LOOP = (FLOW / "skills/flow/SKILL.md").read_text(encoding="utf-8")
 QUESTION = "Anything about flow itself that should change?"
 SEED = (REPO / "README.md", FLOW / "docs/workflow.md", FLOW / "skills/ship/lib/pr-body.py")       # flow's own links, flags and commit trailer
 CHECKOUT = 'checkout "$D/flow"'
@@ -61,6 +62,7 @@ class World:
         (seed / "note.md").write_text("one\n")
         self.git(seed, "add", ".")
         self.git(seed, "-c", "user.email=sam@old.example", "commit", "-qm", "flow")
+        self.git(seed, "commit", "-q", "--allow-empty", "-m", "x", "--author", "Ana Lima <ana@users.noreply.github.com>")
         self.remote = self.tmp / "flow.git"
         self.git(self.tmp, "clone", "-q", "--bare", str(seed), str(self.remote))
 
@@ -152,6 +154,19 @@ def test_the_brief(w):
     rc, out = w.run(old, "git", "fast-import", "--quiet", stdin=many)
     rc, out = w.brief(cwd=old, text="Priya Raman said so\n")
     check("brief-refuses/a-colleague-from-long-ago", rc == 1 and "Priya Raman" in out, (rc, out))
+    # The project's git can write its log in another encoding.
+    latin = w.repo(w.tmp / "latin", "git@github.com:acmepay/core.git")
+    w.git(latin, "config", "i18n.logOutputEncoding", "ISO-8859-1")
+    w.git(latin, "commit", "-q", "--allow-empty", "-m", "x", "--author", "J\u00f6rg M\u00fcller <j@x.y>")
+    rc, out = w.brief(cwd=latin, text="J\u00f6rg M\u00fcller said so\n")
+    check("brief-refuses/a-colleague-with-an-accent", rc == 1 and "M\u00fcller" in out, (rc, out))
+    # A squashed merge names a colleague only in its last lines, next to the tool that helped.
+    squashed = w.repo(w.tmp / "squashed", "git@github.com:acmepay/core.git")
+    w.git(squashed, "commit", "-q", "--allow-empty", "-m", "x" + TRAILER + "\nCo-authored-by: Priya Raman <p@x.y>")
+    rc, out = w.brief(cwd=squashed, text="Priya Raman said so\n")
+    check("brief-refuses/a-colleague-who-only-co-wrote", rc == 1 and "Priya Raman" in out, (rc, out))
+    rc, out = w.brief(cwd=squashed, text="Claude Opus 5.6 said so\n")
+    check("a-tool-is-no-colleague", rc == 0, (rc, out))
     # `it` ends a country's address and is in every brief. A shortened address still names the owner.
     short = w.repo(w.tmp / "short", "gh:core.git")
     w.git(short, "config", "url.git@github.com:acmepay/.insteadOf", "gh:")
@@ -173,7 +188,11 @@ def test_the_brief(w):
                       ("https://dev.azure.com/acmepay/pay/_git/core", {"acmepay", "pay", "core"}), ("git@github.com-work:acmepay/2048.git", {"acmepay", "2048"}),
                       ("git@eu.git.acmepay.com:pay/core.git", {"acmepay", "pay", "core"}), ("https://de.acmepay.info/pay/core", {"acmepay", "pay", "core"}),
                       ("git@git.hp.com:pay/core.git", {"hp", "pay", "core"}), ("git@github.com-falcon:pay/core.git", {"falcon", "pay", "core"}),
-                      ("gh:pay/core.git", {"pay", "core"})):
+                      ("gh:pay/core.git", {"pay", "core"}), ("git@github-falcon:pay/core.git", {"falcon", "pay", "core"}),
+                      ("git@github.com-hp:pay/core.git", {"hp", "pay", "core"}), ("git@hp.ghe.com:pay/core.git", {"hp", "pay", "core"}), ("git@hp.onmicrosoft.com:pay/core.git", {"hp", "pay", "core"}),
+                      ("gl:pay/core.git", {"pay", "core"}), ("bb:pay/core.git", {"pay", "core"}), ("git@acmepay.biz:pay/core.git", {"acmepay", "pay", "core"}),
+                      ("git@acmepay.xyz:pay/core.git", {"acmepay", "pay", "core"}), ("git@acmepay.tech:pay/core.git", {"acmepay", "pay", "core"}),
+                      ("git@hp.cloud:pay/core.git", {"hp", "cloud", "pay", "core"})):
         at = w.repo(w.tmp / re.sub(r"\W", "", url), url)
         rc, out = w.brief(cwd=at)
         names = set(re.findall(r"[\w. -]+", out.partition("checked for:")[2].replace(", ", "\n")))
@@ -200,6 +219,7 @@ def test_the_pushes(w):
     attempt("branch", "AcmePay", lambda: commit(w, clone, ok), ref="acmepay-rename")
     attempt("author email", "author", lambda: commit(w, clone, ok, email="sam@acmepay.com"))
     attempt("author name", "Priya Raman", lambda: commit(w, clone, ok, name="Priya Raman"))
+    attempt("only the committer", "Priya Raman", lambda: (commit(w, clone, ok), w.git(clone, "-c", "user.name=Priya Raman", "commit", "-q", "--amend", "--no-edit")))
     attempt("message", "a commit message", lambda: commit(w, clone, ok, message="As seen in ledger-web"))
     attempt("file name", "ledger-web", lambda: commit(w, clone, {"docs/ledger-web.md": "x\n"}))
     attempt("an empty file's name", "ledger-web", lambda: commit(w, clone, {"docs/ledger-web.md": ""}))
@@ -259,10 +279,11 @@ def test_the_pushes(w):
 
     # A person's project can sit under their own account. Only that account's exact name gets through, and only as the author.
     own = w.repo(w.tmp / "own-account", "git@github.com:sdoe42/ledger.git")
-    rc, out = w.brief("--name", "Br\u00e4uwerk", cwd=own)
+    rc, out = w.brief("--name", "Br\u00e4uwerk", "--name", "Ana Lima", cwd=own)
     mine = w.tmp / f"clone{w.tries}"
     w.git(mine, "config", "user.email", "7+sdoe42@users.noreply.github.com")
     commit(w, mine, {"note.md": "one\nfour\n"})
+    commit(w, mine, {"note.md": "one\nfour, twice\n"}, name="Ana Lima")       # on the list, and in flow's history already
     rc, out = w.run(mine, "git", "push", "origin", "HEAD:refs/heads/renames-once")
     check("a-clean-push-goes-through/from-their-own-account", rc == 0 and "renames-once" in w.heads(), out)
     before = w.heads()
@@ -274,6 +295,11 @@ def test_the_pushes(w):
     commit(w, mine, {"note.md": "one\nfive\n"}, message="As Br\u00e4uwerk does")
     rc, out = w.run(mine, "git", "push", "origin", "HEAD:refs/heads/renames-once")
     check("push-refuses/a-message-in-another-encoding", rc != 0 and "a commit message" in out and w.heads() == before, out)
+
+    w.git(mine, "reset", "-q", "--hard", "HEAD~1")
+    commit(w, mine, {"docs/Br\u00e4uwerk.md": ""})
+    rc, out = w.run(mine, "git", "push", "origin", "HEAD:refs/heads/renames-once")
+    check("push-refuses/a-file-name-with-an-accent", rc != 0 and "a file or its name" in out and w.heads() == before, out)
 
     # Whatever it can't check, it refuses.
     kept = clone / ".git/flow-guard"
@@ -379,6 +405,7 @@ def question_faults(text):
         "once": "Ask it once, for the whole group, never per PR" in flat and not re.search(r"for (each|every) PR", flat),
         "no answer is a no": "No answer is a no: don't ask again, and save nothing for later" in flat,
         "a yes becomes one PR through ship": "make one short PR against flow" in flat and "Open the PR with `/flow:ship`" in flat,
+        "with the title that was checked": '--title "$(jq -r .title <input file>)"' in flat,
         "and never merges": "Never merge it." in flat and not re.search(r"gh pr merge|(?<!Never )(?i:merge it)\b", text),
         "the brief is checked before the clone": 'checkout "$D/flow" --brief "$D/brief.md"' in block,
         "the builder gets the brief and nothing else": "Give it the path to the brief and the clone, and nothing else from this conversation" in flat,
@@ -389,7 +416,7 @@ def question_faults(text):
     return [k for k, ok in rules.items() if not ok]
 
 
-def consolidation_faults(docs, retro):
+def consolidation_faults(docs, retro, loop):
     rule, flat = section(docs, "## Consolidate before you add"), " ".join(section(retro, "## 3.").split())
     order = [rule.find(f"**{w}") for w in ("Apply it", "Broaden it", "Replace it", "Add an entry")]
     rules = {
@@ -399,13 +426,14 @@ def consolidation_faults(docs, retro):
         "the retro uses the rule": 'by the rule in `documentation` § "Consolidate before you add"' in flat,
         "the retro prunes": "Propose them in the hand-off" in flat,
         "a deferred item is raised, not absorbed": "raise any that names a file you touched. Don't widen the change for one without a yes" in docs,
+        "the loop looks for deferred items": "look for deferred items that name a file you touched (`documentation` § \"Follow-ups that wait for a file\")" in loop,
     }
     return [k for k, ok in rules.items() if not ok]
 
 
 def test_the_words():
     check("the-question", not question_faults(RETRO), question_faults(RETRO))
-    check("the-rule", not consolidation_faults(DOCS, RETRO), consolidation_faults(DOCS, RETRO))
+    check("the-rule", not consolidation_faults(DOCS, RETRO, LOOP), consolidation_faults(DOCS, RETRO, LOOP))
     seven = "\n## 7." + section(RETRO, "## 7.")
     for old, new, fault in (
         (f"> {QUESTION}", "> Done.", "the question is asked"), (seven, "", "the question is asked"),
@@ -414,6 +442,7 @@ def test_the_words():
         ("save nothing for later", "save it for later", "no answer is a no"), ("Open the PR with `/flow:ship`", "Open the PR", "a yes becomes one PR through ship"),
         (' --brief "$D/brief.md"', "", "the brief is checked before the clone"),
         ("nothing else from this conversation", "this conversation", "the builder gets the brief and nothing else"),
+        ("$(jq -r .title <input file>)", "<title>", "with the title that was checked"),
         ("the PR link with the brief under it", "the PR link", "the person sees the brief"),
         ("Never pass `--no-verify`", "Pass `--no-verify`", "the check stays on"), ("use it only\n   when the person says", "use it when", "only the person lets a word through"),
     ):
@@ -423,9 +452,10 @@ def test_the_words():
         ("**Apply it", "**Add it", "apply, broaden, replace, and only then add"), ("Say why in the entry", "Write it", "an added rule says why"),
         ("**The person approves every deletion.**", "", "a deletion needs a yes"), ("by the rule in `documentation`", "beside `documentation`", "the retro uses the rule"),
         ("raise any that names", "act on any that names", "a deferred item is raised, not absorbed"),
+        ("look for deferred items", "forget deferred items", "the loop looks for deferred items"),
         ("Propose them in", "Delete them, then say so in", "the retro prunes"),
     ):
-        check(f"consolidation-rule-can-fail/{fault}", old in DOCS + RETRO and fault in consolidation_faults(DOCS.replace(old, new), RETRO.replace(old, new)))
+        check(f"consolidation-rule-can-fail/{fault}", old in DOCS + RETRO + LOOP and fault in consolidation_faults(*(t.replace(old, new) for t in (DOCS, RETRO, LOOP))))
 
 
 FILES = ("skills/contribute", "skills/log-disagreement", "skills/exploration", "tools/memory", "DISAGREE.md", "lib/arg_placeholders.py",

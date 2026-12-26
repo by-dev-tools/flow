@@ -8,6 +8,9 @@
 `/flow:ship`, never merged. Lesson harvest, its queue, its scoring and its drain are gone, with the memory-corpus check, the
 `exploration` rule-skill and doctor's Checks 1.5 and 2.8. Lessons now sharpen a rule that exists before they add one.
 
+**Size.** The shipped plugin goes from 31,037 lines to 28,757 (2,280 fewer), and its evals from 31,666 to 31,613 (53 fewer). The program's target is 24,000,
+so 4,757 are still to go.
+
 **Why.** Harvest was heavy and mostly idle: five pull requests ever. Ben asked for something lighter in its place, not a plain deletion.
 
 **Closes:** Step 4c.iv has no ephemerality predicate — it commits `.flow-lessons/` on every host (FB-0102, staff-review UX lens)
@@ -66,13 +69,17 @@ They close because what they describe is gone, not because it was fixed.
   skipped. A list of names to keep out has to say what it leaves out.
 - **A fix opened the next leak.** Reading `git remote -v` found the owner behind a shortened address, and lost the owner a rewrite hides. The next review round caught
   it. The list now takes both addresses: for a list of things to keep out, a second source is added, not swapped in.
+  The round after that found a two-letter company dropped on `<company>.ghe.com`, by a rule the same fix had added to cut noise. Every rule that leaves
+  something off the list needs a case where leaving it off would be wrong.
 - **Breaking the check on purpose found a missing case.** Fifteen of sixteen breaks were caught. A new empty file, whose name appears nowhere but
   the diff's header, was not tested.
 
 ### Follow-ups
 
-- **The PR's title is checked from `pr-body.py`'s input, and ship types it again for `gh`.** The retro says to use the same words. Ship should pass the
-  checked `title` along instead. Left because Phase 6b owns ship. Surfaces when: `plugins/flow/skills/ship/SKILL.md`, `plugins/flow/skills/ship/lib/pr-body.py`.
+- **The host rules guess in two places.** An unusual ending (`acmepay.design`) counts as a name, so a brief can't say "design" until the person allows it. And a two-letter
+  company deep inside a host (`hp.eng.corp.net`) is taken for a region and left out; `--name` covers it. Surfaces when: `plugins/flow/scripts/sanitize_tokens.py`.
+- **The PR's title is checked from `pr-body.py`'s input, and ship types it again for `gh`.** The retro passes the checked one
+  for its own PRs. Ship should do so for every PR. Left because Phase 6b owns ship. Surfaces when: `plugins/flow/skills/ship/SKILL.md`, `plugins/flow/skills/ship/lib/pr-body.py`.
 - **`audit-coverage` and `review-brief` still work out the argument-file name in shell**, beside `lib/arg_path.py`. Left because it was so before, and nothing
   here changed it. Surfaces when: `plugins/flow/lib/arg_path.py`.
 - **Two kinds of leak the shapes don't know:** a link without `http(s)://`, and a path that starts anywhere unusual. Names inside either are still caught.

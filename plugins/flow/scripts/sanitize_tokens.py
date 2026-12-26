@@ -38,8 +38,8 @@ SHAPES = [
     ("design token", re.compile(r"--[a-z][a-z0-9]*-[a-z0-9\-]+")),
 ]
 # Parts of a host or an email domain that name nobody. Never used on an owner, a repo or a folder: one can be called `live`.
-GENERIC = set("""git gh gitlab github bitbucket codeberg azure visualstudio ssh www code source scm dev corp internal local localhost
-    com net org edu gov io co ai app info biz xyz tech gmail googlemail icloud me mac outlook hotmail live yahoo proton protonmail pm
+GENERIC = set("""git gh gl bb ghe gitlab github bitbucket codeberg azure visualstudio ssh www code source scm dev corp internal local localhost
+    com net org edu gov io co ai app info biz xyz tech gmail googlemail onmicrosoft icloud me mac outlook hotmail live yahoo proton protonmail pm
     fastmail hey users noreply work personal""".split())
 GUARD = "flow-guard"
 
@@ -50,7 +50,7 @@ class CantCheck(Exception):
 
 def git(repo, *args, stdin=None, ok=(0,)):
     try:
-        p = subprocess.run(["git", "-C", str(repo), *args], input=None if stdin is None else stdin.encode(), capture_output=True)
+        p = subprocess.run(["git", "-C", str(repo), "-c", "i18n.logOutputEncoding=UTF-8", *args], input=None if stdin is None else stdin.encode(), capture_output=True)
     except OSError as exc:
         raise CantCheck(f"git could not run: {exc}")
     if p.returncode not in ok:
@@ -80,11 +80,14 @@ def remote_parts(url):
 
 def host_names(host):
     """The parts of a host that can name someone. Two letters are a country or a region, unless they are its main name: `hp.com`."""
-    parts = host.replace("com-", "com.").split(".")       # an ssh alias: github.com-acme
+    parts = host.split(".")
     if len(parts) > 1 and len(parts[-1]) == 2:
         parts.pop()
+    main = parts[-2:-1]
+    # An ssh alias for a forge: github.com-acme, github-acme.
+    parts = re.sub(r"\b(com|org|github|gitlab|bitbucket)-", r"\1.", ".".join(parts)).split(".")
     parts = [p for p in parts if p and p not in GENERIC and not p.isdigit()]
-    return [p for p in parts if len(p) > 2 or p == parts[-1]]
+    return [p for p in parts if len(p) > 2 or p in main + parts[-1:]]
 
 
 def flow_url():
@@ -113,6 +116,9 @@ def project_names(repo, flow, extra=(), allow=()):
     for host, path in remotes + [(email.rpartition("@")[2].lower(), [])]:
         found += path + host_names(host)
     people = git(repo, "log", "--all", "--format=%an%n%cn").splitlines()
+    # A squashed merge keeps its other authors only here. An address that starts with `noreply` is a tool's, not a colleague's.
+    helped = git(repo, "log", "--all", "--format=%(trailers:key=Co-authored-by,valueonly)").splitlines()
+    people += [name for name, _, address in (ln.partition("<") for ln in helped) if not address.lower().startswith("noreply@")]
     found += {p.strip() for p in people if " " in p.strip() and "[bot]" not in p}
     me = git(repo, "config", "user.name", ok=(0, 1)).strip()
     known = {squash(w) for w in [me, *flow.split("/"), *allow]}
@@ -174,8 +180,7 @@ class Guard:
             if not commits:
                 continue
             # Said out loud, because the person's own git settings can switch each of these off.
-            show = ["-c", "core.quotePath=false", "-c", "log.showRoot=true", "-c", "i18n.logOutputEncoding=UTF-8", "log",
-                    "--no-color", "--no-show-signature"]
+            show = ["-c", "core.quotePath=false", "-c", "log.showRoot=true", "log", "--no-color", "--no-show-signature"]
             hits += [f"a commit's author or committer: {h}" for h in self.authors(commits, show)]
             show += ["--no-walk", "--stdin"]
             said = git(".", *show, "-s", "--format=%B", stdin=commits)

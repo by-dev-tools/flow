@@ -57,7 +57,7 @@ Goal. Flow still learns from the projects that use it, with one question at `/fl
 - [x] The agent that builds the PR gets only the brief and the clone, and the person sees the brief with the link. *Verify:* same file, on the skill text.
 - [x] `/flow:doctor` no longer checks a project's own skills for arguments put into shell commands. Flow still checks its own. *Verify:* `run_arg_safety_evals.py`, and the release note says it.
 - [x] A deferred item that names a touched file is raised with the person, not built unasked. *Verify:* `run_retro_question_evals.py`.
-- [x] The PR reports the net line change for plugin and evals, and the program total against 24,000. *Verify:* `git diff --numstat` against `origin/main`.
+- [x] The PR reports the net line change for plugin and evals, and the program total against 24,000. *Verify:* line counts against `origin/main`, in the history entry.
 
 ### Assumptions
 
@@ -79,6 +79,14 @@ Goal. Flow still learns from the projects that use it, with one question at `/fl
 | plan | fresh read | pass | bbeacdf | two readers who didn't write it, in the rows below |
 | plan | plan critic | pass | bbeacdf | `/flow:critique-plan`: 2 blockers, 2 follow-ups; all folded in |
 | plan | auditor | pass | bbeacdf | `/flow:audit-plan`: 4 unverified assumptions; all folded in |
+| build | tests | not needed | 7b8774a | flow.config.json has no preflightCmd |
+| review | correctness | fail | 7b8774a | a fresh reader, 4 of 4 files: 1 open (third round) |
+| review | security | pass | 7b8774a | a fresh reader, 4 of 4 files: 2 smaller findings |
+| review | accessibility | not needed | 7b8774a | no file with an accessibility surface changed |
+| review | design | not needed | 7b8774a | no UI/asset files in the diff: not visually significant |
+| verify | behavior | not needed | 7b8774a | platform is library, so there is nothing to run |
+| review | coverage | fail | 7b8774a | a fresh reader, 79 of 79 files: 1 open |
+| review | plan match | pass | 7b8774a | a fresh reader, 79 of 79 files: 2 smaller findings |
 
 ## Decisions
 
@@ -97,11 +105,18 @@ Goal. Flow still learns from the projects that use it, with one question at `/fl
   ask for `--allow`; that is rare, and it errs the safe way.
 - A two-letter part of a host counts as a name only when it is the main one (`hp.com`, not `eu.acmepay.com`). The review suggested dropping all of them, which would
   have let a company with a two-letter name through.
+- Endings such as `.cloud` or `.design` stay on the list as names. Dropping every last part, as the review suggested, would lose a company whose internal hosts end in
+  its own name (`wiki.acmepay`). A refused ordinary word is the cheaper mistake.
+- People named only in a `Co-authored-by` line count as people in the log, since a squashed merge keeps them nowhere else.
 - Doctor's Check 1.5 went with `arg_placeholders.py`. It also read a project's own skills. The PR names it.
 - The `.flow-lessons` exception in `record.py` went too: nothing writes there now.
 - Five roadmap items close because what they describe is gone. They are named in the history entry.
 
 ## Open questions
+
+**Add one "Done means" line for commit authors?** The review asked for it in its third round. Recommendation: yes, high confidence. It describes what is built and tested, and both
+names are public already. The line: "As a commit's author or committer only, a listed name passes when flow's history already shows it, or when it is the person's whole GitHub
+account in a noreply address. Anywhere else it still blocks. *Verify:* `run_retro_question_evals.py`."
 
 **What happens to the ten lessons harvest had saved?** They are in `.flow-lessons/`, and the first three are also in `dev-docs/contributions-rescue/`.
 Nothing reads them now. Recommendation: fold four into rules that exist, drop six, then delete both folders in a small docs PR. High confidence on
