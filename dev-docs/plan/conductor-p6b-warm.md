@@ -35,7 +35,7 @@ Goal. `/flow:ship` says what has to be true and one script does the shell, so an
 
 **Out**
 
-- `.claude/rules/` and `dev-docs/feedback/` (the other worker's).
+- `.claude/rules/` and `dev-docs/feedback/` (the other worker's), but for the one line in `general.md` that names `/flow:ship-spike`.
 - `prototype-gate.py`, `autoplan/lib/gate.py`, `render-test-plan.py`, `plugin-provenance.py`, `visual-significance.py`: over their inventory sizes, not touched by this change. The PR lists the five largest.
 - What the gates decide. A rule that changes is listed in the PR with its reason.
 - Old names in history, release notes, feedback, archives (`dev-docs/plan/`, `dev-docs/handoffs/`) and past research.
@@ -50,9 +50,9 @@ Goal. `/flow:ship` says what has to be true and one script does the shell, so an
 - [ ] The title sent is the title checked. *Verify:* same file: a title that reads as an option or holds shell characters arrives unchanged, and one that names a private project in a retro clone never leaves.
 - [ ] Red, running and unreadable CI each keep the PR a draft and say which. A red one carries the proposed fix, unapplied. A green answer about another commit doesn't count. *Verify:* same file and `run_ship_readiness_evals.py`.
 - [ ] The doc gate answers as it does today. *Verify:* `run_two_pr_evals.py`, every existing case, against `ship.py docs`.
-- [ ] A visual change without a current walkthrough and picture is not ready. The first miss says to make them, the second asks the person. *Verify:* `run_ship_evals.py`.
+- [ ] A visual change without a current walkthrough and picture is not ready, and `check` names what is missing. *Verify:* `run_ship_evals.py`.
 - [ ] A spike ships through `/flow:ship`: titled `spike:`, labelled, a draft only on red CI, and stopped while its review has something open. *Verify:* same file.
-- [ ] `ship-spike` is gone. *Verify:* `git grep` finds it only where Out allows it, in this record, in roadmap items that quote the past, and in `.claude/rules/general.md` (the other worker's file); paired with a known hit.
+- [ ] `ship-spike` is gone. *Verify:* `git grep` finds it only where Out allows it, in this record, and in roadmap items that quote the past; paired with a known hit.
 - [ ] No unset plugin folder makes ship run a script the reviewed repo brought along. *Verify:* `run_review_evals.py`.
 - [ ] No pinned model name in a commit trailer; no word or line cap in a brief; no skill description over 1,000 characters. *Verify:* `run_plugin_desc_evals.py`, each with a planted positive.
 - [ ] `/flow:retro` still runs only after a merge, and never at the end of ship. *Verify:* `run_skill_composition_evals.py`.
@@ -83,6 +83,11 @@ Goal. `/flow:ship` says what has to be true and one script does the shell, so an
 | plan | auditor | pass | eac107d | `/flow:audit-plan`: 2 unverified assumptions, 1 recall; all folded in |
 
 ## Decisions
+
+- 2026-12-26, the orchestrator: take `/flow:ship-spike` out of `.claude/rules/general.md` in this PR, that line only, so the words go in the same merge as the skill. If #210 merges first, rebase and make the edit then.
+
+- 2026-12-26, while building: a missing picture is an ordinary open item. The plan had `check` say "make it" the first time and ask the person the second. Only the wording changed between the two, and a listing counted as a try. The skill says to do what `check` names before asking, which is the rule that mattered. The box above was reworded for it.
+- 2026-12-26, while building: open items are passed as data and not kept in a file. That removed the parser, its escaping rules and a second run of the review per command.
 
 ## Open questions
 
