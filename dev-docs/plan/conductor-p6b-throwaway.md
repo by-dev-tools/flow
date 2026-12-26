@@ -10,7 +10,7 @@ Next: nothing. This is closed as soon as it has been read back
 
 ## Plan (revision 1)
 
-**Mode:** feature
+**Mode:** spike
 
 Goal. Open one draft pull request with the ship from `conductor/p6b-warm`, check what GitHub shows, close it, and delete this branch.
 
