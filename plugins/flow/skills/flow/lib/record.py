@@ -266,7 +266,7 @@ def open_assumptions(plan, problems):
             inside = "assumption" in m.group(3).lower()
             found = found or inside
         if LOW.search(line) or inside and LOW_HERE.search(line):
-            problems.append(f"a LOW-confidence assumption is still open. Get an answer, then write only the new rating: "
+            problems.append(f"a LOW-confidence assumption is still open. Settle it with work and write down what you found, or ask when only the person can. Then write only the new rating: "
                             f"{shown(line)}")
         elif inside and re.match(r"(?:[-*+]|\d+[.)]) ", line) and not re.search(r"\b(HIGH|MEDIUM)\b|^\S+ (?i:none|nothing is assumed)\.?\s*$", line):
             problems.append(f"an assumption needs a rating, HIGH, MEDIUM or LOW: {shown(line)}")

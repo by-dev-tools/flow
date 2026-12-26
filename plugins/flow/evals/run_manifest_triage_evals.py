@@ -125,6 +125,8 @@ def test_asks() -> None:
         a = TRIAGE.as_ask({"kind": kind, "class": "ask", "needs": "re-run", "finding": "x", "fix": "", "waivable": True})
         expect_true(f"{kind} · says whose it is, and offers no step the agent could just take", a["yours"] in ASK.THEIRS and not ASK.MY_STEP.match(a["recommend"])
                     and a["confidence"] == "high", a)
+        elsewhere = kind in ("toolchain", "unread")         # somebody has to run it, here or on another machine
+        expect_true(f"{kind} · recommends {'running it' if elsewhere else 'holding the merge'}", a["recommend"].startswith("running" if elsewhere else "holding the merge"), a)
         a = TRIAGE.as_ask({"kind": kind, "class": "ask", "needs": "re-run", "finding": "x", "fix": "do y", "waivable": True})
         expect_true(f"{kind} · a drafted fix goes out with what only they can add", a["confidence"] == "medium" and f"Only you {a['only_you']}. " in ASK.ask_line(a), a)
     fp = lambda t: TRIAGE._fingerprint("coverage", t)  # noqa: E731

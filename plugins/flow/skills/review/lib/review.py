@@ -28,6 +28,7 @@ import shlex
 import subprocess
 import sys
 import tempfile
+import time
 from collections import Counter
 from functools import lru_cache
 from pathlib import Path
@@ -87,11 +88,10 @@ KEY = re.compile(r"^\s*[-*].*\bneeds:\s*secret rotation[.`*]*\s*(?:·|$)")
 
 
 def verbs(text):
-    """What a finding says it needs. One right between quote marks is somebody else's, when the reader says plainly what it is and it
-    doesn't end the field. A committed line can hold a verb too, so one inside code doesn't count as plainly. A key is never taken for a
-    dependency: beside `dep vetting`, a quoted one counts."""
-    said = NEEDS.findall(re.sub(r"`[^`]*`", "", QUOTED.sub("", text)))
-    return NEEDS.findall(QUOTED.sub("", text) if said and "dep vetting" not in said and not KEY.search(f"- {text}") else text)
+    """What a finding says it needs. One right between quote marks is somebody else's, unless it is the only one. A leaked key is never
+    dropped, whoever quotes it: a committed line can hold a verb too, and guessing which is the reader's could wave a key through."""
+    every = NEEDS.findall(text)
+    return every if "secret rotation" in every else NEEDS.findall(QUOTED.sub("", text)) or every
 
 
 class CantTell(Exception):
@@ -382,7 +382,7 @@ def unread(ch, lens, stage):
         return "the code changed after it found something", last.end
     at, why = last_read(ch, stage), None
     named = stage["named"].get(lens)
-    if named and not (last and merge_base(named, last.end).startswith(named)) and (last is None or ch.newer(last.end, lens) != []):
+    if named and not (last and last.path.lstat().st_mtime >= named) and (last is None or ch.newer(last.end, lens) != []):
         return "asked for", last.end if last else at
     fixes = stage["read"] and stage["read"]["fixing"] and stage["read"]["said"] == said_so_far(ch)
     points = ([last.end] if last else []) + ([at] if at else [])
@@ -715,7 +715,7 @@ def lens_text(lens, how):
 def write_job(ch, lens, stage, docs, page):
     """Everything one reader needs, in a file, so the prompt that starts it is one line and can't drift."""
     told = ch.told(lens, stage)
-    every = [r for r in reports(ch, lens) if r.told == told]
+    every = [r for r in (ours(ch, lens, stage) if lens in SECOND else reports(ch, lens)) if r.told == told]
     earlier = None if lens in stage["again"] else \
         next((r for r in every if not r.problem and ch.newer(r.end, lens) and whole(r, every)), None)
     start = "base" if earlier is None else earlier.end
@@ -860,7 +860,7 @@ def cmd_pick(args):
         if name not in LENSES + LATER and name not in stage["extra"]:
             raise CantTell(f"which lens {name!r} is. Lenses: {', '.join(LENSES + LATER + tuple(stage['extra']))}")
     if args.iteration:          # the agent saw more in a "tweak" than the script did
-        stage["named"].update({name: ch.head for name in args.also or [] if name in SECOND})
+        stage["named"].update({name: time.time() for name in args.also or [] if name in SECOND})
     docs = doc_paths(ch)
     print(f"[review] {len(ch.files)} changed files at {ch.head[:12]} (mode: {ch.mode})")
     for n in ch.notes + nothing_added(stage):
@@ -1009,7 +1009,7 @@ def cmd_verdict(args):
     fix, ask, nits, later = map(pick, ("BLOCKER", "QUESTION", "NIT", "FOLLOW-UP"))
     missing = [j for j in judged if j[1] == "unknown"]
     # A reader who came back without finishing still had this code. One who never came back, or read older code, did not.
-    readers = {j[0] for j in missing if j[0] not in MAKERS and not any(ch.newer(r.end, j[0]) == [] for r in reports(ch, j[0])[:1])}
+    readers = {j[0] for j in missing if j[0] not in MAKERS and not any(ch.newer(r.end, j[0]) == [] for r in ours(ch, j[0], stage)[:1])}
     if not args.iteration and not readers and any(j[1] in ("pass", "fail") for j in judged):       # everything here has been read
         stage["read"] = {"at": ch.head, "fixing": bool(fix), "said": said_so_far(ch)}
         save_stage(stage)
@@ -1031,7 +1031,7 @@ def cmd_verdict(args):
     print("\nRows for the feature record:" if judged else "\nNo rows for the feature record: nobody had to read this change.")
     head = git("rev-parse", "--short", "HEAD")
     for lens, result, evidence, _ in judged:
-        read = reports(ch, lens)[:1] if args.iteration else []
+        read = ours(ch, lens, stage)[:1] if args.iteration else []
         cells = (STEP.get(lens, "review"), lens, result, read[0].end[:len(head)] if read else head, evidence)
         print("| " + " | ".join(c.replace("|", "\\|") for c in cells) + " |")
     if args.list:

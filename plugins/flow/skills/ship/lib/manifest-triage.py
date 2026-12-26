@@ -265,7 +265,7 @@ NEXT_MOVE = {
     "vacuous-criterion": ("holding the merge while I draft a line somebody can check", "approval", "can say what done means"),
     "unread": ("running it first", "risk", "can go on without it"),
     "review": ("holding the merge while I draft a fix", "risk", "can say which way this goes"),
-    "design": ("following the project's design rules here", "taste", "can say it looks right"),
+    "design": ("holding the merge while I follow the project's design rules", "taste", "can say it looks right"),
     "secret rotation": ("replacing it at the service it belongs to, now", "account", "can replace it there"),
     "dep vetting": ("swapping that dependency for one you trust", "risk", "can vouch for it"),
 }

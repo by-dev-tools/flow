@@ -3,7 +3,7 @@ name: plan-discipline
 description: >-
   The required fields of a flow plan: mode, goal, scope in/out, Spec-walk and Visual-walk checkboxes, a HIGH/MEDIUM/LOW confidence verdict per load-bearing assumption, risks, and files touched. Use when writing, editing, or reviewing a plan, and before the pre-execution gate — plan approval, or prototype approval on D1's prototype-first path.
 when_to_use: >-
-  Trigger terms: "write a plan", "plan.md", "Spec-walk", "acceptance criteria", "confidence verdict", "mode: spike", "mode: tiny", "approve the plan". A LOW verdict is an automatic human gate, so load this before recording one.
+  Trigger terms: "write a plan", "plan.md", "Spec-walk", "acceptance criteria", "confidence verdict", "mode: spike", "mode: tiny", "approve the plan". A LOW verdict is an automatic gate, so load this before recording one.
 user-invocable: false
 ---
 
@@ -91,7 +91,7 @@ If "If it flips" answers "the entire approach," confidence is automatically **LO
 
 - **HIGH** — proceed on user approval, normal path.
 - **MEDIUM** — proceed; surface the assumption in step 8 (Present) so the user can redirect before `/flow:ship`.
-- **LOW** — **automatic human gate.** The plan cannot proceed. First do what needs nobody: read the code, look it up, measure it, try it. If that settles it, write what you found and raise the rating. If what is left is something only the user can supply, surface the question to them in the Clarify/Plan conversation and wait for an explicit answer that resolves the assumption (which then upgrades to HIGH or MEDIUM). The workflow's actual enforcement here is the human gate; `/flow:critique-plan` is advisory.
+- **LOW** — **automatic gate.** The plan cannot proceed. First do what needs nobody: read the code, look it up, measure it, try it. If that settles it, write what you found and raise the rating. If what is left is something only the user can supply, surface the question to them in the Clarify/Plan conversation and wait for an explicit answer that resolves the assumption (which then upgrades to HIGH or MEDIUM). The workflow's actual enforcement is this gate; `/flow:critique-plan` is advisory.
 
 Do not lower confidence to dodge the gate. If two reasonable answers would meaningfully change the implementation, that's MEDIUM at minimum.
 
@@ -99,5 +99,5 @@ Do not lower confidence to dodge the gate. If two reasonable answers would meani
 
 Three consumers benefit from these reads + structured output:
 1. **You, the planner** — the plan is informed by documented decisions instead of inventing them.
-2. **`/flow:critique-plan`** — the critic loads these docs deterministically via its preprocessor (using `flow.config.json.referenceGlob` to find them); planner-side reads help avoid violations in the first place. The critic treats LOW-confidence plans as REDIRECT findings, but the workflow's actual enforcement is the human gate.
+2. **`/flow:critique-plan`** — the critic loads these docs deterministically via its preprocessor (using `flow.config.json.referenceGlob` to find them); planner-side reads help avoid violations in the first place. The critic treats LOW-confidence plans as REDIRECT findings, but the workflow's actual enforcement is the LOW gate above.
 3. **The user** — confidence verdicts make the plan's risk surface visible without forcing the user to re-derive it from the prose.

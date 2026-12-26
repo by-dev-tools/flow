@@ -86,7 +86,8 @@ def the_shape(w):
 
 # ------------------------------------------------------------------------------ whose decision it is
 
-STEPS = ("checking the numbers again", "me running the import on a real file", "letting me measure it first", "first reading the parser")
+STEPS = ("checking the numbers again", "me running the import on a real file", "letting me measure it first", "first reading the parser",
+         "checking the logs for the error", "testing it in the browser first", "looking in the parser")
 
 
 def whose_it_is(w):
@@ -160,6 +161,8 @@ def sites():
         check(f"site-{name}", not drift(page, name in SITES), drift(page, name in SITES))
     asked = [ln for ln in re.sub(r"<high, medium or low>", "high", pages["flow"]).splitlines() if "I recommend" in ln]
     check("the-loop-page-shows-the-shape", len(asked) >= 2, asked)
+    for name in ("prototype", "spawn"):     # writing it straight to `.flow/` follows a link somebody committed there
+        check(f"{name}-asks-where-to-write", 'ask.py" path ask.json' in pages[name] and ".flow/ask.json" not in pages[name], name)
     good = 'Run `skills/flow/lib/ask.py render`.\n> ' + WANT + "\n"
     check("a-page-that-keeps-it", drift(good) == [], drift(good))
     for name, bad in (("no-script", "Ask them.\n"), ("no-confidence", good + "I recommend merging, because it works.\n"),
@@ -275,7 +278,7 @@ def standing(tmp):
             ("Ben merges [the PR](https://x.test/7)", True), ("waiting on Sam to approve", True), ("the person decides", True),
             ("awaiting Ben's answer", True), ("blocked on Ben", True), ("Ben to approve the plan", True), ("needs Ben's yes on the plan", True), ("needs a decision on the logo", True),
             ("needs a rebase", False), ("needs the merge conflict fixed", False), ("the importer needs tests", False), ("needs to be rebased onto main", False),
-            ("needs a test key from Ben", True), ("needs the build approved by Sam", True), ("needs docs sign-off", True), ("needs a worker account", True), ("needs a fix from Kim", True), ("ready for Ben to look", True),
+            ("needs a test key from Ben", True), ("needs a merge", True), ("needs merge", True), ("needs the build approved by Sam", True), ("needs docs sign-off", True), ("needs a worker account", True), ("needs a fix from Kim", True), ("ready for Ben to look", True),
             ("tidy the parser, then build", False),
             ("building the importer", False), ("review, then ship", False), ("fix what the reviewer decided", False))):
         o = Asker(f"{tmp}/odd{n}", line)

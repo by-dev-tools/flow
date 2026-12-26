@@ -344,6 +344,11 @@ def test_only_the_persons_part_is_asked() -> None:
     theirs = gate_state({"arms": _arms(B={"findings": [{**found, "only_you": "can say which plan you meant"}]})})
     check("a-finding-splits-the-same-way", mine["verdict"] == theirs["verdict"] == "RED" and (len(mine["decisions"]), len(theirs["decisions"])) == (0, 1),
           str((mine, theirs)))
+    tried = {**found, "tier": "auto-fixable", "survived_retry": True}
+    mine = gate_state({"arms": _arms(B={"findings": [tried]})})
+    theirs = gate_state({"arms": _arms(B={"findings": [{**tried, "only_you": "can say which plan you meant"}]})})
+    check("one-that-survived-its-retry-splits-the-same-way", mine["verdict"] == theirs["verdict"] == "RED" and
+          (len(mine["decisions"]), len(theirs["decisions"])) == (0, 1) and "never gets a second retry" in theirs["decisions"][0]["why"], str((mine, theirs)))
     odd = gate_state({"arms": _arms(B={"findings": [{**found, "only_you": "can say", "yours": "whatever"}]})})
     check("a-reason-it-doesn't-know-doesn't-crash-it", len(odd["decisions"]) == 1 and len(ASK.asks_in(odd["escalation"])) == 1, str(odd))
 

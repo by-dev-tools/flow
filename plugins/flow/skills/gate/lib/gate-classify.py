@@ -32,6 +32,7 @@ What is mechanical here and what is not, deliberately:
 
 **Every unknown escalates.** There is no input value that means "I could not
 tell, proceed anyway": an absent, empty or unrecognised axis is treated as red.
+`format` then sends a plan held up by nothing else back to be declared, so nobody is asked about it.
 This is the same fail-safe direction `sensitive_paths.py` takes and for the same
 reason — a wrong escalation costs one human decision, a wrong approval costs the
 gate.

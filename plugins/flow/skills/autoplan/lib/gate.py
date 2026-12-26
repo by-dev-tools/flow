@@ -680,7 +680,7 @@ def combine(state: dict) -> dict:
     and never a second retry. A `LOW` confidence verdict in the plan is also
     `decision-required`: on the prototype-first path D1 moves PLAN APPROVAL to the
     prototype, and leaves untouched the third gate
-    `plan-discipline/SKILL.md` states as "LOW — automatic human gate. The plan cannot
+    `plan-discipline/SKILL.md` states as "LOW — automatic gate. The plan cannot
     proceed." Nothing in the three arms reads a verdict, so without this the gate
     would delete a shipped gate by omission.
     """
@@ -723,7 +723,7 @@ def combine(state: dict) -> dict:
                            % (v.get("assumption") or v.get("name") or "unnamed"),
                 "drafted_resolution": v.get("mitigation") or "",
                 "yours": "fact", "only_you": v.get("only_you"),
-                "why": "LOW is an automatic human gate in the shipped loop "
+                "why": "LOW is an automatic gate in the shipped loop "
                        "(plan-discipline: \"The plan cannot proceed\"). D1 moved plan "
                        "approval; it did not move this gate.",
             })

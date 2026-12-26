@@ -197,7 +197,7 @@ The state file carries one entry per arm with `ran`, `evidence`, `findings`, and
 
 **Only the person's part is asked.** Give a decision or a LOW verdict `only_you` when they alone can settle it: what they can supply, in a few words ("know how big your files get"). First try to settle it yourself. One without `only_you` stays yours: it still blocks, and the engine says so instead of asking.
 
-**The LOW rule is not this skill inventing a gate.** On the prototype-first path the human already gated — on the prototype — and `plan-discipline` states the remaining one: *"LOW — automatic human gate. The plan cannot proceed."* D1 moved **plan approval**; it did not move that gate, and CLAUDE.md names it separately as *"a third automatic gate on LOW-confidence assumptions."* Nothing in the three arms reads a verdict, so without this rule the gate would delete a shipped gate by omission.
+**The LOW rule is not this skill inventing a gate.** On the prototype-first path the human already gated — on the prototype — and `plan-discipline` states the remaining one: *"LOW — automatic gate. The plan cannot proceed."* D1 moved **plan approval**; it did not move that gate, and CLAUDE.md names it separately as *"a third automatic gate on LOW-confidence assumptions."* Nothing in the three arms reads a verdict, so without this rule the gate would delete a shipped gate by omission.
 
 ## 7. Route
 

@@ -16,7 +16,7 @@ rather see it." The rules are in `FB-0092` and `2026-12-24-the-request-names-the
 
 - **A script sorts the change, not the agent** (`skills/review/lib/iteration.py`). Values and words changed where they stand are a tweak. New
   layout, flow or looks call for `design` and `ux`; a new approach, data or failure handling for `approach`. A kind of change it doesn't know gets its readers.
-  On 539 commits of five public repos, half sorted as tweaks. That is a rate; it doesn't show each one was right. Cost: a small change with a large meaning reads as a tweak. The agent
+  On 539 commits of five public repos, 47% sorted as tweaks. That is a rate; it doesn't show each one was right. Cost: a small change with a large meaning reads as a tweak. The agent
   can add a reader by name, and the review at ship still reads everything.
 - **Readers of the review stage, not a new stage.** Aging, leaked keys, the verdict and the record's rows come with them. The questions come from the plan-stage agents' pages, so there is no second copy.
 - **Tweaks add up.** The change is measured from the last read, so ten small ones that amount to a redesign are read once.
@@ -29,6 +29,9 @@ rather see it." The rules are in `FB-0092` and `2026-12-24-the-request-names-the
   agent can still claim a reason that isn't true.
 - **What would have asked, and now doesn't (SAFETY).** `/flow:gate` sends back a plan held up only by its confidence or by an axis nobody declared. `/flow:autoplan`
   blocks on a LOW assumption without asking about it. Neither lets anything through: the plan stays unapproved until the work is done or the person's part is named.
+- **The LOW gate can be cleared by work (SAFETY).** It used to need the person's explicit answer. It still stops the plan; now the agent settles what work can settle and writes down what it
+  found, and asks when only the person can. The orchestrator approved this on the condition that every place describing the gate says the same, and an eval checks that. Cost: nothing
+  mechanical stops an agent from raising a rating without doing the work; the plan's readers and the gate's confidence axis are what would notice.
 - **Ship recommends holding the merge while the agent works,** where it used to ask for permission to do the work.
 
 **What a second look costs.** Measured once, on a small web app: a form was added and reviewed, then the person asked for it at the bottom of the page and for
@@ -56,17 +59,21 @@ blocks storage. All three found the second.
 3. `/flow:prototype` and `/flow:spawn` wrote `.flow/ask.json` directly: fixed, `ask.py path ask.json` clears a planted link first.
 4. The record's question showed its raw checklist: fixed, it is a sentence.
 5. The second-reader question said "1 more" when every name fits: fixed, with the patch the ship worker wrote.
-6. A review finding that quotes `needs: <verb>` was filed under the quote: fixed. A leaked key stays the strict case: it wins when it ends the field, when the only other verb sits
-   inside quoted code, and always beside `needs: dep vetting`, which used to win when it came first.
+6. A review finding that quotes `needs: <verb>` was filed under the quote: fixed. Not for `needs: secret rotation`, on purpose: that one always wins, quoted or not, also
+   beside `needs: dep vetting`, which used to win when it came first. Telling a reader's words from a committed line's was tried twice, and both times a leaked key could be waved through. The cost: a finding that
+   only quotes the words is asked about as a key.
 
-**Size.** NETLINES
+**Size.** 1,174 lines added and 140 removed. The plugin itself is 419 longer, its evals 416, and the docs 199. The sort is a new file, and an ask now has two more things to check; nothing old could go in exchange.
 
 **What the review changed.** Its first round found twelve things that had to be fixed. The ones worth remembering: the sort missed a changed picture, `display: none` turned into `block`, a
 swapped dependency and logic inside a component's file, because each had been left to a rule about something else; a second look on one branch asked for readers on another; and the first
-fix for item 6 let a leaked key be waived. Each has an eval now, and undoing each fix in a copy turns one red.
+fix for item 6 let a leaked key be waived. The second round found that the key fix still could be fooled, that `design` still mixed up two branches of one checkout, and that "needs a merge" had
+left the waiting list. Each has an eval now. Undoing a fix in a copy to see its eval fail also showed that a whole new block in `run_ask_evals.py` was never called.
 
 ### Follow-ups
 
+- **The review's other readers mix up two branches of one checkout too.** A first review on a new branch can start from another branch's last read. The code it reads is right; the "what changed since" isn't.
+  Older than this change; `ours()` in `review.py` would settle it. Surfaces when: `plugins/flow/skills/review/lib/review.py`
 - **The loop's recorded test runs are older than its page.** `run_loop_evals.py` notes it and passes. Running the scenarios again needs live agents. Surfaces when: `plugins/flow/skills/flow/SKILL.md`
 - **`/flow:audit-coverage` reads the repo the session started in.** A reader sent to another checkout can't point it there. Found while measuring. Surfaces when: `plugins/flow/skills/audit-coverage/**`
 - **On a page with one script, `ux` and `approach` can find the same problem.** Seen once, in the measurement. Telling each reader who else is reading might help. Surfaces when: `plugins/flow/skills/review/lib/review.py`

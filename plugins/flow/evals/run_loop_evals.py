@@ -345,6 +345,10 @@ REVIEW_LOOK = ("review.py\" pick --iteration", "They never have to ask", "A twea
                "**keep working on what the person asked for next.**", "verdict --iteration")
 
 
+# The LOW gate stops the plan. Work settles it, or the person does when only they can.
+LOW_SETTLED = re.compile(r"(?i)\blow\b.{0,260}?(settle|look it up).{0,260}?(only (the person|the user|you|they)|theirs to supply)")
+
+
 def page_problems(page):
     """Rules the page must state, and host-only text it must not carry."""
     wrong = [f"host-only: {m.group(0)}" for m in HOST_ONLY.finditer(page)]
@@ -374,6 +378,12 @@ def test_page():
         check(f"page-check-catches-edit: {old}", page_problems(page.replace(old, new)), "missed")
     review = (FLOW / "skills/review/SKILL.md").read_text(encoding="utf-8")
     plan = (FLOW / "skills/plan-discipline/SKILL.md").read_text(encoding="utf-8")
+    for rel in ("../../CLAUDE.md", "../../README.md", "../../template/base/CLAUDE.md.template", "skills/general/SKILL.md", "skills/plan-discipline/SKILL.md",
+                "skills/workflow-help/SKILL.md", "skills/flow/SKILL.md", "skills/flow/lib/record.py"):
+        said = " ".join((FLOW / rel).read_text(encoding="utf-8").split())
+        check(f"a-low-can-be-settled-with-work-or-by-the-person: {rel}", LOW_SETTLED.search(said) and "utomatic human gate" not in said, rel)
+    for old in ("LOW = automatic human gate", "A low-confidence assumption forces a question first.", "resolved by an explicit user answer"):
+        check(f"the-old-words-don't-pass: {old}", not LOW_SETTLED.search(old), old)
     check("a-low-is-raised-only-with-what-was-found", "write what you found and raise the rating" in plan and "The plan cannot proceed." in plan, "missing")
     check("the-review-page-does-it-unasked", all(r in review for r in REVIEW_LOOK), [r for r in REVIEW_LOOK if r not in review])
     lines = len(page.splitlines())

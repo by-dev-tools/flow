@@ -9,6 +9,7 @@
 - **Flow asks only what is yours to decide:** an approval, taste, a fact only you know, your accounts, cost, something that can't be undone,
   or a risk. When it isn't sure and could find out by itself, it does that first. When only you can settle it, the question says what you can
   add: "Only you know who else opens those files."
+- **A low-confidence assumption still stops the plan,** but it no longer always waits for you. The agent settles it with work and writes down what it found, or asks when only you can.
 - **The question about an unfinished feature record is a sentence now,** not a raw checklist.
 
 **Breaking changes:**

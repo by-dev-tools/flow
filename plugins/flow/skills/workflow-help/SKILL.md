@@ -63,7 +63,7 @@ Flow is a managed-autonomy loop: the agent does the work it can do well; you sta
 11. STOP             the user merges; Claude never does
 ```
 
-**Two load-bearing human gates** (non-negotiable): the **pre-execution gate** (step 2) and Merge (step 11). The pre-execution gate is **plan approval**, or **prototype approval** when `/flow:prototype` routes a UI change down the prototype-first path — exactly one of the two, never both and never neither. A third automatic gate fires on LOW-confidence assumptions in the plan.
+**Two load-bearing human gates** (non-negotiable): the **pre-execution gate** (step 2) and Merge (step 11). The pre-execution gate is **plan approval**, or **prototype approval** when `/flow:prototype` routes a UI change down the prototype-first path — exactly one of the two, never both and never neither. A third automatic gate fires on LOW-confidence assumptions in the plan: the agent settles each one with work and writes down what it found, or asks when only the person can settle it.
 
 **Mode flags** declared in the plan: `feature` (default, full loop), `spike` (skips /simplify and the read for bugs; the answer in the history entry is the deliverable), `tiny` (1–3 line fix; skips spec-walk + confidence verdict + /simplify; `/flow:review` still runs). A **design brief** also declares `Mode`, scoping the pre-prototype phase only — it is not inherited by the technical plan, and `Mode: tiny` there means "this surface doesn't earn a prototype".
 

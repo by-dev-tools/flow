@@ -7,7 +7,7 @@ A library for `ship.py`, which finds the facts. The agent writes the rest, `.flo
   confidence  high, medium or low
   scope       docs-only, new feature, bugfix, refactor, test, chore or mixed. A spike needs none
   detail      a markdown file with `## Summary` and whatever else a reviewer needs
-  ask, recommend, answer, notes, picture    as in ask.py. Leave `ask` out when merging is the only thing to decide.
+  ask, recommend, answer, notes, picture    as in ask.py, with `yours` and `only_you`. Leave `ask` out when merging is the only thing to decide.
                                             A spike always has one: go on, change course or stop
   skipped     why no behavior check ran, when none did
   verify      how a person can check it by hand, for that case

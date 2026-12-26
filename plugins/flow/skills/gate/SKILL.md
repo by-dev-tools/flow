@@ -45,8 +45,8 @@ Format compliance is not the bar. An escalation can carry options, a recommendat
 ```sh
 # `mkdir -p` first: `2>/dev/null` covers git's stderr, not the SHELL's, so on a
 # checkout without .flow/ the redirect itself fails, the file is never written, and
-# the stakes axis reads `unknown`. That escalates — the safe direction — but it
-# escalates spuriously, which is the cost this skill exists to remove.
+# the stakes axis reads `unknown`. That never approves, which is the safe direction,
+# but it stops the plan for nothing until you declare the axis.
 # The symlink refusal is the same CWE-59 guard every other .flow writer carries:
 # `.flow` is an ordinary repo path, so an untrusted clone can ship it as a symlink
 # and `mkdir -p` would follow it, landing writes outside the repo.
