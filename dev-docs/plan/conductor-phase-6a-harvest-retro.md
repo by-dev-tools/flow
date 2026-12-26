@@ -116,7 +116,8 @@ Goal. Flow still learns from the projects that use it, with one question at `/fl
 
 - A fourth review round, past the usual three. The orchestrator, 2026-12-26, not Ben: "1 yes, scoped: run a fourth round only on the last fix commit's diff, with only the
   readers that bear on it (correctness and security). Not a full re-review. If that round finds another blocker, stop and open the PR as a draft that names it;
-  don't start a fifth."
+  don't start a fifth." Then, on the two readers that check the plan: "Yes: run coverage and plan-match on the final code, in the same round as correctness and
+  security. Same rule: a blocker from any reader means a draft that names it, and no fifth round."
 
 ## Open questions
 
