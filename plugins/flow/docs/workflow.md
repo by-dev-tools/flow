@@ -85,7 +85,7 @@ Where flow *does* add value — config-slot resolution, a gate-shaped contract, 
 
 ### Which version of flow is running? Not the one in your working tree (FB-0107)
 
-**What Claude Code resolves comes from the installed plugin; what the Bash tool resolves comes from the working tree.** So a `/flow:*` skill, an agent prompt and a `` !` `` block are the installed copy, even in a repo that holds a newer one, and `CLAUDE_PLUGIN_ROOT` is unset in Bash calls. If you develop flow or vendor a patched copy, the change you are looking at may not be the change that ran.
+**A `/flow:*` skill, an agent prompt and the scripts they run all come from the installed plugin, even in a repo that holds a newer one.** Claude Code writes the plugin's folder into a skill's text where it says exactly `${CLAUDE_PLUGIN_ROOT}`. The shell has no such variable, so any other form, such as one with a default, never finds flow. If you develop flow or vendor a patched copy, the change you are looking at may not be the change that ran.
 
 `/flow:ship` reports it: rows in the PR's `## Flow run` table say which copy ran, and name any skill or agent your checkout has that the installed copy doesn't (those are absent, not stale). It reports and never blocks, because a broken ship pipeline shouldn't be what ships its own fix.
 
@@ -378,7 +378,7 @@ It is read on a phone, so it leads with the decision. `skills/ship/lib/pr-body.p
 A person who doesn't read diffs can't act on a draft that says "criterion 3 unresolved". So every open item gets a plain question with a fix drafted, and a class from a fixed table (`skills/ship/lib/manifest-triage.py`), never from judgment:
 
 - **`ask`**: the person can answer now. The agent drafts the answer; the person approves it.
-- **`blocked`**: needs an action outside this session, such as replacing a leaked key. Never waivable.
+- **`blocked`**: needs an action outside this session, such as replacing a leaked key. Never waivable, with one exception: on a spike, the person can take a dependency nobody vetted, in their own quoted words.
 
 Nothing halts before the PR, so an unattended run is never stuck. The hand-off leads with the first question, and each answer brings the next.
 
@@ -408,7 +408,7 @@ The tool is `gh stack`, a GitHub CLI extension (verified against the [github/gh-
 gh extension install github/gh-stack   # once
 gh stack init <layer-1> <layer-2> …    # start a stack; trunk defaults to the default branch (--base to change)
 gh stack add <next-layer>              # add a layer on top (run from the topmost branch)
-gh stack link <branch-or-pr> …         # join PRs that already exist into one Stack, bottom to top
+gh stack link <pr-number> …            # join PRs that already exist into one Stack, bottom to top
 gh stack submit                        # push every layer, create/update the PRs, link them as a Stack
 gh stack rebase                        # cascade-rebase the layers; switches to --onto automatically once a layer has merged
 gh stack sync                          # fetch, fast-forward trunk, cascade-rebase, push, refresh PR state (--prune drops merged branches)
@@ -416,7 +416,7 @@ gh stack sync                          # fetch, fast-forward trunk, cascade-reba
 
 How it composes with the loop:
 
-- **Each layer still ships through `/flow:ship`** — never `gh pr create` (above). `gh stack submit` creates PRs itself, which is the same bypass, so let `/flow:ship` open each layer's PR with `--base <parent layer's branch>` and use `gh stack link` to join them into one Stack. Use `submit` for what it does to PRs that already exist (push + re-link).
+- **Each layer still ships through `/flow:ship`** — never `gh pr create` (above). `gh stack submit` creates PRs itself, which is the same bypass, so let `/flow:ship` open each layer's PR with `--base <number of the PR below>` and use `gh stack link` to join them into one Stack. Use `submit` for what it does to PRs that already exist (push + re-link).
 - **Merge bottom-up, and the human merges.** Flow never merges, including a stack; `gh stack merge` exists, and it is the human's command, not a step in this loop. After a layer merges, `gh stack sync` (or `gh stack rebase`) re-bases the rest — the `--onto` switch matters because a squash-merge makes the parent's commits unrecognizable to a plain rebase, which would replay them onto content that already has them.
 - **Each layer's plan says it is a layer**: "layer K of N, based on `<parent-branch>`", with a "Files touched" list for that layer's own diff.
 - **`/flow:retro` leaves a merged branch alone while an open PR is based on it**, and names the dependent; it does not retarget or delete under a child.

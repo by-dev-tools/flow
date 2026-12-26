@@ -112,7 +112,7 @@ Already run. Copy these lines into the report as they are:
 
 !`python3 "${CLAUDE_PLUGIN_ROOT}/lib/profile.py" doctor 2>/dev/null || echo "[WARN] settings lookup UNCHECKED, not clean: it could not run. Fix: install python3, or reinstall the flow plugin."`
 
-The repo's own `flow.config.json` wins. Without one, flow uses the profile whose `match:` fits this repo; the page lives outside the repo, and `bootstrap.sh` doesn't apply, because it copies files in. Checks 2.2 to 2.14 read `flow.config.json`, so under a profile they have nothing to report.
+The repo's own `flow.config.json` wins. Without one, flow uses the profile whose `match:` fits this repo; the page lives outside the repo, and `bootstrap.sh` doesn't apply, because it copies files in. Checks 2.2, 2.3, 2.4, 2.7 and 2.11 read `flow.config.json`, so under a profile they have nothing to report.
 
 **Check 2.2 — flow.config.json parses as valid JSON**
 
@@ -160,7 +160,7 @@ fi
 
 Existence-checks the docs a fresh project scaffolds, plus `designLanguagePath` when `uiSurface` is `true`. WARN, never FAIL: a missing doc is easy to add. An unset slot falls back to `dev-docs/<slot>.md`, the schema's own default. Plans are one file per branch in the folder `planPath` names without its `.md`, so that folder counts; so does a single plan file.
 
-Not checked on purpose: files flow creates on first write (`verifyFindingsPath`, `verifyReportPath`, `visualHistoryPath`), `referenceGlob` (matching nothing isn't always wrong), and `rustWorkspaceDir` (a known gap). Slots that aren't paths get a value check in 2.3 or 2.11, or schema validation only.
+Not checked on purpose: files flow creates on first write (`verifyFindingsPath`, `verifyReportPath`), `referenceGlob` (matching nothing isn't always wrong), and `rustWorkspaceDir` (a known gap). Slots that aren't paths get a value check in 2.3 or 2.11, or schema validation only.
 
 ```sh
 if ! command -v jq >/dev/null 2>&1; then
@@ -183,11 +183,6 @@ elif [ -f flow.config.json ] && jq -e . flow.config.json >/dev/null 2>&1; then
     # A slot may be a file or a folder of entries; the resolver knows which, and doctor
     # only turns its answer into [PASS]/[WARN].
     RDS="${CLAUDE_PLUGIN_ROOT}/lib/resolve-doc-slot.sh"
-    # SECURITY: only in flow's own checkout may this path come from the working tree. Anywhere
-    # else it would run a file the repo under review controls.
-    if [ ! -f "$RDS" ] && [ -f plugins/flow/.claude-plugin/plugin.json ] && grep -q '"name": *"flow"' plugins/flow/.claude-plugin/plugin.json 2>/dev/null; then
-      RDS=plugins/flow/lib/resolve-doc-slot.sh
-    fi
     if [ ! -f "$RDS" ]; then
       echo "[WARN] ${slot}: cannot check — resolve-doc-slot.sh not found (reinstall the flow plugin)"
       continue
@@ -248,9 +243,9 @@ A ready pull request must not carry the `🚫 NOT READY TO MERGE` block, and its
 
 ```sh
 COH=$(python3 "${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/ship.py" coherent 2>&1)
-case $? in
-  0) echo "[PASS] open pull request — $COH" ;;
-  1) echo "[FAIL] open pull request — $COH"
+case "$?:$COH" in      # Python exits 1 for a crash too, so only ship's own no is one
+  0:*) echo "[PASS] open pull request — $COH" ;;
+  1:*"[ship] no:"*) echo "[FAIL] open pull request — $COH"
      echo "       Fix: run /flow:ship again. It writes the body and the draft state together; don't edit either by hand." ;;
   *) echo "[WARN] open pull request UNCHECKED, not clean — $COH" ;;
 esac
@@ -293,9 +288,9 @@ fi
 Flow's rules ship as skills that Claude loads by judgment, because a plugin can't ship `.claude/rules/`. This check proves they are installed and correctly shaped. **It can't prove Claude loads them**, and measured sessions didn't (`dev-docs/history/2026-09-27-*` in flow's repo), so it prints `[UNCHECKED]` for that part. Don't read a `[PASS]` here as "the rules governed this run".
 
 ```sh
-# SECURITY: resolve the lib only under $CLAUDE_PLUGIN_ROOT. A cwd-relative fallback would run
-# a file from the user's repo. Unresolvable is [WARN] ... UNCHECKED, never a guess.
-if [ -n "${CLAUDE_PLUGIN_ROOT:-}" ] && [ -f "${CLAUDE_PLUGIN_ROOT}/lib/rule_skills.py" ]; then
+# SECURITY: only the plugin's own copy. One found from the current folder would be a file from the
+# user's repo. Unresolvable is [WARN] ... UNCHECKED, never a guess.
+if [ -f "${CLAUDE_PLUGIN_ROOT}/lib/rule_skills.py" ]; then
   RULE_SKILLS=$(python3 "${CLAUDE_PLUGIN_ROOT}/lib/rule_skills.py" roster 2>/dev/null)
 else
   RULE_SKILLS=""
@@ -334,10 +329,10 @@ fi
 The frontmatter that makes loading possible, checked over the installed copy:
 
 ```sh
-RS_ROOT="${CLAUDE_PLUGIN_ROOT:-}"
+RS_ROOT="${CLAUDE_PLUGIN_ROOT}"
 RS_LIB="$RS_ROOT/lib/rule_skills.py"
-if [ -z "$RS_ROOT" ] || [ ! -d "$RS_ROOT/skills" ]; then
-  echo "[WARN] rule-skill frontmatter contract UNCHECKED, not clean — CLAUDE_PLUGIN_ROOT unset or has no skills/ dir."
+if [ ! -d "$RS_ROOT/skills" ]; then
+  echo "[WARN] rule-skill frontmatter contract UNCHECKED, not clean — the plugin's folder can't be found."
   echo "       Fix: run /flow:doctor from a session with flow@flow enabled."
 elif [ ! -f "$RS_LIB" ]; then
   echo "[WARN] rule-skill frontmatter contract UNCHECKED, not clean — this install predates lib/rule_skills.py."
@@ -410,7 +405,7 @@ elif ! jq -e 'has("dispatchBackend")' flow.config.json >/dev/null 2>&1; then
   : # deliberately silent: no adapter configured is the normal case, not a problem
 else
   # stdout only: notes on stderr would break the JSON.
-  ADAPTER_OUT=$(python3 "${CLAUDE_PLUGIN_ROOT:-plugins/flow}/lib/dispatch_backend.py" check 2>/dev/null)
+  ADAPTER_OUT=$(python3 "${CLAUDE_PLUGIN_ROOT}/lib/dispatch_backend.py" check 2>/dev/null)
   if echo "$ADAPTER_OUT" | jq -e '.ok' >/dev/null 2>&1; then
     NVERBS=$(echo "$ADAPTER_OUT" | jq -r '.configured // 0' 2>/dev/null || echo "?")
     echo "[PASS] dispatchBackend: all $NVERBS verbs valid — orchestrator suite can dispatch"

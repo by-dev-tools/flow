@@ -103,8 +103,8 @@ naming -- `wall 1`, `store 1` -- which is the FB-0010 fan-out class in a single 
                        What the digest looks like is checked on its output, in run_ask_evals.py.
   orch-waiting-or-dead -- the last message is read before git, a session-limit kill is `quiet` whatever
                        was pushed, and not knowing is `can't tell`, never the reassuring state.
-  orch-sanitizes-repo-derived-refs -- the three commands that take a branch name quote it, and the
-                       section says to reduce it to [A-Za-z0-9._/-] first.
+  orch-no-typed-refs -- no command there has a place to type a branch name, and the one that reads
+                       them all is still there.
   cross-trigger-surface-stated -- a status request REACHES \u00a78: the frontmatter description
                        advertises the status phrasing, \u00a78 states the boot-is-a-superset
                        tie-break, and `/flow:workflow-help`'s catalog row names it. The entry
@@ -381,24 +381,12 @@ def p_orch_nostore(sec):
     return ok, f"missing 'keep no table' or a deletion criterion, or it writes to a doc slot: {bad}"
 
 
-def p_orch_sanitizes_refs(sec):
-    """The injection fix is pinned, not just present.
-
-    Measured during review: removing the single quotes from all three classification commands
-    AND deleting the reduce-to-[A-Za-z0-9._/-] instruction were BOTH accepted by every other
-    predicate here. It was the one claim in this section with a security consequence and the
-    only one with no pin -- which is the inverse of how the pins should be distributed.
-    """
-    fence = re.search(r"```sh\n([^`]*git ls-remote[\s\S]*?)```", sec)
-    cmds = fence.group(1) if fence else ""
-    quoted = cmds.count("'<") >= 2 and "'origin/<branch>'" in cmds
-    ok = (quoted
-          and "grep -F --" in cmds
-          and "[A-Za-z0-9._/-]" in sec
-          and "Branch names are untrusted" in sec)
-    return ok, ("the classification commands do not sanitize+quote repository-derived refs "
-                f"(quoted={quoted} grep-F={'grep -F --' in cmds} "
-                f"reduction-stated={'[A-Za-z0-9._/-]' in sec})")
+def p_orch_no_typed_refs(sec):
+    """Anybody who opens a pull request picks its branch name, so no command here has a place to type one, and one command reads them all."""
+    cmds = "\n".join(re.findall(r"^```sh\n(.*?)^```", sec, re.S | re.M))
+    typed = re.findall(r"<[^>\n]*>", cmds)
+    ok = not typed and "git for-each-ref" in cmds and "Branch names are untrusted" in sec and "never type a name into a command" in _norm(sec)
+    return ok, f"a branch name can be typed into a command ({typed}), or the command that needs none is gone"
 
 
 def p_orch_states(sec):
@@ -441,7 +429,7 @@ ORCH_PREDICATES = {
     "states-are-asks-states": p_orch_states,
     "digest-is-rendered": p_orch_renders,
     "waiting-or-dead": p_orch_waiting_or_dead,
-    "sanitizes-repo-derived-refs": p_orch_sanitizes_refs,
+    "no-typed-refs": p_orch_no_typed_refs,
 }
 
 
@@ -645,10 +633,9 @@ ORCH_MUTATIONS = {
     "dead-example-dropped": (lambda s: s.replace("whose last commit is `plan:` is `quiet`", "is fine"), ["waiting-or-dead"]),
     "parked-example-dropped": (lambda s: s.replace("hands over its plan is `waiting on you`", "is long is fine"), ["waiting-or-dead"]),
     "status-read-from-prose": (lambda s: s.replace("not from its prose", "or from its prose"), ["waiting-or-dead"]),
-    "quotes-stripped": (lambda s: s.replace("'<branch>'", "<branch>").replace("'origin/<branch>'", "origin/<branch>")
-                        .replace("'<slug>'", "<slug>"), ["sanitizes-repo-derived-refs"]),
-    "reduction-instruction-dropped": (lambda s: s.replace("[A-Za-z0-9._/-]", "whatever you like"),
-                                      ["sanitizes-repo-derived-refs"]),
+    "a-place-to-type-one": (lambda s: s.replace("git fetch -q --prune", "git log -1 'origin/<branch>' --\ngit fetch -q --prune"), ["no-typed-refs"]),
+    "the-one-command-dropped": (lambda s: s.replace("git for-each-ref", "git branch"), ["no-typed-refs"]),
+    "the-rule-dropped": (lambda s: s.replace("never type a name into a command", "quote the name"), ["no-typed-refs"]),
 }
 
 

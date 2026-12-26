@@ -161,11 +161,10 @@ Dev-side slash command: `/preship` (standards review before shipping flow itself
    invoke `/flow:ship` here, Claude Code resolves the skill from the **installed** marketplace plugin,
    not from `plugins/flow/`. Measured 2026-09-12: the install was **1.29.0** against a `main` at
    1.41.0, so twelve releases of skill changes had been reviewed by their *predecessor*. The rule:
-   **everything Claude Code resolves comes from the installed tree; everything the Bash tool resolves
-   comes from the working tree** — `CLAUDE_PLUGIN_ROOT` is unset in Bash-tool calls and set in
-   `!`-preprocessor blocks. So a ship run's prose is installed-version while its fenced-block libs are
-   yours, and any skill or agent you *add* is not registered at all. **Read the four `## Flow run`
-   provenance rows before treating a green pipeline as evidence about your change**, and expect the
+   **a skill, its agents and the scripts they call all come from the installed tree.** Claude Code writes
+   that folder into the skill's text where it says exactly `${CLAUDE_PLUGIN_ROOT}`; the Bash tool has no
+   such variable, so never give it a default. Any skill or agent you *add* is not registered at all.
+   **Read the four `## Flow run` provenance rows before treating a green pipeline as evidence about your change**, and expect the
    `SessionStart` currency hook to converge the *next* session, never the current one (`plugin update`
    requires a restart).
 4. **Prompt changes are code changes.** The reviewer prompts at `plugins/flow/agents/{auditor,plan-critic}.md` and every `plugins/flow/skills/*/SKILL.md` are deployed surface. Treat edits like edits to a deployed service: write an eval fixture first (where applicable), update `dev-docs/history/`, tune deliberately.

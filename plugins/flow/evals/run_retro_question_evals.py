@@ -124,10 +124,14 @@ def test_the_brief(w):
         ("split-over-two-lines", "at Acme\nPay", "AcmePay"), ("a-colleague", "Priya Raman said so", "Priya Raman"),
         ("a-home-path", "see /Users/sam/x.md", "home path"), ("a-link", "see https://example.com/x", "link"),
         ("an-address", "ask jo@example.com", "email address"), ("a-token", "uses --space-inset-md", "design token"),
-        ("roots-home", "see /root/x.md", "home path"), ("a-cloud-workspace", "see /workspace/x.md", "home path"), ("a-windows-path", "see C:\\work\\x", "home path"),
+        ("roots-home", "see /root/x.md", "home path"), ("a-cloud-workspace", "see /workspace/x.md", "home path"), ("a-path-from-the-root", "see /srv/billing/x.py", "absolute path"),
+        ("a-link-with-no-scheme", "see billing.example.com/x", "link"), ("a-windows-path", "see C:\\work\\x", "home path"),
     ):
         rc, out = w.brief(text=clean + text + "\n")
         check(f"brief-refuses/{name}", rc == 1 and sees in out and "REFUSED" in out, (rc, out))
+    ordinary = "It runs /usr/bin/env, reads plugins/flow/a.md and src/a.py/b, prints 1/2 and/or $HOME/x/y, and calls /flow:ship.\n"
+    rc, out = w.brief(text=clean + ordinary)
+    check("ordinary-paths-pass", rc == 0, out)
     rc, out = w.brief("--name", "Project Falcon", text="The falcon project stopped.\n")
     check("a-name-git-cannot-know/other-order-is-not-it", rc == 0, out)
     rc, out = w.brief("--name", "Project Falcon", text="ProjectFalcon stopped.\n")
@@ -165,7 +169,16 @@ def test_the_brief(w):
     w.git(squashed, "commit", "-q", "--allow-empty", "-m", "x" + TRAILER + "\nCo-authored-by: Priya Raman <p@x.y>")
     rc, out = w.brief(cwd=squashed, text="Priya Raman said so\n")
     check("brief-refuses/a-colleague-who-only-co-wrote", rc == 1 and "Priya Raman" in out, (rc, out))
-    rc, out = w.brief(cwd=squashed, text="Claude Opus 5.6 said so\n")
+    # A colleague can be named by other lines, away from the end, or by a name with no space in it.
+    for body in ("Reviewed-by: Dana Fox <d@x.y>\n\nMore words after it.", "* fix\n  Signed-off-by: Omar Haddad", "Co-authored-by: \u738b\u5c0f\u660e <w@x.y>",
+                 "Co-authored-by: Bash Tool <NoReply@tools.example>\nCo-authored-by: octo[bot] <1+octo[bot]@users.noreply.github.com>\nCo-authored-by: Lint Bot[bot] <l@x.y>\nCo-authored-by: jdoe <j@x.y>"):
+        w.git(squashed, "commit", "-q", "--allow-empty", "-m", "x\n\n" + body)
+    w.git(squashed, "-c", "user.name=Kim Berg", "commit", "-q", "--allow-empty", "-m", "x", "--author", "Sam Doe <s@x.y>")
+    w.git(squashed, "commit", "-q", "--allow-empty", "-m", "x", "--author", "Release Train[bot] <r@x.y>")
+    for name in ("Dana Fox", "Omar Haddad", "\u738b\u5c0f\u660e", "Kim Berg"):
+        rc, out = w.brief(cwd=squashed, text=f"{name} said so\n")
+        check(f"brief-refuses/a-colleague-called-{name}", rc == 1 and f"`{name}`" in out, (rc, out))
+    rc, out = w.brief(cwd=squashed, text="Claude Opus 5.6, Bash Tool, Lint Bot[bot], Release Train[bot] and jdoe said so\n")
     check("a-tool-is-no-colleague", rc == 0, (rc, out))
     # `it` ends a country's address and is in every brief. A shortened address still names the owner.
     short = w.repo(w.tmp / "short", "gh:core.git")
@@ -192,7 +205,13 @@ def test_the_brief(w):
                       ("git@github.com-hp:pay/core.git", {"hp", "pay", "core"}), ("git@hp.ghe.com:pay/core.git", {"hp", "pay", "core"}), ("git@hp.onmicrosoft.com:pay/core.git", {"hp", "pay", "core"}),
                       ("gl:pay/core.git", {"pay", "core"}), ("bb:pay/core.git", {"pay", "core"}), ("git@acmepay.biz:pay/core.git", {"acmepay", "pay", "core"}),
                       ("git@acmepay.xyz:pay/core.git", {"acmepay", "pay", "core"}), ("git@acmepay.tech:pay/core.git", {"acmepay", "pay", "core"}),
-                      ("git@hp.cloud:pay/core.git", {"hp", "cloud", "pay", "core"})):
+                      ("git@hp.cloud:pay/core.git", {"hp", "cloud", "pay", "core"}),
+                      # A company can be called what git hosts are called for short.
+                      ("git@git.bb.com:pay/core.git", {"bb", "pay", "core"}), ("git@gl.co:pay/core.git", {"gl", "pay", "core"}), ("git@git.bb.com.br:pay/core.git", {"bb", "pay", "core"}),
+                      ("git@ghe.io:pay/core.git", {"ghe", "pay", "core"}), ("https://ghe.com/pay/core", {"pay", "core"}), ("git@bb.acmepay.com:pay/core.git", {"acmepay", "pay", "core"}),
+                      ("git@github.enterprise.acmepay.com:pay/core.git", {"acmepay", "pay", "core"}),
+                      ("gh-acmepay:pay/core.git", {"acmepay", "pay", "core"}), ("acmepay-github:pay/core.git", {"acmepay", "pay", "core"}), ("bitbucket.org-acmepay:pay/core.git", {"acmepay", "pay", "core"}),
+                      ("git@gitlab-acmepay:pay/core.git", {"acmepay", "pay", "core"}), ("git@bitbucket-acmepay:pay/core.git", {"acmepay", "pay", "core"}), ("hp-gh:pay/core.git", {"hp", "pay", "core"})):
         at = w.repo(w.tmp / re.sub(r"\W", "", url), url)
         rc, out = w.brief(cwd=at)
         names = set(re.findall(r"[\w. -]+", out.partition("checked for:")[2].replace(", ", "\n")))
@@ -227,6 +246,8 @@ def test_the_pushes(w):
     attempt("a line that starts with plus", "AcmePay", lambda: commit(w, clone, {"note.md": "one\n++ acmepay\n"}))
     attempt("a home path", "home path", lambda: commit(w, clone, {"note.md": "one\n/Users/sam/secret/x\n"}))
     attempt("a link", "link", lambda: commit(w, clone, {"note.md": "one\nhttps://intranet.example/x\n"}))
+    attempt("a link with no scheme", "link", lambda: commit(w, clone, {"note.md": "one\nintranet.example/x\n"}))
+    attempt("an absolute path", "absolute path", lambda: commit(w, clone, {"note.md": "one\n/srv/billing/x.py\n"}))
     attempt("an address", "email address", lambda: commit(w, clone, {"note.md": "one\njo@example.com\n"}))
     attempt("a design token", "design token", lambda: commit(w, clone, {"note.md": "one\n--space-inset-md\n"}))
     attempt("an author's address nobody has seen", "email address", lambda: commit(w, clone, ok, email="sam@elsewhere.example"))
@@ -266,7 +287,7 @@ def test_the_pushes(w):
     # The same change without the name, with links and flags flow's main already has, goes through.
     w.git(clone, "checkout", "-q", "-b", "coverage-renames", "origin/main")
     known = "https://github.com/by-dev-tools/flow/blob/main/README.md"
-    commit(w, clone, {"note.md": f"one\ntwo, see {known}\n"}, email="7+samdoe@users.noreply.github.com")
+    commit(w, clone, {"note.md": f"one\ntwo, see {known} and github.com/by-dev-tools/flow/pull/1\n"}, email="7+samdoe@users.noreply.github.com")
     commit(w, clone, {"other.md": "x\n"}, email="sam@old.example")       # in flow's history already
     rc, out = w.run(clone, "git", "push", "-u", "origin", "coverage-renames")
     check("a-clean-push-goes-through", rc == 0 and "refs/heads/coverage-renames" in w.heads(), out)
@@ -466,6 +487,25 @@ PAST = ("dev-docs/history/", "dev-docs/feedback/", "dev-docs/plan", "dev-docs/ha
         "tools/rule-activation/", "plugins/flow/evals/run_retro_question_evals.py")
 
 
+def test_after_the_merge(tmp):
+    """A finished feature leaves the person's list, in the words the retro gives, also where no merge can take it off."""
+    want = "set the `Next:` line to `Next: merged in #<number>`"
+    check("the-retro-takes-it-off-the-list", want in RETRO and want.split("`")[3].startswith("Next: merged in #"), want)
+    docs = Path(tmp) / "docs"
+    (docs / "plan").mkdir(parents=True)
+    git = lambda *a: subprocess.run(["git", "-C", tmp, *a], check=True, capture_output=True)  # noqa: E731
+    git("init", "-q")
+    for line, waits in (("waiting for Sam: approve the plan", True), ("merged in #7", False)):
+        (docs / "plan/feat-a.md").write_text(f"# a\n\nBranch: feat/a\nNext: {line}\n", encoding="utf-8")
+        p = subprocess.run([sys.executable, str(FLOW / "skills/flow/lib/ask.py"), "waiting", "--all", "--docs-dir", str(docs)], cwd=tmp, capture_output=True, text=True)
+        check(f"on-their-list/{line}", p.returncode == 0 and ("approve the plan" in p.stdout) == waits, p.stdout + p.stderr)
+    orchestrate = " ".join((FLOW / "skills/orchestrate/SKILL.md").read_text(encoding="utf-8").split())
+    check("an-orchestrator-finds-finished-items-without-a-history", "When the profile says history is not kept, that line is in the feature records" in orchestrate)
+    mine, here = section(DOCS, "## Recorded rejections"), section((REPO / ".claude/rules/documentation.md").read_text(encoding="utf-8"), "## Recorded rejections")
+    paragraph = next((p for p in here.split("\n\n") if "out of reach" in p), "")
+    check("both-copies-say-to-look-again", len(paragraph) > 100 and paragraph.strip() in mine, (paragraph, mine))
+
+
 def test_nothing_is_left():
     p = subprocess.run(["git", "grep", "--untracked", "-nIF", *(x for g in GONE for x in ("-e", g))], cwd=str(REPO), capture_output=True, text=True)
     hits = p.stdout.splitlines()
@@ -484,6 +524,8 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         test_the_pull_request(tmp)
     test_the_words()
+    with tempfile.TemporaryDirectory() as tmp:
+        test_after_the_merge(tmp)
     test_nothing_is_left()
     for f in failures:
         print("FAIL", f)

@@ -93,7 +93,7 @@ It is **generated at hand-off, not maintained**, and delivered through the backe
 ## 4. Verify the brief mechanically — do not eyeball it
 
 ```sh
-python3 "${CLAUDE_PLUGIN_ROOT:-plugins/flow}/skills/handoff/lib/brief-check.py" \
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/handoff/lib/brief-check.py" \
   --brief-file .flow/succession-brief.md
 ```
 
@@ -108,7 +108,7 @@ Fix and re-run until it passes. This is the rule that was written down and then 
 ## 5. Deliver it — as the successor's first message
 
 ```sh
-python3 "${CLAUDE_PLUGIN_ROOT:-plugins/flow}/lib/dispatch_backend.py" \
+python3 "${CLAUDE_PLUGIN_ROOT}/lib/dispatch_backend.py" \
   render createWorker --set name=<successor-name> --set messageFile=.flow/succession-brief.md
 ```
 
@@ -119,7 +119,7 @@ The brief's "Your first action" section already carries this, including the reso
 ## 6. Archive-safety on the outgoing seat
 
 ```sh
-python3 "${CLAUDE_PLUGIN_ROOT:-plugins/flow}/skills/retro/lib/merge-status.py" archive-check
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/retro/lib/merge-status.py" archive-check
 ```
 
 A workspace is safe to archive when **all four** hold:

@@ -128,11 +128,9 @@ class World:
 
 
 def run(home: Path, root: Path, *, as_json: bool = True,
-        plugin_root: str | None = None) -> tuple[int, str]:
-    env = {k: v for k, v in os.environ.items() if k != "CLAUDE_PLUGIN_ROOT"}
-    if plugin_root is not None:
-        env["CLAUDE_PLUGIN_ROOT"] = plugin_root
-    p = subprocess.run([sys.executable, str(ENGINE), "report", "--home", str(home), "--root",
+        engine: Path = ENGINE) -> tuple[int, str]:
+    env = {k: v for k, v in os.environ.items() if k != "CLAUDE_PLUGIN_ROOT"}      # as the Bash tool runs it
+    p = subprocess.run([sys.executable, str(engine), "report", "--home", str(home), "--root",
                         str(root), *(["--json"] if as_json else [])],
                        capture_output=True, text=True, env=env, cwd=str(root))
     return p.returncode, p.stdout
@@ -234,7 +232,7 @@ def test_healthy_branch_does_not_cry_wolf():
         check(d["branch"]["behind"] == 1, f"want 1 behind, got {d['branch']}")
         check(d["update_available"] is True, "a released plugin commit must be an update")
         check(all("⚠️" in row(out, l) for l in ROW_LABELS), f"every row must warn:\n{out}")
-        check("1 released plugin commit behind" in out and "TWO VERSIONS" in out, out)
+        check("1 released plugin commit behind" in out and "TWO VERSIONS" not in out, out)
         check("claude plugin update flow@flow" in out and "restart" in out,
               f"the remedy must be named once something warns:\n{out}")
 
@@ -513,23 +511,25 @@ def test_clone_inside_another_repo_does_not_borrow_its_commit():
 
 
 def test_executor_arms():
-    """One run can draw from two copies, decided by who expands CLAUDE_PLUGIN_ROOT."""
+    """The helper row names the copy that ran, whatever the shell's variables say."""
     with tempfile.TemporaryDirectory() as t:
         w = World(Path(t))
         tree = w.install(w.first)
         w.market()
         root = w.checkout()
-        unset, out = both(w.home, root)
-        setv, out2 = both(w.home, root, plugin_root=str(tree))
-        check(unset["libs"]["state"] == "checkout" and setv["libs"]["state"] == "installed",
-              f"{unset['libs']} {setv['libs']}")
-        check("your working tree" in row(out, ROW_LABELS[2]) and
-              "the installed copy" in row(out, ROW_LABELS[3]), f"two copies, one run:\n{out}")
-        check("the installed copy" in row(out2, ROW_LABELS[2]), out2)
-        empty = Path(t) / "empty"
-        empty.mkdir()
-        d, out = both(w.home, empty)
-        check(d["libs"]["state"] == "unresolved" and "NOT FOUND" in out, out)
+        for at, state, words in ((tree, "installed", "the installed copy"), (root / "plugins/flow", "checkout", "your working tree")):
+            mine = at / "skills/ship/lib" / ENGINE.name
+            mine.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(ENGINE, mine)
+            d, out = both(w.home, root, engine=mine)
+            check(d["libs"]["state"] == state and words in row(out, ROW_LABELS[2]) and "the installed copy" in row(out, ROW_LABELS[3]), out)
+        commit(w.up, {"plugins/flow/agents/auditor.md": "v2\n"})
+        d, out = both(w.home, w.checkout(), engine=tree / "skills/ship/lib" / ENGINE.name)
+        check("TWO VERSIONS" not in out, out)
+        newer = w.root / "plugins/flow/skills/ship/lib" / ENGINE.name
+        newer.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(ENGINE, newer)
+        check("TWO VERSIONS" in both(w.home, w.root, engine=newer)[1], "a mixed run is still said")
 
 
 def test_consumer_project():

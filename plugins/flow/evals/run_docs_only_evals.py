@@ -281,17 +281,17 @@ def main() -> int:
         blocks = _re2.findall(r"^```sh\n(.*?)^```$", sect, _re2.S | _re2.M)
         check("S 1.2's shell block is extractable", bool(blocks),
               "cannot run what cannot be extracted; the checks below would be vacuous")
-        shell = "\n".join(blocks)
+        # As Claude Code does it: the plugin's folder is written into the text, and the shell has no such variable. A guard on the
+        # variable would be false on every real run, and an env var set here would hide that.
+        shell = "\n".join(blocks).replace("${CLAUDE_PLUGIN_ROOT}", str(PLUGIN))
 
         def run_12(repo):
-            # Reach the helpers via CLAUDE_PLUGIN_ROOT, NOT by copying them into the fixture.
+            # Reach the helpers in the plugin, NOT by copying them into the fixture.
             # Copying put three untracked `.py` files in the repo, which the predicate then
             # correctly counted as source -- the fixture defeated its own docs-only case and
             # reported a deadlock that was not there. (Same shape as leaving flow.config.json
             # uncommitted: the harness's own artifacts are part of the diff it measures.)
-            # It also exercises the plugin-root-first resolution branch production uses.
-            env = dict(os.environ)
-            env["CLAUDE_PLUGIN_ROOT"] = str(PLUGIN)
+            env = {k: v for k, v in os.environ.items() if k != "CLAUDE_PLUGIN_ROOT"}
             # Isolate from the developer's global git config: init.defaultBranch or a
             # core.hooksPath in ~/.gitconfig would otherwise leak into these fixtures and make
             # the result machine-dependent (green here, red in CI, or the reverse).

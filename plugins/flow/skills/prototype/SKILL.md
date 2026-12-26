@@ -181,7 +181,13 @@ This writes **`prototype.presented.html`**: the prototype plus flow's click-to-p
 
 Save it next to the feature record, in a folder with the record's name (`skills/flow/lib/record.py path` without `.md`). Commit it with the record and push. If the profile keeps docs out of this repo, put it where the profile says instead, and pass its link as `picture.link`.
 
-**Ask with `ask.py`.** Write this to `.flow/ask.json` with the Write tool:
+**Ask with `ask.py`.** This prints the file to write, cleared of any link a cloned branch left there:
+
+```sh
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/flow/lib/ask.py" path ask.json
+```
+
+Write this to it with the Write tool:
 
 ```json
 {"ask": "Build this <what it is>?", "recommend": "building it as shown", "confidence": "<high, medium or low>",
@@ -192,7 +198,7 @@ Save it next to the feature record, in a folder with the record's name (`skills/
 ```
 
 ```sh
-python3 "${CLAUDE_PLUGIN_ROOT:-plugins/flow}/skills/flow/lib/ask.py" render .flow/ask.json
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/flow/lib/ask.py" render .flow/ask.json
 ```
 
 **When nothing here can take a screenshot,** or the prototype won't render in one, leave `picture` out and say so in the first note, with where to look instead. Never send the ask with neither:

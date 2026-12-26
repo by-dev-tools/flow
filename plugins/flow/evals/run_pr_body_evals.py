@@ -115,8 +115,10 @@ def ready(w):
     check("handoff-to-another-chat", rc == 0 and out.startswith("[w:x] DONE\n"), out)
     rc, out = w.say("body", ask="Turn it on for everybody?", recommend="turning it on for a tenth first", answer='Reply "yes" to accept.',
                     notes=["Old exports still open."])
+    rc, said = w.say("message", ask="Turn it on for everybody?", recommend="turning it on for a tenth first", answer='Reply "yes" to accept.', notes=["One.", "Two.", "Three."])
+    check("a-message-with-room-names-every-note", rc == 0 and all(f"- {n}" in said for n in ("One.", "Two.", "Three.")) and "more to know" not in said, said)
     check("a-choice-of-theirs-comes-first", rc == 0 and before_fold(out).count("**") == 2 and "Turn it on for everybody?" in out.splitlines()[2]
-          and "- Old exports still open." in before_fold(out), out[:500])
+          and "- Old exports still open." in before_fold(out) and "Also worth knowing" not in out, out[:500])
 
 
 def not_safe(w):
@@ -163,6 +165,19 @@ def not_safe(w):
     rc, said = w.say("message", "--pr-body", live)
     check("a-draft's-handoff-asks-the-first", rc == 0 and ASK.problems(said) == [] and "the retry has no criterion" in said
           and "a key is in" not in said and "1 more after this one, listed in the pull request" in said and "stays a draft" in said, said)
+    # What the agent wants known is said once: on top when nothing is open, and else below, where a phone still opens on the question.
+    told = {"notes": ["Old exports still open.", "The guide is new."]}
+    rc, out = w.say("body", **told)
+    check("notes-go-under-a-draft's-questions", rc == 0 and "Old exports" not in before_fold(out) and out.count("Old exports still open.") == 1
+          and "\n## Also worth knowing\n\n- Old exports still open.\n- The guide is new.\n" in out, out[:1500])
+    rc, said = w.say("message", "--pr-body", live, **told)
+    check("and-all-of-them-fit-or-are-counted", rc == 0 and ASK.problems(said) == [] and "stays a draft" in said and "1 more after this one" in said
+          and "- 2 more to know, in the pull request" in said and "Old exports" not in said, said)
+    pic = {"picture": {"file": str(png(w.at / "dev-docs/plan/feat-a/after.png", 1170, 2532)), "shows": "the new button"}}
+    commit(w.at, {}, "picture")
+    w.push()
+    top = before_fold(w.say("body", **pic)[1])
+    check("a-picture-comes-before-several-questions", 0 < top.find("after.png") < top.find("1. **"), top)
     # `Next` can be about something else than what this message asks. Then it has to be on the list.
     w.record("waiting for Kim: sign off the legal text")
     rc, said = w.say("message", "--pr-body", live)
@@ -331,6 +346,7 @@ def pictures(tmp):
     raw = link.replace("github.com", "raw.githubusercontent.com").replace("/blob/", "/")
     w.gh("false")
     top = before_fold(w.say("body", **shown)[1])
+    check("it-comes-after-one-question", 0 < top.find("**Nothing, safe to merge.**") < top.find("<img"), top)
     check("a-public-repo-shows-the-picture", f'<a href="{link}"><img src="{raw}" alt="the &quot;export&quot; button &lt;b&gt;" height="160"></a>' in top, top)
     for private in ("true", "null"):
         w.gh(private)

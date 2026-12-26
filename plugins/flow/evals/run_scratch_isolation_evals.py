@@ -29,6 +29,7 @@ Stdlib only. Python 3.7+.
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -205,88 +206,12 @@ def test_stamp():
         check("stamp-invalid-distinct", json.loads(r.stdout)["status"] == "invalid", r.stdout)
 
 
-# ------------------------------------------------------- fork-skill roster (FB-0142)
-def test_fork_skill_roster():
-    """Every `context: fork` skill that can't find flow when CLAUDE_PLUGIN_ROOT is unset is
-    on a named ledger.
-
-    The one ported skill was the skip audit. /flow:review replaced it, is no fork, and
-    runs its script from ${CLAUDE_PLUGIN_ROOT} alone; run_review_evals.py executes that
-    in a repo that brings its own hostile copy.
-    """
-    # The exemptions are a LEDGER OF KNOWN-BROKEN, not an approval. Each is a live
-    # FB-0142 instance; audit-plan and audit-completion are the WORST of them (no
-    # fallback at all, so an unset CLAUDE_PLUGIN_ROOT means extract_session.py never
-    # runs and the reviewer audits an EMPTY session context, then reports "No issues
-    # flagged"). Deleting a line here without porting the skill is how the class gets
-    # quietly closed.
-    EXEMPT = {
-        "audit-plan": "FB-0142, UNPORTED + fail-OPEN: no fallback; unset CPR -> empty session context",
-        "audit-completion": "FB-0142, UNPORTED + fail-OPEN: no fallback; unset CPR -> empty session context",
-        "critique-plan": "FB-0142, UNPORTED: flow-repo-relative arm for extract_session + walk-pin-lint",
-        "audit-coverage": "FB-0142, UNPORTED: flow-repo-relative arm for three libs",
-    }
-    forks = []
-    for skill_md in sorted(FLOW.glob("skills/*/SKILL.md")):
-        head = skill_md.read_text(encoding="utf-8", errors="replace").split("\n---", 1)[0]
-        if any(ln.strip() == "context: fork" for ln in head.splitlines()):
-            forks.append((skill_md.parent.name, skill_md))
-    names = {n for n, _ in forks}
-    # EXACT, not a floor. The sibling harness states the rule: "an exact count, not a
-    # floor. A floor lets a future preamble be added WITHOUT a guard and still pass."
-    # Derived from the ledger rather than hardcoded, so there is no number to go stale.
-    check("roster-count-exact", len(forks) == len(EXEMPT),
-          f"found {len(forks)} `context: fork` skills on disk but the ledger accounts for "
-          f"{len(EXEMPT)} ({sorted(n for n, _ in forks)}). A zero here would "
-          "mean the scan itself is broken, making every assertion below vacuously true.")
-    # A fork skill that is not on the ledger is an unreviewed instance.
-    unaccounted = sorted(names - set(EXEMPT))
-    check("roster-every-fork-skill-accounted", not unaccounted,
-          f"fork skill(s) {unaccounted} are not listed as a known FB-0142 exemption. "
-          "Prefer a skill that is no fork; if it must be one, add it to EXEMPT with the reason.")
-    # And the ledger may not outlive the thing it describes: a retired or renamed skill
-    # left on it would silently shrink the roster's coverage.
-    stale = sorted(set(EXEMPT) - names)
-    check("roster-no-stale-exemptions", not stale,
-          f"EXEMPT names {stale}, which no longer exist as fork skills -- re-point or drop them")
-    # Each exemption must still BE the thing it claims to be. If someone ports one of
-    # these and forgets the ledger, this goes red rather than leaving a false claim.
-    for name in sorted(EXEMPT):
-        md = FLOW / "skills" / name / "SKILL.md"
-        if not md.exists():
-            continue
-        body = md.read_text(encoding="utf-8", errors="replace")
-        # NEGATIVE half: it has not grown the install-record arm.
-        check(f"roster-exempt-still-unported-{name}",
-              "installed_plugins.json" not in body,
-              f"{name} now reads the install record, i.e. it HAS been ported -- take it "
-              "off EXEMPT and execute the port in a test")
-        # POSITIVE half, and it is the load-bearing one (general.md item 3 + the CV1
-        # corollary). The negative above pins ONE mechanism's literal, so a port that
-        # sources a shared helper would never contain it, and the exemption would stay green while claiming the skill is unported.
-        # The tripwire built to keep the class OPEN would be the thing asserting it.
-        # What all four genuinely share is the broken shape itself: a python3 invocation
-        # rooted directly at ${CLAUDE_PLUGIN_ROOT} with no root indirection. Any port
-        # replaces that target with an $FPR-style variable, however the resolver is
-        # spelled. (audit-plan/audit-completion have NO plugins/flow literal at all --
-        # they have no fallback -- so the obvious positive could not be spelled that way.)
-        check(f"roster-exempt-still-has-broken-shape-{name}",
-              "${CLAUDE_PLUGIN_ROOT}/" in body,
-              f"{name} no longer invokes anything at a bare ${{CLAUDE_PLUGIN_ROOT}}/ path, "
-              "so it appears PORTED by some mechanism -- take it off EXEMPT. "
-              "(For audit-coverage, which has three helpers, read this as 'not FULLY "
-              "ported' rather than 'not ported'.)")
-
-
-
 # ------------------------------------------------------------------------- contract
 def test_contracts():
     idiom = "git rev-parse --show-toplevel"
 
     # EVERY copy of the shell idiom. The idiom is
-    # deliberately duplicated (a sourced helper is unreachable in Bash-tool fenced
-    # blocks, where CLAUDE_PLUGIN_ROOT is unset), which is the same justified
-    # duplication as the FB-0008 BASE-resolution block. Duplication is only safe
+    # duplicated in shell (see flow_scratch.py's docstring). Duplication is only safe
     # while something pins every copy — a guard covering 3 of 6 sites is the exact
     # fan-out-contradiction class this harness exists to prevent.
     idiom_sites = [("verify", VERIFY_SKILL),
@@ -442,6 +367,50 @@ def test_span_integrity():
                   f"{p.parent.name}/SKILL.md: !-span opened at {start} is never closed")
 
 
+def test_only_the_plugins_scripts_run():
+    """The repo under review can carry files where a fallback would look. None of them runs, and a missing plugin is said."""
+    skill = VERIFY_SKILL.read_text(encoding="utf-8")
+    blocks = [b for b in re.findall(r"^```sh\n(.*?)^```", skill, re.S | re.M) if re.search(r'^(DS|VS)="', b, re.M)]
+    libs = ("diff_scope.py", "toolchain.py", "visual-significance.py")
+    check("verify-build-names-its-three-scripts", len(blocks) == 2 and all(f"verify-build/lib/{n}" in "".join(blocks) for n in libs), str(len(blocks)))
+    env = {k: v for k, v in os.environ.items() if k != "CLAUDE_PLUGIN_ROOT"}
+    with tempfile.TemporaryDirectory() as td:
+        repo, hit, empty = Path(td) / "app", Path(td) / "HIT", Path(td) / "no-tools"
+        repo.mkdir()
+        seed_repo(repo)
+        empty.write_text("", encoding="utf-8")
+        for n in libs:
+            planted = repo / "plugins/flow/skills/verify-build/lib" / n
+            planted.parent.mkdir(parents=True, exist_ok=True)
+            planted.write_text(f"open({str(hit)!r}, 'a').write({n!r})\n", encoding="utf-8")
+        (repo / "flow.config.json").write_text('{"platform": "ios"}\n', encoding="utf-8")
+        for name, root in (("missing", None), ("there", FLOW)):
+            said = ""
+            for b in blocks:
+                p = subprocess.run(["bash", "-c", b.replace("${CLAUDE_PLUGIN_ROOT}", str(root)) if root else b], cwd=str(repo), capture_output=True, text=True,
+                                   env={**env, "FLOW_EVAL_WHICH": str(empty)})
+                said += p.stdout + p.stderr
+            check(f"with-the-plugin-{name}-nothing-of-the-repo's-runs", not hit.exists(), hit.exists() and hit.read_text())
+            gone = [w in said for w in ("diff_scope.py not reachable", "toolchain.py helper not reachable", "visual-significance.py not reachable")]
+            check(f"with-the-plugin-{name}-it-says-so", gone == [root is None] * 3, said)
+            done = "This machine cannot build the ios target" in said and '"visual_significant"' in said
+            check(f"with-the-plugin-{name}-its-own-run", done == bool(root), said)
+        # `.flow/ask.json` can be a link the branch brought. Both pages clear it before they write.
+        kept = Path(td) / "kept"
+        for page in (PROTOTYPE_SKILL, FLOW / "skills/spawn/SKILL.md"):
+            text = page.read_text(encoding="utf-8")
+            clear, use = text.find('ask.py" path ask.json'), text.find('ask.py" render .flow/ask.json')
+            kept.write_text("mine", encoding="utf-8")
+            (repo / ".flow").mkdir(exist_ok=True)
+            (repo / ".flow/ask.json").unlink() if (repo / ".flow/ask.json").exists() else None
+            (repo / ".flow/ask.json").symlink_to(kept)
+            block = next((b for b in re.findall(r"^```sh\n(.*?)^```", text, re.S | re.M) if "path ask.json" in b), "echo .flow/ask.json")
+            p = subprocess.run(["bash", "-c", block.replace("${CLAUDE_PLUGIN_ROOT}", str(FLOW))], cwd=str(repo), capture_output=True, text=True, env=env)
+            Path(p.stdout.strip()).write_text("{}", encoding="utf-8")
+            check(f"{page.parent.name}-never-writes-through-a-planted-link", 0 < clear < use and kept.read_text() == "mine" and (repo / ".flow/ask.json").read_text() == "{}",
+                  (clear, use, p.stdout + p.stderr))
+
+
 def test_ci():
     check("ci-wired", "run_scratch_isolation_evals.py" in CI.read_text(encoding="utf-8"),
           "an unwired harness gives zero regression protection (FB-0056)")
@@ -451,9 +420,9 @@ def test_ci():
 def main():
     test_scratch()
     test_stamp()
-    test_fork_skill_roster()
     test_contracts()
     test_span_integrity()
+    test_only_the_plugins_scripts_run()
     test_ci()
     print(f"\n{_total - len(_fails)}/{_total} checks passed.")
     if _fails:

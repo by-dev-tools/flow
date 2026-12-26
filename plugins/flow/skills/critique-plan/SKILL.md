@@ -49,12 +49,8 @@ python3 ${CLAUDE_PLUGIN_ROOT}/scripts/extract_session.py --mode plan --reference
 ## Pinning lint (deterministic)
 
 !`
-if [ -n "${CLAUDE_PLUGIN_ROOT:-}" ] && [ -f "${CLAUDE_PLUGIN_ROOT}/skills/critique-plan/lib/walk-pin-lint.py" ]; then
-  LINT="${CLAUDE_PLUGIN_ROOT}/skills/critique-plan/lib/walk-pin-lint.py"
-else
-  LINT="plugins/flow/skills/critique-plan/lib/walk-pin-lint.py"
-fi
-EXTRACT="${CLAUDE_PLUGIN_ROOT}/scripts/extract_session.py"; [ -f "$EXTRACT" ] || EXTRACT="plugins/flow/scripts/extract_session.py"
+LINT="${CLAUDE_PLUGIN_ROOT}/skills/critique-plan/lib/walk-pin-lint.py"
+EXTRACT="${CLAUDE_PLUGIN_ROOT}/scripts/extract_session.py"
 if ! command -v python3 >/dev/null 2>&1 || [ ! -f "$LINT" ]; then
   echo "⚠️ Pinning lint unavailable (python3 or walk-pin-lint.py not found) — treat pinning as UNCHECKED, not clean."
 else

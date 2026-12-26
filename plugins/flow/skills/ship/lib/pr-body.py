@@ -58,10 +58,15 @@ CI = {  # state: (words for the verdict line, what is open when nothing else say
 }
 LEAD = "## What you need to decide"
 UNSEEN = "This changes a screen, and there is no picture of it."
-OWNED = re.compile(r"^#{1,6}\s+(What you need to decide|Test plan|Waived at ship|Flow run)\b", re.M | re.I)
+OWNED = re.compile(r"^ {0,3}#{1,6}\s+(What you need to decide|Test plan|Waived at ship|Flow run)\b", re.M | re.I)
 SAFE = re.compile(r"\b(?:safe|ready|fine|ok|okay|good)\s+to\s+(?:merge|ship|land)\b", re.I)
 FOLD = re.compile(r"<(?=/?(?:details|summary)\b)", re.I)
 MADE_BY = "🤖 Generated with [Claude Code](https://claude.com/claude-code)"
+
+
+def says_safe(text):
+    """However it is wrapped or marked up."""
+    return SAFE.search(ASK.one_line(re.sub(r"[*_`~]", "", text)))
 
 
 def run(*cmd, stdin=None):
@@ -102,7 +107,7 @@ def refuse_safe(name, value):
     if isinstance(value, (list, dict)):
         for v in value.values() if isinstance(value, dict) else value:
             refuse_safe(name, v)
-    elif SAFE.search(ASK.one_line(str(value or "").replace("*", ""))):
+    elif says_safe(str(value or "")):
         raise Bad(f"`{name}` says it is safe or ready to merge. Only this script says that, from what triage, the review and "
                   "the checks found")
 
@@ -234,8 +239,15 @@ def flow_run(facts):
 
 
 def waived(facts):
-    return "\n".join([TRIAGE.WAIVED_HEADING] + [f"- [{e['kind']}] {ASK.harmless(e['finding'])} — waived by you" for e in facts.triage["waived"]]) \
+    return "\n".join([TRIAGE.WAIVED_HEADING] + [f"- [{e['kind']}] {ASK.harmless(e['finding'])} — waived by you" + (f': "{ASK.harmless(e["said"])}"' if e.get("said") else "") for e in facts.triage["waived"]]) \
         if facts.triage["waived"] else ""
+
+
+def notes(a):
+    said = a.get("notes") or []
+    if not isinstance(said, list) or len(said) > ASK.NOTES:
+        raise Bad(f"`notes` is a list of at most {ASK.NOTES} lines")
+    return [ASK.text(n, "notes", ASK.NOTE_MAX) for n in said]
 
 
 def body(a, facts):
@@ -243,16 +255,15 @@ def body(a, facts):
     if not facts.spike and scope not in SCOPES:
         raise Bad(f"`scope` must be one of: {', '.join(SCOPES)}. It is a spike only when the record's plan says `Mode: spike`")
     lines = [ASK.ask_line(x) for x in decisions(a, facts, chat=False)]
-    lead = (["This is a draft, not ready to merge. Answer in chat, by number."] if facts.draft else []) + (
-        ["\n".join(f"{n}. {ln}" for n, ln in enumerate(lines, 1))] if len(lines) > 1 else lines)
-    notes = [ASK.text(n, "notes", ASK.NOTE_MAX) for n in a.get("notes") or []]
-    if len(notes) > ASK.NOTES:
-        raise Bad(f"`notes` is a list of at most {ASK.NOTES} lines")
-    lead += ["\n".join(f"- {n}" for n in notes)] if notes and not facts.asks else []
-    lead.insert(2 if facts.draft else 1, UNSEEN if facts.unseen else picture(a))
+    asked = "\n".join(f"{n}. {ln}" for n, ln in enumerate(lines, 1)) if len(lines) > 1 else lines[0]
+    shown = UNSEEN if facts.unseen else picture(a)
+    lead = ["This is a draft, not ready to merge. Answer in chat, by number."] if facts.draft else []
+    lead += [shown, asked] if len(lines) > 1 else [asked, shown]        # below several questions it would fall off a phone's first screen
+    said, on_top = "\n".join(f"- {n}" for n in notes(a)), facts.spike or not facts.asks
+    lead += [said] if on_top else []
     # The list's own markers start a line. Any other tag in it was quoted by a finding.
     open_items = "\n".join(ln if ln.startswith("<!--") else ASK.harmless(ln) for ln in TRIAGE.render_manifest(facts.triage).split("\n"))
-    inside = [open_items, detail(a), test_plan(a, facts), waived(facts), flow_run(facts)]
+    inside = [open_items, f"## Also worth knowing\n\n{said}" if said and not on_top else "", detail(a), test_plan(a, facts), waived(facts), flow_run(facts)]
     folded = FOLD.sub("&lt;", "\n\n".join(filter(None, inside)))
     return "\n\n".join(filter(None, [LEAD, *lead, f"<details>\n<summary>{html.escape(facts.verdict(scope))}</summary>",
                                      folded, "</details>", MADE_BY]))
@@ -281,11 +292,14 @@ def handoff(a, facts):
     # What the PR doesn't list has to be named here, or nobody ever sees it.
     unlisted = [] if spike or facts.listed else [r["ask"] for r in rest]
     if spike:       # the only thing besides its own question is what the checks say, and nothing here should sound like a pass
-        notes = [CI[facts.ci][1]] if rest else []
+        own = [CI[facts.ci][1]] if rest else []
     else:
-        notes = ((["The pull request stays a draft until this is settled"] if facts.draft else [])
-                 + ([f"{len(rest)} more after this one, " + ("listed in the pull request" if facts.listed else "in the list below")] if rest else []))
-    notes = ([UNSEEN] if facts.unseen else []) + (notes or a.get("notes") or [])
+        own = ((["The pull request stays a draft until this is settled"] if facts.draft else [])
+               + ([f"{len(rest)} more after this one, " + ("listed in the pull request" if facts.listed else "in the list below")] if rest else []))
+    told = ([UNSEEN] if facts.unseen else []) + own + notes(a)
+    if len(told) > ASK.NOTES:
+        left = len(told) - ASK.NOTES + 1
+        told = told[:-left] + [f"{left} more to know, " + ("in the pull request" if facts.listed else "left out here and not in the pull request: ask for them")]
     # When nothing is open, this branch's `Next` line holds this same question, in whatever words it had when it was pushed.
-    return ASK.message({**one, **{k: a[k] for k in ("to", "picture") if a.get(k)}, "notes": notes[:ASK.NOTES],
+    return ASK.message({**one, **{k: a[k] for k in ("to", "picture") if a.get(k)}, "notes": told,
                         "more": facts.pr}, facts.args, asked_next=spike or not facts.asks, also=unlisted)

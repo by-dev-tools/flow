@@ -11,7 +11,7 @@ names of the other people in its log, and the domain of the work email. Public h
 git name and flow's own name are left out, because flow's history already shows them. `--name` adds what git can't know: a
 product, a customer. Nothing cancels one of those. `--allow` lets one ordinary word through, and only the person may decide that.
 
-It also looks for shapes: home paths, links, email addresses, design tokens. The brief may hold none. Commits and the pull
+It also looks for shapes: paths, links with or without their `https://`, email addresses, design tokens. The brief may hold none. Commits and the pull
 request may hold one that flow's main already has, or a link into flow's own repo. A commit's author may have a name or address
 that flow's history already shows. A new one is searched for names too, and a new address has to be a GitHub noreply one.
 
@@ -28,19 +28,23 @@ import re
 import shutil
 import subprocess
 import sys
+import unicodedata
 from pathlib import Path
 
 SHAPES = [
     ("home path", re.compile(r"(?:/Users/|/home/|/root/|/workspaces?/|~/|\b[A-Za-z]:\\)[^\s\"'`)]+")),
-    ("link", re.compile(r"https?://[^\s\"'`)]+")),
+    # The system's own folders name nobody. A letter, dot or variable before the slash makes it part of something else.
+    ("absolute path", re.compile(r"(?<![\w./:~$})\]*?+>-])/(?!(?:usr|bin|sbin|dev|etc|proc|tmp|home|root|Users|workspaces?)/)[\w.@-]+(?:/[\w.@-]+)+")),
+    ("link", re.compile(r"https?://[^\s\"'`)]+|(?<![\w./@:-])(?:[a-z0-9-]+\.)+(?!(?:py|sh|md|js|ts|json|html|yml|yaml|txt)/)[a-z]{2,}/[^\s\"'`)]+", re.I)),
     ("email address", re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")),
     # At least one inner hyphen, so ordinary flags like --mode don't match.
     ("design token", re.compile(r"--[a-z][a-z0-9]*-[a-z0-9\-]+")),
 ]
 # Parts of a host or an email domain that name nobody. Never used on an owner, a repo or a folder: one can be called `live`.
-GENERIC = set("""git gh gl bb ghe gitlab github bitbucket codeberg azure visualstudio ssh www code source scm dev corp internal local localhost
+GENERIC = set("""git gh gl bb ghe enterprise gitlab github bitbucket codeberg azure visualstudio ssh www code source scm dev corp internal local localhost
     com net org edu gov io co ai app info biz xyz tech gmail googlemail onmicrosoft icloud me mac outlook hotmail live yahoo proton protonmail pm
     fastmail hey users noreply work personal""".split())
+FORGE = r"(?:com|org|github|gitlab|bitbucket|gh|gl|bb)"
 GUARD = "flow-guard"
 
 
@@ -79,15 +83,22 @@ def remote_parts(url):
 
 
 def host_names(host):
-    """The parts of a host that can name someone. Two letters are a country or a region, unless they are its main name: `hp.com`."""
-    parts = host.split(".")
-    if len(parts) > 1 and len(parts[-1]) == 2:
-        parts.pop()
-    main = parts[-2:-1]
-    # An ssh alias for a forge: github.com-acme, github-acme.
-    parts = re.sub(r"\b(com|org|github|gitlab|bitbucket)-", r"\1.", ".".join(parts)).split(".")
+    """The parts of a host that can name someone. Two letters are a country or a region, unless they are its main name: `hp.com`.
+    That one counts whatever it is, because a company can be called `bb`. `ghe.com` is GitHub's own."""
+    whole = host.split(".")
+    country = len(whole) > 1 and len(whole[-1]) == 2
+    parts = whole[:-1] if country else whole
+    main, own = parts[-2:-1], parts[-1] if country and parts[-1] not in ("co", "com", "org", "net") else "".join(parts[-2:-1])
+    # An ssh alias for a forge: github.com-acme, github-acme, gh-acme, acme-github.
+    parts = re.sub(rf"-({FORGE})(?=\.|$)", r".\1", re.sub(rf"\b({FORGE})-", r"\1.", ".".join(parts))).split(".")
+    named = [own] if own in ("bb", "gl", "ghe") and whole[-2:] != ["ghe", "com"] else []
     parts = [p for p in parts if p and p not in GENERIC and not p.isdigit()]
-    return [p for p in parts if len(p) > 2 or p in main + parts[-1:]]
+    return named + [p for p in parts if len(p) > 2 or p in main + parts[-1:]]
+
+
+def full_name(name):
+    """Two words, or one in a script that has no capitals, such as Chinese or Arabic. Any other single word can be an account or a tool."""
+    return " " in name or any(unicodedata.category(c) == "Lo" for c in name)
 
 
 def flow_url():
@@ -116,10 +127,11 @@ def project_names(repo, flow, extra=(), allow=()):
     for host, path in remotes + [(email.rpartition("@")[2].lower(), [])]:
         found += path + host_names(host)
     people = git(repo, "log", "--all", "--format=%an%n%cn").splitlines()
-    # A squashed merge keeps its other authors only here. An address that starts with `noreply` is a tool's, not a colleague's.
-    helped = git(repo, "log", "--all", "--format=%(trailers:key=Co-authored-by,valueonly)").splitlines()
-    people += [name for name, _, address in (ln.partition("<") for ln in helped) if not address.lower().startswith("noreply@")]
-    found += {p.strip() for p in people if " " in p.strip() and "[bot]" not in p}
+    # Co-authored-by, Reviewed-by, Signed-off-by: a squashed merge keeps people only here, and not always in the last paragraph. An address
+    # that starts with `noreply` is a tool's, not a colleague's.
+    helped = re.findall(r"^[ \t>*-]*[A-Za-z-]+-by:[ \t]*([^<\n]+?)[ \t]*(?:<([^>\n]*)>.*)?$", git(repo, "log", "--all", "--format=%B"), re.M)
+    people += [name for name, address in helped if not address.lower().startswith("noreply@")]
+    found += {p.strip() for p in people if full_name(p.strip()) and "[bot]" not in p}
     me = git(repo, "config", "user.name", ok=(0, 1)).strip()
     known = {squash(w) for w in [me, *flow.split("/"), *allow]}
     names = sorted({n for n in found if squash(n) and squash(n) not in known} | set(extra))
@@ -152,8 +164,9 @@ class Guard:
 
     def known(self, s):
         s = s.rstrip(".,;:!?|<>*\\")
+        whole = s if "://" in s else f"https://{s}"
         ours = tuple(f"https://{h}/{self.flow}/".lower() for h in ("github.com", "raw.githubusercontent.com"))
-        return (s + "/").lower().startswith(ours) or bool(git(".", "grep", "-lF", "-e", s, self.base, ok=(0, 1)))
+        return (whole + "/").lower().startswith(ours) or bool(git(".", "grep", "-lF", "-e", s, self.base, ok=(0, 1)))
 
     def authors(self, commits, show):
         """Names and addresses, read one by one. What flow's history already shows is no news."""
