@@ -60,7 +60,7 @@ Not guaranteed to fire — model invocation is probabilistic. Type `/flow:<skill
 
 Before it decides draft or ready, `/flow:ship` asks two scripts what is missing: the feature record (a step with no result) and `/flow:review` (a check that never read this code). Anything missing opens the PR as a draft that says so.
 
-Before that, `/flow:ship` runs hard pre-flight gates (Step 1a stale-base, Step 1.5 gh+jq fail-fast, etc.) that DO block on failure.
+Before that, `/flow:ship` runs hard pre-flight gates (a stale base, missing `gh` or `jq`) that DO block on failure.
 
 ### What's NOT enforced today (honest gaps)
 

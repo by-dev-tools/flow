@@ -400,7 +400,7 @@ def test_split_report_matches_live_file_totals_exactly(_tmp: Path) -> None:
     the very next time `ship/SKILL.md` legitimately grew (#152, FB-0108) --
     the exact kind of drift a live comparison doesn't fall over on, and a
     frozen literal has no way to distinguish from a real regression."""
-    watched_skills = ("ship", "doctor", "verify-build", "ship-spike")
+    watched_skills = ("ship", "doctor", "verify-build", "review")
     entries, _ = ha.resolve_invoked_surface_splits()
     by_path = {e["path"]: e for e in entries}
     for name in watched_skills:

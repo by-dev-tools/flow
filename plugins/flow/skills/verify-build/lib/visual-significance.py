@@ -3,8 +3,8 @@
 Shared "visual-significance" predicate for the flow ship pipeline.
 
 ONE source of truth, reused by BOTH /flow:verify-build (which stamps the verdict
-into the findings buffer metadata) and /flow:ship (Step 5c picture + Step 7
-dual-deliverable gate). Downstream steps read the ONE authoritative value from
+into the findings buffer metadata) and /flow:ship (whether a
+picture is owed). Downstream steps read the ONE authoritative value from
 the buffer (`metadata.visual_significant` / `metadata.visual_signals`) rather than
 re-deriving it (FB-0010 fan-out defense). Ship re-runs this helper only when there
 is no buffer to read (verify-build skipped/short-circuited).
@@ -369,7 +369,7 @@ def main(argv):
         # Read the config FIRST. uiSurface:false is documented everywhere as
         # unconditional — "a project that declares NO UI surface is never visually
         # significant". Failing closed PAST that gate hands a headless project an
-        # unsatisfiable visual-deliverable blocker (ship Step 7a branches on this
+        # unsatisfiable visual-deliverable blocker (ship branches on this
         # value with no uiSurface guard of its own) whose real cause is a broken
         # install. load_config has no dependency on file_patterns.
         _cfg, _cfg_warnings = load_config(args.config)
@@ -480,7 +480,7 @@ def main(argv):
                 # block is a denial rather than a declaration. Before this, the
                 # override keyed on `block_count >= 1` and never read the block — so
                 # `**Visual-walk:** N/A — no UI in this change` flipped
-                # `visual_significant` to TRUE and `/flow:ship` §7a then demanded a
+                # `visual_significant` to TRUE and `/flow:ship` then demanded a
                 # rendered walkthrough and a picture for a diff with no
                 # UI. Omitting the block entirely gave the right answer, so the
                 # predicate rewarded careless authoring and punished careful authoring.
@@ -566,7 +566,7 @@ def main(argv):
                 # this, `**Visual-walk:** N/A for this PR` and `N/A — TBD` produced
                 # output byte-identical to a bare `**Visual-walk:**` — so an author who
                 # wrote a denial read back "plan declares a Visual-walk block", a
-                # sentence contradicting their own text, and then got §7a's demand for a
+                # sentence contradicting their own text, and then got ship's demand for a
                 # walkthrough they cannot produce. That is FB-0138's original symptom
                 # intact on every near-miss spelling, and the published convention makes
                 # near misses the predictable failure rather than an exotic one. The

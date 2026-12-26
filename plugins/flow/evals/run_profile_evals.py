@@ -23,11 +23,12 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from eval_utils import commit, fenced_block, file_id, git, git_repo, installed_registry, record_block
+from eval_utils import OpenItems, commit, file_id, git, git_repo, installed_registry
 
 HERE = Path(__file__).resolve().parent
 PLUGIN = HERE.parent
 ROOT = PLUGIN.parents[1]
+SHIP = PLUGIN / "skills/ship/lib/ship.py"
 PROFILE = PLUGIN / "lib" / "profile.py"
 RESOLVER = PLUGIN / "lib" / "resolve-doc-slot.sh"
 SAMPLE = (HERE / "fixtures/profile/company.md").read_text(encoding="utf-8")
@@ -430,7 +431,6 @@ def test_record_owns_the_plan_name():
 
 def test_plans_only():
     """The record is always written. History and feedback are the user's choice, and ship's own gate follows it."""
-    gate = fenced_block((PLUGIN / "skills/ship/SKILL.md").read_text(encoding="utf-8"), "### 5b.")
     for keep, skipped in (("keep: plans", ("historyPath", "feedbackPath")), ("keep: plans and history", ("feedbackPath",)),
                           ("**Keep:** `plans`, feedback", ("historyPath",)), ("keep: plans, history and feedback", ()), ("", ())):
         with World() as w:
@@ -447,7 +447,7 @@ def test_plans_only():
                       and ("go in the feature record" in last) == (slot == "historyPath"), last)
             shutil.rmtree(str(docs / "github.com/acme/app/history"), ignore_errors=True)
             w.git("update-ref", "refs/remotes/origin/main", "main")
-            r = w.run("bash", "-c", gate)
+            r = w.run(sys.executable, SHIP, "docs")
             kept = "historyPath" not in skipped
             check("keeps/%r/ship-%s" % (keep, "still-needs-an-entry" if kept else "passes-and-says-why"),
                   (r.returncode == 1 and "adds no history entry" in r.stderr) if kept else
@@ -457,8 +457,8 @@ def test_plans_only():
         w.save("--page", w.page(re.sub(r"(?m)^docs: .*$", "docs: `%s`\nkeep: plans" % w.base, SAMPLE)))
         w.git("checkout", "-qb", "spike/one")
         first = Path(w.run(sys.executable, RECORD, "path").stdout.strip())
-        spike = (PLUGIN / "skills/ship-spike/SKILL.md").read_text(encoding="utf-8")
-        check("keeps/a-spike-is-told-too", "If that line says `NOT KEPT`, the entry goes in the feature record, under Decisions" in spike)
+        spike = (PLUGIN / "skills/ship/SKILL.md").read_text(encoding="utf-8").split("## Spikes")[1]
+        check("keeps/a-spike-is-told-too", "If the profile's docs line says `NOT KEPT`, it goes in the record, under Decisions" in spike)
         check("keeps/told-to-use-the-record", "spike's answer go in the feature record, under Decisions" in w.resolve("historyPath"),
               w.resolve("historyPath"))
         first.parent.mkdir(parents=True, exist_ok=True)
@@ -477,7 +477,7 @@ def test_plans_only():
               and w.resolve("planPath").splitlines()[-1].startswith("PAGE https"), w.resolve("historyPath"))
         w.save("--page", w.page(SAMPLE.replace("commit: ", "commit: NOT KEPT historyPath: none. ")))
         w.git("update-ref", "refs/remotes/origin/main", "main")
-        r = w.run("bash", "-c", gate)
+        r = w.run(sys.executable, SHIP, "docs")
         check("keeps/a-commit-rule-is-not-the-answer", "not checked" in r.stdout and "PASS" not in r.stdout, r.stdout + r.stderr)
         w.save("--page", w.page(re.sub(r"(?m)^docs: .*$", "docs: `%s`\n- keep: plans" % w.base, SAMPLE)))
         check("keeps/a-bulleted-line-counts", "NOT KEPT historyPath:" in w.resolve("historyPath"), w.resolve("historyPath"))
@@ -724,12 +724,9 @@ def test_record_follows_the_profile():
     def rec(w, *a, **kw):
         r = w.run(sys.executable, RECORD, *a, **kw)
         return r.returncode, r.stdout.strip(), r.stderr
-    ship = (PLUGIN / "skills/ship/SKILL.md").read_text(encoding="utf-8")
-    gate, triage = fenced_block(ship, "### 5b."), record_block(ship)
-
     def ship_gate(w):
         w.git("update-ref", "refs/remotes/origin/main", "main")
-        r = w.run("bash", "-c", gate)
+        r = w.run(sys.executable, SHIP, "docs")
         return r.returncode, r.stdout + r.stderr
     with World() as w:                             # a folder
         top = w.base / "company docs"
@@ -790,13 +787,13 @@ def test_record_follows_the_profile():
             rc, out = ship_gate(w)
             check("both/%s-ship-says-what-it-knows" % name, rc == 0 and ("not checked" in out and "PASS" not in out if name == "a-page"
                   else "history: not kept by this profile" in out), (rc, out))
+            commit(w.repo, {"app.py": "print('search')\n"}, "search")
             text = w.page(finished(w.git("rev-parse", "--short", "HEAD").strip()), "record.md")
-            for label, block, blocks in (("without-its-text", triage, True),
-                                         ("with-its-text", triage.replace('RECORD=""', "RECORD='%s'" % text), False)):
-                r = w.run("bash", "-c", block)
-                entries = [p for p in (w.repo / ".flow").glob("manifest-*.md") if "[record]" in p.read_text()]
-                check("both/%s-ship-%s" % (name, label), bool(entries) == blocks and ("ready to merge" in r.stdout) != blocks,
-                      (r.stdout, r.stderr, entries))
+            OpenItems(w.repo, "feat/search").fresh()
+            r = w.run(sys.executable, SHIP, "check")
+            check("both/%s-ship-can't-tell-without-its-text" % name, r.returncode == 2 and "can't tell what the plan says" in r.stderr, r.stderr)
+            r = w.run(sys.executable, SHIP, "check", "--record", text)
+            check("both/%s-ship-reads-its-text" % name, r.returncode == 3 and "- unread-" in r.stdout and "- record-" not in r.stdout, (r.stdout, r.stderr))
             commit(w.repo, {"dev-docs/plan/feat-search.md": FILLED}, "a record of the branch's own")
             for cmd in (("path",), ("check", "--for", "build")):
                 check("both/%s-beats-a-record-in-the-repo-%s" % (name, cmd[0]), rec(w, *cmd)[:2] == (2, ""), rec(w, *cmd))

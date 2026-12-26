@@ -87,7 +87,7 @@ def the_shape(w):
 # --------------------------------------------------------------------------- every site that asks
 
 EMITTERS = ("flow/lib/ask.py", "ship/lib/pr-body.py", "gate/lib/gate-classify.py\" format", "flow/lib/ask.py\" render")
-SITES = ("ship", "ship-spike", "gate", "orchestrate", "spawn", "prototype", "autoplan")
+SITES = ("ship", "gate", "orchestrate", "spawn", "prototype", "autoplan")
 # Ways of asking that aren't the shape. Two of them are what flow's own skills used to print.
 OTHER = re.compile(r"\bI recommend\b|^\W*(?:my )?confidence\W*:|\bneeds you\W*:|\bshould (?:I|we)\b.*\?\W*$", re.I)
 

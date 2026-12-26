@@ -1,0 +1,758 @@
+#!/usr/bin/env python3
+"""What /flow:ship does on this machine and on GitHub. The skill says what has to be true; this does it and says what isn't.
+
+    ship.py start                 is there something to ship, from a branch that can be shipped?
+    ship.py docs                  does this branch add its history entry and release note? Is a picture owed?
+    ship.py check                 what is still open: the review, the record, and on a visible change its walkthrough and picture
+    ship.py waive ID              the person takes that one open item as it is
+    ship.py pr [--base BRANCH]    write the pull request, a draft while anything is open, and read it back
+    ship.py ci                    wait for GitHub's checks, then write the pull request again with what they said
+    ship.py handoff               the message that asks for the decision
+    ship.py coherent              does the open pull request still say what flow wrote? `/flow:doctor` asks this
+
+Each takes `--record FILE` when the feature record is a page or in the conversation, and `--docs-dir DIR` for a profile's docs folder.
+The pull request's title and text come from `.flow/pr.json`; `pr-body.py` lists its fields.
+
+What is open is never kept: every command asks each check again. Only the person's answers are, in `.flow/` and in the pull request.
+`Mode: spike` in the record changes four things: a spike has no list of open items, so anything open in the review stops it; it isn't
+asked for the record's rows or a walkthrough, and one that changes a screen without a picture says so in its opening lines; its title
+starts `spike:` and it carries that label; and of GitHub's checks only a failing one makes it a draft.
+
+Exit 0 is yes, 1 is no with the reason, 2 is "could not tell", which is never a yes, and 3 is "something is open".
+Stdlib only, Python 3.7+.
+"""
+
+from __future__ import annotations
+
+import argparse
+import contextlib
+import importlib.util
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+FLOW = HERE.parents[2]
+
+
+def load(name, path):
+    spec = importlib.util.spec_from_file_location(name, str(path))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+BODY = load("flow_pr_body", HERE / "pr-body.py")
+CHECKS = load("flow_checks", HERE / "ship-readiness.py")
+COHERE = load("flow_coherence", HERE / "pr-coherence.py")
+REVIEW = load("flow_review", FLOW / "skills/review/lib/review.py")
+ASK, TRIAGE, RECORD = BODY.ASK, BODY.TRIAGE, BODY.RECORD
+
+RAN, FIX = "ship-ci.json", "ci-fix.txt"     # what the checks said and about which commit; the fix the agent proposes for a red one
+UNSEEN = "This change is visible, and there is no walkthrough of this code or no picture of it to decide on"
+ABOUT_CODE = ("record", "visual-deliverable", "unread", "verify-build", "toolchain")      # "nobody checked this", so an answer is about this code only
+CARDS = re.compile(r"projectCards|Projects \(classic\)", re.I)      # `gh` asks for a field GitHub dropped, and fails
+
+
+class No(Exception):
+    """Something that has to be true isn't."""
+
+
+class CantTell(Exception):
+    """Something this needs couldn't be read. Never a yes."""
+
+
+def pause(seconds):
+    """GitHub takes a moment to show a write or start a check. A test's stand-in doesn't."""
+    time.sleep(float(os.environ.get("FLOW_CI_SETTLE_SECONDS", seconds)))
+
+
+def sh(*cmd, timeout=None, env=None):
+    """A finished command. A program that isn't there is exit 127, as in a shell."""
+    try:
+        return subprocess.run([str(c) for c in cmd], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                              timeout=timeout, env=env)
+    except FileNotFoundError as exc:
+        return subprocess.CompletedProcess(cmd, 127, "", str(exc))
+
+
+def git(*args):
+    return (RECORD.git(*args) or "").strip()
+
+
+def default_branch():
+    """The one the review compares with too."""
+    base = REVIEW.diff_scope.resolve_base(RECORD.config())
+    if not base:
+        raise CantTell("there is no default branch here to compare with. Set `defaultBranch` in flow.config.json, or run: git fetch origin")
+    return re.sub("^origin/", "", base)
+
+
+class Run:
+    """This branch, its record, its pull request, and what is open."""
+
+    def __init__(self, args):
+        self.args = args
+        self.branch, self.head = RECORD.current_branch(), git("rev-parse", "HEAD")
+        if not self.branch:
+            raise CantTell("no branch is checked out here, so there is no telling what to ship. Check out the feature's branch")
+        self._live = self._change = self.opened = None
+
+    def __getattr__(self, name):
+        """The record's text and whether it is a spike's, read when first asked for, so that one nobody can read doesn't stop ship before an old
+        yes is taken down."""
+        if name not in ("record", "spike"):
+            raise AttributeError(name)
+        try:
+            path = self.args.record or RECORD.record_path(self.args)
+            text = Path(path).read_text(encoding="utf-8") if path and Path(path).is_file() else ""
+        except (OSError, UnicodeDecodeError) as exc:
+            raise CantTell(f"the feature record can't be read: {exc}")
+        self.record, self.spike = text, RECORD.mode(text) == "spike"
+        return getattr(self, name)
+
+    def change(self):
+        self._change = self._change or REVIEW.Change(self.args.record, self.args.docs_dir)
+        return self._change
+
+    def entry(self, kind, needs, finding, fix=""):
+        """An open item. One that says nobody checked something names the code it is about, docs aside, so that an answer doesn't cover what
+        is written later."""
+        if kind in ABOUT_CODE:
+            ch = self.change()
+            raw = (RECORD.git("diff", "--raw", "--no-abbrev", "--no-renames", "-z", ch.base, "HEAD") or "").split("\0")
+            code = sorted(f"{what.split()[3]} {f}" for what, f in zip(raw[::2], raw[1::2]) if not RECORD.is_doc(f, ch.skip))
+            finding = f"{finding} (code {REVIEW.digest(*code)[:7]})"
+        return TRIAGE.entry(kind, needs, finding, fix)
+
+    # ------------------------------------------------------------------------------------ the pull request on GitHub
+
+    def live(self, again=False):
+        """The open pull request as GitHub has it now, or None."""
+        if self._live is None or again:
+            try:
+                self._live = self.ours()
+            except CantTell as exc:
+                raise CantTell(f"{exc}. If this branch has a pull request open, it may still say \"safe to merge\" about older code, so look at it "
+                               "before anybody merges it")
+        return self._live or None
+
+    def ours(self):
+        """Of the pull requests open for a branch of this name, the one from the repo this branch is pushed to, or {}."""
+        at = self.home()[2]
+        said = sh("gh", "pr", "list", "--head", self.branch, "--state", "open", "--limit", "20",
+                  "--json", "id,number,url,title,body,isDraft,headRefOid,baseRefName,labels,headRepository,headRepositoryOwner")
+        if said.returncode:
+            raise CantTell(f"GitHub couldn't say whether a pull request is open: {said.stderr.strip()[:300]}")
+        try:
+            found = json.loads(said.stdout or "[]")
+        except ValueError:
+            raise CantTell(f"GitHub's list of pull requests can't be read: {said.stdout.strip()[:100]!r}")
+        ours = [p for p in found if source(p) == at]
+        if found and not ours:      # a repo that was renamed or moved still answers to the address this clone has
+            host = found[0]["url"].split("/")[2]
+            now = name_now(host, at)
+            ours = [p for p in found if source(p) == now.lower()]
+        return ours[0] if ours else {}
+
+    def home(self):
+        """(the remote this branch is pushed to, its address, `owner/repo`). Anybody can open a pull request from a fork with this branch's
+        name and this very commit, and push other code to it later, so only the repo tells ours from theirs. It is `origin`, or what git's
+        push settings name. Nothing else here says it: a stranger's fork can be a remote, hold this branch, and be what the branch follows."""
+        # `git remote` lists a bare address too, once git keeps any setting for it.
+        names, key = [n for n in git("remote").split() if git("config", f"remote.{n}.url")], f"branch.{self.branch}"
+        # Somebody pastes what is printed here, and git allows `;` and `$( )` in a contributor's branch name.
+        said, setting = git("config", f"{key}.pushRemote"), f"git config {shlex.quote(key + '.pushRemote')}"
+        if said and said not in names:          # `gh pr checkout` writes the contributor's address here, and `git push -u` leaves it
+            raise CantTell(f"{key}.pushRemote doesn't name one of this clone's remotes that has a `url`, so it doesn't say whose pull request is ours. Say where "
+                           f"you push this branch: {setting} <the remote>. Add a fork of yours with `git remote add` first")
+        remote = said or git("config", "remote.pushDefault") or (names[0] if len(names) == 1 else "origin")
+        if not said and git("config", f"{key}.remote") not in ("", remote) and git("config", f"{key}.merge") == f"refs/heads/{self.branch}":
+            raise CantTell(f"this branch follows one of the same name that isn't on {remote}, so whose pull request is ours isn't known. Say where "
+                           f"you push it: {setting} <the remote>")
+        url = git("remote", "get-url", "--push", remote) if remote in names else remote       # git takes an address there too
+        at = "/".join(REVIEW.flow_profile.normalize_remote(url).split("/")[-2:])
+        if not at:
+            raise CantTell("the address this branch is pushed to doesn't name a repository, so which pull request is ours isn't known")
+        return remote, url, at
+
+    def pushed(self):
+        """Asks the remote itself: this clone's copy of it can be old or missing, and another remote that has the commit says nothing."""
+        remote, url, at = self.home()
+        ref = f"refs/heads/{self.branch}"
+        said = sh("git", "ls-remote", "--", url, ref, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+        if said.returncode:
+            raise CantTell(f"{at} couldn't be asked whether this commit is pushed: {said.stderr.strip()[:300]}")
+        if f"{self.head}\t{ref}" not in said.stdout.splitlines():
+            raise No(f"this commit isn't pushed to {at}, and a pull request shows what is. Run: git push -u {remote if remote == 'origin' else '<its remote>'} HEAD")
+
+    # ------------------------------------------------------------------------------------------------ what is open
+
+    def answers(self, *new):
+        """What the person took as it is. On a machine that has no record of that, the pull request's text is the record."""
+        path = ASK.scratch(f"ship-state-{RECORD.slug(self.branch)}.json")
+        try:
+            if path.exists() and REVIEW.brought(path):
+                if new:
+                    raise No(f"the branch holds {path}, so nothing written there counts. Take it out: git rm --cached {shlex.quote(str(path))}")
+                raise ValueError("the branch brought it, so it isn't this person's")
+            kept = json.loads(path.read_text(encoding="utf-8"))["waivers"]
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            if path.exists():
+                print(f"⚠️ [ship] {path} can't be used ({exc}), so the answers come from the pull request", file=sys.stderr)
+            kept = self.answers_there()
+            new = new or ((None,) if kept is not None else ())      # answers that were turned down aren't written over with nothing
+            kept = kept or []
+        if new:
+            kept += [{k: e[k] for k in ("fingerprint", "kind", "finding")} for e in new if e]
+            path.write_text(json.dumps({"waivers": kept}, indent=2), encoding="utf-8")
+        return kept
+
+    def answers_there(self):
+        """Those in the pull request's text, or None when the person signed in here didn't open it: whoever wrote a branch can put anything in there."""
+        pr = self.live()
+        there = TRIAGE.waivers_in(pr["body"]) if pr else []
+        if not there:
+            return there
+        mine = sh("gh", "api", "--hostname", pr["url"].split("/")[2], "graphql", "-f", "query=query($id:ID!){node(id:$id){... on PullRequest{viewerDidAuthor}}}",
+                  "-f", f"id={pr['id']}", "-q", ".data.node.viewerDidAuthor")
+        if mine.returncode or mine.stdout.strip() not in ("true", "false"):
+            raise CantTell(f"#{pr['number']} holds answers, and GitHub couldn't say whether the person signed in here opened it: {mine.stderr.strip()[:300]}")
+        if mine.stdout.strip() == "true":
+            return there
+        print(f"⚠️ [ship] #{pr['number']} was opened by somebody else, so the answers in its text aren't this person's", file=sys.stderr)
+        return None
+
+    def unseen(self):
+        """What a person would be missing on a visible change, or ""."""
+        ch = self.change()
+        ran = REVIEW.behavior_buffer(ch) or {}
+        if not ch.visible()[0]:
+            return ""
+        out = [] if ran.get("frames") else ["a /flow:verify-build walkthrough of this code, with at least one picture"]
+        shown = pr_input(must=False).get("picture")
+        try:
+            BODY.checked_picture(shown) if isinstance(shown, dict) else out.append("a picture to decide on, named in `picture`")
+        except (ASK.Bad, ASK.CantAsk) as exc:
+            out.append(f"a picture to decide on ({exc})")
+        return " and ".join(out)
+
+    def reviewed(self):
+        """(what is open in the review, the finished command)."""
+        listed = ASK.scratch("review-open.json")
+        said = sh(sys.executable, FLOW / "skills/review/lib/review.py", "verdict", "--list", listed,
+                  *(["--record", self.args.record] if self.args.record else []), *self.docs())
+        if said.returncode not in (0, 3):
+            raise CantTell(f"the review couldn't say what is open (exit {said.returncode}): {said.stderr.strip()[-600:]}")
+        return [self.entry(*e) for e in json.loads(listed.read_text(encoding="utf-8"))], said
+
+    def owed(self):
+        """What the record says is missing, and what a person would need to see. A spike answers for neither; without a picture, its text says so."""
+        ready = sh(sys.executable, FLOW / "skills/flow/lib/record.py", "check", *([self.args.record] if self.args.record else []),
+                   *self.docs(), "--for", "merge")
+        if ready.returncode:
+            yield self.entry("record", "re-run", (ready.stdout + ready.stderr).strip() or "The feature record could not be checked.")
+        gap = self.unseen()
+        if gap:
+            yield self.entry("visual-deliverable", "re-run", UNSEEN, f"make what is missing: {gap}")
+
+    def docs(self):
+        return ["--docs-dir", self.args.docs_dir] if self.args.docs_dir else []
+
+    def open(self):
+        """Ask everything again: (what triage says, the finished review, whether the person answered all that it left open)."""
+        found, said = self.reviewed()
+        answers, ran = self.answers(), self.checks()
+        answered = bool(found) and not TRIAGE.classify(found, answers)["residual"]
+        if not self.spike:
+            found += self.owed()
+            if ran and ran["state"] != "pass" and not (ran["early"] and ran["state"] == "ci-unknown"):
+                found.append(TRIAGE.entry(ran["state"], "regression fix" if ran["state"] == "ci-failing" else "re-run", ran["said"], self.fix()))
+        return TRIAGE.classify(found, answers, self.spike), said, answered
+
+    def fix(self):
+        """What the agent proposes for a red check."""
+        path = ASK.scratch(FIX)
+        return path.read_text(encoding="utf-8", errors="replace") if path.exists() and (self.checks() or {}).get("state") == "ci-failing" else ""
+
+    def facts(self):
+        """The same, for the pull request and the message about it."""
+        items, *review = self.open()
+        if self.spike and items["residual"]:
+            raise No("a spike has no list to carry what is open. Settle it, or have the person take it as it is:\n" + listed(items))
+        ran = self.checks()
+        ci = "ci-pending" if not ran or ran["early"] and not items["residual"] else "ci-early" if ran["early"] else ran["state"]
+        return BODY.Facts(self.args, self.live(), ci, self.record, self.spike, items, *review, fix=self.fix(),
+                          walked=(REVIEW.behavior_buffer(self.change()) or {}).get("commit"),
+                          unseen=self.spike and self.change().visible()[0] and not pr_input(must=False).get("picture"))
+
+    # ---------------------------------------------------------------------------------------------- GitHub's checks
+
+    def checks(self):
+        """{state, said, early}: what they said about this commit in this pull request, onto this branch, or None when nobody has looked.
+
+        `early` is an answer read from a draft that a ready pull request can change: some projects skip their checks on a draft, and GitHub
+        never calls a draft clean. It is enough to mark the pull request ready, not to call it safe."""
+        try:
+            ran, pr = json.loads(ASK.scratch(RAN).read_text(encoding="utf-8")), self.live() or {}
+            return ran if ran["head"] == self.head and ran["state"] in BODY.CI and isinstance(ran["said"], str) and isinstance(
+                ran["early"], bool) and (ran["pr"], ran["base"]) == (pr.get("number"), getattr(self.args, "base", None) or pr.get("baseRefName")) else None
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+
+
+def name_now(host, at):
+    """The `owner/repo` GitHub has for one that may have been renamed."""
+    said = sh("gh", "repo", "view", f"{host}/{at}", "--json", "nameWithOwner", "-q", ".nameWithOwner")
+    if said.returncode or not said.stdout.strip():
+        raise CantTell(f"GitHub couldn't say what {at} is called now, so which pull request is ours isn't known: {said.stderr.strip()[:300]}")
+    return said.stdout.strip()
+
+
+def create(run, title, out, base, draft):
+    """Open the pull request and return it. Through GitHub's API: `gh pr create` picks the fork itself, from any remote that has this
+    commit, and can't be told one that an organization owns."""
+    said = sh("gh", "repo", "view", "--json", "url,nameWithOwner")
+    try:
+        onto = json.loads(said.stdout)
+        host, onto = onto["url"].split("/")[2], onto["nameWithOwner"]
+    except (ValueError, KeyError, TypeError, IndexError):
+        raise CantTell(f"GitHub couldn't say which repository a pull request goes to: {said.stderr.strip()[:300]}")
+    at = run.home()[2]
+    owner, name = (onto if at == onto.lower() else name_now(host, at)).split("/")
+    sibling = owner == onto.split("/")[0] and f"{owner}/{name}" != onto
+    did = sh("gh", "api", "--hostname", host, f"repos/{onto}/pulls", "-f", f"title={title}", "-F", f"body=@{out}", "-f", f"base={base}",
+             "-f", f"head={owner}:{run.branch}", *(["-f", f"head_repo={name}"] if sibling else []), "-F", f"draft={'true' if draft else 'false'}")
+    try:
+        made = json.loads(did.stdout) if did.returncode == 0 else {}
+        run.opened = {"number": made["number"], "url": made["html_url"], "id": made.get("node_id", "")}
+        return run.opened
+    except (ValueError, KeyError, TypeError):
+        raise No(f"GitHub didn't open the pull request: {did.stderr.strip()[:200]} {did.stdout.strip()[:300]}")
+
+
+def source(pr):
+    """The `owner/repo` a pull request's code comes from, or "" when that fork is gone."""
+    try:
+        return f"{pr['headRepositoryOwner']['login']}/{pr['headRepository']['name']}".lower()
+    except (KeyError, TypeError):
+        return ""
+
+
+def write(pr, did, *fallback):
+    """One change to a pull request. The other route is only for the project-board failure."""
+    if did.returncode and CARDS.search(did.stderr):
+        did = sh("gh", "api", "--hostname", pr["url"].split("/")[2], *fallback)
+    if did.returncode:
+        raise No(f"GitHub refused the change to #{pr['number']}: {did.stderr.strip()[:400]}")
+
+
+def set_draft(pr, draft):
+    change = "convertPullRequestToDraft" if draft else "markPullRequestReadyForReview"
+    write(pr, sh("gh", "pr", "ready", pr["number"], *(["--undo"] if draft else [])),
+          "graphql", "-f", "query=mutation($id:ID!){%s(input:{pullRequestId:$id}){pullRequest{isDraft}}}" % change, "-f", f"id={pr['id']}")
+
+
+def has_label(pr):
+    return "spike" in [x["name"] for x in pr["labels"]]
+
+
+def same(text):
+    return text.replace("\r\n", "\n").strip()
+
+
+def as_sent(live, text):
+    """Our text first and unchanged. A tool can add a link of its own below it, but nothing that speaks for ship."""
+    live, text = same(live), same(text)
+    more = live[len(text):]
+    return live.startswith(text) and (not more or more[0] == "\n") and not (
+        BODY.SAFE.search(ASK.one_line(more.replace("*", ""))) or BODY.OWNED.search(more))
+
+
+def pr_input(must=True):
+    path = ASK.scratch(BODY.INPUT)
+    if REVIEW.brought(path):
+        raise No(f"the branch brought {path}, so nobody here wrote it. Take it out: git rm --cached {shlex.quote(str(path))}")
+    try:
+        a = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        if not must:
+            return {}
+        raise No(f"write what the person decides on to {path} first; pr-body.py lists the fields")
+    except (OSError, ValueError) as exc:
+        raise No(f"{path} can't be read as JSON: {exc}")
+    if not isinstance(a, dict):
+        raise No(f"{path} must hold a JSON object")
+    return a
+
+
+@contextlib.contextmanager
+def no_old_yes(run):
+    """Whatever goes wrong in here makes the open pull request a draft: what it says now may be "safe to merge", about other code. One opened
+    in here counts too, also when GitHub doesn't list it yet, or opened it and answered with an error."""
+    pr = run.live()
+    try:
+        yield pr
+    except Exception:
+        pr = pr or run.opened
+        if not pr:
+            with contextlib.suppress(No, CantTell):
+                pr = run.live(again=True)
+        if pr:
+            try:
+                set_draft(pr, True)
+            except No as exc:
+                print(f"⚠️ [ship] it couldn't be made a draft either, so what {pr['url']} says may be out of date: {exc}", file=sys.stderr)
+        raise
+
+
+def publish(run, base=None):
+    """Write the pull request from what is true now, and read it back from GitHub."""
+    with no_old_yes(run) as pr:
+        run.pushed()
+        send(run, pr, base)
+
+
+def send(run, pr, base):
+    facts, a = run.facts(), pr_input()
+    title, plain = BODY.title(a, run.spike), a.get("plain")
+    text = Path(ASK.text(plain, "plain")).read_text(encoding="utf-8") if plain else BODY.body(a, facts)
+    if plain and (BODY.LEAD in text or COHERE.has_manifest(text)):
+        raise ASK.Bad(f"a body written by hand can't hold flow's not-ready list or its heading, {BODY.LEAD!r}")
+    BODY.keep_out(title, text)
+    # A draft isn't called ready until the checks on this commit have been read.
+    draft = facts.draft or bool(pr and pr["isDraft"] and not run.checks())
+    out = ASK.scratch("pr-body.md")
+    out.write_text(text + "\n", encoding="utf-8")
+    if run.spike and not (pr and has_label(pr)):        # `gh` won't add a label the repo doesn't have. One it has is left as it is
+        sh("gh", "label", "create", "spike", "--description", "Answers a question. The code is not for keeping")
+    if pr:
+        if draft and not pr["isDraft"]:
+            set_draft(pr, True)
+        write(pr, sh("gh", "pr", "edit", pr["number"], f"--title={title}", "--body-file", out, *([f"--base={base}"] if base else [])),
+              "-X", "PATCH", f"repos/{{owner}}/{{repo}}/pulls/{pr['number']}", "-f", f"title={title}", "-F", f"body=@{out}",
+              *(["-f", f"base={base}"] if base else []))
+        if pr["isDraft"] and not draft:
+            set_draft(pr, False)
+    now = pr or create(run, title, out, base or default_branch(), draft)
+    if run.spike and not (pr and has_label(pr)):
+        write(now, sh("gh", "api", "--hostname", now["url"].split("/")[2], f"repos/{{owner}}/{{repo}}/issues/{now['number']}/labels", "-f", "labels[]=spike"))
+    for wait in (0, 2, 5):      # `gh` can say yes and change nothing, so only what GitHub shows counts
+        if wait:
+            pause(wait)
+        now = run.live(again=True)
+        wrong = ["there is no open pull request"] if not now else [what for what, ok in (
+            ("the title", now["title"] == title), ("the text", as_sent(now["body"], text)), ("draft or ready", now["isDraft"] == draft),
+            ("the branch it goes onto", now["baseRefName"] == (base or now["baseRefName"])),
+            ("the spike label", not run.spike or has_label(now))) if not ok]
+        if not wrong:
+            print(f"[ship] {'draft' if draft else 'ready'}: {now['url']}")
+            return
+    raise No(f"GitHub doesn't show what was sent: {', '.join(wrong)}. Don't report this as done; run it again")
+
+
+def listed(result):
+    out = []
+    for e in result["residual"]:
+        how = "the person decides" if e["waivable"] else "needs an action outside this session" if e["class"] == "blocked" else \
+            "has to pass; no answer clears it"
+        out.append(f"- {ident(e)} ({how}): {e['finding']}" + (f"\n    proposed: {e['fix']}" if e["fix"] else ""))
+    return "\n".join(out)
+
+
+def ident(e):
+    """Made from the finding's own words: it can't slide onto another item, and a reworded finding needs a new answer."""
+    return f"{e['kind']}-{e['fingerprint'][:6]}"
+
+
+# ---------------------------------------------------------------------------------------------------- the commands
+
+def cmd_start(args):
+    missing = [t for t in ("gh", "jq") if not shutil.which(t)]
+    if missing:
+        raise No(f"{' and '.join(missing)} not installed. macOS: brew install {' '.join(missing)}. Debian or Ubuntu: apt install "
+                 f"{' '.join(missing)}. Then, for gh: gh auth login")
+    run = Run(args)
+    if sh("git", "fetch", "-q", "origin").returncode:
+        print("⚠️ [ship] couldn't reach origin, so this compares with the last copy of it", file=sys.stderr)
+    base = default_branch()
+    behind = git("rev-list", "--count", f"HEAD..origin/{base}")
+    if not behind:
+        raise CantTell(f"there is no origin/{base} to compare this branch with")
+    if sh("git", "merge-base", "--is-ancestor", f"origin/{base}", "HEAD").returncode:
+        raise No(f"this branch is {behind} commit(s) behind origin/{base}, so its diff would show other people's work as undone. "
+                 f"Run: git rebase {shlex.quote('origin/' + base)}")
+    if git("rev-list", "--count", f"origin/{base}..HEAD") == "0" and not git("status", "--porcelain"):
+        raise No(f"nothing to ship: no commits beyond origin/{base} and no changes")
+    if run.branch == base:
+        prefix = str(RECORD.config().get("branchPrefix") or "") + ("spike/" if run.spike else "")
+        raise No(f"this is the default branch. Run: git checkout -b {shlex.quote(prefix + '<short-name>')}")
+    for name in (BODY.INPUT, RAN, FIX):
+        ASK.scratch(name)       # clears links a cloned branch planted
+    pr = run.live()
+    print(f"[ship] {run.branch} onto {base} · mode {'spike' if run.spike else 'feature or tiny'} · "
+          + (f"updating {pr['url']}" if pr else "no pull request yet"))
+
+
+def cmd_check(args):
+    items, review, _ = Run(args).open()
+    print(review.stdout.strip() + "\n")
+    if not items["residual"]:
+        print("[ship] nothing is open" + (f", {len(items['waived'])} taken as they are by the person" if items["waived"] else ""))
+        return 0
+    print(f"[ship] {len(items['residual'])} open\n{listed(items)}")
+    return 3
+
+
+def cmd_waive(args):
+    run = Run(args)
+    found = [e for e in run.open()[0]["residual"] if ident(e) == args.id]
+    if not found:
+        raise No(f"no open item is called {args.id}. Run `ship.py check` for the list as it is now; a reworded item needs a new answer")
+    if not found[0]["waivable"]:
+        raise No(f"{args.id} can't be taken as it is, so the pull request stays a draft. They can mark it ready on GitHub themselves")
+    run.answers(found[0])
+    print(f"[ship] taken as it is: {found[0]['finding']}")
+
+
+def cmd_pr(args):
+    publish(Run(args), args.base)
+
+
+def look(run, pr, settled):
+    """(what GitHub shows: `none` or `some` checks of this commit, `earlier` for another one, or `nothing`; what that adds up to)."""
+    said = sh("gh", "pr", "view", pr["number"], "--json", "statusCheckRollup,mergeStateStatus,headRefOid")
+    try:
+        blob = json.loads(said.stdout) if said.returncode == 0 else None
+    except ValueError:
+        blob = None
+    if not isinstance(blob, dict):
+        return "nothing", CHECKS.ci_condition(None, unreadable_reason="GitHub couldn't be asked about the checks, which is not evidence that they pass.")
+    if blob.get("headRefOid") != run.head:
+        return "earlier", CHECKS.ci_condition(None, unreadable_reason="GitHub still shows an earlier commit, so its checks aren't about this one.")
+    none = not blob.get("statusCheckRollup") and blob.get("mergeStateStatus") not in CHECKS.CONTRADICTS       # a conflict explains itself
+    return "none" if none else "some", CHECKS.ci_condition(blob, settled=settled)
+
+
+def wait_for(run, pr, end):
+    """The same, once the checks are over or the time is. A new pull request or push has none for some seconds, and so does a project with
+    no CI, so only a second empty look at this same commit counts as one."""
+    empty = False
+    for _ in range(4):
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            if end > time.monotonic():      # its exit code is no answer: 1 is a red check, no checks and no pull request alike
+                sh("gh", "pr", "checks", pr["number"], "--watch", "--fail-fast", timeout=end - time.monotonic())
+        seen, told = look(run, pr, empty)
+        if seen in ("some", "nothing") or empty and seen == "none":
+            break
+        empty = seen == "none"
+        pause(20)
+    return seen, told
+
+
+def cmd_ci(args):
+    run = Run(args)
+    with no_old_yes(run) as pr:
+        run.pushed()
+        return watch(run, pr)
+
+
+def watch(run, pr):
+    """Wait for the checks and write the pull request with what they said."""
+    if not pr:
+        raise No("there is no pull request yet, and checks start with one. Run `ship.py pr`")
+    fix = ASK.scratch(FIX)
+    if run.checks() is None and fix.exists():       # it was for another commit
+        fix.unlink()
+    wait = RECORD.config().get("ciWaitSeconds", 600)
+    if isinstance(wait, bool) or not isinstance(wait, int) or wait < 0:
+        print(f"⚠️ [ship] ciWaitSeconds must be a whole number of seconds, not {str(wait)[:40]!r}; waiting up to 600", file=sys.stderr)
+        wait = 600
+    end = time.monotonic() + wait
+    if (run.checks() or {}).get("early") and not pr["isDraft"]:
+        pause(20)       # `pr` just made it ready, which can start checks that skip a draft; until then GitHub shows the old ones
+    for again in (False, True):
+        seen, told = wait_for(run, pr, end)
+        kind = told["kind"]
+        early = pr["isDraft"] and (kind is None or seen == "none")
+        ASK.scratch(RAN).write_text(json.dumps({"head": run.head, "pr": pr["number"], "base": pr["baseRefName"], "early": early, "state": kind or "pass",
+                                                "said": told["reason"]}), encoding="utf-8")
+        print(f"[ship] {told['reason']}" + "".join(f"\n- {f['name']}: {f['url']}" for f in told["failing"]))
+        publish(run)
+        pr = run.live()
+        if again or not early or pr["isDraft"]:
+            break
+        pause(20)       # the same, made ready here
+    if kind == "ci-failing" and not fix.exists():
+        print(f"Read the log and write the fix you propose, in plain words, to {fix}. Then run this again. Don't apply it: the person decides")
+    return 3 if kind else 0
+
+
+def coherent(pr):
+    """What contradicts itself in a pull request flow wrote, in words, or ""."""
+    ours, theirs = BODY.LEAD in pr["body"], False
+    with contextlib.suppress(No):       # a file nobody can use says nothing about the pull request
+        theirs = not ours and pr_input(must=False).get("plain")      # a profile's own text can hold a test plan of its own
+    wrong = [COHERE.contradiction(pr["body"], pr["isDraft"]), not theirs and COHERE.forged_test_plan(pr["body"], required=ours)]
+    return "; ".join(filter(None, wrong))
+
+
+def cmd_coherent(args):
+    pr = Run(args).live()
+    wrong = coherent(pr) if pr else ""
+    if wrong:
+        raise No(f"#{pr['number']} contradicts itself: {wrong}. Don't edit it by hand; run `ship.py pr`")
+    print(f"[ship] #{pr['number']} " + ("says what flow wrote" if BODY.LEAD in pr["body"] else "holds a text flow didn't write, and it doesn't contradict its state") if pr else "[ship] no open pull request for this branch")
+
+
+def cmd_handoff(args):
+    run = Run(args)
+    pr = run.live()
+    run.pushed()
+    if not pr:
+        raise No("there is no pull request to hand over. Run `ship.py pr`")
+    wrong = coherent(pr)
+    if wrong:
+        raise No(f"#{pr['number']} contradicts itself, so it isn't ready to hand over: {wrong}. Run `ship.py pr`")
+    facts = run.facts()
+    if pr["headRefOid"] != run.head or pr["isDraft"] != facts.draft:
+        raise No(f"#{pr['number']} doesn't show how things are now, so the message would contradict it. Run `ship.py pr`, then `ship.py ci`")
+    print(BODY.handoff(pr_input(), facts))
+
+
+# ---------------------------------------------------------------------------------------------------- the doc gate
+
+ENTRY = re.compile(r"^[-* ]*Branch(?::\**|\*+:)[ \t]*`?([^\s`]+)", re.M)
+SKIPPED = re.compile(r"^\*\*Changelog:\*\* none — *[^\s<]", re.M)
+RESOLVED = re.compile(r"^(?:DIR|FILE) (.+) \((?:scaffolded|no entries yet|\d+ (?:entries|lines)).*", re.M)
+
+
+class Docs:
+    """What this branch adds under the docs slots. Uncommitted files count: they are staged in a copy of the index, never in yours."""
+
+    def __init__(self, branch, base, tmp):
+        self.branch, self.base = branch, base
+        self.env = {**os.environ, "GIT_INDEX_FILE": tmp}
+
+    def git(self, *args):
+        return sh("git", "-c", "core.quotePath=false", *args, env=self.env)
+
+    def where(self, slot, default):
+        """(its path or "", what the resolver said)."""
+        if str(RECORD.config().get(slot) or "").startswith("-"):
+            raise No(f"doc gate — {slot} starts with '-', which commands would read as an option. Fix it in flow.config.json")
+        said = sh("sh", FLOW / "lib/resolve-doc-slot.sh", slot, default).stdout.strip()
+        got = RESOLVED.search(said)
+        path = got.group(1) if got else ""
+        if path and Path(path).exists() and not self.outside(path) and self.git("add", "-A", "--", path).returncode:
+            print(f"⚠️ [doc-gate] could not read uncommitted files under {path}; only staged and committed ones count.", file=sys.stderr)
+        return path, said
+
+    @staticmethod
+    def outside(path):
+        return bool(path) and not REVIEW.flow_profile.inside(path, RECORD.root())
+
+    def written(self, path):
+        """A folder counts new entry files, not renamed ones; a single file counts any edit. Outside this repo there is no diff,
+        so an entry counts when its Branch line names this branch."""
+        if not path:
+            return []
+        if self.outside(path):
+            files = [Path(path)] if Path(path).is_file() else sorted(Path(path).rglob("*.md"))
+            return [str(f) for f in files if f.name != "README.md" and not f.name.startswith("_") and self.branch
+                    and self.branch in (m.rstrip(",;.") for m in ENTRY.findall(f.read_text(encoding="utf-8", errors="replace")))]
+        only = ["--diff-filter=A", "-M"] if Path(path).is_dir() else []
+        names = [n for n in self.git("diff", "--cached", "--name-only", "-z", *only, self.base, "--", path).stdout.split("\0") if n]
+        return [n for n in names if not only or n.endswith(".md") and not re.search(r"(?:^|/)(?:README\.md|_[^/]*)$", n)]
+
+    def skipped(self, entries):
+        added = (ln[1:] for e in entries for ln in self.git("diff", "--cached", self.base, "--", e).stdout.split("\n") if ln.startswith("+"))
+        return SKIPPED.search("\n".join(added))
+
+
+def doc_gate(run, tmp):
+    """The one line that says how it went. Raises No when an entry is missing."""
+    trunk = default_branch()
+    base = git("merge-base", f"origin/{trunk}", "HEAD")
+    if not base:
+        raise No(f"doc gate — no merge base with origin/{trunk}, so what this branch adds can't be read. Run: git fetch origin {shlex.quote('refs/heads/' + trunk)} "
+                 "(add --unshallow in a shallow clone), then run this again")
+    docs = Docs(run.branch, base, tmp)
+    # No project has the default passed for the release note, so an unset slot resolves to nothing.
+    (hist, hsaid), (clog, csaid) = docs.where("historyPath", "dev-docs/history.md"), docs.where("changelogPath", "no-changelog")
+    if "[resolve-doc-slot] ASK:" in hsaid:
+        raise No(f"doc gate — flow doesn't know where this repo's docs go. Ask the person. {hsaid}")
+    if hsaid.splitlines()[-1:] and hsaid.splitlines()[-1].startswith("NOT KEPT historyPath:"):
+        return "PASS — history: not kept by this profile, so no entry is needed."
+    if not hist and hsaid.startswith("PROFILE"):
+        return f"⚠️ not checked — only you can see where the history entry goes. Make sure this branch's entry is written there. {hsaid}"
+    entry = docs.written(hist)
+    if not entry:
+        raise No(f"doc gate — this branch adds no history entry under {hist or 'the history slot'}. The resolver says: {hsaid}. Write one, "
+                 "then run this again. Editing an older entry in a history directory does not count."
+                 + (f" Outside the repo, the entry also needs the line '**Branch:** {run.branch}'." if docs.outside(hist) else ""))
+    said, note = f"PASS — history: {', '.join(entry)}.", [] if docs.outside(clog) else docs.written(clog)
+    if note:
+        return f"{said} Release note: {', '.join(note)}."
+    if not clog:
+        return f"{said} " + (f"⚠️ Release note: not checked. {csaid}" if "⚠️" in csaid else "Release note: N/A (no changelogPath).")
+    if docs.outside(clog) or docs.outside(hist):
+        return f"{said} ⚠️ Release note: not checked, because these docs live outside the repo and a note doesn't name its branch."
+    if docs.skipped(entry):
+        return f"{said} Release note: none, reason given in the entry."
+    raise No(f"doc gate — no release note under {clog}. Write one, or put '**Changelog:** none — <reason>' in the history entry")
+
+
+def cmd_docs(args):
+    run = Run(args)
+    index = Path(git("rev-parse", "--git-path", "index"))
+    with tempfile.TemporaryDirectory() as tmp:
+        copy = Path(tmp) / "index"
+        if index.exists():
+            shutil.copyfile(str(index), str(copy))
+        print(f"[doc-gate] {doc_gate(run, str(copy))}")
+    try:
+        record = RECORD.record_path(args)       # None when the profile keeps it on a page, or nowhere
+        beside = f"in {record.with_suffix('')}/" if record else "where the profile keeps the record"
+        print(f"[picture] {f'this change is visible, so it needs one, {beside}' if run.change().visible()[0] else 'none needed: nothing visible changed'}")
+    except REVIEW.CantTell as exc:
+        print(f"⚠️ [picture] can't tell {exc}", file=sys.stderr)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="ship.py", description=__doc__.split("\n")[0])
+    sub = ap.add_subparsers(dest="cmd")
+    for name, fn in (("start", cmd_start), ("docs", cmd_docs), ("check", cmd_check), ("waive", cmd_waive), ("pr", cmd_pr), ("ci", cmd_ci),
+                     ("handoff", cmd_handoff), ("coherent", cmd_coherent)):
+        p = sub.add_parser(name)
+        p.add_argument("--record", type=os.path.abspath, help="a file holding the feature record's text, when it lives on a page")
+        p.add_argument("--docs-dir", type=os.path.abspath, help="the profile's docs folder for this repo")
+        p.set_defaults(fn=fn)
+        if name == "waive":
+            p.add_argument("id", help="the item, as `check` names it")
+        if name == "pr":
+            p.add_argument("--base", help="the branch this goes onto, when it depends on another open pull request")
+    args = ap.parse_args(argv)
+    if not args.cmd:
+        ap.error("pick a command: start, docs, check, waive, pr, ci, handoff or coherent")
+    args.all, args.records = False, [args.record] if args.record else None      # what ask.py's list of waits asks for
+    try:
+        os.chdir(str(RECORD.root()))
+        return args.fn(args) or 0
+    except (No, ASK.Bad) as exc:
+        print(f"⚠️ [ship] no: {exc}", file=sys.stderr)
+        return 1
+    except (CantTell, ASK.CantAsk, REVIEW.CantTell, OSError) as exc:
+        print(f"⚠️ [ship] can't tell: {exc}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

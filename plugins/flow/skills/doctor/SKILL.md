@@ -242,65 +242,18 @@ if [ -f flow.config.json ]; then
 fi
 ```
 
-**Check 2.10 — live PR body↔draft coherence for HEAD (FB-0067)**
+**Check 2.10 — the open pull request says what flow wrote (FB-0067)**
 
-If an **open** PR exists for the current branch, assert the coherence invariant `/flow:ship` Step 7b enforces: **a PR that is NOT a draft must not carry the `🚫 NOT READY TO MERGE` manifest.** A PR that drifted into that state between ship and merge (a blocker cleared out-of-band + a hand-edited body that silently failed) is the recurring FB-0067 bug — this check catches it at the merge gate. FAIL is actionable: reconcile the body via the ship reconcile fast-path, never a hand-edit.
+A ready pull request must not carry the `🚫 NOT READY TO MERGE` block, and its Test plan boxes must be the ones flow rendered. A body edited by hand after `/flow:ship` is only caught here.
 
 ```sh
-# gh is required; Check 4.1 reports it missing. Guard here so this check SKIPs cleanly.
-if ! command -v gh >/dev/null 2>&1 || ! command -v jq >/dev/null 2>&1; then
-  echo "[SKIP] live-PR coherence — gh/jq not on PATH (see Check 4.1)"
-else
-  BR=$(git branch --show-current 2>/dev/null)
-  VPB=""
-  if [ -n "${CLAUDE_PLUGIN_ROOT:-}" ] && [ -f "${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/verify-pr-body.sh" ]; then
-    VPB="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/verify-pr-body.sh"
-  elif [ -f "plugins/flow/skills/ship/lib/verify-pr-body.sh" ]; then
-    VPB="plugins/flow/skills/ship/lib/verify-pr-body.sh"
-  fi
-  if [ -z "$BR" ]; then
-    echo "[SKIP] live-PR coherence — not on a branch (detached HEAD)"
-  elif [ -z "$VPB" ]; then
-    echo "[SKIP] live-PR coherence — verify-pr-body.sh helper not reachable (install the flow plugin or run from the flow repo root)"
-  else
-    . "$VPB"
-    # Open PRs only: a merged PR's body is history.
-    LIST_OUT=$(gh pr list --head "$BR" --state open --json number --limit 1 2>&1)
-    LIST_RC=$?
-    if [ "$LIST_RC" -ne 0 ]; then
-      # A failed fetch is never a pass.
-      echo "[WARN] live-PR coherence — could not list PRs for '$BR' (gh exit $LIST_RC); cannot confirm no-PR vs fetch-failure — treat as unchecked, not a pass"
-      echo "       $LIST_OUT" | head -3 | sed 's/^/       /'
-    else
-      NUM=$(printf '%s' "$LIST_OUT" | jq -r '.[0].number // empty' 2>/dev/null)
-      if [ -z "$NUM" ]; then
-        echo "[PASS] live-PR coherence — no open PR for '$BR' (nothing to check)"
-      else
-        # Exit 2 means "could not verify", not "incoherent".
-        flow_assert_pr_coherent "$NUM" >/dev/null 2>&1
-        COH_RC=$?
-        case "$COH_RC" in
-          0) echo "[PASS] live-PR coherence — PR #$NUM body↔draft state coherent" ;;
-          1) echo "[FAIL] live-PR coherence — PR #$NUM is NOT a draft but its body still carries the not-ready sentinel"
-             echo "       This PR would merge looking not-ready. Do NOT hand-edit the body (that is the silent-write path that caused this)."
-             echo "       Fix: run the /flow:ship reconcile fast-path (Step 7c) to re-render the body + reconcile draft state from the current gate." ;;
-          *) echo "[WARN] live-PR coherence — could not verify PR #$NUM (checker exit $COH_RC); treat as UNCHECKED, not a pass"
-             echo "       Usual cause: a partial/stale plugin dir (pr-coherence.py present, manifest_contract.py missing). Reinstall the plugin." ;;
-        esac
-      fi
-      # A body edited by hand after ship is only caught here.
-      if [ -n "$NUM" ]; then
-        flow_assert_test_plan_provenance "$NUM" >/dev/null 2>&1; TPRC=$?
-        case "$TPRC" in
-          0) echo "[PASS] live-PR Test-plan provenance — PR #$NUM's Test plan matches the renderer's stamp + digest" ;;
-          1) echo "[FAIL] live-PR Test-plan provenance — PR #$NUM's Test plan was hand-authored or its checkboxes were edited after rendering"
-             echo "       Its boxes are self-assertion, not machine verdicts. Fix: re-render via /flow:ship Step 7c and re-publish." ;;
-          *) echo "[WARN] live-PR Test-plan provenance — could not verify for PR #$NUM (gh/checker unavailable) — unchecked, not clean" ;;
-        esac
-      fi
-    fi
-  fi
-fi
+COH=$(python3 "${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/ship.py" coherent 2>&1)
+case $? in
+  0) echo "[PASS] open pull request — $COH" ;;
+  1) echo "[FAIL] open pull request — $COH"
+     echo "       Fix: run /flow:ship again. It writes the body and the draft state together; don't edit either by hand." ;;
+  *) echo "[WARN] open pull request UNCHECKED, not clean — $COH" ;;
+esac
 ```
 
 **Check 2.11 — `role` slot + is the prototype-first path actually live? (D1, FB-0081/FB-0113)**

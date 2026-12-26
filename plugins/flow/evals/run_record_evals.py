@@ -15,7 +15,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from eval_utils import commit, git, git_repo, record_block
+from eval_utils import commit, git, git_repo
 
 FLOW = Path(__file__).resolve().parent.parent
 RECORD = FLOW / "skills/flow/lib/record.py"
@@ -348,50 +348,23 @@ def test_a_hostile_record():
         check("docs-dir-may-be-outside", run(root, "check", "--for", "build", "--docs-dir", str(away))[0] == 0, "")
 
 
-def test_ship_drafts_when_the_record_says_no():
-    """The record's answer has to reach the PR, not only the terminal: "no" is an entry on ship's draft manifest."""
-    ship = (FLOW / "skills/ship/SKILL.md").read_text(encoding="utf-8")
-    block, triage = record_block(ship), FLOW / "skills/ship/lib/manifest-triage.py"
-    other = "- [coverage] retry isn't covered — needs: declare + fence — confidence: LOW — candidate resolutions: none\n"
+def test_mode():
+    """`verify-build` asks how hard to look. No record, or no single answer, gets the full look."""
     with tempfile.TemporaryDirectory() as t:
-        root = git_repo(Path(t) / "r", {"app.py": "1\n", "flow.config.json": "{}"})
-        git(root, "checkout", "-qb", "feat/a")
-        commit(root, {"app.py": "2\n"}, "build")
-        ready = good(git(root, "rev-parse", "--short", "HEAD"))
-        manifest = Path(run(root, "manifest-path", "--branch", "feat/a", script=triage)[1])
-
-        def ship_says(record_text):
-            if record_text:
-                (root / "dev-docs/plan").mkdir(parents=True, exist_ok=True)
-                (root / "dev-docs/plan/feat-a.md").write_text(record_text, encoding="utf-8")
-            p = subprocess.run(["bash", "-c", block], cwd=root, capture_output=True, text=True,
+        root = git_repo(Path(t) / "r", {"flow.config.json": "{}"})
+        check("mode-without-a-record", run(root, "mode")[:2] == (0, "feature"), run(root, "mode"))
+        for said, want in (("spike", "spike"), ("tiny", "tiny"), ("feature", "feature"), ("spike\n**Mode:** feature", "feature")):
+            commit(root, {"dev-docs/plan/main.md": f"# x\n\n## Plan\n\n**Mode:** {said}\n"}, "record")
+            check(f"mode-{said!r}", run(root, "mode") == (0, want, ""), run(root, "mode"))
+        # The step that acts on it. Only a plan that says `spike`, and says it once, gets the short look.
+        page = (FLOW / "skills/verify-build/SKILL.md").read_text(encoding="utf-8")
+        block = re.search(r"^## 2\. .*?```sh\n(.*?)```", page, re.M | re.S).group(1)
+        for said, want in (("spike", "spike"), ("feature", "no-plan"), ("spike\n**Mode:** feature", "no-plan"), ("", "no-plan"),
+                           ("feature\n\n### Done means\n\n- [ ] x", "full"), ("spike\n**Mode:** tiny\n\n### Done means\n\n- [ ] x", "full")):
+            commit(root, {"dev-docs/plan/main.md": f"# x\n\n## Plan\n\n**Mode:** {said}\n"}, "record")
+            p = subprocess.run(["bash", "-c", block + '\necho "MODE=$MODE"'], cwd=str(root), capture_output=True, text=True,
                                env={**os.environ, "CLAUDE_PLUGIN_ROOT": str(FLOW)})
-            out = json.loads(run(root, "classify", "--entries-file", str(manifest), "--branch", "feat/a", script=triage)[1])
-            return p.returncode, out["verdict"], [(e["kind"], e["finding"]) for e in out["entries"]]
-        for name, text, want in (("no-record", None, "no record at"),
-                                 ("a-failing-pass", sub(r"tests \| pass", "tests | fail")(ready), "`tests` is fail")):
-            for again in ("", "-again"):
-                rc, verdict, entries = ship_says(text)
-                check(f"ship-drafts-on-{name}{again}", rc == 0 and verdict != "READY" and len(entries) == 1
-                      and entries[0][0] == "record" and want in entries[0][1], (rc, verdict, entries))
-        manifest.write_text(manifest.read_text(encoding="utf-8") + other, encoding="utf-8")
-        rc, verdict, entries = ship_says(ready)
-        check("ship-drops-the-record's-old-entry-only", [k for k, _ in entries] == ["coverage"], entries)
-        manifest.write_bytes(b"- [record] old\n" + other.encode().replace(b"retry", b"re\0try"))
-        rc, verdict, entries = ship_says(ready)
-        check("ship-keeps-an-entry-with-odd-bytes", verdict != "READY" and [k for k, _ in entries] == ["coverage"], (rc, verdict, entries))
-        # A cloned branch can plant a link where flow writes.
-        victim = Path(t) / "victim"
-        victim.write_text("keep\n")
-        manifest.unlink()
-        manifest.symlink_to(victim)
-        p = subprocess.run(["bash", "-c", block], cwd=root, capture_output=True, text=True, env={**os.environ, "CLAUDE_PLUGIN_ROOT": str(FLOW)})
-        rc = run(root, "init-run", "--branch", "feat/a", script=triage)
-        check("ship-doesn't-write-through-a-link", p.returncode == 1 and rc[0] == 2 and "is a symlink" in p.stderr
-              and victim.read_text() == "keep\n", (p, rc))
-        manifest.unlink()
-        manifest.write_text("", encoding="utf-8")
-        check("ship-is-ready-when-the-record-is", ship_says(ready) == (0, "READY", []), ship_says(ready))
+            check(f"verify-build-looks-as-{want}-at-{said!r}", p.stdout.endswith(f"MODE={want}\n") and "command not found" not in p.stderr, p.stdout + p.stderr)
 
 
 def test_other_engines_read_the_template():
@@ -441,7 +414,7 @@ def test_list():
 # --------------------------------------------- nobody works out the plan's path another way
 
 INLINE = re.compile(r"\.planPath\b(?!`)|[\"']planPath[\"']|resolve-doc-slot\.sh[^\n]*\bplanPath\b|\bsh \"\$R\" planPath\b")
-READERS = ("ship", "ship-spike", "verify-build", "audit-coverage", "critique-plan", "autoplan", "prototype",
+READERS = ("ship", "verify-build", "audit-coverage", "critique-plan", "autoplan", "prototype",
            "gate", "orchestrate", "general", "plan-discipline", "documentation")
 
 

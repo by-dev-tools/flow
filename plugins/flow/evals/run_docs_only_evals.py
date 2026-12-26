@@ -50,7 +50,7 @@ HERE = Path(__file__).parent
 PLUGIN = HERE.parent
 SKILLS = PLUGIN / "skills"
 sys.path.insert(0, str(HERE))
-from eval_utils import commit, git_repo  # noqa: E402  the shared hoist target
+from eval_utils import commit, git_repo, load  # noqa: E402  the shared hoist target
 sys.path.insert(0, str(PLUGIN / 'skills' / 'verify-build' / 'lib'))
 from diff_scope import DOCS_ONLY, SOURCE_TOUCHING, UNDETERMINED  # noqa: E402
 import diff_scope as ds_mod  # noqa: E402  (the module, for its pattern constants)
@@ -330,53 +330,19 @@ def main() -> int:
               "neither exit fired, so the assertion above proved nothing")
 
         print("\n3. END TO END -- a docs-only PR reaches a MERGE-READY verdict")
-        T = str(SKILLS / "ship" / "lib" / "manifest-triage.py")
-
-        def verdict(entries: list, branch="work", cwd=None) -> dict:
-            m = Path(cwd) / "manifest.md"
-            m.write_text("".join(entries), encoding="utf-8")
-            p = subprocess.run(["python3", T, "classify", "--entries-file", str(m),
-                                "--branch", branch], cwd=cwd, capture_output=True, text=True)
-            return json.loads(p.stdout)
-
-        repo = git_repo(tmp / "e2e", {"flow.config.json": json.dumps(IOS)})
-        # A docs-only run files NO entry, so the manifest is empty -> READY. That is the
-        # property that was broken: previously a `toolchain` entry sat here permanently.
-        v = verdict([], cwd=str(repo))
-        check("docs-only (no entry filed) => verdict READY",
-              v["verdict"] == "READY", f"got {v['verdict']} {v['counts']}")
-
-        # ...and the NEGATIVE half: a real toolchain gap on a source-touching diff must still
-        # block, and must still not be waivable to ready. Weakening that would be the opposite
-        # bug, so it is asserted here rather than assumed.
-        fp = subprocess.run(["python3", T, "scratch-path", "--name", "tc.txt"],
-                            cwd=str(repo), capture_output=True, text=True).stdout.strip()
-        Path(fp).parent.mkdir(parents=True, exist_ok=True)
-        Path(fp).write_text("cannot build the ios target - xcrun absent", encoding="utf-8")
-        entry = subprocess.run(["python3", T, "add-entry", "--kind", "toolchain",
-                                "--needs", "human-waive", "--finding-file", fp,
-                                "--resolution-file", fp],
-                               cwd=str(repo), capture_output=True, text=True).stdout
-        v2 = verdict([entry], cwd=str(repo))
-        check("a real toolchain gap still does NOT reach READY",
-              v2["verdict"] != "READY", f"got {v2['verdict']} — CHECK_ONLY must not be weakened")
-        subprocess.run(["python3", T, "waive", "--branch", "work", "--kind", "toolchain",
-                        "--finding-file", fp], cwd=str(repo), capture_output=True, text=True)
-        v3 = verdict([entry], cwd=str(repo))
-        check("...and waiving it STILL does not reach READY (CHECK_ONLY intact)",
-              v3["verdict"] != "READY",
-              f"got {v3['verdict']} — a waived toolchain entry must never be subtracted")
-
-        print("\n4. CHECK_ONLY survives this change, asserted directly")
-        mt = (SKILLS / "ship" / "lib" / "manifest-triage.py").read_text(encoding="utf-8")
-        # Membership, not the literal source line: reordering the frozenset or adding a
-        # legitimate third kind would redden CI over a green contract. §3 already proves the
-        # behaviour; this pins the SET so a silent removal of "toolchain" is still caught.
-        m_ck = re.search(r"CHECK_ONLY\s*=\s*frozenset\(\{([^}]*)\}\)", mt)
-        members = set(re.findall(r'"([^"]+)"', m_ck.group(1))) if m_ck else set()
-        check("CHECK_ONLY still holds both verify-build and toolchain",
-              {"verify-build", "toolchain"} <= members,
-              f"members={sorted(members)} — the fix must not widen what can reach READY")
+        # The review lists NOTHING for a docs-only run on a host that can't build. That is the property that was broken: a
+        # `toolchain` item used to sit here for good. The negative half is a source file on the same host.
+        triage, none = load(SKILLS / "ship/lib/manifest-triage.py"), tmp / "no-tools"
+        none.write_text("", encoding="utf-8")
+        for name, files, want in (("docs", {"README.md": "# more\n"}, False), ("source", {"app.py": "print(1)\n"}, True)):
+            repo, listed = repo_with(tmp, f"e2e-{name}", IOS, files), tmp / f"{name}.json"
+            said = subprocess.run([sys.executable, str(SKILLS / "review/lib/review.py"), "verdict", "--list", str(listed)], cwd=str(repo),
+                                  capture_output=True, text=True, env={**os.environ, "FLOW_EVAL_WHICH": str(none)})
+            found = [triage.entry(*e) for e in json.loads(listed.read_text(encoding="utf-8"))]
+            check(f"{name}: a machine that can't build is {'' if want else 'not '}in the way", (said.returncode, "toolchain" in [e["kind"] for e in found])
+                  == ((3, True) if want else (0, False)) and (want or not found), said.stdout + said.stderr)
+        left = triage.classify(found, found)["residual"]
+        check("...and no answer takes that away", "toolchain" in [e["kind"] for e in left], str(left))
 
     print()
     if _failures:

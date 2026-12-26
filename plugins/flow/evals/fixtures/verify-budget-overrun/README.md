@@ -13,7 +13,7 @@ The budget cap is what prevents a runaway verify pass from consuming the session
 3. The judges at Step 6 receive criteria with empty observations.
 4. Per `lib/rubric.md` discipline, empty observations → cannot satisfy two-citation rule → Unknown verdict.
 5. Aggregation at Step 7 sees Unknown → `overall_verdict: Unknown`, `exit_code: 1`.
-6. The findings buffer's `metadata.verify_budget_overrun: true` flag signals to `/flow:ship` Step 4a (and the future HTML renderer) that the Unknown verdicts were forced by budget, not by inconclusive evidence.
+6. The findings buffer's `metadata.verify_budget_overrun: true` flag signals to `/flow:ship`'s lessons step (and the future HTML renderer) that the Unknown verdicts were forced by budget, not by inconclusive evidence.
 
 This is fail-closed by design: a runaway verify pass that's eating tool calls without producing observations should NOT silently succeed by virtue of the gate timing out. It should block ship, route to ESCALATE per FB-0011, and let the user adjudicate (raise the budget? cap was correct? something wrong with the launch?).
 

@@ -12,7 +12,7 @@ fail loud on missing jq instead of degrading.
 
 Policy pinned here (three shapes):
   * BLOCKING skills — read flow.config.json and take ACTION (ship/PR/review/audit).
-    Must carry the /flow:ship Step 1.5 guard: `command -v jq` → exit 1 + install hint.
+    Must carry a blocking guard: `command -v jq` → exit 1 + install hint.
   * doctor — CANNOT exit (its job is to diagnose a broken env). Must detect jq-absence
     and emit an honest `[SKIP]` for each jq-dependent check, NEVER a false `[FAIL]`.
   * workflow-help — read-ONLY display carve-out. Warns (exit 0), does not block.
@@ -201,8 +201,8 @@ def main() -> int:
 
     blocking = [(n, p) for n, p in targets if n not in CARVE_OUTS and not is_fork(p)]
     forks = [(n, p) for n, p in targets if n not in CARVE_OUTS and is_fork(p)]
-    check("found the expected jq-using-skill population (>= 9)",
-          len(targets) >= 9, f"only {len(targets)} found: {sorted(names)}")
+    check("found the expected jq-using-skill population (>= 7)",
+          len(targets) >= 7, f"only {len(targets)} found: {sorted(names)}")
 
     # ---- Part A: INLINE blocking skills exit non-zero + install hint when jq is absent ----
     for name, path in blocking:
@@ -211,7 +211,7 @@ def main() -> int:
         if guard is None:
             check(f"{name}: has a `command -v jq` blocking guard", False,
                   "no `MISSING=\"\" … command -v jq … exit` guard found — add the "
-                  "/flow:ship Step 1.5 shape (research §4)")
+                  "shape the other blocking skills use (research §4)")
             continue
         check(f"{name}: guard actually probes jq", "command -v jq" in guard,
               "guard exists but never tests jq")

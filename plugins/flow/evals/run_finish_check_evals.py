@@ -141,14 +141,9 @@ def test_waiting_stays_stopped():
         check(stopped(session().stop(**event)), f"{name}: stays stopped")
 
 
-def entry(repo, kind):
+def entry(kind):
     """A not-ready block holding one entry, as ship writes it."""
-    f = repo / ".flow" / "finding.txt"
-    f.parent.mkdir(exist_ok=True)
-    f.write_text("evals is red")
-    line = subprocess.run([sys.executable, str(TRIAGE), "add-entry", "--kind", kind, "--needs", "regression fix",
-                           "--finding-file", str(f)], cwd=repo, capture_output=True, text=True, check=True).stdout
-    return f"{MANIFEST_OPEN}\n{line}{MANIFEST_CLOSE}\n"
+    return f"{MANIFEST_OPEN}\n- [{kind}] evals is red — needs: regression fix\n{MANIFEST_CLOSE}\n"
 
 
 def test_ship_already_handed_the_failure_over():
@@ -159,7 +154,7 @@ def test_ship_already_handed_the_failure_over():
             ("a draft that lists something else", True, "coverage", True),
             ("listed, but the PR was never drafted", False, "ci-failing", True)):
         s = session()
-        s.pr(FAILED, draft=draft, body=entry(s.repo, kind) if kind else "Summary")
+        s.pr(FAILED, draft=draft, body=entry(kind) if kind else "Summary")
         r = s.stop()
         check(sent_back(r) if back else r == (0, "", ""), f"{name}: {'sent back' if back else 'stays stopped'}", r)
         s.commit()
@@ -308,8 +303,7 @@ def test_other_sessions_are_left_alone():
     r = session().stop(transcript_path="/nonexistent")
     check(r == (0, "", ""), "no transcript: silent", r)
     typed = user("<command-message>flow:ship</command-message>\n<command-name>/flow:ship</command-name>")
-    for name, line in {"typed by the user": typed, "ship-spike": skill("flow:ship-spike")}.items():
-        check(sent_back(session(transcript=[line]).stop()), f"{name}: counts as a ship session")
+    check(sent_back(session(transcript=[typed]).stop()), "typed by the user: counts as a ship session")
 
 
 def test_the_old_recipe_is_gone_everywhere():

@@ -54,6 +54,7 @@ flow_profile = load("lib/profile.py")       # not `import profile`, which is als
 RECORD = load("skills/flow/lib/record.py")
 VISUAL = load("skills/verify-build/lib/visual-significance.py")
 TRIAGE = load("skills/ship/lib/manifest-triage.py")
+ASK = load("skills/flow/lib/ask.py")
 
 STEP = {name: step for step in RECORD.AGES for name in RECORD.PASSES[step]}     # the lenses, and the feature record's step for each
 LENSES = tuple(STEP)
@@ -61,7 +62,7 @@ MAKERS = {"tests": "tests", "behavior": "verify-build"}  # who runs a lens that 
 KIND = {"security": "security", "accessibility": "a11y", "design": "design", "coverage": "coverage",
         "behavior": "verify-build"}                      # the draft-PR entry each files; the rest are `review`
 NITS = 5
-STAGE, FILED = "stage-{}.json", "filed-{}.txt"           # one of each per branch
+STAGE = "stage-{}.json"                                  # one per branch
 STATES = ("matches", "drift", "small gap", "layout or flow")
 FINDING = re.compile(r"^[-*]\s*(BLOCKER|QUESTION|NIT|FOLLOW-UP)\s*·\s*([^·]*?)\s*·\s*(.+)$")
 STATE = re.compile(r"^[-*]\s*STATE\s*·\s*([^·]+?)\s*·\s*([^·]+?)\s*(?:·\s*(.*))?$")
@@ -137,7 +138,11 @@ def not_a_link(path):
 def folder():
     """`.flow/review/<token>/`. The token is made here and kept inside `.git`, where a branch can put nothing, so a report a branch
     brought is never in this folder, whatever it calls its own."""
-    at = not_a_link(Path(TRIAGE._repo_scratch("review")))        # refuses a linked `.flow`, and ignores the folder in git
+    try:
+        not_a_link(RECORD.root() / ".flow/review")
+        at = ASK.scratch("review")          # git ignores what is in it
+    except ASK.CantAsk as e:
+        raise CantTell(f"where to keep the reports: {e}")
     kept = RECORD.root() / git("rev-parse", "--git-path", "flow-review")
     try:
         if not kept.is_file():
@@ -159,7 +164,7 @@ def scratch(name):
 
 def branch_file(name):
     """Of this branch only: two branches can be under review in one checkout."""
-    return scratch(name.format(TRIAGE._slug(RECORD.current_branch())))
+    return scratch(name.format(re.sub(r"[^\w.-]", "-", RECORD.current_branch() or "detached", flags=re.A)))
 
 
 def key(lens):
@@ -271,6 +276,13 @@ class Change:
         except (Exception, SystemExit):
             return True, "whether this is visible could not be checked, so it is treated as visible"
 
+    def visible(self):
+        """The same, and what /flow:verify-build saw in the running app counts too."""
+        visible, why = self.looks_different()
+        if not visible and (behavior_buffer(self) or {}).get("visual"):
+            return True, "verify-build found this change visible"
+        return visible, why
+
 
 # ------------------------------------------------------------------------------------------------ which lenses
 
@@ -284,9 +296,7 @@ def needs(ch, stage):
     docs_only = (not ch.by["code"], "only documentation changed")
     no_ui = (not VISUAL.ui_surface(ch.cfg), "uiSurface is false")
     no_plan = (not ch.criteria, "the plan has no \"Done means\" lines" if ch.plan else "there is no plan to compare with")
-    visible, why = ch.looks_different()
-    if not visible and (behavior_buffer(ch) or {}).get("visual"):
-        visible, why = True, "verify-build found this change visible"
+    visible, why = ch.visible()
     out = {
         "tests": need("preflightCmd is set", docs_only,
                       (not str(ch.cfg.get("preflightCmd") or "").strip(), "flow.config.json has no preflightCmd")),
@@ -351,7 +361,7 @@ def behavior_buffer(ch):
                     str(v.get("notes") or v.get("verdict")) for v in (c.get("verdicts") or {}).values()
                     if v.get("verdict") != "PASS" and "not applicable" not in str(v.get("notes")))))
         tried = {plain(c.get("text", "")) for c in data.get("criteria") or []}
-        return {"verdict": str(data.get("overall_verdict")), "visual": meta.get("visual_significant") is True,
+        return {"commit": commit, "verdict": str(data.get("overall_verdict")), "visual": meta.get("visual_significant") is True,
                 "frames": frames, "unplanned": meta.get("no_plan_fallback") is True, "failed": failed,
                 "untried": [c for c in ch.criteria if plain(c) not in tried and
                                                     ch.mode != "spike" and meta.get("no_plan_fallback") is not True],
@@ -849,22 +859,6 @@ def entries(judged):
             yield ("vacuous-criterion" if vague else kind), verb, what if vague else f"{what} ({where})", fix
 
 
-def entry_lines(judged):
-    return [TRIAGE.entry_line(k, n, TRIAGE.clean_text(t), TRIAGE.clean_text(r)) for k, n, t, r in entries(judged)]
-
-
-def file_entries(judged, manifest):
-    """Put what is open into the draft PR's list. Lines an earlier run of this stage filed are taken out first."""
-    mine = branch_file(FILED)
-    old = set(mine.read_text(encoding="utf-8").splitlines()) if mine.is_file() else set()
-    path = Path(manifest)
-    kept = [ln for ln in (path.read_text(encoding="utf-8").splitlines() if path.is_file() else []) if ln not in old]
-    new = entry_lines(judged)
-    path.write_text("".join(ln + "\n" for ln in kept + new), encoding="utf-8")
-    mine.write_text("\n".join(new), encoding="utf-8")
-    print(f"[review] {len(new)} item(s) filed in {path}")
-
-
 def cmd_verdict(args):
     ch = Change(args.record, args.docs_dir)
     stage = start_stage(args)
@@ -895,10 +889,8 @@ def cmd_verdict(args):
     for lens, result, evidence, _ in judged:
         cells = (STEP.get(lens, "review"), lens, result, head, evidence)
         print("| " + " | ".join(c.replace("|", "\\|") for c in cells) + " |")
-    if args.manifest:
-        file_entries(judged, args.manifest)
     if args.list:
-        Path(args.list).write_text("".join(ln + "\n" for ln in entry_lines(judged)), encoding="utf-8")
+        Path(args.list).write_text(json.dumps(list(entries(judged))), encoding="utf-8")
     return 0 if state == "clean" else 3
 
 
@@ -919,8 +911,7 @@ def main(argv=None):
     p.set_defaults(fn=cmd_pick)
     sub.add_parser("tests").set_defaults(fn=cmd_tests)
     v = sub.add_parser("verdict", parents=[where])
-    v.add_argument("--manifest", help="also file what is open in this draft-PR list")
-    v.add_argument("--list", help="write what is open to this file, in the same form, and file nothing")
+    v.add_argument("--list", help="also write what is open to this file, as JSON, for ship.py")
     v.set_defaults(fn=cmd_verdict)
     args = ap.parse_args(argv)
     if not args.cmd:

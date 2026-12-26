@@ -110,7 +110,7 @@ Sharpen spec.md § Vision with concrete <X> sentence
 Why: vision was ambient — readers couldn't ground feature decisions in
 a single sentence. Adding one anchors the spec for downstream planning.
 
-Co-Authored-By: Claude Opus 4.7 (1M context) <noreply@anthropic.com>
+Co-Authored-By: Claude <noreply@anthropic.com>
 EOF
 )"
 ```
@@ -174,16 +174,14 @@ Claude runs this itself. Type it only if it stopped before opening the PR.
 
 This is the final-pass pipeline. It will:
 
-1. **Step 1.5** — Verify `gh` + `jq` installed (fail-fast if not).
-2. **Step 1a** — Stale-base check. Will exit 1 BLOCKER if branch is behind `origin/<defaultBranch>`. **Fix: `git fetch origin && git rebase origin/<defaultBranch>`.**
-3. **Step 1b** — Confirm there's something to ship; classify PR-OPEN vs LOCAL-ONLY.
-4. **Step 2** — Run `/flow:review` on anything it hasn't read yet, and list what is still open. On a docs-only change nothing is needed.
-5. **Step 3** — List any FOLLOW-UPs in this PR's history entry.
-6. **Step 4a** — Synthesize user-feedback entries to `core-docs/feedback/` (one dated file each). For this example, you probably have no new user-direction entries to capture — skill skips gracefully.
-7. **Step 4b** — Failure-pattern memory entry to `~/.claude/projects/<canonical>/memory/feedback_*.md` (if source-diversity bar holds — usually NOT on a trivial change).
-8. **Step 5** — Write the history entry as a new file, add a release note if users would notice the change, and bring this branch's feature record up to date. The roadmap isn't touched.
-9. **Step 6** — Commit doc updates.
-10. **Step 7** — Push with `-u` if branch not tracking; open PR via `gh pr create --base <defaultBranch>` (with `flow.config.json.branchPrefix` honored). Never merges.
+1. **Step 1: Pre-flight.** Check that `gh` and `jq` are installed, that the branch isn't behind `origin/<defaultBranch>`, and that there is something to ship. If it is behind: `git fetch origin && git rebase origin/<defaultBranch>`. Then run your `preflightCmd`, when the change isn't only documentation.
+2. **Step 2: Review.** Run `/flow:review` on anything it hasn't read yet. On a docs-only change nothing is needed.
+3. **Step 3: Follow-ups.** List them in this PR's history entry.
+4. **Step 4: Lessons.** Write what you corrected into `core-docs/feedback/`, one dated file each, and a pattern the agent keeps missing into its own memory. A trivial change usually has neither.
+5. **Step 5: Docs.** Write the history entry as a new file, add a release note if users would notice the change, and bring this branch's feature record up to date. The roadmap isn't touched.
+6. **Step 6: Commit** the docs, and check that nothing is still open.
+7. **Step 7: Push and PR.** Open the PR against `<defaultBranch>`, as a draft while anything is open, wait for GitHub's checks and write the PR again with what they said. Never merges.
+8. **Step 8: Hand off.** Tell you what you decide, with the link.
 
 **You'll see a PR URL.** Open it. Verify the PR body, the history entry, the plan update.
 
@@ -209,10 +207,10 @@ You review the PR. CI runs (your project's `.github/workflows/ci.yml` from the b
 | Symptom | Likely cause | Fix |
 |---|---|---|
 | `/flow:critique-plan` returns "no reference docs loaded" | `flow.config.json.referenceGlob` doesn't match any files on disk | `ls -la $(jq -r '.referenceGlob' flow.config.json)` — confirm the path exists; bootstrap.sh defaults to `core-docs/*.md` |
-| `/flow:ship` Step 1a fires BLOCKER on first PR | Branch is stale vs `origin/main` (common immediately after PR-opening another change) | `git fetch origin && git rebase origin/main` then re-run `/flow:ship` |
+| `/flow:ship` stops on the first PR and says the branch is stale | `origin/main` moved (common right after opening another PR) | `git fetch origin && git rebase origin/main` then re-run `/flow:ship` |
 | A `/flow:review-brief` lens agent fails to spawn | `subagent_type: lens-*` resolution failed — likely flow plugin not enabled at project scope OR plugin install incomplete | `/flow:doctor` to confirm install. Re-run `/plugin install flow@flow` if needed. |
-| `/flow:ship` Step 4a writes nothing to feedback.md | No new user-feedback to synthesize (correct behavior on trivial PRs) | None — confirm by re-reading the conversation since branch-start; if you DID say something direction-shifting, prompt `/flow:ship` to re-scan |
-| Memory entry not written at Step 4b | Source-diversity bar didn't hold (only one finding source — normal on trivial PRs) | None — memory entries earn entries on the SECOND occurrence of a pattern, not the first |
+| `/flow:ship` writes nothing to feedback.md | No new user-feedback to synthesize (correct behavior on trivial PRs) | None — confirm by re-reading the conversation since branch-start; if you DID say something direction-shifting, prompt `/flow:ship` to re-scan |
+| No memory entry written | Source-diversity bar didn't hold (only one finding source — normal on trivial PRs) | None — memory entries earn entries on the SECOND occurrence of a pattern, not the first |
 | CI fails on `evals` or `security` job | Project doesn't have these workflows OR scripts they invoke are missing | `bash bootstrap.sh --stack <yours>` ships the stack-specific ci.yml; if you have a custom CI setup, adapt those jobs to your pipeline |
 
 ## Next steps after your first PR

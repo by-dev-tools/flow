@@ -14,7 +14,7 @@ You judge whether bundled `/verify`'s observations demonstrate three fixed launc
 
 This 3-check smoke rubric is used by exactly two Step-2 paths (see `SKILL.md` § 2):
 
-1. **Explicit spike** (`MODE=spike`) — invoked by `/flow:ship-spike`. The user/agent has explicitly chosen the lower bar. The orchestrator stamps `metadata.spike_mode=true` and every criterion `provenance: "spike-rubric"`.
+1. **Explicit spike** (`MODE=spike`) — the record says `**Mode:** spike`, so the person who approved the plan chose the lower bar. The orchestrator stamps `metadata.spike_mode=true` and every criterion `provenance: "spike-rubric"`.
 2. **Docs-only no-plan fallback** (`MODE=spike` + `NO_PLAN_SCOPE=docs-only`) — the plan path is missing or has no `**Spec-walk:**` block AND the diff touches no source files, so there is little runtime behavior to verify. The orchestrator stamps `metadata.no_plan_fallback=true` and `provenance: "spike-rubric"`.
 
 **This rubric does NOT fire for a *source-touching* no-plan diff.** That case takes the robust judged path (`SKILL.md` § 2b: diff-derived criteria + the full Step-4 adversarial transform + Step-6 judges, provenance `adversarial-judged`) — production code that merely lacks a plan artifact gets a real judged verification, not a 3-check smoke test.
@@ -116,7 +116,7 @@ Constraints:
 
 ## What to do if observations are malformed
 
-Same as full-mode rubric: if `/verify` output is empty or appears to be a launch failure, return Unknown for all three checks. This is the case where the agent / user invoked `/flow:ship-spike` against a project that hasn't been wired for `/run-skill-generator` and heuristic launch failed.
+Same as full-mode rubric: if `/verify` output is empty or appears to be a launch failure, return Unknown for all three checks. This is the case where a spike runs in a project that hasn't been wired for `/run-skill-generator` and heuristic launch failed.
 
 ```json
 {
@@ -135,4 +135,4 @@ Same as full-mode rubric: if `/verify` output is empty or appears to be a launch
 - **Regression** requires a sense of what was working before — without a plan to anchor "this criterion's behavior" against, regression is just "any change" and produces unbounded findings.
 - **Scope-creep** requires a plan's `Scope (out)` to define what's outside scope. Spike work has no `Scope (out)`.
 
-The aggregator at Step 7 treats spike-mode's single `correctness` verdict per check as the per-criterion `aggregated_verdict` directly. The findings-buffer JSON still has the same shape (`verdicts.{correctness,regression,scope-creep}`), but the `regression` and `scope-creep` entries are emitted as `Unknown` with notes "spike mode — not applicable" rather than judged. This keeps the schema stable so the HTML renderer + Step 4a synthesis don't need spike-aware branching.
+The aggregator at Step 7 treats spike-mode's single `correctness` verdict per check as the per-criterion `aggregated_verdict` directly. The findings-buffer JSON still has the same shape (`verdicts.{correctness,regression,scope-creep}`), but the `regression` and `scope-creep` entries are emitted as `Unknown` with notes "spike mode — not applicable" rather than judged. This keeps the schema stable so the HTML renderer + ship's lessons step don't need spike-aware branching.

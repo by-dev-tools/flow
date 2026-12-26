@@ -36,9 +36,12 @@ What is pinned, over EVERY description field in both manifests:
              ("any consumer-visible string flow writes but never reads back
              rendered"); measuring that class once in a history entry is the
              decaying-claim shape the rule itself warns about. Ships green today.
-             Deliberately NOT a length cap — length is functional in trigger text,
-             which is prompt input, not display copy — and deliberately NOT applied
-             to SKILL.md bodies, which cite versions legitimately.
+             Deliberately NOT applied to SKILL.md bodies, which cite versions
+             legitimately.
+  prompts  — a skill's description loads into every session, so it is capped at
+             MAX_SKILL_DESC and its rules live in the body. No commit trailer names a
+             model, because the next model reads it and signs as the last one. No prompt
+             sets a word or line count, which a model pads up to or cuts to fit.
 
 Calibration for the caps: measured against Anthropic's own official marketplace
 (anthropics/claude-plugins-official, 276 plugins) — median description 176 chars,
@@ -73,6 +76,7 @@ SELF = Path(__file__).name
 # accreting changelog always does. See the docstring for why the two differ.
 MAX_PLUGIN_DESC = 400
 MAX_MARKETPLACE_DESC = 200
+MAX_SKILL_DESC = 1000
 
 # A description naming a couple of skills in prose is fine; one naming a dozen is a
 # catalog, and the catalog is the UI's job.
@@ -124,8 +128,8 @@ def skill_mentions(text: str, skills: list[str]) -> list[str]:
     list would be the FB-0010 fan-out class this harness exists to prevent.
     """
     hits = []
-    # Longest slug first, consuming each match, so `/flow:ship-spike` counts once as
-    # `ship-spike` rather than also tripping the single-word `ship`. A failure message
+    # Longest slug first, consuming each match, so `/flow:review-brief` counts once as
+    # `review-brief` rather than also tripping the single-word `review`. A failure message
     # naming a skill the text doesn't contain is the kind of wrong diagnostic that gets
     # a check edited away rather than obeyed.
     remaining = text
@@ -136,6 +140,18 @@ def skill_mentions(text: str, skills: list[str]) -> list[str]:
             hits.append(s)
             remaining = re.sub(pattern, " ", remaining)
     return sorted(hits)
+
+
+def pinned_models(text: str) -> list[str]:
+    """Commit trailers that name a model."""
+    return re.findall(r"Co-Authored-By: Claude [^<\n]+(?=<)", text)
+
+
+def size_limits(text: str) -> list[str]:
+    """`~80 words total`, `under 50 lines`, `at most 200 characters`: a count somebody has to hit. A size that isn't a target
+    (`a 1–3 line fix`, `865,545 characters of output`, `70 chars` for a commit subject) is left alone."""
+    return re.findall(r"(?i)(?:~|under|within|at most|no more than|maximum of|max|up to|limit of|exactly|about) ?~?\*{0,2}\d+(?:[-–]\d+)? (?:words?|lines?|characters)\b"
+                      r"|\b\d+ (?:words?|lines?|characters) (?:total|or (?:less|fewer)|max)", text)
 
 
 def load_rule_skills():
@@ -299,6 +315,19 @@ def main() -> int:
         check(f"no-version-token:{kind}-frontmatter", not stamped,
               f"{kind} frontmatter description carries a release token: {stamped} — "
               "frontmatter description is trigger text loaded every invocation, not a changelog")
+
+    long = {p.parent.name: len(frontmatter_description(p) or "") for p in SKILLS_DIR.glob("*/SKILL.md")}
+    check("skill-description-length", max(long.values()) <= MAX_SKILL_DESC,
+          f"{ {k: v for k, v in long.items() if v > MAX_SKILL_DESC} } over {MAX_SKILL_DESC}: move the rules into the body")
+    prompts = [p for d in ("agents", "skills", "docs") for p in (PLUGIN_ROOT / d).rglob("*.md")] + sorted((PLUGIN_ROOT.parent.parent / "docs").glob("*.md"))
+    for name, find, bad, good in (
+            ("pinned-model", pinned_models, "Co-Authored-By: Claude Opus 4.7 (1M context) <noreply@anthropic.com>",
+             "Co-Authored-By: Claude <noreply@anthropic.com>"),
+            ("size-limit", size_limits, "- **~80 words total** across the fields; keep it under ~50 lines, at most 200 words, 10 lines or fewer",
+             "a 1–3 line fix, 865,545 characters of raw output, 40 lines up, Subject under 70 chars")):
+        hits = {str(p.relative_to(PLUGIN_ROOT.parent.parent)): find(p.read_text(encoding="utf-8")) for p in prompts}
+        check(f"no-{name}", len(prompts) > 30 and not any(hits.values()), str({k: v for k, v in hits.items() if v}))
+        check(f"no-{name}-can-tell", bool(find(bad)) and not find(good), f"{find(bad)} / {find(good)}")
 
     # ---- the three rule-skills: the contract that makes model invocation possible ----
     # FB-0124. These three are `user-invocable: false` background knowledge: a plugin cannot

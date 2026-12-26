@@ -626,23 +626,16 @@ check("the inventory is fed $FILES through a pipe, so there is exactly one sourc
       'printf \'%s\\n\' "$FILES" | python3 "${CLAUDE_PLUGIN_ROOT}/skills/audit-coverage/lib/change-inventory.py"' in skill,
       "the piping relationship is what guarantees one filter; a co-mention does not")
 # THE UNION CONTRACT IS CALLER-FACING, so it is pinned in the FRONTMATTER (what Claude Code
-# surfaces at invocation) and not only in the body (which only the forked reviewer reads). The
-# measured number travels with the instruction: a rule without its evidence is the thing this
-# whole release argues against.
+# surfaces at invocation) and not only in the body (which only the forked reviewer reads).
 _front = skill.split("---", 2)[1] if skill.count("---") >= 2 else ""
 check("the caller-facing description carries the union rule",
       "UNION THE FINDINGS" in _front.upper(),
       "the skill body is read by the forked reviewer, which cannot act on an invocation rule — "
       "it has to be in the description a caller sees")
-check("...and it carries the measured number, not a bare recommendation",
-      "+18pp" in _front and "80%" in _front and "100%" in _front, _front[-400:])
-# The datapoints moved OUT of the frontmatter into the BODY: `description:` is always-loaded and
-# its job is routing, not carrying a measurement changelog (staff-review's design-engineer lens,
-# citing tools/harness_audit's always-loaded classification). The claim is unchanged and still
-# pinned -- the frontmatter keeps the conclusion, the body keeps the numbers behind it.
-check("the frontmatter states the CONCLUSION without the changelog",
-      "INPUT-DEPENDENT" in _front and "+0pp" not in _front,
-      "the routing field should carry the call, not the measurement history")
+# The numbers live in the body, below: `description:` is always loaded, and its job is routing.
+check("...and says which mode it is for, without the measurements",
+      "source tree, before any diff exists. in that mode run it more than once" in " ".join(_front.lower().split())
+      and not re.search(r"\d+(?:pp|%)", _front), _front[-400:])
 check("...and the body states BOTH diff-mode datapoints, not just the zero",
       "+0pp" in skill and "+30pp" in skill,
       "diff mode measured +0pp on one input (3 runs, identical gaps) and +30pp on a second "

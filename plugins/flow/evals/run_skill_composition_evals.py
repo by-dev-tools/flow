@@ -208,8 +208,6 @@ def main() -> int:
     expect("ship still CALLS its reviewers rather than describing them",
            0 if "review" in ship_calls else 1, 0,
            f"fenced Skill() calls in ship: {sorted(ship_calls)}")
-    spike_calls = {bare(c["target"]) for c in table["calls"] if c["caller"] == "ship-spike"}
-    expect("and so does ship-spike", 0 if "review" in spike_calls else 1, 0, f"{sorted(spike_calls)}")
 
     # retro is model-invocable. The guard is its §2 gate (refuses unmerged PRs), pinned here and in
     # run_merge_status_evals; a WHEN clause replaces the flag, so pin that too, positively.
@@ -248,9 +246,7 @@ def main() -> int:
     # shape (a gate that is present in the prose and absent at runtime), and nothing
     # here looked for it.
     #
-    # Found live: `/flow:ship-spike` declared `Read, Edit, Write, Glob, Grep, Bash,
-    # Agent` while Step 2 instructed `Skill("flow:verify-build")`. `ship`, `retro`
-    # and `verify-build` all declared `Skill`; ship-spike alone did not.
+    # Found live in a skill that has since been folded into `ship`.
     #
     # Uses the lint's own fenced-call parser, so a PROSE mention of `Skill("flow:x")`
     # (as in `/flow:doctor`, which documents the idiom it lints) is correctly not a

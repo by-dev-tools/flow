@@ -1182,7 +1182,7 @@ def test_prototype_phase_runs_no_pipeline():
     check("skill-states-no-pipeline",
           "no ship pipeline" in t.lower() and "no evals" in t.lower()
           and "no doc synthesis" in t.lower())
-    for forbidden in ('Skill("flow:ship")', 'Skill("flow:ship-spike")', 'Skill("flow:review")'):
+    for forbidden in ('Skill("flow:ship")', 'Skill("flow:review")'):
         check(f"skill-does-not-call-{forbidden[7:-2]}", forbidden not in t)
     # Paired positive: the iterate-then-present loop is actually described, so
     # the prohibitions are not satisfiable by deleting the section.

@@ -89,7 +89,7 @@ def test_jq_string_read_is_safe() -> None:
 
 
 def test_sh_c_with_jq_output_is_safe_for_intended_use() -> None:
-    """The `sh -c "$TYPECHECK"` pattern in /flow:ship + ship-spike IS shell-eval — but that's the documented trust model (project owns its config). This test confirms the behavior is what's documented, not surprising."""
+    """The `sh -c "$TYPECHECK"` pattern IS shell-eval — but that's the documented trust model (project owns its config). This test confirms the behavior is what's documented, not surprising."""
     with tempfile.TemporaryDirectory() as td:
         cwd = Path(td)
         marker = cwd / "PWNED_INTENDED"

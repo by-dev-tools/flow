@@ -77,10 +77,8 @@ set -uo pipefail
 # Here the question is "is this the flow checkout?", and the answer runs on every
 # host including a Mac — because for flow the installed plugin IS the artifact
 # under development, and its staleness is the bug.
-# Deliberately the SAME marker + spelling as the 12 existing shipped call sites
-# (staff-review x3, a11y x2, security x2, land x2, verify-build, ship-spike, doctor)
-# and the one run_doc_slot_resolution_evals.py pins. A third spelling over a
-# different file would be invisible to the check that guards this predicate.
+# Deliberately the SAME marker + spelling as the shipped call sites, and the one
+# run_doc_slot_resolution_evals.py pins. A third spelling over a different file would be invisible to the check that guards this predicate.
 [ -f plugins/flow/.claude-plugin/plugin.json ] || exit 0
 grep -q '"name"[[:space:]]*:[[:space:]]*"flow"' plugins/flow/.claude-plugin/plugin.json 2>/dev/null || exit 0
 

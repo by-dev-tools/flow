@@ -172,18 +172,9 @@ This is not a ledger of live *state* — that is deleted by design, because stat
 
 **Deletion criterion (FB-0088):** delete when tiers are chosen by measurement rather than judgment, or when the host reports per-session model/effort directly.
 
-## 3. Render the brief — and keep it under ~50 lines
+## 3. Render the brief
 
-The fixed contract block below is **~27 lines** before you write anything; keep **your**
-per-dispatch content (Outcome, Done means, You own, Context) under ~20 more. Past that,
-something in it belongs in the repo instead.
-
-**Both numbers are measured, not estimated, and they moved once already.** They read "~30" and
-"~20" until the message-label convention landed and pushed the fixed block to 35 — i.e. the
-fixed part alone exceeded the stated total, and a dispatching seat was budgeting against two
-false figures. Caught by review, not by the author. If you add to the contract block, re-count
-it and update both numbers in the same commit; a budget nobody re-measures is the fan-out class
-`general.md` § Consistency item 2 names. Everything about *how to work* already lives in the project's `CLAUDE.md`, this plugin, and the rule-skills the worker can load itself; restating it here is duplicated state that drifts. (The plugin's rule-skills are **model-invoked**, so a worker that must follow a specific rule is better told to load it by name than left to infer it.)
+Your part is the Outcome, Done means, You own and Context. Keep it to what this worker can't find for itself: *how to work* already lives in the project's `CLAUDE.md`, this plugin, and the rule-skills it can load, and a second copy here drifts. If your part is longer than the contract below it, something in it belongs in the repo. (Rule-skills are **model-invoked**, so when a worker must follow one, name it.)
 
 Write it with the **Write tool** to `.flow/brief-<item>.md`. Never compose it as a shell string.
 

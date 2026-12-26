@@ -143,16 +143,13 @@ check("neg 2", not quiet,
 # list and the check would pass. The `join` assertion below then guarantees the pin
 # stays complete — same two-sided shape ci.yml uses for the eval-harness list.
 #
-# This pin previously covered 8 of the 11 real preludes, so `land`'s two and
-# `ship-spike`'s one could be deleted with CI still green — the exact
-# negative-satisfiable-by-deletion hole this harness exists to close, inside the
-# harness itself. The join is what makes the pin self-maintaining.
+# The join is what makes the pin self-maintaining: it once covered 8 of 11.
 EXPECTED = [
-    ("ship-spike", "historyPath"),
+    ("ship", "historyPath"),
 ]
 
 # Captures (slot, default).
-PRELUDE_RX = re.compile(r"""!`[^`\n]*sh "\$R" (\w+) (\S+) \|\|""")
+PRELUDE_RX = re.compile(r"""!`[^`\n]*sh "\$\{CLAUDE_PLUGIN_ROOT\}/lib/resolve-doc-slot\.sh" (\w+) (\S+) \|\|""")
 
 
 def on_disk_preludes():
@@ -169,7 +166,7 @@ DISK = on_disk_preludes()
 # Paired with join 1 (which now only counts executing ones), this closes the
 # de-activation route in both directions -- you can neither disarm a prelude nor
 # reintroduce a disarmed copy alongside a live one.
-INERT_RX = re.compile(r'(?<!!)`[^`\n]*sh "\$R" \w+ ')
+INERT_RX = re.compile(r'(?<!!)`[^`\n]*sh "\$(?:R|\{CLAUDE_PLUGIN_ROOT\}/lib/resolve-doc-slot\.sh)" \w+ ')
 inert = []
 for f in shipped_skills():
     for n, line in enumerate(f.read_text(encoding="utf-8").split("\n"), 1):
@@ -196,7 +193,7 @@ for i, (skill, slot) in enumerate(EXPECTED, 1):
 quiet_fallback = [
     f"{sk}:{slot}" for sk, slot, _ in DISK
     if not re.search(
-        r'sh "\$R" ' + re.escape(slot) + r'[^`]*?NO ' + re.escape(slot) + r' context',
+        r'resolve-doc-slot\.sh" ' + re.escape(slot) + r'[^`]*?NO ' + re.escape(slot) + r' context',
         (PLUGIN / "skills" / sk / "SKILL.md").read_text(encoding="utf-8"))
 ]
 check("loud-fallback", not quiet_fallback,
@@ -351,7 +348,6 @@ with tempfile.TemporaryDirectory() as _d2:
 # --------------------------------------------------------------------------
 FUNCTIONAL = [
     ("verify-build", 'PLAN_ARG=""'),
-    ("ship", 'PLAN_A=""'),
     ("audit-coverage", "no plan at"),
 ]
 missing_loud = []

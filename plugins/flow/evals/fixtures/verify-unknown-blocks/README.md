@@ -19,7 +19,7 @@
 2. Two of three judges return PASS / FAIL for the two exercised criteria.
 3. For the third criterion (not exercised in observations), all three judges return `Unknown` per the rubric's "default to Unknown when two-citation rule cannot be satisfied" rule.
 4. The aggregator at Step 7 sees at least one Unknown verdict and sets the overall verdict to `Unknown`.
-5. Exit code is 1 (gate blocks). Findings buffer at `flow.config.json.verifyFindingsPath` contains the Unknown verdicts with their evidence + notes routed for `/flow:ship` Step 4a synthesis.
+5. Exit code is 1 (gate blocks). Findings buffer at `flow.config.json.verifyFindingsPath` contains the Unknown verdicts with their evidence + notes routed for `/flow:ship`'s lessons step synthesis.
 
 ## How this fixture should be used by Phase 9
 

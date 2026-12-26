@@ -29,11 +29,11 @@ This is intentionally slower than a one-shot migration. The reason: parity is un
 
 ### Scope (in)
 
-**Prerequisites** (same as `docs/bootstrap.md` Step 1 — most are common; verify `gh` since `/flow:ship` + `/flow:ship-spike` fail-fast on it missing per FB-0009):
+**Prerequisites** (same as `docs/bootstrap.md` Step 1 — most are common; verify `gh` since `/flow:ship` stops at once without it, FB-0009):
 
 - `git` (already required).
 - `jq` (for `flow.config.json` reads — `brew install jq` / `apt install jq`).
-- `gh` (GitHub CLI — required by `/flow:ship` + `/flow:ship-spike` for `gh pr create`; `brew install gh` / `apt install gh` / [cli.github.com](https://cli.github.com); after install, run `gh auth login`).
+- `gh` (GitHub CLI — required by `/flow:ship`; `brew install gh` / `apt install gh` / [cli.github.com](https://cli.github.com); after install, run `gh auth login`).
 - `node` (≥ 20 if you're keeping any project-local preflight runners that use it).
 
 Once those are confirmed:
@@ -209,7 +209,7 @@ Remove the now-redundant references to deleted local skills. Strengthen the "Flo
 
 Three options:
 - **Option A: delete.** Point CLAUDE.md at `${CLAUDE_PLUGIN_ROOT}/docs/workflow.md` directly.
-- **Option B: thin overlay.** Keep ~20-30 lines describing only the bits your project layers on top of the canonical loop (preflight gate list, design-language coupling, project-specific rules). Pointer at the plugin's workflow.md for the canonical content.
+- **Option B: thin overlay.** Keep a short page describing only the bits your project layers on top of the canonical loop (preflight gate list, design-language coupling, project-specific rules). Pointer at the plugin's workflow.md for the canonical content.
 - **Option C: keep as-is.** Only if your project has substantial workflow-doc content the plugin doesn't cover. Likely a sign you should be contributing back to flow.
 
 Decide at PR-C plan time. Recommended default: Option B for projects with established workflow; Option A for fresh adopters.

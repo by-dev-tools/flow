@@ -19,7 +19,6 @@
   "$comment-sensitivePaths": "Flow's OWN gate machinery. Only the additions are listed: the schema's shape-based defaults (.env / auth / migrations / schemas / CI) are a FLOOR that is merged in, not replaced, so this list cannot accidentally narrow the policy. A wrong version in any of these fails SILENTLY -- a mis-classifying gate passes bad work -- so they never auto-approve at the plan gate and never route below the top tier at dispatch. The schema's defaults deliberately do NOT name these: ship/manifest-triage/review/verify-build are FLOW's filenames, and hardcoding them in the plugin would make its gate policy assume it was running on flow.",
   "sensitivePaths": [
     "plugins/flow/skills/ship/**",
-    "plugins/flow/skills/ship-spike/**",
     "plugins/flow/skills/review/**",
     "plugins/flow/skills/verify-build/**",
     "plugins/flow/skills/gate/**",

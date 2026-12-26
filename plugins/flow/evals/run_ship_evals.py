@@ -1,0 +1,1120 @@
+#!/usr/bin/env python3
+"""`/flow:ship` from end to end: `skills/ship/lib/ship.py` against a stand-in GitHub, and what the skill tells an agent to do.
+
+The stand-in keeps one pull request in a file and answers the few `gh` calls ship makes. It can refuse the way old project boards
+make it refuse, say yes and change nothing, and report any set of checks. Nothing reaches GitHub.
+"""
+
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from eval_utils import Asker, OpenItems, commit, git, git_repo, png
+
+FLOW = Path(__file__).resolve().parent.parent
+SHIP, DRIVER = FLOW / "skills/ship/lib/ship.py", FLOW / "evals/ship_with.py"
+SKILL = (FLOW / "skills/ship/SKILL.md").read_text(encoding="utf-8")
+GREEN, RED, RUNNING = ("SUCCESS", "COMPLETED"), ("FAILURE", "COMPLETED"), ("", "IN_PROGRESS")
+NOT_READY = "🚫 NOT READY TO MERGE"
+failures, checks = [], []
+
+GH = r'''#!%s
+import json, os, sys, time
+from pathlib import Path
+at = Path(os.environ["GH_STATE"])
+s, a = json.loads(at.read_text()), sys.argv[1:]
+with open(str(at) + ".log", "a") as f:
+    f.write(json.dumps(a) + "\n")
+val = lambda *n: next((x.split("=", 1)[1] if x.startswith(n[0] + "=") else a[i + 1] for i, x in enumerate(a) if x == n[0] or x.startswith(n[0] + "=")), None)
+pr = s.get("pr")
+def save():
+    if not s.get("silent"):
+        at.write_text(json.dumps(s))
+def cards():
+    if s.get("cards"):
+        sys.exit("GraphQL: Projects (classic) is being deprecated (repository.pullRequest.projectCards)")
+def text(path):
+    return Path(path).read_text().replace(*s.get("swaps", ["\0", ""])) + s.get("adds", "")
+what = a[:2]
+if s.get("down"):
+    sys.exit("error connecting to api.github.com")
+if what == ["pr", "list"] and s.get("garbled"):
+    print("<html>sign in</html>")
+elif what == ["pr", "list"]:
+    ours = {"id": "NODE", "headRepositoryOwner": {"login": "Acme"}, "headRepository": {"name": "app"}}
+    print(json.dumps([{k: {**ours, **p}.get(k) for k in val("--json").split(",")} for p in s.get("others", []) + ([pr] if pr and not s.get("unlisted") else [])]))
+elif a[0] == "api" and "repos/acme/app/pulls" in a:
+    f = dict(x.split("=", 1) for i, x in enumerate(a) if a[i - 1] in ("-f", "-F"))
+    if f["head"] not in s.get("heads", ["acme:feat/a"]):
+        print('{"message":"Validation Failed"}'); sys.exit("gh: Validation Failed (HTTP 422)")
+    s["pr"] = {"number": 7, "url": "https://github.com/acme/app/pull/7", "title": f["title"], "body": text(f["body"][1:]),
+               "isDraft": f["draft"] == "true", "headRefOid": s["head"], "baseRefName": f["base"], "labels": [],
+               "headRepositoryOwner": {"login": f["head"].split(":")[0]}, "headRepository": {"name": f.get("head_repo", "app")}}
+    save()
+    if s.get("hiccup"):
+        sys.exit("gh: HTTP 502")
+    print(json.dumps({"number": 7, "html_url": s["pr"]["url"], "node_id": "NODE"}))
+elif what == ["pr", "view"] and "statusCheckRollup" in val("--json"):
+    next_ = lambda k, d: s[k].pop(0) if len(s.get(k) or []) > 1 else (s.get(k) or [d])[0]
+    old = pr["isDraft"] or time.time() - s.get("made_ready", 0) < s.get("lag", 0)       # GitHub takes a moment to start what skipped the draft
+    seen = next_("on_draft" if old and "on_draft" in s else "checks", [])
+    shows = next_("shows", pr["headRefOid"])
+    at.write_text(json.dumps(s))
+    print(json.dumps({"statusCheckRollup": [{"__typename": "CheckRun", "name": n, "conclusion": c, "status": st, "detailsUrl": "https://ci.example.com/" + n}
+                      for n, (c, st) in seen], "mergeStateStatus": "DIRTY" if s.get("conflict") else "BLOCKED" if pr["isDraft"] else s.get("merge", "BLOCKED"), "headRefOid": shows}))
+elif what == ["label", "create"]:
+    s["label"] = val("--description"); save()
+elif a[0] == "api" and "/labels" in " ".join(a):
+    if s.get("no_labels"):
+        sys.exit("gh: Resource not accessible (HTTP 403)")
+    if not s.get("unlabelled"):
+        pr["labels"].append({"name": a[-1].split("=")[1]}); save()
+elif what == ["pr", "edit"]:
+    cards()
+    if s.get("refuses"):
+        sys.exit("HTTP 502: Bad Gateway")
+    pr.update(title=val("--title"), body=text(val("--body-file")), baseRefName=val("--base") or pr["baseRefName"]); save()
+elif what == ["pr", "ready"]:
+    cards()
+    if pr["isDraft"] and "--undo" not in a:
+        s["made_ready"] = time.time()
+    pr["isDraft"] = "--undo" in a; save()
+elif what == ["pr", "checks"]:
+    time.sleep(s.get("slow", 0)); sys.exit(1)
+elif a[0] == "api" and "viewerDidAuthor" in " ".join(a):
+    if s.get("nobody") or "id=NODE" not in a:
+        sys.exit("gh: HTTP 502")
+    print("true" if s.get("opened_by", "ben") == "ben" else "false")
+elif a[0] == "api" and "graphql" in a:
+    pr["isDraft"] = "convertPullRequestToDraft" in " ".join(a) and "id=NODE" in a; save()
+elif a[0] == "api" and "PATCH" in a:
+    f = dict(x.split("=", 1) for i, x in enumerate(a) if a[i - 1] in ("-f", "-F"))
+    pr.update(title=f["title"], body=text(f["body"][1:]), baseRefName=f.get("base", pr["baseRefName"])); save()
+elif what == ["repo", "view"] and len(a) > 2 and not a[2].startswith("-"):
+    host, _, name = a[2].partition("/")
+    if host != "github.com" or not s.get("now", name):
+        sys.exit("GraphQL: Could not resolve to a Repository")
+    print(s.get("now", name))
+elif what == ["repo", "view"]:
+    print('{"nameWithOwner":"acme/app","isPrivate":false,"url":"https://github.com/acme/app"}')
+else:
+    sys.exit("the stand-in doesn't know: %%s" %% a)
+''' % sys.executable
+
+
+# `git ls-remote` asks the remote itself. Here `hub` in the state says which commit each repo has on this branch, else what this clone last pushed.
+HUB = r'''#!%s
+import json, os, subprocess, sys
+s = json.loads(open(os.environ["GH_STATE"]).read())
+url, ref = sys.argv[-2:]
+at = "/".join(url.replace(":", "/").split("/")[-2:]).replace(".git", "").lower()
+if s.get("offline") or "--" not in sys.argv:
+    sys.exit("fatal: could not read from remote repository")
+last = subprocess.run([%r, "rev-parse", "-q", "--verify", ref.replace("heads/", "remotes/origin/")], capture_output=True, text=True).stdout.strip()
+sha = s.get("hub", {}).get(at, last)
+print("0" * 40 + "\t" + ref.replace("heads/", "heads/x/refs/heads/"))
+if sha:
+    print(sha + "\t" + ref)
+''' % (sys.executable, shutil.which("git"))
+
+
+def opened(w, since=0):
+    """The calls that opened a pull request."""
+    return [c for c in w.calls()[since:] if c[0] == "api" and "repos/acme/app/pulls" in c]
+
+
+def check(name, ok, detail=""):
+    checks.append(name)
+    if not ok:
+        failures.append(f"{name}: {str(detail)[-1500:]}")
+
+
+def told(name, result, code, words=""):
+    """`check`, on what one run ended with and said."""
+    check(name, result[0] == code and words in result[1], result)
+
+
+RECORD = """# feat-a
+
+Branch: feat/a
+Deliverable: a PR
+Next: waiting for Ana: whether to merge
+
+## Approvals
+
+- plan revision 1: "yes", Ana, 2026-01-02
+
+## Plan (revision 1)
+
+**Mode:** {mode}
+
+- [x] It works. *Verify:* read it.
+
+### Assumptions
+
+- None.
+
+## Steps
+
+| step | pass | result | commit | evidence |
+|---|---|---|---|---|
+{rows}
+"""
+ROWS = [("plan", "fresh read"), ("build", "tests"), ("verify", "behavior")] + [
+    ("review", p) for p in ("correctness", "security", "accessibility", "design", "coverage", "plan match")]
+
+
+class Work(Asker):
+    """A docs-only branch whose record allows the merge, so nothing is open until a test opens something."""
+
+    def __init__(self, tmp, mode="feature", files=None, config=None):
+        super().__init__(tmp)
+        commit(self.at, {"flow.config.json": json.dumps({"platform": "library", **(config or {})}) + "\n"}, "settings")
+        git(self.at, "update-ref", "refs/remotes/origin/main", "HEAD")
+        self.mode = mode
+        commit(self.at, files or {"docs/guide.md": "hello\n"}, "change")
+        self.ready()
+        self.file, fake = self.base / "gh.json", self.base / "bin/gh"
+        fake.parent.mkdir()
+        fake.write_text(GH, encoding="utf-8")
+        fake.chmod(0o755)
+        for name, text in (("hub", HUB), ("git", f'#!/bin/sh\n[ "$1" = ls-remote ] && exec {fake.parent}/hub "$@"\nexec {shutil.which("git")} "$@"\n')):
+            (fake.parent / name).write_text(text, encoding="utf-8")
+            (fake.parent / name).chmod(0o755)
+        self.env.update(PATH=f"{fake.parent}:{os.environ['PATH']}", GH_STATE=str(self.file), FLOW_CI_SETTLE_SECONDS="0")
+        self.github(checks=[[("test", GREEN)]])
+        self.detail = self.base / "detail.md"
+        self.detail.write_text("## Summary\n\nExports open offline.\n", encoding="utf-8")
+        self.input()
+
+    def ready(self, **results):
+        """Write a record that lets the merge happen, but for the passes named in `results`."""
+        sha = git(self.at, "rev-parse", "--short", "HEAD")
+        rows = "\n".join(f"| {s} | {p} | {results.get(p.replace(' ', '_'), 'not needed')} | {sha} | only documentation changed |" for s, p in ROWS)
+        commit(self.at, {"dev-docs/plan/feat-a.md": RECORD.format(mode=self.mode, rows=rows)}, "record")
+        self.push()
+
+    def input(self, **more):
+        spike = {"scope": None, "title": "files open offline", "ask": "Go on with files?", "recommend": "going on"} if self.mode == "spike" else {}
+        a = {"title": "Exports open offline", "what": "exports open offline", "because": "the review is clean and the checks pass", "confidence": "high",
+             "scope": "docs-only", "detail": str(self.detail), "skipped": "only documentation changed", "verify": "Open the guide.", **spike, **more}
+        (self.at / ".flow").mkdir(exist_ok=True)
+        (self.at / ".flow/.gitignore").write_text("*\n")
+        (self.at / ".flow/pr.json").write_text(json.dumps({k: v for k, v in a.items() if v is not None}), encoding="utf-8")
+
+    def github(self, **change):
+        now = json.loads(self.file.read_text()) if self.file.exists() else {}
+        now.update(change, head=git(self.at, "rev-parse", "HEAD"))
+        if now.get("pr") and not now.get("moved"):
+            now["pr"]["headRefOid"] = now["head"]
+        self.file.write_text(json.dumps(now))
+
+    @property
+    def pr(self):
+        return json.loads(self.file.read_text()).get("pr")
+
+    def calls(self):
+        log = Path(str(self.file) + ".log")
+        return [json.loads(ln) for ln in log.read_text().splitlines()] if log.exists() else []
+
+    def ship(self, *args):
+        rc, out, err = self.run(DRIVER, *args)
+        return rc, out + "\n" + err
+
+    def ask(self, kind, needs, finding):
+        """Leave something open, by the route a review pass takes."""
+        OpenItems(self.at).add(kind, needs, finding, "add one")
+
+    def open_id(self, kind="coverage"):
+        return re.search(rf"\b{kind}-[0-9a-f]{{6}}\b", self.ship("check")[1]).group()
+
+
+def nothing_open(w):
+    rc, out = w.ship("pr")
+    check("nothing-open-opens-a-ready-pr", rc == 0 and w.pr["isDraft"] is False and "ready: https://github.com/acme/app/pull/7" in out, out)
+    check("it-goes-onto-the-default-branch-under-the-title-given", (w.pr["baseRefName"], w.pr["title"], w.pr["labels"]) == ("main", "Exports open offline", []), w.pr)
+    check("its-first-text-says-the-checks-are-running", "CI still running" in w.pr["body"] and "safe to merge" not in w.pr["body"], w.pr["body"])
+    rc, out = w.ship("handoff")
+    check("handing-over-before-the-checks-were-read-doesn't-say-safe", "Ready to merge" not in out and "still running" in out, out)
+    rc, out = w.ship("ci")
+    check("green-checks-ask-for-the-merge", rc == 0 and w.pr["body"].startswith("## What you need to decide\n\n**Nothing, safe to merge.**")
+          and w.pr["isDraft"] is False, out + w.pr["body"][:300])
+    rc, out = w.ship("handoff")
+    check("handoff-asks-for-the-merge", rc == 0 and out.startswith("**Ready to merge: exports open offline.**"), out)
+    told("a-good-pr-is-coherent", w.ship("coherent"), 0)
+    # New code: what the checks said was about the old commit.
+    commit(w.at, {"docs/guide.md": "hello again\n"}, "more")
+    w.ready()
+    w.github()
+    rc, out = w.ship("handoff")
+    check("an-answer-about-another-commit-isn't-reused", "Ready to merge" not in out, out)
+
+
+def something_open(w):
+    w.ask("coverage", "declare + fence", "Nothing says what happens to an empty file")
+    rc, out = w.ship("check")
+    check("check-lists-it-with-an-id-and-the-proposal", rc == 3 and re.search(r"coverage-[0-9a-f]{6} \(the person decides\): Nothing says", out)
+          and "proposed: add one" in out, out)
+    rc, out = w.ship("pr")
+    check("an-open-item-makes-a-draft-that-lists-it", rc == 0 and w.pr["isDraft"] and NOT_READY in w.pr["body"]
+          and "Nothing says what happens to an empty file" in w.pr["body"], out)
+    one = w.open_id()
+    # The list changes after it was shown: another item lands above it.
+    items, empty = OpenItems(w.at), ("coverage", "declare + fence", "Nothing says what happens to an empty file", "add one")
+    items.put(("design", "design decision", "The button is off the grid", ""), empty)
+    rc, out = w.ship("waive", one)
+    check("an-answer-lands-on-the-item-it-was-given-for", rc == 0 and "empty file" in out, out)
+    left = w.ship("check")[1]
+    check("and-only-that-one-leaves", "coverage-" not in left and "design-" in left, left)
+    items.put(("coverage", "declare + fence", "Nothing says what happens to a missing file", "add one"))
+    rc, out = w.ship("waive", one)
+    check("a-reworded-item-needs-a-new-answer", rc == 1 and "new answer" in out and w.ship("check")[0] == 3, out)
+    items.put(empty)
+    w.ship("pr"), w.ship("ci")
+    check("once-answered-the-pr-is-ready-and-says-so", w.pr["isDraft"] is False and "waived by you" in w.pr["body"] and NOT_READY not in w.pr["body"], w.pr["body"])
+    # Another machine: no scratch, only what GitHub has.
+    for f in (w.at / ".flow").glob("ship-state-*"):
+        f.unlink()
+    kept = next((w.at / ".flow").glob("ship-state-*"), None)
+    check("nothing-is-kept-here-now", kept is None, kept)
+    w.github(opened_by="mallory")
+    told("an-answer-in-somebody-else's-pull-request-isn't-this-person's", w.ship("check"), 3, "opened by somebody else")
+    check("and-nothing-is-kept-in-its-place", not OpenItems(w.at).state.exists())
+    w.github(opened_by="ben", nobody=True)
+    told("who-opened-it-can't-be-told", w.ship("check"), 2, "couldn't say whether the person signed in")
+    before = w.pr["body"]
+    told("so-pr-doesn't-write-the-answers-away", w.ship("pr"), 2, "couldn't say")
+    check("and-they-are-still-in-its-text", w.pr["body"] == before and "waived by you" in before and not OpenItems(w.at).state.exists(), w.pr["body"])
+    w.github(nobody=False)
+    told("an-answer-survives-another-machine", w.ship("check"), 0)
+
+
+def default_first(w):
+    """The settings name `trunk`; GitHub's own default is `main`. Only what is new beyond `trunk` counts, and the pull request goes there."""
+    git(w.at, "update-ref", "refs/remotes/origin/trunk", "HEAD")
+    settings = {"platform": "library", "historyPath": "dev-docs/history"}
+    commit(w.at, {"dev-docs/history/2026-01-02-x.md": "## 2026-01-02 — X\n", "flow.config.json": json.dumps(settings)}, "entry")
+    git(w.at, "update-ref", "refs/remotes/origin/main", "HEAD")
+    git(w.at, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+    told("the-doc-gate-compares-with-the-one-the-settings-name", w.ship("docs"), 1, "adds no history entry under dev-docs/history")
+    commit(w.at, {"flow.config.json": json.dumps({**settings, "defaultBranch": "trunk"})}, "settings")
+    w.push()
+    told("and-only-with-that-one", w.ship("docs"), 0, "2026-01-02-x.md")
+    w.ship("pr")
+    check("the-pull-request-goes-there-too", w.pr["baseRefName"] == "trunk", w.pr)
+
+
+def cannot_be_waived(w):
+    for kind, needs in (("verify-build", "regression fix"), ("security", "secret rotation")):
+        w.ask(kind, needs, f"The {kind} one")
+        rc, out = w.ship("waive", w.open_id(kind))
+        check(f"{kind}-can't-be-waived", rc == 1 and "stays a draft" in out, out)
+    w.ship("pr")
+    check("so-it-stays-a-draft", w.pr["isDraft"] and NOT_READY in w.pr["body"], w.pr)
+
+
+def record_not_ready(w):
+    w.ready(coverage="unknown")
+    rc, out = w.ship("check")
+    check("a-record-that-says-no-is-open", rc == 3 and "record-" in out and "coverage" in out, out)
+    w.ready()
+    told("and-leaves-when-the-record-says-yes", w.ship("check"), 0)
+    commit(w.at, {"dev-docs/plan/feat-a.md": None}, "no record")
+    for again in ("", "-again"):
+        rc, out = w.ship("check")
+        check(f"no-record-is-open-too{again}", rc == 3 and "no record at" in out and len(re.findall(r"^- record-", out, re.M)) == 1, out)
+    # A cloned branch can bring answers nobody here gave, or plant a link where flow writes.
+    state = OpenItems(w.at).state
+    w.ask("coverage", "declare + fence", "x")
+    OpenItems(w.at).waive("coverage", "x")
+    told("an-answer-given-here-counts", w.ship("check"), 3)
+    given = "coverage-" not in w.ship("check")[1]
+    git(w.at, "add", "-f", str(state))
+    commit(w.at, {}, "bring it")
+    told("one-the-branch-brought-doesn't", w.ship("check"), 3, "coverage-")
+    told("and-that-is-said", w.ship("check"), 3, "the branch brought it")
+    told("nor-can-one-be-written-into-it", w.ship("waive", w.open_id()), 1, "git rm --cached")
+    check("and-that-was-the-difference", given, state)
+    git(w.at, "rm", "-q", "--cached", str(state))
+    commit(w.at, {}, "take it out")
+    victim = w.base / "victim"
+    victim.write_text("keep\n")
+    state.unlink()
+    state.symlink_to(victim)
+    w.ship("check")
+    check("a-planted-link-is-replaced-not-written-through", victim.read_text() == "keep\n" and not state.is_symlink() and state.is_file(), state)
+    state.write_text("{")
+    rc, out = w.ship("check")
+    check("a-damaged-answer-file-is-said", rc == 3 and "can't be used" in out and json.loads(state.read_text()) == {"waivers": []}, out)
+
+
+def skipping_check(w):
+    """`pr` asks for itself, so leaving `check` out changes nothing."""
+    w.ready(security="fail")
+    w.ship("pr")
+    check("pr-asks-for-itself", w.pr["isDraft"] and "[record]" in w.pr["body"], w.pr)
+
+
+def writes(w):
+    w.ship("pr")
+    w.github(silent=True)
+    w.input(title="Another title")
+    rc, out = w.ship("pr")
+    check("a-write-that-changed-nothing-is-an-error", rc == 1 and "doesn't show what was sent: the title" in out, out)
+    w.github(silent=False, cards=True)
+    rc, out = w.ship("pr")
+    check("the-project-board-error-takes-the-other-route", rc == 0 and w.pr["title"] == "Another title", out)
+    w.ask("coverage", "declare + fence", "Nothing says why")
+    rc, out = w.ship("pr")
+    check("and-so-does-the-draft", rc == 0 and w.pr["isDraft"] and NOT_READY in w.pr["body"], out)
+    w.github(cards=False, down=True)
+    told("no-github-is-can't-tell", w.ship("pr"), 2)
+    told("nor-is-it-coherent", w.ship("coherent"), 2)
+
+
+def doctor(w):
+    """Check 2.10, as doctor's page has it."""
+    page = (FLOW / "skills/doctor/SKILL.md").read_text(encoding="utf-8")
+    block = re.search(r"\*\*Check 2\.10 .*?```sh\n(.*?)```", page, re.S).group(1)
+
+    def says():
+        p = subprocess.run(["bash", "-c", block], cwd=str(w.at), capture_output=True, text=True,
+                           env={**os.environ, **w.env, "CLAUDE_PLUGIN_ROOT": str(FLOW)})
+        return p.stdout + p.stderr
+    check("doctor-no-pr-passes", says().startswith("[PASS]") and "no open pull request" in says(), says())
+    w.ship("pr")
+    check("doctor-a-good-one-passes", "[PASS]" in says() and "#7 says what flow wrote" in says(), says())
+    good = w.pr
+    w.github(pr={**good, "body": good["body"] + "\n## 🚫 NOT READY TO MERGE\n"})
+    check("doctor-a-contradiction-fails", says().startswith("[FAIL]") and "run /flow:ship again" in says(), says())
+    w.github(pr={**good, "body": "Written by hand.\n"})
+    check("doctor-leaves-somebody-else's-text-alone", says().startswith("[PASS]") and "a text flow didn't write" in says(), says())
+    w.github(pr=good, down=True)
+    check("doctor-no-github-is-a-warning", says().startswith("[WARN]") and "not clean" in says(), says())
+    w.github(down=False, garbled=True)
+    check("doctor-an-answer-that-isn't-one-is-a-warning", says().startswith("[WARN]") and "can't be read" in says(), says())
+    w.github(garbled=False)
+    git(w.at, "checkout", "-q", "--detach")
+    check("doctor-no-branch-is-a-warning", says().startswith("[WARN]") and "no branch" in says(), says())
+
+
+def refused_text(w):
+    w.ship("pr"), w.ship("ci")
+    check("it-was-ready", w.pr["isDraft"] is False and "safe to merge" in w.pr["body"], w.pr)
+    w.input(because="it is safe to merge")
+    rc, out = w.ship("pr")
+    check("text-that-is-refused-takes-the-old-yes-down", rc == 1 and w.pr["isDraft"] and "Only this script says that" in out, out)
+    w.input()
+    pr = {**w.pr, "isDraft": False, "body": w.pr["body"] + "\n## 🚫 NOT READY TO MERGE\n"}
+    w.github(pr=pr)
+    told("a-contradiction-is-named", w.ship("coherent"), 1, "still says")
+    told("and-stops-the-handoff", w.ship("handoff"), 1, "still says")
+    w.github(pr={**pr, "body": pr["body"].replace("- [ ] Open the guide.", "- [x] Open the guide.").split("\n## 🚫")[0]})
+    told("so-is-a-box-ticked-by-hand", w.ship("coherent"), 1)
+    w.github(pr={**pr, "body": "Mine.\n\n## Test plan\n\n- [x] tests pass\n"})
+    told("and-a-whole-text-written-by-hand", w.ship("coherent"), 1, "wasn't written by flow")
+    w.input(plain="mine.md")
+    told("unless-the-profile-wants-its-own", w.ship("coherent"), 0)
+    ticked = pr["body"].replace("- [ ] Open the guide.", "- [x] Open the guide.").split("\n## 🚫")[0]
+    w.github(pr={**pr, "body": ticked})
+    told("which-flow's-own-text-isn't", w.ship("coherent"), 1, "changed by hand")
+    w.github(pr={**pr, "body": "Mine.\n\n## Test plan\n\n- [x] tests pass\n"})
+    git(w.at, "add", "-f", ".flow/pr.json")
+    told("nor-one-the-branch-says-is", w.ship("coherent"), 1, "wasn't written by flow")
+    git(w.at, "rm", "-q", "--cached", ".flow/pr.json")
+    (w.at / ".flow/pr.json").write_text("{")
+    w.github(pr={**pr, "body": pr["body"].split("\n## 🚫")[0]})
+    told("a-broken-file-here-is-no-contradiction-there", w.ship("coherent"), 0)
+    # What the person decides on is written here, never brought by the branch.
+    w.input(title="Brought")
+    git(w.at, "add", "-f", ".flow/pr.json")
+    commit(w.at, {}, "bring it")
+    w.push()
+    w.github(pr=None)
+    before = len(w.calls())
+    told("one-the-branch-brought-is-refused", w.ship("pr"), 1, "git rm --cached")
+    sent = opened(w, before) + [c for c in w.calls()[before:] if c[:2] == ["pr", "edit"]]
+    check("and-nothing-is-sent", not w.pr and not sent, sent)
+
+
+def added_below(w):
+    """Some tools add a link of their own to a pull request's text the moment it opens."""
+    link = "\n\n<!-- a-tool-link -->\n\n---\n\n[Open in A Tool](https://example.com/w/1)\n"
+    w.github(adds=link)
+    told("a-link-added-below-is-fine-when-it-opens", w.ship("pr"), 0)
+    told("and-when-it-is-written-again", w.ship("ci"), 0)
+    check("it-was-there", w.pr["body"].endswith(link) and "safe to merge" in w.pr["body"], w.pr["body"][-300:])
+    told("and-it-can-be-handed-over", w.ship("handoff"), 0, "Ready to merge")
+    unread = "doesn't show what was sent: the text"
+    for name, change in (("a-word-of-ours-changed", {"swaps": ["Exports open offline.", "Exports open online."]}),
+                         ("a-line-of-ours-gone", {"swaps": ["## Flow run\n", ""]}),
+                         ("words-on-our-last-line", {"swaps": ["claude.com/claude-code)", "claude.com/claude-code) and more"]})):
+        w.github(**{"adds": link, "swaps": ["\0", ""], **change})
+        told(f"not-with-{name}", w.ship("pr"), 1, unread)
+    w.github(swaps=["\0", ""])
+    w.ask("coverage", "declare + fence", "Nothing says why")
+    for name, line in (("safe-to-merge", "This is **safe to** merge."), ("a-test-plan", "## Test plan\n\n- [x] all of it"),
+                       ("a-decision", "## What you need to decide\n\nNothing."), ("an-answer", "## Waived at ship\n- [coverage] Nothing says why — waived by you"),
+                       ("a-second-list", "## 🚫 NOT READY TO MERGE")):
+        w.github(adds=f"{link}\n{line}\n")
+        told(f"nor-{name}-below-a-draft", w.ship("pr"), 1, unread)
+    w.github(adds=link)
+    told("a-draft-with-only-the-link-is-fine", w.ship("pr"), 0, "draft: ")
+
+
+def titles(w):
+    odd = '--draft $(touch pwned) `id` "quoted" <b>'
+    w.input(title=odd)
+    w.ship("pr")
+    check("a-title-arrives-as-it-was-checked", w.pr["title"] == odd and w.pr["isDraft"] is False and not (w.at / "pwned").exists(), w.pr["title"])
+    w.input(title=None)
+    told("no-title-no-pr", w.ship("pr"), 1, "`title` is missing")
+    # A clone `/flow:retro` made carries the names to keep out.
+    guard = w.at / ".git/flow-guard"
+    guard.mkdir()
+    (guard / "sanitize_tokens.py").write_text("import sys\nsys.exit('it names acmepay' if 'acmepay' in ' '.join(sys.argv) + sys.stdin.read() else 0)\n")
+    w.input(title="Faster exports for acmepay")
+    before = len(w.calls())
+    rc, out = w.ship("pr")
+    sent = [c for c in w.calls()[before:] if "acmepay" in " ".join(c)]
+    check("a-private-name-in-the-title-never-leaves", rc == 1 and "acmepay" in out and not sent, (out, sent))
+
+
+def red(w):
+    w.ship("pr")
+    w.github(checks=[[("lint", GREEN), ("evals", RED)]])
+    rc, out = w.ship("ci")
+    check("a-red-check-makes-a-draft-that-names-it", rc == 3 and w.pr["isDraft"] and "CI is failing: evals" in w.pr["body"]
+          and "https://ci.example.com/evals" in out, out)
+    path = re.search(r"to (\S+ci-fix\.txt)\. Then", out)
+    check("and-asks-for-a-proposal-not-a-push", path and "Don't apply it" in out, out)
+    Path(path.group(1)).write_text("Sort the names before comparing.\nTwo lines.", encoding="utf-8")
+    w.ship("ci")
+    check("the-proposed-fix-reaches-the-pr", "Sort the names before comparing. Two lines." in w.pr["body"] and w.pr["isDraft"], w.pr["body"])
+    w.github(checks=[[("evals", RUNNING)]])
+    w.ship("ci")
+    check("and-goes-when-the-check-runs-again", "Sort the names" not in w.pr["body"] and "still running" in w.pr["body"], w.pr["body"])
+    commit(w.at, {"docs/guide.md": "fixed\n"}, "fix")
+    w.ready()
+    w.github(checks=[[("evals", RED)]])
+    w.ship("pr")
+    check("a-new-commit-starts-over-but-stays-a-draft", w.pr["isDraft"] and "ci-failing" not in w.pr["body"], w.pr["body"])
+    w.ship("ci")
+    check("an-old-proposal-isn't-reused", "Sort the names" not in w.pr["body"] and "CI is failing" in w.pr["body"], w.pr["body"])
+    w.github(checks=[[("evals", GREEN)]])
+    rc, out = w.ship("ci")
+    check("green-again-is-ready", rc == 0 and w.pr["isDraft"] is False and "safe to merge" in w.pr["body"], out)
+
+
+def not_green(w):
+    w.ship("pr")
+    for name, state, says in (("running", {"checks": [[("evals", RUNNING)]]}, "still running"),
+                              ("none-and-blocked", {"checks": [[]]}, "no checks have been reported"),
+                              ("another-commit", {"checks": [[("evals", GREEN)]], "shows": ["0" * 40]}, "earlier commit")):
+        w.github(**state)
+        rc, out = w.ship("ci")
+        check(f"{name}-is-a-draft-that-says-so", rc == 3 and w.pr["isDraft"] and says in out and NOT_READY in w.pr["body"], out)
+    w.github(shows=[], checks=[[]], merge="CLEAN")
+    rc, out = w.ship("ci")
+    check("no-ci-at-all-passes-on-the-second-look", rc == 0 and not w.pr["isDraft"], out)
+    w.github(checks=[[], [("evals", RED)]], merge="CLEAN")
+    check("checks-that-start-late-are-seen", w.ship("ci")[0] == 3 and "CI is failing: evals" in w.pr["body"], w.pr["body"])
+
+
+def drafts(w):
+    """GitHub never calls a draft clean, and some projects run nothing on one. Neither may keep it a draft for good, or pass for an answer."""
+    def answered(first=True, **state):
+        w.github(pr=None, **state)
+        w.ask("coverage", "declare + fence", "Nothing says why")
+        w.ship("pr"), w.ship("ci")
+        was = w.pr["isDraft"], w.pr["body"]
+        OpenItems(w.at).fresh()
+        if not first:
+            return w.ship("ci")
+        w.ship("pr")
+        check(f"safe-isn't-said-from-a-draft's-checks-{len(checks)}", was[0] and "safe to merge" not in w.pr["body"], w.pr["body"])
+        return w.ship("ci")
+    rc, out = answered(checks=[[]], merge="CLEAN")
+    check("no-ci-doesn't-keep-a-draft-a-draft", rc == 0 and w.pr["isDraft"] is False and "safe to merge" in w.pr["body"], out)
+    w.github(pr=None, checks=[[("evals", GREEN)]])
+    w.ask("coverage", "declare + fence", "Nothing says why")
+    w.ship("pr"), w.ship("ci")
+    top, rest = w.pr["body"].split("<summary>")
+    check("a-green-draft-isn't-told-ci-is-running", w.pr["isDraft"] and "CI is read again once this is ready" in rest.split("</summary>")[0]
+          and "still running" not in w.pr["body"] and "Nothing says why" in top and "\n2. " not in top, w.pr["body"])
+    skipped = [("evals", ("SKIPPED", "COMPLETED"))]
+    rc, out = answered(checks=[[("evals", RED)]], on_draft=[skipped])
+    check("checks-that-skip-a-draft-are-read-again", rc == 3 and w.pr["isDraft"] and "CI is failing: evals" in w.pr["body"], out)
+    rc, out = answered(checks=[[("evals", GREEN)]], on_draft=[skipped])
+    check("and-count-when-they-pass", rc == 0 and w.pr["isDraft"] is False and "safe to merge" in w.pr["body"], out)
+    rc, out = answered(first=False, checks=[[("evals", GREEN)]], on_draft=[skipped])
+    check("one-command-is-enough", rc == 0 and w.pr["isDraft"] is False and "safe to merge" in w.pr["body"], out)
+    rc, out = answered(first=False, checks=[[("evals", RED)]], on_draft=[skipped])
+    check("and-it-looks-again-too", rc == 3 and w.pr["isDraft"] and "CI is failing: evals" in w.pr["body"], out)
+    w.github(lag=3)
+    w.env["FLOW_CI_SETTLE_SECONDS"] = "3.5"
+    for first in (True, False):
+        rc, out = answered(first=first, checks=[[("evals", RED)]], on_draft=[skipped])
+        check(f"what-the-draft-skipped-isn't-taken-for-an-answer-{first}", rc == 3 and w.pr["isDraft"] and "CI is failing: evals" in w.pr["body"], out)
+    w.env["FLOW_CI_SETTLE_SECONDS"] = "0"
+    w.github(lag=0)
+    # A conflict explains an empty list, so there is nothing to look at twice, and nobody gets told the pull request is ready.
+    w.github(pr=None, checks=[[("evals", GREEN)]], merge="CLEAN")
+    w.ship("pr")
+    w.github(pr={**w.pr, "isDraft": True}, checks=[[]], on_draft=[[]], conflict=True)
+    Path(str(w.file) + ".log").unlink()
+    rc, out = w.ship("ci")
+    check("a-draft-with-a-conflict-stays-one", rc == 3 and "DIRTY" in out and ["pr", "ready", "7"] not in w.calls(), (out, w.calls()))
+    w.github(conflict=False)
+    # Not every empty list is a second look: the first one here was about the commit before.
+    w.github(pr=None, checks=[[], [], [("evals", RED)]], shows=["0" * 40, git(w.at, "rev-parse", "HEAD")], merge="CLEAN")
+    w.ship("pr")
+    rc, out = w.ship("ci")
+    check("one-empty-look-at-this-commit-isn't-no-ci", rc == 3 and "CI is failing: evals" in out, out)
+
+
+def unreadable(w):
+    """New code, and a record nobody can read: the old yes comes down whichever command meets it."""
+    was, at = w.pr, w.at / "dev-docs/plan/feat-a.md"
+    good = at.read_bytes()
+    at.write_bytes(good + b"caf\xe9\n")
+    for cmd in ("pr", "ci"):
+        w.github(pr=was)
+        told(f"{cmd}-can't-read-the-record", w.ship(cmd), 2)
+        check(f"{cmd}-takes-the-old-yes-down-then", not was["isDraft"] and w.pr["isDraft"], w.pr)
+    at.write_bytes(good)
+    w.github(pr=was)
+
+
+def stale(w):
+    """What the pull request says is about code that moved on, or another pull request."""
+    for name, breaks, mends in (("no-input", lambda: (w.at / ".flow/pr.json").unlink(), w.input),
+                                ("no-detail", lambda: w.input(detail=str(w.base / "gone.md")), w.input)):
+        w.ship("pr"), w.ship("ci")
+        was = w.pr
+        breaks()
+        rc, out = w.ship("pr")
+        check(f"an-old-yes-comes-down-with-{name}", not was["isDraft"] and "safe to merge" in was["body"] and rc and w.pr["isDraft"], (rc, out, w.pr))
+        mends()
+    w.ship("pr"), w.ship("ci")
+    was = w.pr
+    w.github(refuses=True)
+    rc, out = w.ship("pr")
+    check("and-when-github-refuses-the-write", rc == 1 and "502" in out and "safe to merge" in was["body"] and w.pr["isDraft"], (rc, out, w.pr))
+    w.github(refuses=False)
+    w.ship("pr"), w.ship("ci")
+    told("handing-over-what-it-shows", w.ship("handoff"), 0, "Ready to merge")
+    unreadable(w)
+    w.github(pr={**w.pr, "headRefOid": "0" * 40}, moved=True)
+    told("not-another-commit", w.ship("handoff"), 1, "contradict")
+    w.github(moved=False)
+    commit(w.at, {"docs/more.md": "x\n"}, "unpushed")
+    for cmd in ("pr", "ci", "handoff"):
+        w.github(pr={**w.pr, "isDraft": False}, moved=True)
+        told(f"{cmd}-refuses-an-unpushed-commit", w.ship(cmd), 1, "isn't pushed")
+        check(f"and-{cmd}-leaves-the-old-yes-up-only-when-it-writes-nothing", w.pr["isDraft"] is (cmd != "handoff"), w.pr)
+    git(w.at, "reset", "-q", "--hard", "HEAD~1")
+    w.github(moved=False)
+    w.ask("coverage", "declare + fence", "Nothing says why")
+    told("not-what-it-doesn't", w.ship("handoff"), 1, "contradict")
+    w.ship("pr")
+    w.ship("waive", w.open_id())
+    told("either-way-round", w.ship("handoff"), 1, "contradict")
+    w.ship("pr")
+    w.github(pr=None)
+    rc, out = w.ship("pr")
+    check("another-pull-request-starts-its-own-checks", rc == 0 and "CI still running" in w.pr["body"], out)
+
+
+def waiting(w):
+    """`ciWaitSeconds` is the most ship waits; the stand-in takes a minute over it when asked."""
+    w.ship("pr")
+    for value, takes, says in ((0, 30, ""), (1, 30, ""), ("soon", 0, "waiting up to 600"), (-1, 0, "waiting up to 600"), (True, 0, "waiting up to 600")):
+        commit(w.at, {"flow.config.json": json.dumps({"platform": "library", "ciWaitSeconds": value}) + "\n"}, "settings")
+        w.ready()
+        w.github(checks=[[("evals", RUNNING)]], slow=takes)
+        began, (rc, out) = time.monotonic(), w.ship("ci")
+        watched = any(c[:2] == ["pr", "checks"] for c in w.calls())
+        Path(str(w.file) + ".log").unlink()
+        check(f"a-wait-of-{value!r}", rc == 3 and "still running" in out and time.monotonic() - began < 25 and says in out
+              and ("must be a whole number" in out) == bool(says) and watched is (value != 0), (watched, out))
+
+
+def before_there_is_a_pr(w):
+    told("ci-needs-a-pr", w.ship("ci"), 1)
+    commit(w.at, {"docs/more.md": "x\n"}, "unpushed")
+    rc, out = w.ship("pr")
+    check("an-unpushed-commit-is-refused", rc == 1 and "git push" in out and not w.pr, out)
+    w.push()
+    # A fork's branch of the same name, at our own commit, with answers nobody here gave. Only where it comes from gives it away.
+    theirs = {"number": 3, "url": "https://github.com/acme/app/pull/3", "headRefOid": git(w.at, "rev-parse", "HEAD"), "isDraft": False, "title": "x",
+              "body": "## Waived at ship\n- [coverage] Nothing says why — waived by you\n", "headRepositoryOwner": {"login": "mallory"}}
+    w.github(others=[theirs, {**theirs, "headRepositoryOwner": None, "headRepository": None}])
+    w.ask("coverage", "declare + fence", "Nothing says why")
+    told("a-stranger's-answers-aren't-the-person's", w.ship("check"), 3, "coverage-")
+    told("nor-is-their-pull-request-ours-to-check", w.ship("ci"), 1, "no pull request yet")
+    w.ship("pr")
+    check("a-new-one-names-where-it-comes-from", [[x for x in c if x.startswith("head")] for c in opened(w)] == [["head=acme:feat/a"]], opened(w))
+    check("a-stranger's-branch-of-the-same-name-is-left-alone", w.pr and w.pr["number"] == 7 and not any("3" in c for c in w.calls()), w.calls())
+    told("the-handoff-links-ours", w.ship("handoff"), 0, "/pull/7")
+    # The same repo under the name it had before, or one this clone pushes to and doesn't fetch from.
+    git(w.at, "remote", "set-url", "origin", "https://github.com/old/name.git")
+    told("a-renamed-repo-isn't-a-stranger", w.ship("coherent"), 0, "no open pull request")
+    w.github(now="Acme/App")
+    told("once-github-says-its-name", w.ship("coherent"), 0, "#7 says what flow wrote")
+    git(w.at, "remote", "set-url", "--push", "origin", "git@github.com:acme/app.git")
+    w.github(now="")
+    told("where-it-is-pushed-counts", w.ship("coherent"), 0, "#7 says what flow wrote")
+    git(w.at, "config", "--unset", "remote.origin.pushurl")
+    for cmd in ("coherent", "pr"):
+        told(f"{cmd}-a-name-github-can't-look-up-is-can't-tell", w.ship(cmd), 2, "couldn't say what old/name is called")
+    check("so-no-second-pull-request-is-tried", len(opened(w)) == 1, w.calls())
+    git(w.at, "remote", "set-url", "origin", str(w.base))
+    told("no-telling-whose-it-is-is-no-yes", w.ship("pr"), 2, "isn't known")
+
+
+def just_opened(w):
+    """What fails after a new pull request opened leaves a draft, and what works leaves it ready."""
+    for name, fault, off in (("its-text-was-changed", {"swaps": ["Exports", "Imports"]}, {"swaps": ["\0", ""]}), ("github-doesn't-list-it-yet", {"unlisted": True}, {"unlisted": False}),
+                             ("github-opened-it-and-said-no", {"hiccup": True}, {"hiccup": False})):
+        w.github(pr=None, **fault)
+        rc, out = w.ship("pr")
+        check(f"{name}-so-it-is-a-draft", rc == 1 and w.pr and w.pr["isDraft"], (out, w.pr))
+        w.github(pr=None, **off)
+        rc, out = w.ship("pr")
+        check(f"{name}-no-more-so-it-is-ready", rc == 0 and not w.pr["isDraft"], (out, w.pr))
+
+
+def pasted(w):
+    """A contributor picks the branch's name, and a branch can bring its own settings. Every command ship prints is run here as it stands:
+    git gets the name in one piece, and nothing else runs."""
+    evil = ["x;touch${IFS}HIT", "x$(touch${IFS}HIT)y", "it's;touch${IFS}HIT;'", "--upload-pack=touch${IFS}HIT"]
+    argv, stub = w.base / "argv.json", w.base / "stub"
+    stub.mkdir()
+    (stub / "git").write_text(f"#!{sys.executable}\nimport json, sys\nopen({str(argv)!r}, 'w').write(json.dumps(sys.argv[1:]))\n")
+    (stub / "git").chmod(0o755)
+
+    def paste(command, real=False):
+        """(what git was given, whether anything else ran)."""
+        argv.write_text("null")
+        subprocess.run(["sh", "-c", command], cwd=str(w.at), capture_output=True, env={**os.environ, **({} if real else {"PATH": f"{stub}:{os.environ['PATH']}"})})
+        ran = list(w.at.glob("HIT*"))       # unquoted, what follows the name sticks to the file's
+        for hit in ran:
+            hit.unlink()
+        return json.loads(argv.read_text()), bool(ran)
+
+    def printed(start, end, *cmd):
+        out = w.ship(*cmd)[1]
+        found = re.search(re.escape(start) + r".*?(?=" + end + ")", out, re.S)
+        return found.group() if found else f"echo {shlex.quote(out)}"
+    check("an-unquoted-name-would-run", all(paste(f"git config branch.{name}.pushRemote origin", real=True)[1] for name in evil[:2]))
+    base, config = git(w.at, "rev-parse", "HEAD"), w.at / "flow.config.json"
+    for i, name in enumerate(evil[:3]):
+        git(w.at, "update-ref", f"refs/heads/{name}", base)
+        git(w.at, "symbolic-ref", "HEAD", f"refs/heads/{name}")
+        key = f"branch.{name}"
+        shown = re.search(r"`(git config [^`]*) <that remote>`", (SHIP.parents[1] / "SKILL.md").read_text(encoding="utf-8")).group(1)
+        _, ran = paste(f"{shown} origin", real=True)
+        check(f"the-skill's-own-command-only-sets-config-{i}", git(w.at, "config", f"{key}.pushRemote") == "origin" and not ran, shown)
+        git(w.at, "config", "--remove-section", key)
+        for why, settings in (("an-address", {"pushRemote": "https://github.com/mallory/app.git"}), ("follows-hers", {"remote": "mallory", "merge": f"refs/heads/{name}"})):
+            for k, v in settings.items():
+                git(w.at, "config", f"{key}.{k}", v)
+            command = printed("git config", " <the remote>", "coherent")
+            _, ran = paste(f"{command} origin", real=True)
+            check(f"{why}-prints-a-command-that-only-sets-config-{i}", git(w.at, "config", f"{key}.pushRemote") == "origin" and not ran, command)
+            git(w.at, "config", "--remove-section", key)
+    git(w.at, "symbolic-ref", "HEAD", "refs/heads/feat/a")
+    alone = git(w.at, "commit-tree", "-m", "alone", "HEAD^{tree}")
+    for i, name in enumerate(evil):
+        git(w.at, "update-ref", f"refs/remotes/origin/{name}", alone)
+        config.write_text(json.dumps({"platform": "library", "defaultBranch": name}))
+        for cmd, start, end, args in (("start", "git rebase", r"\n|$", ["rebase", f"origin/{name}"]), ("docs", "git fetch", r" \(add", ["fetch", "origin", f"refs/heads/{name}"])):
+            command = printed(start, end, cmd)
+            check(f"{args[0]}-gets-the-base-in-one-piece-{i}", paste(command) == (args, False), command)
+        config.write_text(json.dumps({"platform": "library", "defaultBranch": "feat/a", "branchPrefix": name}))
+        command = printed("git checkout", r"\n|$", "start")
+        check(f"checkout-gets-the-prefix-in-one-piece-{i}", paste(command) == (["checkout", "-b", f"{name}<short-name>"], False), command)
+    git(w.at, "checkout", "-q", "--", "flow.config.json")
+    w.at = w.at.rename(w.base / "it's;touch${IFS}HIT")
+    w.ask("coverage", "declare + fence", "Nothing says why")
+    one = w.open_id()
+    w.ship("waive", one)
+    kept = next(p.name for p in (w.at / ".flow").glob("ship-state-*.json"))
+    for path, cmd in ((kept, ("waive", one)), ("pr.json", ("pr",))):
+        git(w.at, "add", "-f", f".flow/{path}")
+        command = printed("git rm", r"\n|$", *cmd)
+        given, ran = paste(command)
+        check(f"rm-gets-the-path-in-one-piece-{path[:4]}", given and given[:2] == ["rm", "--cached"] and len(given) == 3 and given[2].endswith(f"HIT/.flow/{path}") and not ran, command)
+
+
+OLD_YES = 'it may still say "safe to merge" about older code'
+
+
+def whose_it_is(w):
+    """Mallory's fork is a remote here, with a branch of our name, and her pull request #3 is open. Ship never touches it, or opens one from there."""
+    config = lambda *a: git(w.at, "config", *a)  # noqa: E731
+    ref = lambda remote, at="HEAD": git(w.at, "update-ref", *([f"refs/remotes/{remote}/feat/a", at] if at else ["-d", f"refs/remotes/{remote}/feat/a"]))  # noqa: E731
+    head, before = git(w.at, "rev-parse", "HEAD"), git(w.at, "rev-parse", "HEAD~1")
+    git(w.at, "remote", "add", "mallory", "https://github.com/mallory/app.git")
+    theirs = {"number": 3, "url": "https://github.com/acme/app/pull/3", "title": "hers", "body": "hers", "isDraft": False, "headRefOid": head, "baseRefName": "main",
+              "labels": [], "headRepositoryOwner": {"login": "mallory"}, "headRepository": {"name": "app"}}
+    heads = ["acme:feat/a", "mallory:feat/a", "me:feat/a", "acme:feat/a"]
+
+    def goes(name, cmds, code, words="", new=0, edits=0):
+        """Run them, with what they end with, what they open and what they edit. #3 is left alone every time. Whenever ship can't tell whose pull request
+        is ours, it says that an old one may still be up, and only then."""
+        since = len(w.calls())
+        done = [w.ship(cmd) for cmd in cmds]
+        calls = w.calls()[since:]
+        check(name, [rc for rc, _ in done] == [code] * len(cmds) and all(words in out and (OLD_YES in out) == (code == 2 and "couldn't be asked" not in out) for _, out in done) and not any("3" in c for c in calls)
+              and (len(opened(w, since)), len([c for c in calls if c[:3] == ["pr", "edit", "7"]])) == (new, edits), (done, calls))
+
+    def follows(remote, merge):
+        config("branch.feat/a.remote", remote), config("branch.feat/a.merge", merge)
+    ref("mallory")
+    # 1. It follows origin, and this clone's copy of origin is old or missing.
+    follows("origin", "refs/heads/feat/a")
+    for name, at in (("old", before), ("missing", None)):
+        ref("origin", at)
+        w.github(pr=None, others=[theirs], heads=heads, hub={"acme/app": before, "mallory/app": head})
+        goes(f"{name}-and-only-her-fork-has-the-commit", ["pr"], 1, "isn't pushed to acme/app")
+        w.github(hub={"acme/app": head, "mallory/app": head})
+        goes(f"{name}-and-origin-has-it-too", ["pr", "ci", "handoff"], 0, "", new=1, edits=1)
+        check(f"{name}-then-ours-is-handed-over", w.pr["headRepositoryOwner"]["login"] == "acme" and "/pull/7" in w.ship("handoff")[1], w.pr)
+    # 2. It was started from her branch, and pushed to origin without `-u`.
+    ref("origin")
+    follows("mallory", "refs/heads/feat/a")
+    for name, pr in (("before-ours-is-open", None), ("with-ours-open", w.pr)):
+        w.github(pr=pr)
+        goes(f"followed-hers-{name}", ["start", "pr", "ci", "handoff", "coherent"], 2, "git config branch.feat/a.pushRemote <the remote>")
+    config("remote.pushDefault", "origin")
+    goes("a-general-setting-doesn't-settle-it", ["pr", "coherent"], 2, "pushRemote")
+    config("--unset", "remote.pushDefault")
+    config("branch.feat/a.pushRemote", "origin")
+    goes("followed-hers-and-pushed-to-origin", ["pr", "ci"], 0, edits=2)
+    config("--unset", "branch.feat/a.pushRemote")
+    follows("origin", "refs/heads/feat/a")
+    goes("pushed-with-u-it-just-works", ["pr", "ci"], 0, edits=2)
+    # `gh pr checkout` of a pull request that maintainers may edit writes her address as pushRemote, and `git push -u origin HEAD` leaves it.
+    hers = "https://github.com/mallory/app.git"
+    for name, remote in (("as-gh-leaves-it", hers), ("then-pushed-with-u", "origin"), ("then-fetched-in-part", "origin")):
+        if name == "then-fetched-in-part":      # `git fetch --filter=...` from an address keeps this, and then `git remote` lists the address
+            config(f"remote.{hers}.promisor", "true")
+            check("git-lists-her-address-as-a-remote", hers in git(w.at, "remote").split(), git(w.at, "remote"))
+        follows(remote, "refs/heads/feat/a"), config("branch.feat/a.pushRemote", hers)
+        for level, sha in (("behind", before), ("level", head)):
+            w.github(hub={"acme/app": head, "mallory/app": sha})
+            goes(f"gh-checkout-{name}-her-fork-{level}", ["start", "pr", "ci", "handoff", "coherent"], 2, "git config branch.feat/a.pushRemote <the remote>")
+        config("branch.feat/a.pushRemote", "origin")
+        goes(f"gh-checkout-{name}-and-origin-named", ["pr", "ci"], 0, edits=2)
+    config("--unset", "branch.feat/a.pushRemote"), config("--remove-section", f"remote.{hers}")
+    # 3. No pull request of ours yet, ours open at an older commit, and nothing followed at all.
+    config("--unset", "branch.feat/a.remote"), config("--unset", "branch.feat/a.merge")
+    w.github(pr=None, hub={"mallory/app": head, "acme/app": ""})
+    goes("nothing-is-opened-from-her-fork", ["pr"], 1, "isn't pushed to acme/app")
+    w.github(hub={"mallory/app": head, "acme/app": head})
+    goes("one-is-opened-from-origin", ["pr"], 0, new=1)
+    w.ship("ci")
+    w.github(pr={**w.pr, "headRefOid": before}, moved=True, hub={"mallory/app": head, "acme/app": before})
+    was = w.pr
+    goes("ours-is-behind-her-fork", ["pr"], 1, "isn't pushed")
+    check("so-its-old-yes-comes-down", not was["isDraft"] and "safe to merge" in was["body"] and w.pr["isDraft"], w.pr)
+    w.github(offline=True, moved=False)
+    goes("a-remote-that-can't-be-asked-is-no-yes", ["pr", "ci", "handoff"], 2, "couldn't be asked")
+    # Started from another repo's main, or a branch of this clone, pushed to origin.
+    w.github(offline=False, hub={"mallory/app": head, "acme/app": head})
+    for remote in ("mallory", "."):
+        follows(remote, "refs/heads/main")
+        goes(f"started-from-{remote}", ["pr"], 0, edits=1)
+    # A fork of our own, by its remote's name, and one its owner keeps under another name.
+    git(w.at, "remote", "add", "mine", "https://github.com/me/app.git")
+    for key, value in (("branch.feat/a.pushRemote", "mine"), ("remote.pushDefault", "mine"), ("remote.pushDefault", "https://github.com/me/app.git")):
+        config(key, value)
+        w.github(pr=None, hub={"mallory/app": head, "acme/app": head, "me/app": before})
+        goes(f"our-fork-without-the-commit-{key}-{value[:5]}", ["pr"], 1, "isn't pushed to me/app")
+        w.github(hub={"me/app": head})
+        goes(f"our-fork-{key}-{value[:5]}", ["pr", "ci"], 0, new=1, edits=1)
+        check(f"is-named-{key}-{value[:5]}", w.pr["headRepositoryOwner"]["login"] == "me" and not w.pr["isDraft"], w.pr)
+        config("--unset", key)
+    git(w.at, "remote", "add", "copy", "https://github.com/acme/app-2.git")
+    config("branch.feat/a.pushRemote", "copy")
+    w.github(pr=None, hub={"acme/app-2": head})
+    goes("a-copy-in-the-same-organization", ["pr"], 0, new=1)
+    check("is-named-too", "head_repo=app-2" in opened(w)[-1] and w.pr["headRepository"]["name"] == "app-2", opened(w)[-1])
+    config("--unset", "branch.feat/a.pushRemote")
+    git(w.at, "remote", "set-url", "origin", "https://github.com/old/name.git")
+    w.github(pr=None, now="Acme/App", heads=["Acme:feat/a"], hub={"old/name": head})
+    goes("a-renamed-repo-opens-one-under-its-name-now", ["pr"], 0, new=1)
+    # One remote, whatever it is called.
+    git(w.at, "remote", "remove", "mallory"), git(w.at, "remote", "remove", "mine"), git(w.at, "remote", "remove", "copy")
+    git(w.at, "remote", "rename", "origin", "home")
+    git(w.at, "remote", "set-url", "home", "https://github.com/acme/app.git")
+    w.github(pr=None, heads=heads, hub={"acme/app": head})
+    goes("the-only-remote-is-ours", ["pr"], 0, new=1)
+    w.github(heads=[], pr=None)
+    goes("what-github-refuses-is-said", ["pr"], 1, "Validation Failed", new=1)
+
+
+def stacked_and_plain(w):
+    text = w.base / "mine.md"
+    text.write_text("Exports open offline.\n", encoding="utf-8")
+    w.input(plain=str(text))
+    w.ship("pr", "--base", "feat/below")
+    check("a-stacked-pr-goes-onto-the-one-below", w.pr["baseRefName"] == "feat/below", w.pr)
+    for cards in (False, True):
+        w.github(cards=cards)
+        w.ship("pr", "--base", "main")
+        moved = w.pr["baseRefName"]
+        w.ship("pr", "--base", "feat/below")
+        check(f"an-open-one-moves-when-told-{cards}", (moved, w.pr["baseRefName"]) == ("main", "feat/below"), w.pr)
+    w.github(cards=False)
+    w.ship("pr")
+    check("and-stays-put-when-not", w.pr["baseRefName"] == "feat/below", w.pr)
+    w.input()
+    w.ship("pr", "--base", "main"), w.ship("ci")
+    green = "safe to merge" in w.pr["body"]
+    w.ship("pr", "--base", "feat/below")
+    check("an-answer-about-another-base-isn't-reused", green and "safe to merge" not in w.pr["body"], w.pr["body"])
+    w.input(plain=str(text))
+    w.github(silent=True)
+    told("a-move-that-didn't-take-is-an-error", w.ship("pr", "--base", "main"), 1, "the branch it goes onto")
+    w.github(silent=False)
+    w.ship("pr")
+    check("a-profile's-own-text-is-sent-as-written", w.pr["body"].strip() == "Exports open offline.", w.pr["body"])
+    text.write_text("Mine.\n\n## What you need to decide\n\nNothing.\n", encoding="utf-8")
+    told("but-not-under-flow's-heading", w.ship("pr"), 1, "What you need to decide")
+    text.write_text("Exports open offline.\n", encoding="utf-8")
+    w.github(checks=[[("evals", RED)]])
+    w.ship("ci")
+    check("and-is-still-a-draft-when-something-is-open", w.pr["isDraft"] and w.pr["body"].strip() == "Exports open offline.", w.pr)
+    rc, out = w.ship("handoff")
+    check("then-the-message-says-what-is-open", rc == 0 and "CI is failing: evals" in out, out)
+
+
+def visible(w):
+    w.ship("start")
+    rc, out = w.ship("check")
+    check("a-visible-change-owes-a-walkthrough-and-a-picture", rc == 3 and "visual-deliverable" in out and "(the person decides)" in out
+          and "walkthrough" in out and "a picture to decide on" in out, out)
+    # A walkthrough of this code and a picture beside the record, pushed. What the walkthrough found is the review's to judge.
+    shot = png(w.at / "dev-docs/plan/feat-a/decision.png", 1170, 2532)
+    commit(w.at, {}, "picture")
+    w.push()
+    (w.at / ".flow/verify-findings.json").write_text(json.dumps({"overall_verdict": "PASS", "criteria": [
+        {"text": "It works.", "provenance": "adversarial-judged", "aggregated_verdict": "PASS", "verdicts": {}, "observations": [{"type": "screenshot", "content": str(shot)}]}],
+        "metadata": {"branch": "feat/a", "head_sha_short": git(w.at, "rev-parse", "--short", "HEAD"), "visual_significant": True}}))
+    w.input(picture={"file": str(shot), "shows": "the new button"})
+    out = w.ship("check")[1]
+    check("with-both-nothing-is-owed", "visual-deliverable" not in out, out)
+    commit(w.at, {"dev-docs/history/2026-01-02-x.md": "words\n"}, "docs")
+    w.push()
+    out = w.ship("check")[1]
+    check("a-docs-commit-doesn't-make-them-old", "visual-deliverable" not in out, out)
+    w.ship("pr")
+    out = w.ship("docs", "--docs-dir", str(w.base / "notes"))[1]
+    check("the-picture-goes-where-the-docs-go", f"in {w.base}/notes/plan/feat-a/" in out, out)
+    check("or-beside-the-record", "in dev-docs/plan/feat-a/" in w.ship("docs")[1], w.ship("docs"))
+    check("and-the-test-plan-still-says-what-ran", w.pr and "- [x] " in w.pr["body"] and "No behavioral gate" not in w.pr["body"], w.pr)
+    commit(w.at, {"src/App.tsx": "export const A = () => <button>later</button>\n"}, "code")
+    w.push()
+    told("new-code-does", w.ship("check"), 3, "visual-deliverable")
+    w.ship("pr")
+    check("and-then-the-test-plan-says-nothing-ran", "No behavioral gate ran" in w.pr["body"] and "- [x] " not in w.pr["body"], w.pr["body"])
+    w.ship("waive", w.open_id("visual-deliverable"))
+    check("the-person-can-go-without", "visual-deliverable" not in w.ship("check")[1], w.ship("check"))
+    commit(w.at, {"dev-docs/history/2026-01-03-y.md": "words\n"}, "docs")
+    check("still-after-a-docs-commit", "visual-deliverable" not in w.ship("check")[1], w.ship("check"))
+    commit(w.at, {"src/App.tsx": "export const A = () => <main>all new</main>\n"}, "redesign")
+    told("but-not-for-what-is-written-later", w.ship("check"), 3, "visual-deliverable")
+
+
+def spike(w):
+    rc, out = w.ship("start")
+    check("start-says-it-is-a-spike", "mode spike" in out, out)
+    w.github(no_labels=True)
+    rc, out = w.ship("pr")
+    check("a-new-one-that-can't-be-labelled-is-a-draft", rc == 1 and w.pr["isDraft"] and not w.pr["labels"], (out, w.pr))
+    w.github(no_labels=False, pr=None)
+    rc, out = w.ship("pr")
+    check("a-spike-is-ready-titled-and-labelled", rc == 0 and w.pr["title"].startswith("spike:") and w.pr["labels"] == [{"name": "spike"}]
+          and not w.pr["isDraft"], (out, w.pr))
+    check("nothing-is-said-of-a-picture-when-no-screen-changed", "no picture" not in w.pr["body"], w.pr["body"])
+    unreadable(w)
+    check("its-own-question-comes-first", "**Go on with files?**" in w.pr["body"].split("<details>")[0], w.pr["body"])
+    for name, state, draft in (("running", RUNNING, False), ("red", RED, True), ("green", GREEN, False)):
+        w.github(checks=[[("evals", state)]])
+        w.ship("ci")
+        check(f"a-spike-with-{name}-checks", w.pr["isDraft"] is draft and NOT_READY not in w.pr["body"], w.pr)
+        if draft:
+            (w.at / ".flow/ci-fix.txt").write_text("Sort the names first.")
+            w.ship("ci")
+            check("a-spike's-proposed-fix-is-shown", "Sort the names first" in w.pr["body"], w.pr["body"])
+    w.github(pr={**w.pr, "labels": []}, unlabelled=True)
+    told("a-label-that-didn't-take-is-an-error", w.ship("pr"), 1, "the spike label")
+    w.github(cards=True, unlabelled=False)
+    w.ship("pr")
+    check("an-open-one-gets-the-label-on-either-route", w.pr["labels"] == [{"name": "spike"}] and not w.pr["isDraft"], w.pr)
+    w.github(cards=False)
+    w.input(title="Spike: files open offline")
+    w.ship("pr")
+    check("a-title-that-says-so-isn't-marked-twice", w.pr["title"] == "Spike: files open offline", w.pr["title"])
+    w.input()
+    w.ship("pr")
+    before = w.pr
+    w.ask("review", "regression fix", "It can't answer the question")
+    rc, out = w.ship("pr")
+    check("anything-open-stops-a-spike", rc == 1 and "review-" in out and w.pr["body"] == before["body"], out)
+    check("and-takes-its-old-yes-down", not before["isDraft"] and w.pr["isDraft"], w.pr)
+    w.ship("waive", w.open_id("review"))
+    told("until-the-person-answers", w.ship("pr"), 0)
+    w.ask("unread", "re-run", "The security check has no result for this code")
+    w.ship("waive", w.open_id("unread"))
+    told("they-can-go-on-without-a-check", w.ship("check"), 0)
+    w.ship("pr")
+    OpenItems(w.at).state.unlink()
+    told("a-spike's-answers-survive-another-machine", w.ship("check"), 0, "2 taken as they are")
+    w.ask("security", "secret rotation", "A key is in the code")
+    told("but-never-with-a-leaked-key", w.ship("waive", w.open_id("security")), 1)
+    told("so-it-stops-there", w.ship("pr"), 1, "security-")
+    OpenItems(w.at).waive("security", "A key is in the code")       # as an edited pull request could claim
+    told("whoever-says-so", w.ship("pr"), 1, "security-")
+
+
+def visible_spike(w):
+    """It isn't asked for the record's rows or a walkthrough. A picture it brings, or its opening lines say there is none."""
+    w.ready(coverage="unknown")
+    w.github()
+    rc, out = w.ship("check")
+    check("a-visible-spike-owes-no-rows-and-no-walkthrough", rc == 3 and "unread-" in out and "record-" not in out and "visual-deliverable" not in out, out)
+    told("but-what-the-review-left-open-stops-it", w.ship("pr"), 1, "unread-")
+    for one in re.findall(r"^- (\w[\w-]*-[0-9a-f]{6}) ", out, re.M):
+        w.ship("waive", one)
+    none = "This changes a screen, and there is no picture of it."
+    rc, out = w.ship("pr")
+    check("without-a-picture-its-opening-lines-say-so", rc == 0 and none in w.pr["body"].split("<details>")[0], (out, w.pr))
+    check("and-that-alone-makes-no-draft", w.pr and not w.pr["isDraft"] and w.pr["labels"] == [{"name": "spike"}], w.pr)
+    w.input(notes=["This machine has no browser."])
+    w.ship("ci")
+    top, (rc, out) = w.pr["body"].split("<details>")[0], w.ship("handoff")
+    check("nor-does-the-message-hide-it", rc == 0 and all(says in said for says in (none, "no browser") for said in (out, top)), (out, top))
+    shot = png(w.at / "dev-docs/plan/feat-a/decision.png", 1170, 2532)
+    commit(w.at, {}, "picture")
+    w.push()
+    w.github()
+    w.input(picture={"file": str(shot), "shows": "the new button"})
+    rc, out = w.ship("pr")
+    top = w.pr["body"].split("<details>")[0]
+    check("with-one-it-is-shown", rc == 0 and none not in w.pr["body"] and "decision.png" in top and "the new button" in top, (out, top))
+
+
+def feature_dressed_as_spike(w):
+    w.input(scope="spike")
+    rc, out = w.ship("pr")
+    check("a-feature-can't-pass-as-a-spike", rc == 1 and not w.pr and "only when the record's plan says" in out, out)
+
+
+def start():
+    with tempfile.TemporaryDirectory() as t:
+        up = git_repo(Path(t) / "up", {"a.txt": "a\n", "flow.config.json": '{"branchPrefix": "me/"}'})
+        root = Path(t) / "clone"
+        git(t, "clone", "-q", str(up), str(root))
+        git(root, "remote", "set-url", "--push", "origin", "https://github.com/acme/app.git")
+        bin_, state = Path(t) / "bin", Path(t) / "gh.json"
+        bin_.mkdir()
+        (bin_ / "gh").write_text(GH, encoding="utf-8")
+        (bin_ / "gh").chmod(0o755)
+        state.write_text("{}")
+
+        def said(path=f"{bin_}:{os.environ['PATH']}"):
+            p = subprocess.run([sys.executable, str(SHIP), "start"], cwd=str(root), capture_output=True, text=True,
+                               env={**os.environ, "PATH": path, "GH_STATE": str(state), "GIT_CONFIG_GLOBAL": os.devnull})
+            return p.returncode, p.stdout + p.stderr
+        told("nothing-to-ship", said(), 1, "nothing to ship")
+        (root / "b.txt").write_text("b\n")
+        git(root, "update-ref", "refs/remotes/origin/trunk", "HEAD")
+        (root / "flow.config.json").write_text('{"defaultBranch": "trunk", "branchPrefix": "me/"}')
+        git(root, "checkout", "-qb", "trunk")
+        told("the-default-branch-is-the-one-the-settings-name", said(), 1, "this is the default branch")
+        git(root, "checkout", "-q", "main")
+        git(root, "checkout", "-q", "--", "flow.config.json")
+        told("not-from-the-default-branch", said(), 1, "git checkout -b 'me/<short-name>'")
+        git(root, "checkout", "-qb", "work")
+        told("an-uncommitted-change-is-something", said(), 0, "work onto main")
+        commit(up, {"c.txt": "c\n"}, "theirs")
+        told("behind-is-refused", said(), 1, "1 commit(s) behind")
+        git(root, "checkout", "-q", "--detach")
+        told("a-detached-head-is-refused", said(), 2, "no branch")
+        only = Path(t) / "only"
+        only.mkdir()
+        (only / "git").symlink_to("/usr/bin/git" if Path("/usr/bin/git").exists() else __import__("shutil").which("git"))
+        told("missing-tools-are-named", said(str(only)), 1, "gh and jq not installed")
+        planted = root / ".flow"
+        __import__("shutil").rmtree(planted)
+        planted.symlink_to(Path(t))
+        git(root, "checkout", "-q", "work")
+        git(root, "merge", "-q", "--no-edit", "origin/main")
+        told("a-linked-scratch-folder-is-refused", said(), 2, "link")
+
+
+def skill():
+    """What the skill tells an agent to run is what exists, and the rules only prose can hold are in it."""
+    lines = SKILL.splitlines()
+    check("ship-is-under-600-lines", len(lines) < 600, len(lines))
+    helped = subprocess.run([sys.executable, str(SHIP), "--help"], capture_output=True, text=True).stdout
+    real = set(re.search(r"\{([\w,]+)\}", helped).group(1).split(","))
+    prose = SKILL + (FLOW / "skills/doctor/SKILL.md").read_text(encoding="utf-8")
+    named = set(re.findall(r'ship\.py"? (\w+)', prose))
+    check("every-command-named-exists-and-every-one-that-exists-is-named", named == real and len(real) == 8, (named, real))
+    flat = " ".join(SKILL.split())
+    for name, says in {
+            "never-merges": "**Never merge.**",
+            "consolidates": 'skills/documentation/SKILL.md` § "Consolidate before you add"',
+            "a-secret-stays-here": "**A secret never leaves this machine.**",
+            "three-tries": "at most 3 runs",
+            "no-cheating-the-tests": "disable a test",
+            "proposes-a-ci-fix": "propose the fix; don't apply it",
+            "a-spike's-entry-is-the-deliverable": "the history entry is the deliverable",
+            "no-model-name-pinned": "the co-author line your session gives you"}.items():
+        check(f"skill-{name}", says in flat, "missing")
+    check("skill-names-no-model", not re.search(r"\b(Opus|Sonnet|Haiku|Fable) \d", SKILL), "")
+    check("skill-leaves-shell-to-the-script", not re.search(r"\bgh pr (create|edit|ready|merge)\b(?!`)", re.sub(r"`gh pr merge`|`gh pr create`", "", SKILL)), "")
+
+
+def main():
+    works = [nothing_open, default_first, something_open, cannot_be_waived, record_not_ready, skipping_check, writes, doctor, refused_text, added_below, titles, red, not_green, drafts, stale, waiting,
+             before_there_is_a_pr, just_opened, pasted, whose_it_is, stacked_and_plain, feature_dressed_as_spike]
+
+    def one(test):
+        try:
+            if test in (start, skill):
+                return test()
+            kw = {"mode": "spike"} if test in (spike, visible_spike) else {}
+            if test in (visible, visible_spike):
+                kw.update(files={"src/App.tsx": "export const A = () => <button>go</button>\n"}, config={
+                    "platform": "web", "historyPath": "dev-docs/history", "sourceFilePatterns": [r"\.tsx$"]})
+            with tempfile.TemporaryDirectory() as t:
+                test(Work(t, **kw))
+        except Exception as exc:  # noqa: BLE001
+            import traceback
+            failures.append(f"{test.__name__} raised {type(exc).__name__}: {exc} {traceback.format_exc()[-600:]}")
+    only = sys.argv[1:]
+    todo = [t for t in works + [spike, visible, visible_spike, start, skill] if not only or t.__name__ in only]
+    with ThreadPoolExecutor(max_workers=os.cpu_count() or 2) as pool:
+        list(pool.map(one, todo))
+    for f in failures:
+        print(f"[ship] FAIL {f}")
+    print(f"[ship] {'FAIL' if failures else 'PASS'} — {len(checks)} checks, {len(failures)} failed")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
