@@ -8,10 +8,12 @@ Waiting: Ben, on the ten saved lessons (under Open questions). It doesn't hold u
 ## Approvals
 
 - plan revision 1: "1. Yes", Ben, 2026-12-26, passed on by the orchestrator. Item 1 was starting Phase 6.
-- plan revision 2: approved by the orchestrator, 2026-12-26, not by Ben. It adds six "Done means" lines the review's coverage reader asked for. The fourth was
-  approved because it matches the inventory's verdict for `lib/arg_placeholders.py` ("a check on flow's own skill files; move to evals/"), which is part of the
-  program Ben approved. The PR says plainly what consumer projects lose, so Ben sees it at merge.
-- plan revision 3: approved by the orchestrator, 2026-12-26, not by Ben. It adds the "Done means" line on commit authors ("2 yes").
+- plan revision 2: "yes, add all six "Done means" lines. This is the orchestrator's approval, not Ben's", the orchestrator, 2026-12-26
+- plan revision 3: "2 yes. Record both as the orchestrator's answers.", the orchestrator, 2026-12-26
+
+Revision 2 adds six "Done means" lines the review's coverage reader asked for. The fourth was approved because it matches the inventory's verdict for
+`lib/arg_placeholders.py` ("a check on flow's own skill files; move to evals/"), which is part of the program Ben approved. The PR says plainly what consumer
+projects lose, so Ben sees it at merge. Revision 3 adds the line on commit authors.
 
 Ben handed plan approval to a machine check on 2026-12-22 ("Yes on all", decision 2: each phase's plan is approved by `/flow:critique-plan` and `/flow:audit-plan`; it returns to him only on a LOW call). Those checks have rows below. The decision also names `/flow:gate`. It sends anything under `sensitivePaths` to a person, as it should, and Ben's yes above is that person's answer. The spec is `dev-docs/handoffs/2026-12-22-model-era-workflow-refresh.md`, "Decisions after Phase 0" item 2 and Phase 6, narrowed by the orchestrator's brief of 2026-12-26. The deletions are the `6` rows of `dev-docs/research/2026-12-flow-inventory.md`.
 
