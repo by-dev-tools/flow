@@ -1,10 +1,24 @@
-### FB-0085: Verify a mechanism against the runtime, not against its own documentation
+### FB-0085: Verify a claim against the runtime and its source, not against a description of it
 
-**Date:** 2026-08-12  *(renumbered FB-0075 → FB-0084 → FB-0085; #92/#95 then #106 took the numbers while this branch was open)*
-**Source:** user direction
+**Holds:** FB-0089, FB-0123, FB-0124, FB-0125
+**Date:** 2026-08-12 to 2026-09-29 · **Source:** user direction, user correction
 
-**What was said:** Asked to make Flow service-agnostic, the user twice redirected toward verification rather than design: "make sure we do not risk the existing plugin running correctly (several projects rely on this)", and later "make sure that this doc is easily findable... I don't want research docs buried... we should make sure there aren't stale docs." Both asks were about whether a claimed mechanism actually fires, not about whether it was well described.
+**Rule.**
+- **A claim that a mechanism works is only as good as the runtime check behind it.** Before proposing a structural change to a shipped artifact, exercise the real loader, not the docs about it.
+- **When an approach rests on a runtime format, produce that shape and look at it** before writing code against a description.
+- **Name the layer you verified and the layer you claim:** registration, activation, delivery, compliance. Each looks like the guarantee one layer down. When a layer is unobservable, print `[UNCHECKED] … Checkable by: …`, never PASS or WARN, outside the verdict arithmetic with the count shown. "The mechanism is inert" is not "I never exercised it". Segment a measurement by turn when it asks about itself.
+- **Take a claim from the artifact that defines it,** never from prose describing it (a PR title, a chat line, a merge subject).
+- **A claim read from the right source is still wrong if read at the wrong time.** Sweep `main` AND every unmerged remote branch, claim at ship time after the rebase, and re-sweep even when someone just told you the value.
+- **A point-in-time doc is buried by default:** index it at creation with a `Status:` line that is true now.
+- **A leading-slash-free `.gitignore` pattern matches at every depth,** and only blocks untracked files. Check `git check-ignore -v` and existing tracked precedent; `git add -f` beats relocating.
 
-**Synthesized rule:** A claim that a mechanism works is only as good as the runtime check behind it. Before proposing a structural change to a shipped artifact, exercise the real loader — not the docs *about* the loader. Applying this to a proposed multi-host layout found two shipped-but-never-loading features that every doc asserted were load-bearing: plugin `rules/` is not a Claude Code plugin component (no loader call site joins a plugin root), and `hooks/default-hooks.json` matches no auto-discovery default. Both were advertised in `README.md`, the marketplace description, and `/flow:doctor`. The same discipline caught a `bin/` PATH-injection hazard in the proposal itself before it was written. Corollary for docs: a point-in-time doc is buried by default — index it at creation and give it a `Status:` line that is true *now*, because a stale "in progress" is indistinguishable from a current one.
+**The user said** (FB-0085): *"make sure we do not risk the existing plugin running correctly (several projects rely on this)"* and *"make sure that this doc is easily findable... I don't want research docs buried... we should make sure there aren't stale docs."* (FB-0124, the orchestrator): *"We asserted **registration** and meant **activation**; the hook would assert **delivery** and still not be **compliance**. Each layer looks like the guarantee from one layer down."* (FB-0125, the orchestrator): *"Two numbers to fix before you ship… Take the next free FB and version at ship time, after rebasing, and **re-sweep them rather than trusting this message — they will have moved again**."*
 
-**Applies to:** plugin packaging, `/flow:doctor` checks, dev-docs indexing, any multi-host adapter work, FB-0074's class
+**Incidents**
+- FB-0085: plugin `rules/` and `hooks/default-hooks.json` were advertised and never loaded.
+- FB-0089: subagent usage lives in sidecar files, not inline, and `usage` repeats per `message.id`; `tools/` was gitignored.
+- FB-0124: doctor Check 3.2 verified registration and printed activation for twenty releases.
+- FB-0123: a PR titled v1.46.0 shipped as v1.48.0 and the roadmap copied the title.
+- FB-0125: three version sweeps in two days gave three answers. (Versions and feedback numbers are gone; the freshness rule stays.)
+
+**Applies to:** plugin packaging, doctor checks, transcript parsing, docs and status claims.

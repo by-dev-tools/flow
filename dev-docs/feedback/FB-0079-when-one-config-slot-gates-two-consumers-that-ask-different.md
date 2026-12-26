@@ -1,18 +1,22 @@
-### FB-0079 — When one config slot gates two consumers that ask different questions, the consumer can't express either correctly — and every scoping choice becomes a forced trade
+### FB-0079: One config value or path filter answers one question; say what it assumed
 
-**Date:** 2026-08-03
-**Source type:** user direction (consumer cold-run report, health-tracker PR #100)
+**Holds:** FB-0053, FB-0126
+**Date:** 2026-06-16 to 2026-09-30 · **Source:** user direction
 
-**What was said.** A consumer shipping an iOS/SwiftUI project reported that `uiFilePatterns` was annotated in `verify-build/SKILL.md` as "UI extensions (shared with a11y review)" — and that the *sharing* was the defect, not a convenience. Evidence given as a pair of forced trades: `Insight/` had to be included so the a11y review would fire (it builds the string VoiceOver reads), which forced `Insight/InsightCacheStore.swift` — pure persistence — to over-flag visually; `Data/MockSleep.swift` had to be excluded (no a11y surface) even though it decides what the hypnogram draws, so the visual half needed a hand-authored `**Visual-walk:**` block as a workaround. The user also flagged the subtle half themselves: splitting the slot without splitting `audit-skips`'s `touches_ui` field would make the audit validate a skip against the wrong pattern.
+**Rule.**
+- **Before sharing a slot between consumers, ask what question each asks.** If they differ, split into per-consumer slots that fall back to the shared one, then sweep every derived value that also merged the two (watch names that survive while meaning changes).
+- **Each derived check picks its own fail-safe:** a whole-diff claim takes the union, a single-consumer claim that consumer's pattern.
+- **When comparing two implementations, enumerate the input space by the axis that distinguishes them** (JSON type × truthiness), not the examples in hand.
+- **Grep the shape, not the value** (`[0-9]+ slots?`), and remember greps are line-oriented.
+- **A path filter assumes a repo shape.** Make the assumption a declared slot defaulting to old behavior, and print on every run when it may be wrong (`WEAKENED · DOC-BLIND`). Before widening, check which clause actually excluded the file. Before reusing a filter, ask what question it was written for.
+- **When a spec requires scaffolding at bootstrap but the gate depends on config that doesn't exist yet, create on first write.**
+- **Reversing a rule's mechanism updates the rule and every cross-reference in the same PR.**
 
-**Synthesized rule.** Before sharing a config slot between two consumers, ask what *question* each consumer asks of it. If the questions differ, the slot has two correct answers and the consumer is forced to pick which consumer to answer wrongly — a bug that presents as user error ("your patterns are misconfigured") and is therefore rarely traced back to the schema. Split into optional per-consumer slots that fall back to the shared one, so back-compat is free and the split costs nothing until a project hits the trade. **Then sweep for every derived value that also merged the two** — a split slot with a still-merged downstream field is worse than no split, because the audit now reports a confident verdict measured with the wrong ruler. Watch particularly for fields whose *name* survives the split (`touches_ui`) while their meaning quietly changes.
+**The user said** (FB-0126): `sourceFilePatterns` and `EXCL` are a **published contract every consumer inherits**, the 60 KB evidence cap is real, and *"recall over what it sees"* stays separately measurable.
 
-**Corollary on fail-safe direction.** When splitting, each derived check must pick its own fail-safe direction, and they will not always match. A whole-diff claim ("this PR is doc-only") must take the **union** — over-refusing is safe. A single-consumer claim ("the a11y review had nothing to review") must take **that consumer's pattern alone** — precision is safe. Applying one rule uniformly gets half of them wrong.
+**Incidents**
+- FB-0079: `uiFilePatterns` served both a11y and visual review, forcing over- and under-flagging; three rounds to get the jq/Python parity right.
+- FB-0126: audit-coverage never selected `.md` (an inclusion gap, not the `.md` exclusion); ship's rigor fingerprint has the same gap (roadmap § Next).
+- FB-0053: `bootstrap.sh` runs before `uiSurface` is known.
 
-**Second corollary — a guard's fixtures test the shapes its author already imagined.** This one rule needed *three* rounds to get right, and each round was green in between. Round 1 shipped a docstring transcribing the jq form the shell had just rejected (`/simplify` caught it). Round 2 added a cross-runtime parity eval over six *string* config shapes and a `type == "string"` guard in jq — green, and still wrong: it fixed only the FALSY non-strings, because those were the shapes the author thought to write down. Round 3 (`/flow:security-review` and `/flow:audit-coverage`, independently) found that a *truthy* non-string — `["\\.tsx$"]`, the single most likely hand-edit, since most pattern knobs take lists — was still selected by Python and skipped by jq. The guard was green while the divergence was live, twice.
-
-The transferable rule: **when a check compares two implementations, enumerate the input space by the axis that distinguishes them, not by the examples you have in hand.** Here the distinguishing axis was JSON type × truthiness, a 2×2 — and both green rounds covered only one row of it. A guard authored by the same agent that wrote the code inherits that agent's blind spot by construction, so the fixture list is exactly where an adversarial reviewer earns its keep. Related: the value-vs-class version of the same mistake in the corollary below.
-
-**Third corollary — grep the shape, not the value, and remember greps are line-oriented.** The slot-count sweep in this same PR grepped `30 slots` (the old *value*) rather than `[0-9]+ slots?` (the *class*), which missed `bootstrap.sh`'s stale "28 slots". After that was caught and the lesson written down, `/flow:audit-coverage` then falsified the corrected criterion too: `doctor/SKILL.md` still said `all 30\n  slots`, wrapped across a newline inside YAML frontmatter and therefore invisible to *any* line-oriented grep. A criterion whose evidence is "this grep returns empty" is only as good as the grep's shape AND its line-orientation. Both are now replaced by a wrap-tolerant mechanical check over shipped surfaces.
-
-**Applies to:** `schema/flow.config.schema.json`; `skills/verify-build/lib/{file_patterns.py,visual-significance.py}`; `skills/audit-skips/lib/skip-audit-checks.py`; `skills/accessibility-review/SKILL.md`. Related: FB-0010 (fan-out contradiction — the duplicated `DEFAULT_UI_PATTERN` this split retired), FB-0075 (2 of ~6 measured draft-manifest items were this one misconfiguration wearing two hats).
+**Applies to:** schema slots, file patterns, any gate scoped by a path filter.

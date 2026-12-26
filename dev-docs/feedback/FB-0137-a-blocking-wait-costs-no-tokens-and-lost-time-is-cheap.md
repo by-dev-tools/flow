@@ -42,11 +42,11 @@ be re-asked.
    shape; an agent-driven poll is the fallback for when no blocking form exists, not the first choice.
 2. **Never upgrade a timeout into a pass.** The cost asymmetry runs the other way here: a blocking
    wait is cheap, so there is no budget pressure justifying "it probably passed." On timeout, report
-   the pending state honestly — this is [[FB-0121]]'s rule ("couldn't see" is not "nothing there")
+   the pending state honestly — this is FB-0121's rule (held by [[FB-0074]]) ("couldn't see" is not "nothing there")
    meeting a cost argument that happens to point the same direction.
 3. **Prefer a deterministic check that is free to re-run over an LLM round that is not.** Where a
    gate can be expressed as a script, the proportionality constraint is satisfied by construction:
    re-running it costs nothing, so it never has to be rationed.
 
-Related: [[FB-0131]] (whose third corollary is the defect this work fixes), [[FB-0121]],
+Related: FB-0131, held by [[FB-0107]] (whose third corollary is the defect this work fixes), [[FB-0074]],
 [[FB-0011]] (escalation triggers — a cheap wait is not a reason to skip the human gate).

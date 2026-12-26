@@ -9,7 +9,7 @@ These rules apply to all work in this project. They enforce the documentation wo
 - Every non-trivial change must have a corresponding `dev-docs/history/` entry before committing — a new file, `YYYY-MM-DD-<slug>.md`, never an append to a rollup.
 - This branch's feature record (`dev-docs/plan/<branch>.md`; `python3 plugins/flow/skills/flow/lib/record.py path`) must reflect reality. If you completed something, mark it done. If scope changed, raise the plan's revision.
 - When the user corrects your approach or expresses a preference, turn it into a rule under `dev-docs/feedback/` before continuing: apply, broaden or replace an entry that exists, and add a new file (`YYYY-MM-DD-<slug>.md`) only when none covers it (`.claude/rules/documentation.md` § "Consolidate before you add"). Cite entries by filename; there is no number to pick.
-- Before starting work, find the past corrections that touch it: `grep -rli '<keyword>' dev-docs/feedback` (try a few keywords) and read those entries. The folder holds 130+ entries, too many to read whole.
+- Before starting work, find the past corrections that touch it: `grep -rli '<keyword>' dev-docs/feedback` (try a few keywords) and read those entries. The folder is too long to read whole.
 
 ## Decision tracking
 
@@ -36,6 +36,11 @@ Most recurring bug class flow's own development has surfaced (6 incidents across
 3. **Prohibition satisfiable by deletion.** An assertion that only forbids something — `X not in <text>`, "no `Skill()` call names a disabled target", "the manifest is absent" — passes in two opposite worlds: the contract is honored, *or* the contract was removed. The check cannot tell them apart, so deleting the protected thing turns it green. Defense: **never ship a negative assertion alone.** Pair it with the positive assertion of the thing it protects (`"branch -d" in skill` **and** `"branch -D" not in skill`). The same applies to lint remediation text — if the advice names a fix that deletes the call site, it is telling the author to satisfy the detector rather than the contract.
 
    This is not hypothetical, and the repo contains both outcomes. `run_visual_history_evals.py`, retired since with the feature it checked, paired its negative with three positives and was correct. `skill-does-not-CALL-land` was the identical shape *without* the pairing, so when FB-0074 satisfied it by deleting `/flow:post-merge`'s composition call, CI went green over a feature that no longer existed — for four releases (FB-0077). Same repo, same class, opposite outcomes; the only variable was whether anyone remembered to add the positive.
+
+   **A list built by searching can't show that a member left.** Deriving the sites by grepping for a
+   property catches a new member that lacks it, but a member that stops matching leaves the set and
+   takes its checks with it, and a count floor is met by any newcomer. Pin an explicit set too, and
+   assert the derived set contains it.
 
 4. **A measurement that can only return "clean" is not a measurement.** Before trusting an instrument's negative result, run it against a case you KNOW is positive. This applies to anything whose output you will act on — a grep, a merge simulation, a mutation run, a corpus load — **not only to assertions that ship**. Validating a detector solely on inputs where it should stay quiet cannot distinguish a working detector from a broken one: both hypotheses predict the same output.
 
@@ -92,6 +97,15 @@ Most recurring bug class flow's own development has surfaced (6 incidents across
    vocabulary and check the polarity. All four leaks in that guard were a blacklist on
    the expensive side, so unenumerated input defaulted to the dangerous answer. No
    amount of list-auditing fixes a default.
+
+   **When a check covers less than it says, measure the whole gap before fixing one case.** Report
+   N covered of M advertised, then choose the scope. Fixing only the instance you noticed leaves the
+   false guarantee standing.
+
+   **Name a planted break after what it does, and check that it does it.** A mutation called
+   `message-set-opened` deleted the sentence forbidding a fifth value instead of adding one, so the
+   real regression passed. Make the forbidden change itself, and where a rule is a relation over
+   values, assert the relation, not the prose.
 
    Not a duplicate of item 3, and the difference decides the fix: item 3 is about an assertion's **logical shape** (a negative-only assertion passes whether the contract is honored *or* deleted); item 4 is about **instrument validation** (the detector was never exercised on a positive). Same symptom — unearned green — different defenses: pair with a positive assertion, versus run against a known positive. Live instance: a queue-conflict recipe shipped in `research/orchestrator-field-manual.md` § 7 grepped `'^<<<<<<<'` over old-form `merge-tree` output, which is diff-prefixed (`+<<<<<<<`), so it printed `0 = clean` for every pair. It was "validated" on a genuinely-disjoint pair, where `0` was right for the wrong reason (FB-0112).
 

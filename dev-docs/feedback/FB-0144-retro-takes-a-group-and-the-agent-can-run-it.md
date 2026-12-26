@@ -1,15 +1,26 @@
-### FB-0144 — `/flow:retro` should close out a group of merged PRs, be runnable by the agent, and dependent PRs should be stacked
+### FB-0144: `/flow:retro` closes a batch, the agent can run it, and skills are named and guarded by what they do for the user
 
-**Date:** 2026-11-20
+**Holds:** FB-0063, FB-0077, FB-0141
+**Date:** 2026-06-29 to 2026-11-20 · **Source:** user direction, user correction
 
-**Source type:** user direction (three requests, relayed from a `byamron/designer` session that merged nine PRs in one batch and then ran `/flow:retro`)
+**Rule.**
+- **A post-merge close-out is per batch:** shared work once, per-PR work (merge check, branch cleanup) per PR; default to everything merged since the last retro without prompting.
+- **Don't use `disable-model-invocation` where a mechanical gate already protects the dangerous case;** replace it with the gate and an AUTO-INVOCATION clause saying when. Prefer the narrow mechanical gate to the blunt flag.
+- **A lint says a contract is broken, not which side to change;** deleting the call satisfies the detector and removes the feature. Ask which half is wrong, and pin that the composition exists.
+- **Skills that share a trigger compose, not merge,** unless the subordinate has no standalone value.
+- **Dependent PRs are a stack,** documented once (`workflow.md`), with a pointer from `/flow:ship`.
+- **Squash merges make `git branch -d` refuse:** report branches left behind, never `-D`; delete a remote head only if its tip equals the PR's `headRefOid`; skip and name branches checked out elsewhere.
+- **A step whose failure mode is being forgotten needs a trigger,** not just a cheaper command; if only the mechanism ships, say so and make the un-acted state honest. A step gated on an event the agent can't observe isn't reliably fired by anything in the session (a SessionStart hook, model invocation); the durable fix is an event-driven trigger at the source, such as a merge-event GitHub Action or webhook.
+- **Name a skill the word the user reaches for** (`retro`, not `post-merge`). Claude Code has no skill aliases; history keeps the old name.
 
-**What was said:** Ben, after the batch: "it should be able to handle groups - i want the retro on everything that merged. i shouldn't have to run it every single PR"; "if i tell you to run the retro, you should be able to do it"; and, in the same breath, that it "can be triggered without me directly calling it". Separately that PRs which depend on each other should be GitHub Stacked PRs rather than N independent PRs that later need conflict-resolving merges, and that flow should say so in one place rather than scatter it.
+**The user said** (FB-0144): *"it should be able to handle groups - i want the retro on everything that merged. i shouldn't have to run it every single PR"*; *"if i tell you to run the retro, you should be able to do it"*; it *"can be triggered without me directly calling it"*. (FB-0077): *"land should not be disable-model-invocation - doesn't that defeat the purpose of post merge?"*
 
-**Synthesized rule:**
-1. **A post-merge close-out is a per-batch event.** Shared work (the doc-currency PR, feedback synthesis, the verdict) runs once per group; only genuinely per-PR work (merge check, branch cleanup) runs per PR. Default the group to "everything merged since the last retro" and do not prompt for it.
-2. **A `disable-model-invocation: true` flag is the wrong guard when the thing it protects already has a mechanical gate.** `/flow:retro`'s flag was justified as "the human gate above `/flow:land`", but §2 (refuses unmerged) and `/flow:land` §1a already refuse the dangerous case, and nothing in the skill can merge. The flag only blocked the user it was meant to serve. Replace it with the gate plus an AUTO-INVOCATION clause that says *when* (after a merge, never mid-loop) — the part a flag could never express. FB-0077 reached the same conclusion for `/flow:land` and stopped one skill short.
-3. **Dependent PRs are a stack, not siblings.** Documented once, in `workflow.md`, with `/flow:ship` carrying a one-line pointer.
-4. **A squash-merge makes `git branch -d` refuse every local branch, and a batch makes that the common case.** Report them as left behind; never reach for `-D`. Delete a remote head only if its tip still equals the PR's `headRefOid`; skip and name anything checked out in another worktree.
+(FB-0141, relayed): he reaches for it as *"the workspace retro,"*.
 
-**Applies to:** `/flow:retro`, `/flow:land`, any skill whose frontmatter flag is carrying a safety claim that a gate elsewhere already carries; stacked-PR guidance in `docs/workflow.md`.
+**Incidents**
+- FB-0144: nine PRs merged in one batch.
+- FB-0077: the composition lint was satisfied by deleting the call.
+- FB-0063: the post-merge skill built against forgetting wasn't run on its own merge. (`/flow:land` has since been removed.)
+- FB-0141: the rename request arrived by relay.
+
+**Applies to:** `/flow:retro`, skill frontmatter, naming, stacked PRs.

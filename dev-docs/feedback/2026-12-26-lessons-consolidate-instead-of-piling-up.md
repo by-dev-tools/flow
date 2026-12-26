@@ -8,6 +8,8 @@ is to evolve and keep efficient and not messy."
 new one only when nothing covers it, and say why. Aim for rules that build judgment, not one-off fixes. Pruning happens at
 `/flow:retro`, and the person approves every deletion.
 
+**When you merge entries,** compare each old entry with the result, condition by condition: compression drops second conditions, exceptions and corollaries. In the 2026-12-26 pass, two outside reads found 16 narrowed rules that the flow reviews had passed.
+
 **Applies to:** the `documentation` rule-skill (§ "Consolidate before you add") and its mirror in `.claude/rules/`, `/flow:retro` § 3, and anything
 else that writes a lesson down.
 

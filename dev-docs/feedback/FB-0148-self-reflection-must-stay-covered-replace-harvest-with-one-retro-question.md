@@ -1,24 +1,24 @@
-### FB-0148 — Self-reflection must stay covered; replace lesson harvest with one retro question, don't just delete it
+### FB-0148: Keep a working path from "this went wrong" to a change in flow, as light as possible
 
-**Date:** 2026-12-22
+**Holds:** FB-0059, FB-0101
+**Date:** 2026-06-25 to 2026-12-22 · **Source:** user direction · See `2026-12-26-lessons-consolidate-instead-of-piling-up.md` for what to do when a lesson arrives.
 
-**Source type:** user direction
+**Rule.** Flow keeps self-reflection; a heavy, idle mechanism is replaced by a lighter one, not removed.
+- **Within a project:** feedback entries, `/flow:retro`'s merge-gate review, native memory.
+- **Across projects:** `/flow:retro` asks "anything about flow itself that should change?"; a yes opens one short PR against flow, project-agnostic, company details removed, for Ben to approve. No queue, scoring or flush.
+- If even that goes unused, find out why.
 
-**What was said:** Phase 0 recommended deleting lesson harvest (`/flow:contribute`, its queue,
-confidence and flush scripts). Ben asked: "Is there something to take its place? I just want to make sure
-that the [workflow] can recognize opportunities to make itself better as it works — self reflection is
-important. If that way isn't working, we can find a better way if not otherwise covered."
+**Surviving rules from the harvest it replaced**
+- Anything landing in the public flow repo passes a fail-closed sanitizer with no project-specific literals (when origin is flow itself, its own name is a literal, not a leak). Publishing is a one-way door: the human gates it.
+- **A guardrail's premise must hold where it runs.** "Wait for a second occurrence" deletes on an ephemeral host, because nothing survives to be paired: fix storage, not the bar. Count recurrence across subsystems too.
+- **Changing who reads a shared store changes who it leaks to:** re-derive its scope. Never `git add -f` into a consumer's repo; neutralize marker vocabulary in text flowing into marked regions; constrain the author before parsing content from arbitrary refs (an export path and an ingestion path were each fine; together anyone's PR body could become an edit to a public plugin).
+- Never put unbounded content in a PR body (65,536-char cap).
 
-**Synthesized rule:** Flow must keep a working path from "this went wrong or could be better" to a change
-in flow. Phase 0 found the current harvest machinery heavy and mostly idle (5 PRs ever; later lessons
-were gathered by hand). It gets replaced by something lighter, not removed outright.
-- **Within a project**, reflection stays where it already works: feedback entries when the user
-  corrects something, `/flow:retro`'s merge-gate review, and native memory.
-- **Across projects** (lessons learned in other repos, including at work, that belong in flow itself),
-  `/flow:retro` asks one question: "anything about flow itself that should change?" A yes opens one short
-  PR against flow, stated in project-agnostic terms with company details removed, for Ben to approve.
-  There's no queue, no scoring engine and no flush step.
-- If even that goes unused, the next fix is to find out why. Don't drop reflection.
+**The user said** (FB-0148): *"Is there something to take its place? I just want to make sure that the [workflow] can recognize opportunities to make itself better as it works — self reflection is important. If that way isn't working, we can find a better way if not otherwise covered."* (FB-0059) asked for learning from corrections, errors, feedback and *taste/decision-making*, automatically.
 
-**Applies to:** Phase 5/6 deletions of `/flow:contribute`, `harvest_lesson.py`, `contribution_store.py`
-and ship Step 4c; `/flow:retro`; FB-0059, which this supersedes in mechanism but not in intent.
+**Incidents**
+- FB-0148: harvest had produced five PRs ever.
+- FB-0059: built the harvest, superseded in mechanism, not intent.
+- FB-0101: queued lessons died with workspaces.
+
+**Applies to:** `/flow:retro`, feedback capture, anything that exports from a shared store.

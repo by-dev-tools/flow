@@ -1685,7 +1685,7 @@ sees two *distinct* added files, merges both cleanly, and the repository ends up
 entries bearing the same number and no signal anywhere.
 
 **Measured, not hypothetical.** [#179](https://github.com/by-dev-tools/flow/pull/179)
-merged `FB-0132-a-label-identifies-a-sender-only-if-it-is-unique.md` on 2026-10-06. #183
+merged an `FB-0132` entry (a label identifies a sender only if it is unique; now held by `FB-0092`) on 2026-10-06. #183
 carried `FB-0132-a-gate-that-reads-a-declaration-s-presence-not-its-content.md`, written
 earlier. The 2026-10-09 rebase of #183 onto that main produced **three** conflicts — both
 version manifests and `plan.md` — and **not one** on the feedback directory. Both
@@ -3217,7 +3217,7 @@ Two caveats that must stay attached to this item, or a future seat re-makes S0's
 
 **Surfaces when:** `.claude/rules/general.md` is next touched, OR a sixth instance of the class lands.
 
-The **registration → activation → delivery → compliance** ladder currently lives in one unindexed FB file (`dev-docs/feedback/FB-0124-*.md`) plus the S0 roadmap block. `dev-docs/feedback/` has no index by design ("`ls` is the index"), so the ladder's reach is whoever greps for it — while the always-loaded rule file carries four flavors of this class, two of which (item 3's prohibition-satisfiable-by-deletion, item 4's pin-at-the-layer-where-it-is-claimed) are strictly **narrower ancestors** of the ladder. The class has now produced five incidents.
+The **registration → activation → delivery → compliance** ladder currently lives in one unindexed FB file (`dev-docs/feedback/FB-0085-*.md`, which holds FB-0124) plus the S0 roadmap block. `dev-docs/feedback/` has no index by design ("`ls` is the index"), so the ladder's reach is whoever greps for it — while the always-loaded rule file carries four flavors of this class, two of which (item 3's prohibition-satisfiable-by-deletion, item 4's pin-at-the-layer-where-it-is-claimed) are strictly **narrower ancestors** of the ladder. The class has now produced five incidents.
 
 Shape: a fifth numbered flavor — *"A mechanism claim has layers, and each looks like the guarantee beneath it. Name the layer you verified and the layer you are claiming. Defense: in a check's own output state the observed layer (`registered with the loader`, not `auto-loads`); when the claimed layer is unobservable from where you stand, emit `[UNCHECKED] … Checkable by:`, never `[PASS]` and never `[WARN]`."* Carry the four-row table by reference, not inline. ~15 lines. **Cost is low:** § Consistency discipline is **not** one of the three sections mirrored into `plugins/flow/skills/general/SKILL.md`, so there is no mirror edit and no project-agnostic scrub. The promotion path is established precedent (FB-0118 → item 4's corollary; FB-0112 → its worked instance). **Decays fastest of this PR's deferrals** — it is one sitting if Ben wants it in-tree.
 
@@ -3310,8 +3310,8 @@ lenses and consciously deferred, not missed.
    "guard stops applying on one branch" shape. Needs a decision on what a directory skip
    means for a path with no cwd-relative form.
 
-5. **The two preserved merge-damaged entries need an owner.** `dev-docs/feedback/FB-0072-*-a.md`
-   / `-b.md` (a heading whose body a merge dropped) and
+5. **The two preserved merge-damaged entries need an owner.** The feedback pair (FB-0072) was
+   resolved on 2026-12-26; its real entry is held by `FB-0074`. What is left is
    `dev-docs/history/2026-08-15-f11-*-a.md` / `-b.md` (the same entry twice with different
    bodies). Preserving over repairing was the right call at migration time — reversible
    beats irreversible at MEDIUM confidence — but "resolve it whenever someone has the

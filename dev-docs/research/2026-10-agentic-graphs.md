@@ -281,7 +281,7 @@ encodes that the artifacts don't yet carry, which is itself useful signal about 
 **This should be one future item with the CI-status gap, not two.** `FB-0131`'s third corollary
 names an adjacent, currently-unfiled hole in the exact same surface: *"A green local sweep is not
 CI. The ship pipeline never reads CI status, so 'ready' in a PR body is not evidence that checks
-pass"* (`dev-docs/feedback/FB-0131-a-self-updater-that-asks-the-artifact-whether-to-update.md`).
+pass"* (FB-0131, now held by `dev-docs/feedback/FB-0107-*.md`).
 That is a sixth condition belonging on the same predicate this recommendation already re-derives
 — "CI checks green, with pending as its own state" is exactly the shape a deterministic Step 8/
 ship-readiness checker should carry, rather than living only as a `gh pr checks <N>` reminder a
