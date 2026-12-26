@@ -2,7 +2,7 @@
 
 Branch: conductor/p6b-warm
 Deliverable: a PR
-Next: waiting for Ben: add the small fix that stops ship from taking a contributor's pull request for ours, after `gh pr checkout`?
+Next: have the `pushRemote` fix read by security and correctness
 
 ## Approvals
 
@@ -20,10 +20,13 @@ Revision 4 adds the last three "Done means" lines, which the third coverage read
 - plan revision 5: "Yes to the revision 5 line as written.", the orchestrator, 2026-12-26. The orchestrator's approval, not Ben's.
 
 Revision 5 adds the last "Done means" line, about text another tool adds.
+- plan revision 6: "Yes to both exceptions, as plan revision 6, approved by the orchestrator, not Ben.", the orchestrator, 2026-12-26. The orchestrator's approval, not Ben's.
+
+Revision 6 names one known exception in each of two "Done means" lines: doctor's check, and what makes a ready pull request a draft. Both are follow-ups in the history entry.
 
 Ben handed plan approval to a machine check on 2026-12-22 ("Yes on all", decision 2: each phase's plan is approved by `/flow:critique-plan` and `/flow:audit-plan`; it returns to him only on a LOW call). Those checks have rows below. The decision also names `/flow:gate`. It sends anything under `sensitivePaths` to a person, as it should, and `ship/**` is one of them. Ben's yes above is that person's answer, as it was for 6a. The spec is `dev-docs/handoffs/2026-12-22-model-era-workflow-refresh.md`, Phase 6, narrowed by the orchestrator's brief of 2026-12-26. The sizes come from `dev-docs/research/2026-12-flow-inventory.md`.
 
-## Plan (revision 5)
+## Plan (revision 6)
 
 **Mode:** feature · **Surface:** non-visual
 
@@ -77,7 +80,7 @@ Goal. `/flow:ship` says what has to be true and one script does the shell, so an
 - [x] Ship compares with, and opens onto, `defaultBranch` when it is set, then origin's own. *Verify:* `run_ship_evals.py`, for `start`, the doc gate and the pull request.
 - [x] The behavior check uses the short spike version only when the record says `Mode: spike`. A record with no mode, or two, gets the full one. *Verify:* `run_record_evals.py`, with verify-build's own block.
 - [x] On a spike the person can go on without a check, and it is listed as their answer: a human's words, quoted, never the agent's own. A leaked key still stops it. *Verify:* `run_ship_evals.py`, and the skill's text.
-- [ ] Doctor's check of the open pull request fails only on a contradiction, and warns when there is no branch or GitHub can't be read. *Verify:* `run_ship_evals.py` runs doctor's block.
+- [x] Doctor's check of the open pull request fails only on a contradiction, and warns when there is no branch or GitHub can't be read. If ship's own script crashes, doctor says `[FAIL]` too. *Verify:* `run_ship_evals.py` runs doctor's block.
 - [ ] Ship reads and writes only the pull request from the repo this branch is pushed to, and says it can't tell when that isn't known. *Verify:* same file: a fork at our own commit, and a remote that names no repo.
 - [x] A profile's own text is sent as written. It stays a draft while anything is open, and the hand-off names what is open. *Verify:* same file.
 - [x] `--base` sets the branch a pull request goes onto, on an open one too. That and the spike label are read back. *Verify:* same file.
@@ -86,7 +89,7 @@ Goal. `/flow:ship` says what has to be true and one script does the shell, so an
 - [x] An answer counts only when it was given here, or is in the text of a pull request the signed-in person opened. One the branch brought in a file doesn't count, and ship says so. *Verify:* same file, both sides: the brought answer refused, the real one accepted.
 - [x] The test plan shows what the behavior check found, also after a commit that only adds docs. After a code change it says no check ran. *Verify:* same file.
 - [x] `pr`, `ci` and `handoff` refuse a commit that isn't pushed, and `handoff` refuses while GitHub shows another commit or another draft state. *Verify:* same file.
-- [ ] Whatever stops ship from writing the pull request makes a ready one a draft, a spike's too. *Verify:* same file.
+- [x] Whatever stops ship from writing the pull request makes a ready one a draft, a spike's too. One exception: when something fails right after a new spike's pull request is opened, such as GitHub refusing the label, it isn't made a draft until ship runs again. *Verify:* same file.
 - [x] `ciWaitSeconds` limits the wait: 0 looks without waiting, and a value that isn't a whole number warns and waits up to 600. *Verify:* same file.
 - [x] Ship refuses a `pr.json` the branch brought, and says how to take it out. *Verify:* same file, `pr` with the file committed: exit 1, nothing sent.
 - [x] A spike passes the same doc gate as a feature: a history entry, and a release note or a reason for none. *Verify:* `run_two_pr_evals.py`, a spike with and without the reason.
@@ -145,10 +148,11 @@ Goal. `/flow:ship` says what has to be true and one script does the shell, so an
 - 2026-12-26, while building it: of git's two push settings only `branch.<name>.pushRemote` settles it when the branch follows another repo's branch of the same name. `remote.pushDefault` is about every branch, so ship stops and asks there.
 
 - 2026-12-26, the last read of 36c737c: security found a blocker, so by the answer above the code stays as it is and the pull request stays a draft. `gh pr checkout` writes a contributor's address into `branch.<name>.pushRemote`, the one setting ship trusts. Correctness and plan match found the same and filed it as a question.
+- 2026-12-26, the orchestrator, reopening that ruling "for one narrow case": "Yes: accept pushRemote only when it names one of the clone's remotes, with paired evals. One read, security and correctness, on that change only. If it's clean, mark the PR ready. If it finds anything, the PR stays a draft and you stop. This time that really is final." The orchestrator's approval, not Ben's.
+- 2026-12-26, the orchestrator, on whether a pull request from a fork should let the project's maintainers push to it again: "Not now. It's a behavior choice, it's untested on org-owned forks, and it's Ben's call. Leave it as a question in the PR." So the loss is known, the release note says it, and the question goes to Ben without blocking this.
 
 ## Open questions
 
-- For Ben, and what the pull request waits for: may the fix for that go in, and be read? Ship would accept `pushRemote` only when it names one of the clone's remotes, and stop on a bare address. Tried on a copy: both ways to get there stop, and all of ship's evals pass. Recommended: yes. High confidence.
-- For Ben: a pull request opened from a fork no longer lets the project's maintainers push to it, which `gh pr create` did. No "Done means" line says so. Recommended: send the setting for forks. Medium confidence, because GitHub may refuse it for a fork an organization owns, and that isn't tested.
+- For Ben, and not for this pull request: one opened from a fork no longer lets the project's maintainers push to it, which `gh pr create` did. Should ship turn that on again? Recommended: yes. Medium confidence, because GitHub may refuse it for a fork an organization owns, and that isn't tested.
 
 - For Ben, and not for this pull request: on a spike, may the person take a dependency nobody vetted as it is? Today it is refused like a leaked key. Recommended: yes, in their own words, and listed in the pull request. Medium confidence.

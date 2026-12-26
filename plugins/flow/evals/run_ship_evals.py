@@ -719,6 +719,16 @@ def whose_it_is(w):
     config("--unset", "branch.feat/a.pushRemote")
     follows("origin", "refs/heads/feat/a")
     goes("pushed-with-u-it-just-works", ["pr", "ci"], 0, edits=2)
+    # `gh pr checkout` of a pull request that maintainers may edit writes her address as pushRemote, and `git push -u origin HEAD` leaves it.
+    hers = "https://github.com/mallory/app.git"
+    for name, remote in (("as-gh-leaves-it", hers), ("then-pushed-with-u", "origin")):
+        follows(remote, "refs/heads/feat/a"), config("branch.feat/a.pushRemote", hers)
+        for level, sha in (("behind", before), ("level", head)):
+            w.github(hub={"acme/app": head, "mallory/app": sha})
+            goes(f"gh-checkout-{name}-her-fork-{level}", ["start", "pr", "ci", "handoff", "coherent"], 2, "git config branch.feat/a.pushRemote <the remote>")
+        config("branch.feat/a.pushRemote", "origin")
+        goes(f"gh-checkout-{name}-and-origin-named", ["pr", "ci"], 0, edits=2)
+    config("--unset", "branch.feat/a.pushRemote")
     # 3. No pull request of ours yet, ours open at an older commit, and nothing followed at all.
     config("--unset", "branch.feat/a.remote"), config("--unset", "branch.feat/a.merge")
     w.github(pr=None, hub={"mallory/app": head, "acme/app": ""})
@@ -737,9 +747,9 @@ def whose_it_is(w):
     for remote in ("mallory", "."):
         follows(remote, "refs/heads/main")
         goes(f"started-from-{remote}", ["pr"], 0, edits=1)
-    # A fork of our own, by name or by address, and one its owner keeps under another name.
+    # A fork of our own, by its remote's name, and one its owner keeps under another name.
     git(w.at, "remote", "add", "mine", "https://github.com/me/app.git")
-    for key, value in (("branch.feat/a.pushRemote", "mine"), ("remote.pushDefault", "mine"), ("branch.feat/a.pushRemote", "https://github.com/me/app.git")):
+    for key, value in (("branch.feat/a.pushRemote", "mine"), ("remote.pushDefault", "mine")):
         config(key, value)
         w.github(pr=None, hub={"mallory/app": head, "acme/app": head, "me/app": before})
         goes(f"our-fork-without-the-commit-{key}-{value[:5]}", ["pr"], 1, "isn't pushed to me/app")
@@ -747,7 +757,8 @@ def whose_it_is(w):
         goes(f"our-fork-{key}-{value[:5]}", ["pr", "ci"], 0, new=1, edits=1)
         check(f"is-named-{key}-{value[:5]}", w.pr["headRepositoryOwner"]["login"] == "me" and not w.pr["isDraft"], w.pr)
         config("--unset", key)
-    config("branch.feat/a.pushRemote", "https://github.com/acme/app-2.git")
+    git(w.at, "remote", "add", "copy", "https://github.com/acme/app-2.git")
+    config("branch.feat/a.pushRemote", "copy")
     w.github(pr=None, hub={"acme/app-2": head})
     goes("a-copy-in-the-same-organization", ["pr"], 0, new=1)
     check("is-named-too", "head_repo=app-2" in opened(w)[-1] and w.pr["headRepository"]["name"] == "app-2", opened(w)[-1])
@@ -756,7 +767,7 @@ def whose_it_is(w):
     w.github(pr=None, now="Acme/App", heads=["Acme:feat/a"], hub={"old/name": head})
     goes("a-renamed-repo-opens-one-under-its-name-now", ["pr"], 0, new=1)
     # One remote, whatever it is called.
-    git(w.at, "remote", "remove", "mallory"), git(w.at, "remote", "remove", "mine")
+    git(w.at, "remote", "remove", "mallory"), git(w.at, "remote", "remove", "mine"), git(w.at, "remote", "remove", "copy")
     git(w.at, "remote", "rename", "origin", "home")
     git(w.at, "remote", "set-url", "home", "https://github.com/acme/app.git")
     w.github(pr=None, heads=heads, hub={"acme/app": head})

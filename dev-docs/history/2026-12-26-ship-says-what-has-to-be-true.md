@@ -16,10 +16,10 @@ Bash call to the next. Most of ship's text warned about getting that wrong. A sc
 
 | | before (`b4564ba`) | after | change |
 |---|---|---|---|
-| Shipped plugin, without evals | 28,757 | 25,716 | −3,041 |
-| Evals | 31,613 | 30,255 | −1,358 |
+| Shipped plugin, without evals | 28,757 | 25,719 | −3,038 |
+| Evals | 31,613 | 30,266 | −1,347 |
 
-The program's target is 24,000 for the plugin, so 1,716 lines are still to go. The five files furthest over their size in
+The program's target is 24,000 for the plugin, so 1,719 lines are still to go. The five files furthest over their size in
 `dev-docs/research/2026-12-flow-inventory.md`:
 
 | File | Lines | Its size there |
@@ -41,8 +41,8 @@ The program's target is 24,000 for the plugin, so 1,716 lines are still to go. T
   branch itself brought don't count either, nor those in a pull request somebody else opened. "Whatever stops" holds for a spike and for a write GitHub refused. "Ship it without the check" covers the code
   it was said about, so a later redesign asks again; the old text matched forever. A result read for one pull request, or onto one base branch, doesn't count for another, and the hand-off is
   refused while GitHub shows something else. `--base` moves a pull request that is already open, and the read-back covers it and the spike label.
-- **Known gap, open when this was written:** `gh pr checkout` of a contributor's pull request writes their address into `branch.<name>.pushRemote`, and ship takes that as the
-  person's word. So after taking over such a branch, ship can rewrite their pull request and call it ready to merge. The ship before this change trusted the same setting. The fix is the first follow-up below.
+- **An address in `pushRemote` doesn't count.** `gh pr checkout` of a contributor's pull request writes their address into `branch.<name>.pushRemote`, and `git push -u origin HEAD` leaves it there. Ship took
+  that as the person's word, as the ship before it did, and could rewrite the contributor's pull request and call it ready to merge. Now the setting counts only when it names one of the clone's remotes.
 - **Nothing unread counts as an answer about whose it is.** When GitHub can't say who opened a pull request, or whether a renamed repo is ours, ship stops with "can't tell".
   Taken as a no, the first would have erased the person's answers and the second would have opened a second pull request.
 - **Text a tool adds below ours is fine.** Ours has to come first and unchanged, and nothing below it may say it is safe to merge, or carry a list, a test plan or answers of its own.
@@ -117,7 +117,7 @@ The program's target is 24,000 for the plugin, so 1,716 lines are still to go. T
 
 **Tradeoffs**
 
-- Somebody who pushes to a fork that isn't called `origin` sets `branch.<name>.pushRemote` once. Before, ship tried to work it out, and could be wrong about whose pull request it wrote.
+- Somebody who pushes to a fork that isn't called `origin` sets `branch.<name>.pushRemote` once, to a remote's name. A bare address stops ship. Before, ship tried to work it out, and could be wrong about whose pull request it wrote.
 - Pull requests are opened through GitHub's API and not with `gh pr create`, which picks the fork itself and can't be told one that an organization owns. It doesn't tick "allow edits by maintainers" on a fork's pull request, which `gh` did.
 - An agent sees less of how it works. When GitHub does something new, somebody has to read the script.
 - A profile that keeps flow out of the pull request writes its text by hand, and the script can only check that the text says nothing of flow's.
@@ -164,10 +164,8 @@ The new files are `run_ship_evals.py` (whole runs of `ship.py`) and `ship_with.p
 
 ### Follow-ups
 
-- **Ship can still take a contributor's pull request for ours after `gh pr checkout` (the open blocker).** `gh` writes `pushRemote` as an address, and `git push -u origin HEAD` leaves it. Accept `pushRemote` only when it
-  names one of the clone's remotes, and stop with "can't tell" on an address. Tried on a copy, in both sequences, with every ship eval passing. Surfaces when: plugins/flow/skills/ship/lib/ship.py
-- **A pull request from a fork no longer lets maintainers push to it.** Send `maintainer_can_modify` for a fork, after testing one an organization owns. Surfaces when: plugins/flow/skills/ship/lib/ship.py
-- **A new spike's pull request stays ready without its label when GitHub refuses the label,** because it is opened first and labelled second. Open it as a draft instead. Surfaces when: plugins/flow/skills/ship/lib/ship.py
+- **A pull request from a fork no longer lets maintainers push to it.** Whether it should again is Ben's to decide. Recommended: yes. Send `maintainer_can_modify` for a fork, after testing one an organization owns. Surfaces when: plugins/flow/skills/ship/lib/ship.py
+- **When something fails right after a new spike's pull request is opened, it isn't made a draft until ship runs again.** GitHub refusing the label is one case: it is opened first and labelled second. Open it as a draft instead. Surfaces when: plugins/flow/skills/ship/lib/ship.py
 - **A branch pushed to a fork without `-u` gets "no open pull request", not "can't tell".** Name the repos the open ones come from. Surfaces when: plugins/flow/skills/ship/lib/ship.py
 - **With `GH_REPO` set, ship looks in one repo and opens in another.** `gh repo view` ignores it and `gh pr list` doesn't. Surfaces when: plugins/flow/skills/ship/lib/ship.py
 - **No eval fails when `create` loses `--hostname`,** which decides the host on a company's own GitHub. Surfaces when: plugins/flow/evals/run_ship_evals.py

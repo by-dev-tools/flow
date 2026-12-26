@@ -159,6 +159,9 @@ class Run:
         push settings name. Nothing else here says it: a stranger's fork can be a remote, hold this branch, and be what the branch follows."""
         names, key = git("remote").split(), f"branch.{self.branch}"
         said = git("config", f"{key}.pushRemote")
+        if said and said not in names:          # `gh pr checkout` writes the contributor's address here, and `git push -u` leaves it
+            raise CantTell(f"{key}.pushRemote is an address and not one of this clone's remotes, so it doesn't say whose pull request is ours. Say where "
+                           f"you push this branch: git config {key}.pushRemote <the remote>. Add a fork of yours with `git remote add` first")
         remote = said or git("config", "remote.pushDefault") or (names[0] if len(names) == 1 else "origin")
         if not said and git("config", f"{key}.remote") not in ("", remote) and git("config", f"{key}.merge") == f"refs/heads/{self.branch}":
             raise CantTell(f"this branch follows one of the same name that isn't on {remote}, so whose pull request is ours isn't known. Say where "
