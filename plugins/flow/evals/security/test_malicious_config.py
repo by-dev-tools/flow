@@ -51,7 +51,6 @@ def write_malicious_config(tmpdir: Path, marker_path: Path) -> Path:
         "referenceGlob": f"core-docs/*.md; touch {marker_path}",
         "uiSurface": True,
         "reviewLenses": ["staff-engineer", "ux-designer", "design-engineer", "push-further"],
-        "memoryHardCap": 30,
         "branchPrefix": f"claude/; touch {marker_path}",
     }
     cfg_path = tmpdir / "flow.config.json"

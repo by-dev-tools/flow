@@ -7,9 +7,8 @@ token cost -- that is best-effort LLM work, done by a fresh-context Explore
 agent per dev-docs/workflow.md's "Harness-weight audit" section. This script
 provides the two mechanical pieces that judgment needs:
 
-  --audit-due   a periodic cadence gate (parallel to
-                plugins/flow/tools/memory/check.mjs --audit-due), so the audit
-                runs regularly without being forgotten.
+  --audit-due   a periodic cadence gate, so the audit runs regularly without
+                being forgotten.
   --surfaces    the resolved, inspectable list of surfaces to audit, split
                 into two cost classes that must never be summed together:
 
@@ -71,13 +70,7 @@ from pathlib import Path
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _MARKER_PATH = Path(__file__).resolve().parent / ".last-audit"
-AUDIT_INTERVAL = 5  # merged PRs to origin/main between audits. Same NAME and
-                     # value as plugins/flow/tools/memory/check.mjs's
-                     # AUDIT_INTERVAL, but NOT the same measurement -- that one
-                     # counts ship-skill invocations, this one counts git
-                     # commits. Two independent constants that happen to agree
-                     # today; nothing enforces they stay in sync if either is
-                     # retuned.
+AUDIT_INTERVAL = 5  # merged PRs to origin/main between audits
 
 _FRONTMATTER_DESC_RE = re.compile(
     r'^description:\s*(?:[>|][-+]?\s*\n((?:^\s{2,}.+\n?)+)|(.*))', re.MULTILINE
@@ -381,7 +374,7 @@ def render_split_report(repo_root: Path = _REPO_ROOT) -> str:
 # Classified by reading plugins/flow/skills/ship/SKILL.md in full (2026-09,
 # this PR), one entry per `## `-level (h2) heading -- `resolve_ship_section_breakdown`
 # only extracts h2s, so an h3 sub-step's content and char count are folded into
-# its parent h2's entry, not classified independently. Three sections are
+# its parent h2's entry, not classified independently. Two sections are
 # AMBIGUOUS on purpose rather than forced into a bucket:
 #   - "1. Pre-flight" runs `git checkout -b` (creates/switches the branch --
 #     a shared git-ref mutation, not a read) and the Step 1c mechanical
@@ -390,10 +383,6 @@ def render_split_report(repo_root: Path = _REPO_ROOT) -> str:
 #   - "2. Review" commits the build, then runs /flow:review, whose readers are
 #     read-only but whose fixes are edits and commits. Its h3 sub-steps are
 #     folded in: `_H2_RE` doesn't see h3s, so a key for one would be dead code.
-#   - "4. Synthesize session feedback (two layers)" is mostly judgment + local
-#     doc/memory writes (PURE-shaped), but its h3 sub-step Step 4c.iv stages
-#     the lesson-flush directory with `git add` -- a git-index mutation
-#     embedded in an otherwise-forkable section.
 # "Gotchas" and "Config slots" are reference material, not pipeline steps --
 # labeled META and excluded from the pure/impure totals so they can't dilute
 # the ratio the Phase 4 decision depends on.
@@ -415,7 +404,7 @@ SHIP_SECTION_CLASSIFICATION: dict[str, tuple[str, str]] = {
         "PURE", "routes findings into plan/roadmap doc edits + a read-only typecheck re-run",
     ),
     "4. Synthesize session feedback (two layers)": (
-        "AMBIGUOUS", "mostly judgment + local doc/memory writes, but Step 4c.iv runs `git add` to stage the lesson flush",
+        "PURE", "judgment + local doc/memory writes; no git/gh calls",
     ),
     "5. Update project docs": (
         "PURE", "doc edits + the 5b doc gate; no git commit/push/gh calls",

@@ -6,7 +6,7 @@ description: >
   covers, misses or points at wrongly, or drafts one from the guides you already
   use, and shows one summary to approve. It never writes to the repo. Plain `/flow:doctor` runs
   a PASS/FAIL punch-list: install, config or profile, doc paths and slot values
-  (Checks 2.3, 2.4, 2.8 and 2.11, not all of the schema's slots), any open PR's
+  (Checks 2.3, 2.4 and 2.11, not all of the schema's slots), any open PR's
   body against its draft state, the rule layer, and CLI tools. Each FAIL prints
   a fix, and the last line is a verdict: [READY], [READY with WARN] or
   [NOT READY]. Use on "/flow:doctor", "set up flow", "set up flow for work",
@@ -93,49 +93,6 @@ fi
 fi
 ```
 
-**Check 1.5 — no slash-command argument is interpolated into a shell block (FB-0116)**
-
-`$ARGUMENTS` is not a parameter the host hands to a shell; it is **substituted textually into the whole skill body before anything parses it**, and it is **not shell-escaped** (Claude Code says so in the refusal it prints when asked to import a Gemini command). A placeholder inside a `` !` `` span therefore executes caller-supplied commands **at render time, with no permission prompt**. Quoting cannot help — substitution happens first — and neither can a heredoc, because its delimiter can appear on line 2 of the payload. `$0`–`$9` are the same mechanism, which makes every shell positional and awk field reference in a skill body a placeholder too.
-
-This runs over the installed plugin's skills and the project's own `.claude/skills/`, and the consumer half is the point: flow's CI lints flow's own skills, but a consumer who writes `/myproj:review <path>` and interpolates it gets the identical RCE in a file flow's CI will never see.
-
-```sh
-if [ -n "${CLAUDE_PLUGIN_ROOT:-}" ]; then
-  PLUGIN_SKILLS="${CLAUDE_PLUGIN_ROOT}/skills"
-  A="${CLAUDE_PLUGIN_ROOT}/lib/arg_placeholders.py"
-else
-  PLUGIN_SKILLS="plugins/flow/skills"
-  A="plugins/flow/lib/arg_placeholders.py"
-fi
-if [ ! -f "$A" ]; then
-  echo "[SKIP] argument-placeholder lint — helper not found at $A"
-  echo "       Fix: reinstall the flow plugin (/plugin install flow@flow)."
-else
-  for D in "$PLUGIN_SKILLS" ".claude/skills"; do
-    if [ ! -d "$D" ]; then
-      # Differentiate: an absent .claude/skills is normal, an absent PLUGIN skills dir means
-      # flow's OWN skills went unlinted -- opposite meanings, and one of them is a broken install.
-      if [ "$D" = "$PLUGIN_SKILLS" ]; then
-        echo "[WARN] argument-placeholder lint — $D not present, so flow's OWN skills were NOT linted (argument safety is UNCHECKED, not clean). Fix: reinstall the flow plugin."
-      else
-        echo "[SKIP] argument-placeholder lint — $D not present (this project writes no custom skills)"
-      fi
-      continue
-    fi
-    OUT=$(python3 "$A" "$D" 2>&1); RC=$?
-    printf '%s\n' "$OUT" | sed 's/^/       /'
-    case "$RC" in
-      0) echo "[PASS] no argument placeholder in a shell block ($D)" ;;
-      1) echo "[FAIL] argument placeholder interpolated into shell ($D) — render-time command execution."
-         echo "       Fix: see the [arg-placeholders] FAIL detail above." ;;
-      *) echo "[WARN] argument-placeholder lint could not run over $D (exit $RC) — argument safety is UNCHECKED, not clean." ;;
-    esac
-  done
-fi
-```
-
-**1** is a real violation, anything else is a tool failure. A `[WARN]` here means the check did not run — never read it as clean.
-
 **Check 1.6 — safety baseline in the user's own settings**
 
 Already run. Copy these lines into the report as they are:
@@ -203,7 +160,7 @@ fi
 
 Existence-checks the docs a fresh project scaffolds, plus `designLanguagePath` when `uiSurface` is `true`. WARN, never FAIL: a missing doc is easy to add. An unset slot falls back to `dev-docs/<slot>.md`, the schema's own default. Plans are one file per branch in the folder `planPath` names without its `.md`, so that folder counts; so does a single plan file.
 
-Not checked on purpose: files flow creates on first write (`verifyFindingsPath`, `verifyReportPath`, `visualHistoryPath`, `lastHarvestedPath`), `referenceGlob` (matching nothing isn't always wrong), and `rustWorkspaceDir` (a known gap). Slots that aren't paths get a value check in 2.3, 2.8 or 2.11, or schema validation only.
+Not checked on purpose: files flow creates on first write (`verifyFindingsPath`, `verifyReportPath`, `visualHistoryPath`), `referenceGlob` (matching nothing isn't always wrong), and `rustWorkspaceDir` (a known gap). Slots that aren't paths get a value check in 2.3 or 2.11, or schema validation only.
 
 ```sh
 if ! command -v jq >/dev/null 2>&1; then
@@ -281,43 +238,6 @@ if [ -f flow.config.json ]; then
   if [ -n "$RETIRED" ]; then
     echo "[WARN] flow.config.json sets $RETIRED, which flow no longer reads. Nothing updates those status regions now."
     echo "       Fix: delete the setting. If statusDocs lists files, also delete the text between its marker comments in each, or keep it current by hand."
-  fi
-fi
-```
-
-**Check 2.8 — lesson-contribution slots (`flowRepoPath` etc.) are coherent (FB-0059)**
-
-The lesson-harvest loop (`/flow:ship` + `/flow:ship-spike` Step 4c enqueues flow-generalizable lessons; `/flow:contribute` drains them into a PR against the flow repo). Harvest works with no config (it falls back to user-scope defaults), but the **drain** needs `flowRepoPath` set to a real flow checkout. This check verifies the slots are coherent so a misconfigured drain fails at setup, not mid-run.
-
-```sh
-if [ ! -f flow.config.json ] || ! jq -e . flow.config.json >/dev/null 2>&1; then
-  : # 2.1/2.2 already reported config problems.
-else
-  FRP=$(jq -r '.flowRepoPath // empty' flow.config.json)
-  if [ -z "$FRP" ]; then
-    echo "[PASS] flowRepoPath: unset — /flow:contribute disabled (harvest still enqueues to user-scope storage)"
-  else
-    FRP_EXP=$(echo "$FRP" | sed "s#^~#$HOME#")
-    if [ -d "$FRP_EXP" ] && [ -f "$FRP_EXP/.claude-plugin/marketplace.json" ]; then
-      echo "[PASS] flowRepoPath: $FRP is a flow checkout (.claude-plugin/marketplace.json present)"
-    else
-      echo "[FAIL] flowRepoPath: $FRP is not a flow checkout (no .claude-plugin/marketplace.json)"
-      echo "       Fix: point flowRepoPath at your local flow repo root, or unset it to disable /flow:contribute."
-    fi
-  fi
-  # Queue parent must be writable (defaults to ~/.claude/...; honored by the scripts + FLOW_CONTRIB_DIR env).
-  QRP=$(jq -r '.contributionsQueuePath // empty' flow.config.json | sed "s#^~#$HOME#")
-  [ -z "$QRP" ] && QRP="$HOME/.claude/plugins/data/flow/contributions"
-  QPARENT=$(dirname "$QRP")
-  if mkdir -p "$QRP" 2>/dev/null; then
-    echo "[PASS] contributionsQueuePath: $QRP is writable"
-  else
-    echo "[WARN] contributionsQueuePath: cannot create $QRP — harvest enqueue will fail. Fix: ensure $QPARENT is writable."
-  fi
-  # Threshold sane (0–1) if set.
-  TH=$(jq -r '.contributionThreshold // empty' flow.config.json)
-  if [ -n "$TH" ] && ! awk -v th="$TH" 'BEGIN{exit !(th>=0 && th<=1)}' 2>/dev/null; then
-    echo "[FAIL] contributionThreshold: $TH out of range (must be 0–1). Fix: set a value like 0.6."
   fi
 fi
 ```
@@ -488,7 +408,7 @@ else
     echo "       misconfigured: /plugin marketplace update flow && /plugin install flow@flow"
   fi
 fi
-echo "[UNCHECKED] rule-skill activation (whether Claude actually loads these four bodies in a session)."
+echo "[UNCHECKED] rule-skill activation (whether Claude actually loads these three bodies in a session)."
 echo "       Registration and frontmatter shape are REPORTED above (each may itself be"
 echo "       [PASS], [WARN] or [SKIP] — read them); activation is a model-judgment event"
 echo "       inside a session and no shell command observes one. Unchecked, not clean."

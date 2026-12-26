@@ -43,4 +43,4 @@ Why it matters: A failed Undo that looks like nothing happened leaves the person
 Suggested: On delete, call `focusNotice()`. While restoring, set `busy` on the button. On failure, keep the notice up with what happened and a retry. After a restore, move focus to the returned row.
 
 ---
-If a finding is wrong, just say so. Your pushback will be logged for prompt tuning.
+If a finding is wrong, just say so.

@@ -440,7 +440,7 @@ def aging():
         r.read_all()
         r.verdict()
         check("clean-before-ship-writes", r.code == 0, r.out)
-        commit(r.at, {".flow-lessons/a.json": "{}\n", "dev-docs/plan/feature/after.png": "png\n"}, "ship's own")
+        commit(r.at, {"dev-docs/plan/feature/after.png": "png\n"}, "ship's own")
         r.verdict()
         check("what-ship-writes-ages-nothing", r.code == 0 and ran(r.pick()) == [], r.out)
         commit(r.at, {"other/page.html": "<h1>x</h1>\n"}, "a page")
@@ -489,7 +489,7 @@ def aging():
             f.write_text(f.read_text(encoding="utf-8").replace(old, new, 1), encoding="utf-8")
             check(f"a-line-that-only-looks-alike-is-not-it-{new}", r.verdict()["behavior"][0] == "unknown", r.out)
             r.built()
-    for name in (".flow-lessons/run.py", "changelog/index.html", "dev-docs/spec.html"):         # beside ship's own files, and not one of them
+    for name in ("changelog/index.html", "dev-docs/spec.html"):         # beside ship's own files, and not one of them
         with Repo({name: "x = 1\n"}, {**WEB, "specPath": "dev-docs/spec.html"}) as r:
             p = r.pick()
             check(f"{name}-is-read", "RUN" in p["security"] and "RUN" in p["correctness"], r.out)

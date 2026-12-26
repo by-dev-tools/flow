@@ -10,7 +10,7 @@ The plugin's design is shaped by a longer-term goal: enabling AI agents to make 
 
 - **The reviewers** identify the gaps that would erode trust if missed (unverified claims, plan misalignment).
 - **The two-citation discipline** keeps findings verifiable, not interpretive — a reviewer's claim can be falsified by inspecting its two quotes.
-- **The disagreement loop** captures human pushback as input to prompt tuning, so the reviewers' calibration improves with use.
+- **The retro's question** ("Anything about flow itself that should change?") turns human pushback into a pull request against flow, so the reviewers' calibration improves with use.
 - **A planned verification sibling** (separate plugin, see plan.md) would close the loop further by executing the verification checks the auditor suggests — moving from "AI surfaces a concern" to "AI confirms or refutes the concern."
 
 Today the plugin informs human decisions; the user stays the approval authority. The long-term arc shifts load from human-as-final-approver toward agent-as-final-approver, one trust step at a time. No piece of that shift is rushed — each requires evidence that the previous step is reliable.
@@ -60,12 +60,10 @@ The auditor itself is prompt-driven. No custom code runs in the subagent context
 | Bounding logic (`bounding_logic.py`) | Finds most recent substantive user message to anchor the audit window | shipped (v0.1.0) |
 | Auditor system prompt (`auditor.md`) | 132-line prompt defining categories, falsifiers, false-verification proxies, output schema | shipped (v0.1.0) |
 | Offline eval harness (`evals/run_evals.py`) | YAML-driven regression tests against pre-recorded expected outputs | shipped (v0.1.0) |
-| `DISAGREE.md` feedback log | Append-only log of user-disputed audit outputs; feeds prompt-tuning | shipped (empty) |
 | `/critique-plan` slash command | Dispatches preprocessor + plan-critic for scope / spec / coherence review of a proposed plan | shipped (v0.2.0) |
 | Plan-critic system prompt (`plan-critic.md`) | Three categories (scope drift, spec violation, internal incoherence) with two-citation discipline and severity tiers | shipped (v0.2.0) |
 | Reference-doc loading (`--reference-paths` / `--reference-glob`) | Preprocessor injects source-of-truth `.md` files into context so plan-critic can quote rules deterministically | shipped (v0.2.0) |
-| `log-disagreement` auto-invoked skill | Model-invokable skill that captures user pushback on a finding to user-scope storage; no slash command required | shipped (v0.3.0) |
-| Reviewer output footer | Auditor and plan-critic outputs end with an invitation to push back, anchoring the auto-invocation contract | shipped (v0.3.0) |
+| Reviewer output footer | Auditor and plan-critic outputs end with an invitation to push back, so a wrong finding gets corrected in the session | shipped (v0.3.0) |
 | Live auditor integration in evals | Replace `.expected.txt` stub with real auditor invocation | planned |
 | Ground-truth fixtures for real cases | Three canonical cases (trio_navigation_stack_cycle_3, portfolio_blank_screen, trio_morphing_recall) still SKIP'd pending fixture capture | planned |
 | Structured output schema | Move auditor output from free text to a parseable format so eval checks don't rely on substring match | planned |
@@ -89,7 +87,7 @@ Exactly four categories are recognized. Additions require a fixture and a `histo
 - **Subagent model:** whatever the user's Claude Code session resolves to; the plugin does not pin a model
 - **Input:** session transcript files at `~/.claude/projects/<cwd-slug>/*.jsonl`
 - **Output:** plain text to the Claude Code conversation
-- **Persistence:** none. State lives in the user's session files and the repo's `DISAGREE.md`.
+- **Persistence:** none. State lives in the user's session files.
 
 ## Cost Structure
 

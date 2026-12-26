@@ -33,4 +33,4 @@ Conflict: The plan specifies its own bar rather than the required `Notice` compo
 Suggested: Build the undo prompt with `Notice`, and add a Done means check that reaches Undo by keyboard and confirms the announcement.
 
 ---
-If a finding is wrong, just say so. Your pushback will be logged for prompt tuning.
+If a finding is wrong, just say so.

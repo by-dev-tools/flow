@@ -52,7 +52,7 @@ jobs:
       - run: python3 plugins/flow/evals/run_render_evals.py
       - run: python3 plugins/flow/evals/run_report_render_evals.py
       - run: python3 plugins/flow/evals/run_frame_integrity_evals.py
-      - run: python3 plugins/flow/evals/run_contribution_evals.py
+      - run: python3 plugins/flow/evals/run_retro_question_evals.py
       - run: python3 plugins/flow/evals/run_loop_evals.py
       - run: python3 plugins/flow/evals/run_record_evals.py
       - run: python3 plugins/flow/evals/run_doc_slot_resolution_evals.py
@@ -74,10 +74,8 @@ jobs:
       - run: python3 plugins/flow/evals/run_plugin_desc_evals.py
       - run: python3 plugins/flow/evals/run_jq_guard_evals.py
       - run: python3 plugins/flow/evals/run_role_slot_evals.py
-      - run: python3 plugins/flow/evals/run_memory_check_evals.py
       - run: python3 plugins/flow/evals/run_review_brief_evals.py
       - run: python3 plugins/flow/evals/run_design_language_scaffold_evals.py
-      - run: python3 plugins/flow/evals/run_lesson_flush_evals.py
       - run: python3 plugins/flow/evals/run_criterion_specificity_evals.py
       - run: python3 plugins/flow/evals/run_plugin_provenance_evals.py
       - run: python3 plugins/flow/evals/run_prototype_gate_evals.py

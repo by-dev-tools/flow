@@ -32,7 +32,7 @@ You are running the flow ship pipeline. Follow every step in order. **Never merg
 
 - Run every review, check and gate as written. The record, history and feedback go where the page says.
 - If the record is a page or stays in this conversation, §6 and §7a.5 need its text in a file. Before each, run `python3 "${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/manifest-triage.py" scratch-path --name record-text.txt`, copy the record's current text into the path it prints with the Write tool, and put that path in the block's `RECORD=`.
-- Commit only what its `commit:` rule allows. Unless it asks for them, skip §4c.iv and every doc in Step 5 except history, feedback and the record. If the rule limits what a commit may mention, that covers the co-author line too.
+- Commit only what its `commit:` rule allows. Unless it asks for them, skip every doc in Step 5 except history, feedback and the record. If the rule limits what a commit may mention, that covers the co-author line too.
 - Write the PR title and body the way its guide says. If it names none, say what changed, why, and how it was tested. If the page keeps flow out of the PR, don't use §7a.6's renderer: write the body yourself with nothing of flow's in it, no `flow:` marker either. Leave `--expect` out of §7a.6's read-back (keep `--want-draft`), skip §7b's test-plan check, and let the hand-off (§8) carry what is open. A PR that isn't ready is still a draft.
 - Before you push, read `git diff --name-only` against the base and `git log --format=%B`, and check both against the rule.
 
@@ -210,7 +210,7 @@ python3 "$TRIAGE" add-entry --kind <kind> --needs "<verb>" \
 
 ## 3. Route follow-ups
 
-Write every follow-up the review listed, every `future-planning` open question from verify-build, and anything `/simplify` deferred, into **this PR's own history entry** under a `### Follow-ups` heading: one bullet each, saying what and why it was deferred. Create the entry now if it doesn't exist; Step 5 completes the same file. If a follow-up should come back when someone touches certain files, end its bullet with `Surfaces when: <paths>` so the `exploration` rule-skill can find it.
+Write every follow-up the review listed, every `future-planning` open question from verify-build, and anything `/simplify` deferred, into **this PR's own history entry** under a `### Follow-ups` heading: one bullet each, saying what and why it was deferred. Create the entry now if it doesn't exist; Step 5 completes the same file. If a follow-up should come back when someone touches certain files, end its bullet with `Surfaces when: <paths>` so `grep -rn "Surfaces when:"` over the history finds it.
 
 Don't add follow-ups to the roadmap or plan. Two open PRs would write at the same spot and collide. Mention them in the PR body too, but **never only in the PR body**: the history entry is canonical.
 
@@ -268,172 +268,25 @@ If the review's `behavior` line says it wasn't needed or couldn't run here, no b
 
 ### 4b. Agent self-feedback → failure-pattern memory
 
-Memory entries (`~/.claude/projects/<canonical>/memory/feedback_*.md`) capture failure patterns the agent should watch for across sessions. **All 5 guardrails from `${CLAUDE_PLUGIN_ROOT}/docs/workflow.md` § "Continuous improvement" apply** — most importantly the source-diversity bar (write only when 2-of-3 evidence sources support the entry: recurrence in time / two reviewers / one review + user correction).
+Memory entries (`~/.claude/projects/<canonical>/memory/feedback_*.md`) capture failure patterns the agent should watch for across sessions. **The guardrails from `${CLAUDE_PLUGIN_ROOT}/docs/workflow.md` § "Continuous improvement" apply** — most importantly the source-diversity bar (write only when 2-of-3 evidence sources support the entry: recurrence in time / two reviewers / one review + user correction).
 
 Run the sub-steps in order:
 
-**4b.i — Corpus health check.**
-
-```sh
-node ${CLAUDE_PLUGIN_ROOT}/tools/memory/check.mjs
-```
-
-If output shows AT/OVER CAP, curate (archive or merge an existing entry) before writing a new one. The cap is `flow.config.json.memoryHardCap` (default 30).
-
-**4b.ii — Apply the source-diversity bar to this PR's findings.**
+**4b.i — Apply the source-diversity bar to this PR's findings.**
 
 For each finding from /simplify and from /flow:review, ask: *would this same pattern recur on a similar surface, and is it not already mechanically checkable?* If yes AND 2-of-3 evidence sources support it, the finding earns a memory entry. Single-source findings do NOT earn an entry — that's the bar protecting against memory-amplification slop.
 
-**4b.iii — Resolve contradictions with the feedback doc.**
+**4b.ii — Resolve contradictions with the feedback doc.**
 
 If a candidate memory entry contradicts an entry in the feedback doc Step 4a resolved, user feedback wins automatically. Revise the candidate or skip.
 
-**4b.iv — Write the entry.**
+**4b.iii — Write the entry.**
 
-Path: `~/.claude/projects/<canonical-project>/memory/feedback_<short_snake_name>.md` (the memory tool resolves the canonical path; see its top-of-file comment). Format per `${CLAUDE_PLUGIN_ROOT}/skills/documentation/SKILL.md` § "memory entry format" — required fields: Source, First seen, Source-diversity evidence, Pattern, Why I missed it, How to catch it next time, Promotion target, Fire log.
+Path: `~/.claude/projects/<canonical-project>/memory/feedback_<short_snake_name>.md`. Format per `${CLAUDE_PLUGIN_ROOT}/skills/documentation/SKILL.md` § "memory entry format" — required fields: Source, First seen, Source-diversity evidence, Pattern, Why I missed it, How to catch it next time, Promotion target, Fire log.
 
-**4b.v — Update fire logs on existing entries.**
+**4b.iv — Update fire logs on existing entries.**
 
 If a finding this PR matches an EXISTING memory entry's pattern, append `YYYY-MM-DD` to that entry's `Fire log`. When fire-log reaches 2+ entries, the pattern is a promotion candidate — add a Step 3 follow-up naming the preflight rule that would catch it deterministically. Promotion is user-gated (preflight rules are permanent; a bad rule generates false positives forever).
-
-**4b.vi — Trigger fresh-context audit if due.**
-
-```sh
-node ${CLAUDE_PLUGIN_ROOT}/tools/memory/check.mjs --audit-due
-```
-
-If exit 1 (audit due), first run:
-
-```sh
-node ${CLAUDE_PLUGIN_ROOT}/tools/memory/check.mjs --dead
-```
-
-`--dead` mechanically computes which entries have had no Fire-log activity (falling back to First-seen, then file mtime) in 60+ days — the archive-candidate half of the audit no longer depends on the agent eyeballing dates across up to 30 entries. Spawn an Agent (subagent_type: Explore) with the memory directory **and the `--dead` output** as input. The audit reads ONLY the memory entries (no PR diff, no other context) and answers: are the `--dead` candidates genuinely stale, or a slow-firing-but-still-correct pattern (archive vs keep is still the agent's judgment call)? which entries contradict each other (resolve)? which entries look like over-fitting on a single past incident (revise or delete)? This is the cure for memory ossification.
-
-### 4c. Harvest flow-generalizable lessons → contribution queue (FB-0059)
-
-4a/4b route lessons to **this project's** surfaces. Step 4c routes the *other* destination: lessons about **flow itself** (the workflow, the reviewers, the gates, transferable taste) that should become a PR back to the flow plugin. This is a **two-destination router gated by a noise/confidence filter** — same evidence Step 4 already gathered, one more routing decision on top. No cross-repo action here; it only enqueues to user-scope storage that `/flow:contribute` later drains.
-
-**Determinism boundary:** the routing + noise judgment below are *best-effort LLM work* (like the auditor/critic), backstopped by the human at the `/flow:contribute` draft-PR gate — NOT a deterministic contract. Only the `confidence` score and the prescan gate are mechanical.
-
-```sh
-# Resolve scripts (installed plugin root, else this checkout) + the storage slots.
-if [ -n "${CLAUDE_PLUGIN_ROOT:-}" ] && [ -d "${CLAUDE_PLUGIN_ROOT}/scripts" ]; then S="${CLAUDE_PLUGIN_ROOT}/scripts"; else S="plugins/flow/scripts"; fi
-# Honor contributionsQueuePath by EXPORTING FLOW_CONTRIB_DIR — the scripts read that env
-# var (else the user-scope default). Without this export the slot is a no-op (the queue
-# always lands in the default dir, diverging from a configured path).
-QUEUE_ROOT="$(jq -r '.contributionsQueuePath // empty' flow.config.json 2>/dev/null | sed "s#^~#$HOME#")"
-[ -n "$QUEUE_ROOT" ] && export FLOW_CONTRIB_DIR="$QUEUE_ROOT"
-MARKER="$(jq -r '.lastHarvestedPath // empty' flow.config.json 2>/dev/null | sed "s#^~#$HOME#")"
-[ -z "$MARKER" ] && MARKER="${FLOW_CONTRIB_DIR:-$HOME/.claude/plugins/data/flow/contributions}/last_harvested.json"
-```
-
-**Step 4c.i — Pre-scan cost gate (run FIRST; makes clean PRs ~free).**
-
-```sh
-python3 "$S/harvest_lesson.py" prescan --marker-file "$MARKER"   # exit 0 = signal; exit 1 = none
-```
-
-If the pre-scan exits 1 (no correction / symptom / human-overrule / endorsed-reviewer signal in the transcript since the last harvest), **STOP Step 4c here** — do not spend tokens on the analysis. Print `[analyze] pre-scan: no candidate signal — skipped` and continue to Step 5. Also skip 4c entirely on a docs-only/trivial diff (`${CLAUDE_PLUGIN_ROOT}/skills/verify-build/lib/diff_scope.py` says which). Only run the analysis below when the pre-scan trips.
-
-**Step 4c.ii — Analyze + route (only if the pre-scan tripped).**
-
-Over the same Step-4 candidate set (corrections / preferences / direction / overruled defaults — do NOT re-read the transcript), apply, in order:
-
-1. **Noise filter (drop first).** Drop generic "just how coding works" patterns and vague observations with no actionable rule. Apply flow's single-source protection (FB-0010/FB-0056): a lone weak signal with no recurrence does not promote. Count what you drop.
-2. **Destination test (per surviving finding).** *Rewrite the lesson with every project-specific noun removed. If it still states an actionable rule about how flow should review/gate/plan → **FLOW-GENERALIZABLE**. If it collapses to project trivia → **PROJECT-LOCAL** (already handled by 4a/4b — no further action). If it does both → **BOTH**.*
-3. **Source type** (feeds the confidence weight): a symptom/bug the human corrected → `error`/`correction`; **no symptom but the human overruled an agent proposal or stated a preference → `decision`/`taste`** (the highest-value harvest — the point of this feature; 4a already treats an overruled `recommended_default` as canonical). Endorsed reviewer finding → `feedback`.
-
-For each FLOW-GENERALIZABLE / BOTH finding, enqueue it (the script captures the dialogue evidence window, records the origin project token, and dedups/recurrence-counts automatically):
-
-```sh
-python3 "$S/harvest_lesson.py" enqueue --marker-file "$MARKER" \
-  --pr "<this PR url or branch>" --branch "$(git rev-parse --abbrev-ref HEAD)" \
-  --source-type "taste|decision|correction|error|feedback" \
-  --artifact-kind "rule-edit|reviewer-prompt|eval-fixture|new-check|fb-entry" \
-  --summary "<one line>" --rule "<the synthesized, project-agnostic rule>" \
-  --target-hint "<flow file/section it would touch>" \
-  --evidence-strength "direct-quote|paraphrase|inferred"
-```
-
-**Step 4c.iii — Advance the watermark + report (always, even on the skip path).**
-
-```sh
-python3 "$S/harvest_lesson.py" mark --marker-file "$MARKER"
-```
-
-Print one line — `[analyze] N findings: P project-local, F flow-generalizable, D dropped (noise/low-confidence)` (or the pre-scan skip line). Never silent.
-
-**Step 4c.iv — Flush the queue into the PR so it survives teardown (FB-0102).**
-
-The queue lives in user-scope storage (`contributionsQueuePath`). That is right on a persistent
-machine, and the cross-project contract *requires* it to sit outside any one project tree. But on an
-**ephemeral host** — a cloud workspace, a disposable CI container — the filesystem is destroyed at
-teardown and every queued lesson dies with it, unread. Flush makes the PR carry them; git and GitHub
-are durable by construction.
-
-```sh
-# Full records -> committed to the branch; bounded manifest -> a FILE Step 7 reads.
-# The manifest is persisted, NOT held in a shell variable: Step 7 is a separate Bash
-# invocation ~340 lines later, so shell state does not survive -- and `MANIFEST` is
-# already taken there by the DRAFT manifest path. Hence LESSON_MANIFEST + a file, the
-# same cross-step idiom $FLOW_SCRATCH/triage.json uses.
-FLOW_ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || { echo "⚠️ [flush] not in a git repo — skipping." >&2; FLOW_ROOT=""; }
-if [ -n "$FLOW_ROOT" ]; then
-  FLOW_SCRATCH="$FLOW_ROOT/.flow"; mkdir -p "$FLOW_SCRATCH"
-  find "$FLOW_SCRATCH" -maxdepth 1 -type l -exec rm -f {} +   # a planted link would be written through
-  FLUSH_DIR=".flow-lessons"
-  LESSON_MANIFEST="$FLOW_SCRATCH/lesson-manifest.md"
-  # stderr is NOT swallowed: `[flush] wrote N record(s)` is this step's positive
-  # assertion, and .claude/rules/general.md forbids a bare 2>/dev/null with no
-  # WARN branch. stdout is strictly the manifest (empty queue -> empty stdout).
-  python3 "$S/harvest_lesson.py" flush --out-dir "$FLUSH_DIR" > "$LESSON_MANIFEST"
-  if [ -s "$LESSON_MANIFEST" ]; then
-    # NO -f: a consumer who gitignored `.flow*` did so deliberately, and force-adding
-    # would override that choice to publish lessons into their repo. Silent failure is
-    # equally wrong, so assert the add landed and say so loudly when it did not.
-    git add "$FLUSH_DIR" 2>/dev/null || true
-    if [ -z "$(git diff --cached --name-only -- "$FLUSH_DIR")" ]; then
-      echo "⚠️ [flush] wrote records to $FLUSH_DIR but NOTHING staged — they will NOT ride this PR." >&2
-      echo "   Most likely this path is gitignored. That may be deliberate; if so, the flush cannot" >&2
-      echo "   help on this host and the local queue remains the only copy. To opt in, un-ignore it." >&2
-    else
-      echo "[flush] staged $(git diff --cached --name-only -- "$FLUSH_DIR" | wc -l) record(s) from $FLUSH_DIR"
-    fi
-  else
-    rm -f "$LESSON_MANIFEST"   # empty queue: leave no stale file for Step 7 to inline
-    echo "[flush] queue empty — nothing to flush"
-  fi
-fi
-```
-
-**Step 7 consumes it.** `$LESSON_MANIFEST` carries its own `<!-- flow:lesson-flush:begin/end -->`
-markers, so Step 7 **replaces the region between those markers with the file's contents, or appends
-the file if no region is present** — never wraps it in a second pair, and never appends a duplicate
-block on a re-ship. If the file is absent, there is nothing to inline. Read-back-verify the body
-write like any other (FB-0067). **This marker is what `gh search prs` matches**, so a body that never
-receives it silently disables `/flow:contribute`'s cross-repo recovery (Step 2 input 3).
-
-**Why the split — full records committed, only a manifest in the body.** A queued record is ~1.6 KB
-of JSON; GitHub caps a PR body at 65,536 characters. Dumping full records inline overflows at **~37
-records** — i.e. precisely when the queue has been accumulating longest and the loss would be worst.
-The manifest row is ~104 bytes, so the same body holds ~600. Full fidelity lives in the committed
-files, where there is no ceiling at all.
-
-**This is a workaround for a storage defect, not a second store.** Nothing may be taught to read from
-`$FLUSH_DIR` as a primary source — the local queue remains authoritative wherever it survives, and
-`/flow:contribute` treats the flushed copy strictly as a fallback (Step 2, input 3).
-
-**Deletion criterion (FB-0088):** delete Step 4c.iv, `harvest_lesson.py flush`, and `/flow:contribute`
-Step 2 input 3 when **either** flow no longer runs on ephemeral hosts, **or** `contributionsQueuePath`
-defaults to durable storage — either makes the flush redundant. Also delete if, after two months of
-ephemeral-host use, the flush has carried **zero** lessons that the local queue did not already
-deliver — that would mean teardown loss was never the real failure and this is pure ceremony.
-**That number is measurable, not rhetorical:** `/flow:contribute` Step 2 input 3 prints
-`[drain] N of M flushed records were flush-only recoveries` into every contribution PR body, so the
-window can be answered from PR history alone.
-
-**Flow-repo nudge.** If `pwd` is the flow checkout (`flow.config.json.flowRepoPath`) and the queue is non-empty, also print `[contribute] N queued contribution(s) — run /flow:contribute to open the PR`.
 
 ## 5. Update project docs
 
@@ -770,7 +623,7 @@ Three classes come back:
 
 **Draft decision (mechanical):** the decision reads the triage **`verdict`** — not the raw manifest, not a class, and **not manifest emptiness**. `verdict == READY` → a normal ready PR. Anything else → a **draft** (`gh pr create --draft`). (Keying on emptiness is what would let a waived `verify-build` entry flip a non-PASS build to merge-ready; the verdict already encodes every exemption.) Draft status is the signal the merge gate trusts; a not-ready PR can never *look* ready.
 
-**Render the body. Never write it by hand.** It opens with the decision and the picture. Everything else is one folded block whose summary line is the verdict: the not-ready list, your detail, the test plan, anything waived, the record's step table, which flow ran, and the lessons Step 4c saved.
+**Render the body. Never write it by hand.** It opens with the decision and the picture. Everything else is one folded block whose summary line is the verdict: the not-ready list, your detail, the test plan, anything waived, the record's step table, and which flow ran.
 
 ```sh
 PB="${CLAUDE_PLUGIN_ROOT}/skills/ship/lib/pr-body.py"; [ -f "$PB" ] || PB="plugins/flow/skills/ship/lib/pr-body.py"
@@ -1079,10 +932,6 @@ If your project has a dev-server skill (e.g., a `/link`-style skill), invoke it 
 | `flow.config.json.typecheckCmd` | unset → loud warning, never silent | Step 3 (post-reviewer-fix one-shot re-check) |
 | doc slots (`historyPath`, `feedbackPath`, `changelogPath`, `planPath`, `specPath`, `roadmapPath`) | `dev-docs/<name>` | the Step 5 table; Step 4a (`feedbackPath`); Step 5b (`historyPath`, `changelogPath`). `planPath` locates the folder of feature records beside it |
 | `flow.config.json.verifyFindingsPath` | `.flow/verify-findings.json` | Step 4a (FB candidates) + Steps 5c and 7a (is it visual?) + Step 7 (`lib/render-test-plan.py` renders the `## Test plan`) |
-| `flow.config.json.lastHarvestedPath` | `~/.claude/plugins/data/flow/contributions/last_harvested.json` | Step 4c (lesson-harvest watermark; only new transcript since last harvest is analyzed) |
-| `flow.config.json.contributionsQueuePath` | `~/.claude/plugins/data/flow/contributions` | Step 4c (enqueue target) + `/flow:contribute` (drain source) |
-| `flow.config.json.flowRepoPath` | unset → `/flow:contribute` disabled | Step 4c (flow-repo nudge) + `/flow:contribute` (run-from guard + PR target) |
-| `flow.config.json.contributionThreshold` | `0.6` | `/flow:contribute` (auto-include vs hold cutoff) |
 | `flow.config.json.ciWaitSeconds` | `600` | Step 7a.7 (how long the CI gate BLOCKS waiting for GitHub's checks to settle; `0` = read once, do not wait. A timeout yields `ci-pending`, never a pass) |
 
 Consumer projects typically override the `*Path` slots to `core-docs/<name>.md` since they keep their own project docs under `core-docs/`. Flow's own dev-tracking lives under `dev-docs/` to leave `core-docs/` free as a name that consumer-template-shipped scaffolding uses.

@@ -98,7 +98,6 @@ To customize: edit `flow.config.json` at the project root. The schema lives at `
 | `/flow:critique-plan` | Critique a plan for scope drift / spec violation / internal incoherence (intent-vs-plan; complementary to audit-plan) |
 | `/flow:audit-plan` | Audit a plan for unverified assumptions / unverified recall (evidence-vs-claims; complementary to critique-plan) |
 | `/flow:audit-completion` | Audit a completion claim for false-verification proxies (evidence-vs-claims) |
-| `/flow:log-disagreement` | (Auto-invoked) capture user pushback on a reviewer finding |
 | `/flow:review-brief` | One review of a plan, brief or prototype before it is built: approach, UX, design, experience, push-further, scope and evidence, side by side |
 | `/flow:review` | The one review of a finished change: a script picks the lenses from the diff and refuses any without a report; one verdict |
 | `/flow:verify-build` | Plan-driven behavioral gate: tests declared `**Spec-walk:**` criteria via bundled `/verify` |
@@ -111,7 +110,7 @@ To customize: edit `flow.config.json` at the project root. The schema lives at `
 | `/flow:spawn` | Dispatch one worker: admission control, `model · effort · why` routing (floored for `sensitivePaths`), the brief, the workspace |
 | `/flow:handoff` | Orchestrator succession: flush durable currency, externalize sandbox-local artifacts, hand over a mechanically-checked brief, archive-safety verdict |
 | `/flow:gate` | Four-axis plan-gate + merge-gate classification, ships-or-paperwork pre-check, escalation formatting. Classifies only — never merges |
-| `/flow:retro` | (Post-merge) the "merged — safe to archive?" close-out for one PR or a **group** (no argument = everything merged since the last retro): queue-safe merge confirm → merge-gate feedback synthesis (user-scope) → per-PR branch cleanup → one archive-safety verdict. Type it, or ask for a retro — it never merges and refuses anything unmerged |
+| `/flow:retro` | (Post-merge) the "merged — safe to archive?" close-out for one PR or a **group** (no argument = everything merged since the last retro): queue-safe merge confirm → merge-gate feedback → per-PR branch cleanup → one archive-safety verdict → one question: should anything about flow itself change? Type it, or ask for a retro — it never merges and refuses anything unmerged |
 
 # Bundled Claude Code native skills
 

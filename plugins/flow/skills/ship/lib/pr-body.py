@@ -16,6 +16,7 @@ The agent writes the input, a JSON file:
                                             A spike always has one: go on, change course or stop
   skipped     why no behavior check ran, when none did
   verify      how a person can check it by hand, for that case
+  title       the PR's title, needed only in a clone `/flow:retro` made: there, nothing may name the project the lesson came from
 
 What is open comes from triage, not from the input, and only this script writes "safe to merge": when triage has nothing open,
 the checks passed, and the review is clean or the person answered everything it found. A check nobody ran can't be answered:
@@ -66,8 +67,8 @@ FOLD = re.compile(r"<(?=/?(?:details|summary)\b)", re.I)
 MADE_BY = "🤖 Generated with [Claude Code](https://claude.com/claude-code)"
 
 
-def run(*cmd):
-    return subprocess.run([str(c) for c in cmd], capture_output=True, text=True, encoding="utf-8", errors="replace",
+def run(*cmd, stdin=None):
+    return subprocess.run([str(c) for c in cmd], input=stdin, capture_output=True, text=True, encoding="utf-8", errors="replace",
                           cwd=str(RECORD.root()))
 
 
@@ -265,15 +266,21 @@ def body(a, args):
         raise Bad(f"`notes` is a list of at most {ASK.NOTES} lines")
     lead += ["\n".join(f"- {n}" for n in notes)] if notes and not facts.asks else []
     lead.insert(2 if facts.draft else 1, picture(a))
-    lessons = RECORD.root() / ".flow/lesson-manifest.md"
-    # The way back to the harvested lessons: /flow:contribute finds this PR by the marker in that file.
-    kept = lessons.read_text(encoding="utf-8").strip() if lessons.is_file() and not lessons.is_symlink() else ""
     # The list's own markers start a line. Any other tag in it was quoted by a finding.
     open_items = "\n".join(ln if ln.startswith("<!--") else ASK.harmless(ln) for ln in TRIAGE.render_manifest(facts.triage).split("\n"))
-    inside = [open_items, detail(a), test_plan(a), waived(facts), flow_run(facts), kept]
+    inside = [open_items, detail(a), test_plan(a), waived(facts), flow_run(facts)]
     folded = FOLD.sub("&lt;", "\n\n".join(filter(None, inside)))
     return "\n\n".join(filter(None, [LEAD, *lead, f"<details>\n<summary>{html.escape(facts.verdict(a['scope']))}</summary>",
                                      folded, "</details>", MADE_BY]))
+
+
+def keep_out(a, whole):
+    """In a clone the retro made, the PR's title and text get the same check as every push."""
+    guard = Path(ASK.git("rev-parse", "--path-format=absolute", "--git-common-dir")) / "flow-guard"       # the clone's worktrees share it
+    if guard.is_dir() or Path(ASK.git("config", "--local", "--get", "core.hooksPath")).name == guard.name:      # either one can go missing
+        said = run(sys.executable, "-I", guard / "sanitize_tokens.py", "pr", "--title", ASK.text(a.get("title"), "title"), stdin=whole)
+        if said.returncode:
+            raise Bad(said.stderr.strip() or "the check on names could not run")
 
 
 def handoff(a, args):
@@ -326,7 +333,11 @@ def main(argv=None):
             if args.cmd == "handoff":
                 print(handoff(a, args))
                 return 0
-            out, whole = ASK.scratch("pr-body.md"), body(a, args)
+            out = ASK.scratch("pr-body.md")
+            if out.exists():
+                out.unlink()
+            whole = body(a, args)
+            keep_out(a, whole)
             out.write_text(whole + "\n", encoding="utf-8")
             print(out)
     except Bad as exc:

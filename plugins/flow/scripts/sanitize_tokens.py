@@ -1,144 +1,260 @@
 #!/usr/bin/env python3
-"""Scrub personal-project tokens out of a lesson before it reaches the PUBLIC
-flow repo. Used by /flow:contribute as a fail-closed gate.
+"""Keep the project a lesson came from out of the public pull request it becomes (`/flow:retro` § 7).
 
-The flow repo is public and must stay project-agnostic (CLAUDE.md: "plugin
-artifacts must contain no project-specific tokens"). A lesson harvested in a
-personal project carries that project's names/paths/urls in its evidence
-window. This module scrubs them.
+    checkout DIR --brief FILE [--repo DIR] [--name N]... [--allow W]...    check the brief, then clone flow into DIR with a
+                                                                            guard on every push
+    push              the guard: git's pre-push hook in that clone
+    pr --title T      the pull request's title, and its text on stdin, from `pr-body.py`
 
-IMPORTANT — this script (itself a shipped plugin artifact) embeds NO
-project-specific brand literals. The forbidden tokens (project names, design-
-token prefixes, font/brand names) are NOT hardcoded here. Instead:
-  - per-project tokens arrive at runtime via --project-token / --tokens-file
-    (the harvest step records each origin project's tokens in known_tokens.json);
-  - everything else is matched by STRUCTURAL shape, not by literal value.
+What it looks for comes from `--repo`, the project the lesson came from: its owner, name and host, its main folder, the full
+names of the other people in its log, and the domain of the work email. Public hosts and mail providers, the person's own full
+git name and flow's own name are left out, because flow's history already shows them. `--name` adds what git can't know: a
+product, a customer. Nothing cancels one of those. `--allow` lets one ordinary word through, and only the person may decide that.
 
-Subcommands:
-  scrub   stdin (or --file) → stdout, replacing matched tokens with neutral
-          placeholders (<project>, <path>, <url>, <email>, <token>).
-  scan    stdin (or --file) → exit 1 + list survivors on stderr if any
-          project token or structural-leak pattern remains; exit 0 if clean.
+It also looks for shapes: home paths, links, email addresses, design tokens. The brief may hold none. Commits and the pull
+request may hold one that flow's main already has, or a link into flow's own repo. A commit's author may have a name or address
+that flow's history already shows. A new one is searched for names too, and a new address has to be a GitHub noreply one.
+
+It reads names and shapes, not meaning. This file holds no project's name.
+
+Exit 0 = clean. 1 = something has to come out. 2 = it could not check, which is never a yes. Stdlib only, Python 3.7+.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import re
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
-# Structural leak patterns — shape-based, never project-literal.
-# Each is (compiled_regex, placeholder, label).
-STRUCTURAL = [
-    # Home / absolute filesystem paths (catch before generic tokens).
-    (re.compile(r"(?:/Users/|/home/)[^\s\"'`)]+"), "<path>", "home-path"),
-    (re.compile(r"~/[^\s\"'`)]+"), "<path>", "home-path"),
-    # URLs (keep the FACT of a link, drop org/repo/host specifics).
-    (re.compile(r"https?://[^\s\"'`)]+"), "<url>", "url"),
-    # Emails.
-    (re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}"),
-     "<email>", "email"),
-    # Design-token / CSS custom-property SHAPE: requires at least one internal
-    # hyphen in the body (e.g. --space-4, --brand-fg) so ordinary CLI flags
-    # like --mode / --write (single segment) are NOT matched.
-    (re.compile(r"--[a-z][a-z0-9]*-[a-z0-9\-]+"), "<token>", "design-token"),
+SHAPES = [
+    ("home path", re.compile(r"(?:/Users/|/home/|/root/|/workspaces?/|~/|\b[A-Za-z]:\\)[^\s\"'`)]+")),
+    ("link", re.compile(r"https?://[^\s\"'`)]+")),
+    ("email address", re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")),
+    # At least one inner hyphen, so ordinary flags like --mode don't match.
+    ("design token", re.compile(r"--[a-z][a-z0-9]*-[a-z0-9\-]+")),
 ]
+# Parts of a host or an email domain that name nobody. Never used on an owner, a repo or a folder: one can be called `live`.
+GENERIC = set("""git gh gl bb ghe gitlab github bitbucket codeberg azure visualstudio ssh www code source scm dev corp internal local localhost
+    com net org edu gov io co ai app info biz xyz tech gmail googlemail onmicrosoft icloud me mac outlook hotmail live yahoo proton protonmail pm
+    fastmail hey users noreply work personal""".split())
+GUARD = "flow-guard"
 
 
-def _project_token_re(tok: str) -> re.Pattern:
-    # SUBSTRING match (case-insensitive), deliberately NOT word-bounded. A slug
-    # like "healthpulse" must also catch derived/compound identifiers that appear
-    # in code and transcripts — "HealthPulseCore", "healthpulse_db" — which a
-    # word-boundary match would miss, silently leaking the project name into the
-    # PUBLIC flow repo (security review BLOCKER, FB-0059). Leak-prevention favors
-    # over-scrub (fail-safe: a slug that is also a common substring may mangle an
-    # unrelated word into `<project>…`, an accepted cost) over the under-scrub a
-    # bounded match allows. The fail-closed `scan` uses the same matcher, so any
-    # derived form that scrub somehow leaves also trips the scan → held, never
-    # auto-shipped.
-    return re.compile(re.escape(tok), re.IGNORECASE)
+class CantCheck(Exception):
+    pass
 
 
-def load_project_tokens(args) -> list[tuple[str, re.Pattern]]:
-    """Return (token, compiled_pattern) pairs, longest-token-first so a longer
-    token isn't partially eaten by a shorter one. Patterns are compiled ONCE
-    here so scrub + scan (often both run per invocation) don't recompile."""
-    tokens: list[str] = []
-    for t in args.project_token or []:
-        t = t.strip()
-        if t:
-            tokens.append(t)
-    if args.tokens_file:
-        p = Path(args.tokens_file)
-        if p.is_file():
-            try:
-                import json
-                data = json.loads(p.read_text(encoding="utf-8"))
-                for t in (data.get("tokens", []) if isinstance(data, dict) else []):
-                    if isinstance(t, str) and t.strip():
-                        tokens.append(t.strip())
-            except (OSError, ValueError) as e:
-                sys.stderr.write(
-                    f"sanitize_tokens: ⚠️ could not read --tokens-file {p} ({e})\n")
-    ordered = sorted(set(tokens), key=len, reverse=True)
-    return [(tok, _project_token_re(tok)) for tok in ordered]
+def git(repo, *args, stdin=None, ok=(0,)):
+    try:
+        p = subprocess.run(["git", "-C", str(repo), "-c", "i18n.logOutputEncoding=UTF-8", *args], input=None if stdin is None else stdin.encode(), capture_output=True)
+    except OSError as exc:
+        raise CantCheck(f"git could not run: {exc}")
+    if p.returncode not in ok:
+        raise CantCheck(f"git {args[0]} failed: {p.stderr.decode('utf-8', 'replace').strip()[:200]}")
+    return p.stdout.decode("utf-8", "replace")       # not text mode, which would turn a lone carriage return into a new line
 
 
-def scrub_text(text: str, project_tokens: list[tuple[str, re.Pattern]]) -> str:
-    for _tok, rx in project_tokens:
-        text = rx.sub("<project>", text)
-    for rx, placeholder, _label in STRUCTURAL:
-        text = rx.sub(placeholder, text)
-    return text
+def squash(name):
+    return re.sub(r"[\W_]", "", name).lower()
 
 
-def scan_text(text: str, project_tokens: list[tuple[str, re.Pattern]]) -> list[str]:
-    survivors: list[str] = []
-    for tok, rx in project_tokens:
-        if rx.search(text):
-            survivors.append(f"project-token: {tok}")
-    for rx, _placeholder, label in STRUCTURAL:
-        m = rx.search(text)
-        if m:
-            survivors.append(f"{label}: {m.group(0)[:60]}")
-    return survivors
+def pattern(name):
+    """Finds the name inside longer words, and however it is spaced: `acmepay` also catches `AcmePayCore` and `acme-pay`.
+    A short name only gets the gaps it was written with, or `web` would match "we build"."""
+    letters = squash(name)
+    parts = letters if len(letters) >= 6 else re.findall(r"[^\W_]+", name)
+    return re.compile(r"[\W_]*".join(map(re.escape, parts)), re.I)
 
 
-def _read_input(args) -> str:
-    if args.file and args.file != "-":
-        return Path(args.file).read_text(encoding="utf-8")
-    return sys.stdin.read()
+def remote_parts(url):
+    """(host, [path segments]) of a remote, in its https, ssh or plain-path form, without the port and Azure's own `v3` and `_git`."""
+    m = re.match(r"(?:[a-z][a-z0-9+.-]*://)?(?:[^@/]*@)?([^:/]*)[:/](.*)$", url.strip(), re.I)
+    host, path = m.groups() if m else ("", url.strip())
+    parts = [re.sub(r"\.git$", "", p) for p in re.sub(r"^\d+/", "", path).split("/") if p and p not in ("v3", "_git")]
+    return host.lower(), parts if host else parts[-1:]
 
 
-def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="scrub/scan project tokens")
-    sub = ap.add_subparsers(dest="cmd", required=True)
+def host_names(host):
+    """The parts of a host that can name someone. Two letters are a country or a region, unless they are its main name: `hp.com`."""
+    parts = host.split(".")
+    if len(parts) > 1 and len(parts[-1]) == 2:
+        parts.pop()
+    main = parts[-2:-1]
+    # An ssh alias for a forge: github.com-acme, github-acme.
+    parts = re.sub(r"\b(com|org|github|gitlab|bitbucket)-", r"\1.", ".".join(parts)).split(".")
+    parts = [p for p in parts if p and p not in GENERIC and not p.isdigit()]
+    return [p for p in parts if len(p) > 2 or p in main + parts[-1:]]
 
-    for name in ("scrub", "scan"):
-        sp = sub.add_parser(name)
-        sp.add_argument("--file", default="-", help="input file ('-' = stdin)")
-        sp.add_argument("--project-token", action="append", default=[],
-                        help="a project-specific token to scrub (repeatable)")
-        sp.add_argument("--tokens-file", default="",
-                        help="known_tokens.json with a 'tokens' array")
 
+def flow_url():
+    manifest = Path(__file__).resolve().parent.parent / ".claude-plugin/plugin.json"
+    try:
+        return json.loads(manifest.read_text(encoding="utf-8"))["repository"]
+    except (OSError, ValueError, KeyError) as exc:
+        raise CantCheck(f"flow's own address could not be read from {manifest}: {exc}")
+
+
+def project_names(repo, flow, extra=(), allow=()):
+    """Every name to keep out, or None when `repo` is flow itself and there is nothing to hide."""
+    git(repo, "rev-parse", "--git-dir")
+    # `remote -v` prints where a shortened address really goes: "origin<tab>address (fetch)", then "(push)".
+    remotes = [remote_parts(ln.partition("\t")[2].rpartition(" (")[0]) for ln in git(repo, "remote", "-v").splitlines()]
+    # Every remote, on flow's own host: a private repo or fork can have flow as a second remote.
+    github = re.compile(r"(?:ssh\.|www\.)?github\.com(?:-[^.]*)?")
+    if remotes and all(github.fullmatch(host) and "/".join(path).lower() == flow.lower() for host, path in remotes):
+        return None
+    # The person's git settings can rewrite an address, and the one they wrote can be the one with the name in it.
+    written = git(repo, "config", "-z", "--get-regexp", r"^remote\..*\.(url|pushurl)$", ok=(0, 1)).split("\0")
+    remotes += [remote_parts(entry.partition("\n")[2]) for entry in written if entry]
+    common = Path(git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir").strip())
+    found = [common.parent.name if common.name == ".git" else re.sub(r"\.git$", "", common.name)]
+    email = git(repo, "config", "user.email", ok=(0, 1)).strip()
+    for host, path in remotes + [(email.rpartition("@")[2].lower(), [])]:
+        found += path + host_names(host)
+    people = git(repo, "log", "--all", "--format=%an%n%cn").splitlines()
+    # A squashed merge keeps its other authors only here. An address that starts with `noreply` is a tool's, not a colleague's.
+    helped = git(repo, "log", "--all", "--format=%(trailers:key=Co-authored-by,valueonly)").splitlines()
+    people += [name for name, _, address in (ln.partition("<") for ln in helped) if not address.lower().startswith("noreply@")]
+    found += {p.strip() for p in people if " " in p.strip() and "[bot]" not in p}
+    me = git(repo, "config", "user.name", ok=(0, 1)).strip()
+    known = {squash(w) for w in [me, *flow.split("/"), *allow]}
+    names = sorted({n for n in found if squash(n) and squash(n) not in known} | set(extra))
+    if not all(map(squash, extra)):
+        raise CantCheck("one of the names has no letter or digit in it, so there is no way to look for it")
+    if not names:
+        raise CantCheck("there is no name to look for, so nothing was checked. Say what the project is called with `--name`")
+    return names
+
+
+def look(text, names, known=lambda s: False):
+    """What has to come out of this text."""
+    hits = [f"the name `{n}`" for n in names if pattern(n).search(text)]
+    for label, rx in SHAPES:
+        hits += [f"{label} `{s[:80]}`" for s in sorted(set(rx.findall(text))) if not known(s)]
+    return hits
+
+
+class Guard:
+    """The list this clone was made with. It sits in `.git`, beside a copy of this script, so the pull request can't edit it."""
+
+    def __init__(self):
+        try:
+            kept = json.loads((Path(__file__).resolve().parent / "names.json").read_text(encoding="utf-8"))
+            self.names, self.flow, self.base = kept["names"], kept["flow"], kept["base"]
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            raise CantCheck(f"the list of names could not be read: {exc}")
+        if not self.names:
+            raise CantCheck("the list of names is empty")
+
+    def known(self, s):
+        s = s.rstrip(".,;:!?|<>*\\")
+        ours = tuple(f"https://{h}/{self.flow}/".lower() for h in ("github.com", "raw.githubusercontent.com"))
+        return (s + "/").lower().startswith(ours) or bool(git(".", "grep", "-lF", "-e", s, self.base, ok=(0, 1)))
+
+    def authors(self, commits, show):
+        """Names and addresses, read one by one. What flow's history already shows is no news."""
+        people = ["-s", "--format=%an%n%ae%n%cn%n%ce"]
+        seen = set(git(".", *show, *people, self.base).split("\n"))
+        lines = git(".", *show, *people, "--no-walk", "--stdin", stdin=commits).split("\n")
+        hits = [h for name in lines[0::2] if name not in seen for h in look(name, self.names)]
+        for address in set(lines[1::2]) - seen:
+            account = re.fullmatch(r"(?:\d+\+)?([^@+]+)@users\.noreply\.github\.com", address, re.I)
+            if not account:
+                hits.append(f"email address `{address}`")
+            # The pull request shows the person's account anyway, and their project can sit under it. A longer one can hold a company.
+            hits += [f"the name `{n}`" for n in self.names if pattern(n).search(address) and not (account and squash(n) == squash(account[1]))]
+        return hits
+
+    def push(self, refs):
+        hits = []
+        for line in refs.splitlines():
+            _, new, ref, _ = line.split()
+            hits += [f"the branch name: {h}" for h in look(ref, self.names)]
+            if not ref.startswith("refs/heads/"):
+                hits.append(f"`{ref}` is not a branch, and only a branch is read here")
+            commits = git(".", "rev-list", new, "--not", "--remotes") if set(new) != {"0"} else ""
+            if not commits:
+                continue
+            # Said out loud, because the person's own git settings can switch each of these off.
+            show = ["-c", "core.quotePath=false", "-c", "log.showRoot=true", "log", "--no-color", "--no-show-signature"]
+            hits += [f"a commit's author or committer: {h}" for h in self.authors(commits, show)]
+            show += ["--no-walk", "--stdin"]
+            said = git(".", *show, "-s", "--format=%B", stdin=commits)
+            hits += [f"a commit message: {h}" for h in look(said, self.names, self.known)]
+            added = []
+            for ln in git(".", *show, "-p", "--diff-merges=separate", "--ignore-submodules=none", "--submodule=short", "-U0", "--no-renames",
+                          "--no-ext-diff", "--no-textconv", "--format=", stdin=commits).split("\n"):
+                if ln.startswith("Binary files ") and not ln.endswith(" and /dev/null differ"):
+                    hits.append(f"a file nobody can read here: {ln}")
+                elif ln.startswith(("+", "diff --git ")):
+                    added.append(ln.lstrip("+") if ln[0] == "+" else ln)
+            hits += [f"a file or its name: {h}" for h in look("\n".join(added), self.names, self.known)]
+        return hits
+
+
+def checkout(where, url, flow, names):
+    git(".", "clone", "--quiet", "--", url, str(where))
+    kept = Path(git(where, "rev-parse", "--path-format=absolute", "--git-path", GUARD).strip())
+    kept.mkdir()
+    shutil.copy(__file__, kept / "sanitize_tokens.py")
+    base = git(where, "rev-parse", "HEAD").strip()
+    (kept / "names.json").write_text(json.dumps({"names": names, "flow": flow, "base": base}), encoding="utf-8")
+    hook = kept / "pre-push"
+    hook.write_text('#!/bin/sh\nexec python3 -I "${0%/*}/sanitize_tokens.py" push\n', encoding="utf-8")
+    hook.chmod(0o755)
+    git(where, "config", "--local", "core.hooksPath", str(kept))      # a hooks path set for every repo would win otherwise
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    sub = ap.add_subparsers(dest="cmd")
+    p = sub.add_parser("checkout")
+    p.add_argument("dir")
+    p.add_argument("--brief", required=True)
+    p.add_argument("--repo", default=".", help="the project the lesson came from")
+    p.add_argument("--name", action="append", default=[], help="a product, customer or person git can't know about")
+    p.add_argument("--allow", action="append", default=[], help="an ordinary word the person let through")
+    p.add_argument("--url", help="where flow is, when it isn't where plugin.json says")
+    sub.add_parser("push")
+    p = sub.add_parser("pr")
+    p.add_argument("--title", required=True)
     args = ap.parse_args(argv)
-    text = _read_input(args)
-    project_tokens = load_project_tokens(args)
-
-    if args.cmd == "scrub":
-        sys.stdout.write(scrub_text(text, project_tokens))
-        return 0
-
-    # scan (fail-closed)
-    survivors = scan_text(text, project_tokens)
-    if survivors:
-        sys.stderr.write("UNSANITIZED — survivors:\n")
-        for s in survivors:
-            sys.stderr.write(f"  - {s}\n")
+    if not args.cmd:
+        ap.error("pick one of: checkout, push, pr")
+    try:
+        if args.cmd == "push":
+            hits = Guard().push(sys.stdin.read())
+        elif args.cmd == "pr":
+            g = Guard()
+            hits = [f"{w}: {h}" for w, t in (("the title", args.title), ("the text", sys.stdin.read()))
+                    for h in look(t, g.names, g.known)]
+        else:
+            url = flow_url()
+            flow = "/".join(remote_parts(url)[1])
+            names = project_names(args.repo, flow, args.name, args.allow)
+            if names is None:
+                print("This project is flow itself, so there is nothing to keep out. Work on a branch here.")
+                return 0
+            hits = look(Path(args.brief).read_text(encoding="utf-8"), names)
+            if not hits:
+                checkout(args.dir, args.url or url, flow, names)
+                print(f"flow is in {args.dir}. Every push from it is checked for: {', '.join(names)}")
+                return 0
+    except (CantCheck, OSError, ValueError) as exc:
+        print(f"⚠️ [keep-out] NOT CHECKED, so nothing goes out: {exc}", file=sys.stderr)
+        return 2
+    if hits:
+        print("[keep-out] REFUSED. This would show which project the lesson came from:", file=sys.stderr)
+        print("\n".join(f"  - {h}" for h in dict.fromkeys(hits)), file=sys.stderr)
+        print("Say it without that.", file=sys.stderr)
+        if any("the name `" in h for h in hits):
+            print("If a name here is an ordinary word, ask the person, and only on their yes start again with `--allow <word>`.", file=sys.stderr)
         return 1
-    sys.stdout.write("clean\n")
+    print("[keep-out] clean")
     return 0
 
 

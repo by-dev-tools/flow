@@ -38,6 +38,10 @@ Every entry must include:
 - **Synthesized rule** -- the actionable takeaway
 - **Applies to** -- which areas of the project this affects
 
+## Consolidate before you add
+
+Apply, broaden or replace an entry that exists before you add one. The rule is in `plugins/flow/skills/documentation/SKILL.md` § "Consolidate before you add". Here, a PR that deletes an entry says `Deletes: <path>` in its body.
+
 ## Feature records
 
 `dev-docs/plan/<branch>.md`, one per branch; the layout is on the loop page (`plugins/flow/skills/flow/SKILL.md` § 3). Edit only your own branch's record. `dev-docs/plan.md` is an archive: don't add to it. Never add a shared status line ("current version", "recently shipped", "next up") to any doc -- what shipped is `ls` over the history.
@@ -45,3 +49,7 @@ Every entry must include:
 ## Finished roadmap items
 
 A PR never edits the roadmap to say something shipped. Its history entry says `**Closes:** <item title>`, word for word, and that marks the item done. List them with `grep -rhF '**Closes:**' dev-docs/history`; delete finished items when the roadmap is next regroomed.
+
+## Follow-ups that wait for a file
+
+An item that ends with `Surfaces when: <paths>` should come back when someone touches those files. Before you finish a change, list them with `grep -rn "Surfaces when:" dev-docs/history dev-docs/roadmap.md` and raise any that names a file you touched. Don't widen the change for one without a yes.

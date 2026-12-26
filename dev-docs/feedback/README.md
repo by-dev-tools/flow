@@ -14,6 +14,10 @@ Read the whole corpus with `cat dev-docs/feedback/{FB-,2}*.md`. Reverse-chronolo
 
 Entries are named by date and cited by filename. A number would have to be claimed, and two open PRs that each take "the next one" collide. Entries up to `FB-0148` keep their names, and citations to them stay valid.
 
+## Before you write one
+
+Apply, broaden or replace an entry that already covers it, and add a new one only when none does, saying why: `.claude/rules/documentation.md` § "Consolidate before you add".
+
 ## How to Write an Entry
 
 ```

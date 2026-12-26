@@ -17,11 +17,10 @@ import sys
 import tempfile
 from pathlib import Path
 
+from arg_placeholders import BANG_SPAN
 from eval_utils import git
 
 PLUGIN = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(PLUGIN / "lib"))
-from arg_placeholders import BANG_SPAN  # noqa: E402
 REPO = PLUGIN.parents[1]
 LIB = PLUGIN / "lib" / "safety_baseline.py"
 _spec = importlib.util.spec_from_file_location("safety_baseline", LIB)

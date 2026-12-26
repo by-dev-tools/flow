@@ -9,7 +9,7 @@ executes attacker-chosen commands at render time, with no interactive permission
 prompt. `$0`-`$9` are substituted by the same pass, so every shell positional and
 every awk field reference in a skill body is a placeholder too.
 
-Full mechanism, transcribed from the shipped host bundle: `../lib/arg_placeholders.py`.
+Full mechanism, transcribed from the shipped host bundle: `arg_placeholders.py`.
 
 WHY THIS HARNESS IS SHAPED THE WAY IT IS
 ----------------------------------------
@@ -59,7 +59,8 @@ from pathlib import Path
 HERE = Path(__file__).parent
 SKILLS = HERE.parent / "skills"
 sys.path.insert(0, str(HERE.parent / "lib"))
-import arg_placeholders as AP  # noqa: E402  (sibling-lib import, house pattern)
+import arg_path as PATHS  # noqa: E402  (sibling-lib import, house pattern)
+import arg_placeholders as AP  # noqa: E402
 from eval_utils import bang_blocks, git_repo  # noqa: E402  the shared hoist target
 
 _failures: list[str] = []
@@ -192,11 +193,11 @@ ARG_SKILLS = {
     "review-brief":   ("## Argument", "plan-file"),
     # NOT "source" -- it occurs throughout that file, so half this positive survived
     # deleting the argument feature. Key on the stamped channel the argument uses.
-    "audit-coverage": ("## Argument", "--arg-path audit-coverage"),
+    "audit-coverage": ("## Argument", "arg_path.py audit-coverage"),
     # D1 Phase 3. The FIRST shipped skill that WRITES a stamped arg file as well as
     # receiving one, so the Tier-2 idiom is pinned here on both sides: it asks
-    # arg_placeholders.py for its own path, and it asks for audit-coverage's.
-    "autoplan":       ("## Argument", "--arg-path autoplan"),
+    # arg_path.py for its own path, and it asks for audit-coverage's.
+    "autoplan":       ("## Argument", "arg_path.py\" autoplan"),
 }
 
 
@@ -467,9 +468,9 @@ def test_arg_path_agreement(tmp: Path) -> None:
     # have actually broken this: one containing `/` (every branch in this repo) and one
     # containing a multi-byte character (`tr -c` is byte-based, a codepoint regex is not).
     for branch in ("main", "conductor/some-work", "feat/caf\u00e9-x", "a.b_c-d"):
-        repo = git_repo(tmp / ("agree-" + AP._slug(branch)), FIXTURE)
+        repo = git_repo(tmp / ("agree-" + PATHS.slug(branch)), FIXTURE)
         subprocess.run(["git", "checkout", "-q", "-b", branch], cwd=str(repo), capture_output=True)
-        py = AP.arg_path("audit-coverage", repo_root=str(repo))
+        py = PATHS.arg_path("audit-coverage", str(repo))
         sh = subprocess.run(
             ["sh", "-c",
              'ROOTP=$(pwd -P); B=$(git branch --show-current 2>/dev/null); '

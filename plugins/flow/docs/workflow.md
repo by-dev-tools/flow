@@ -16,13 +16,11 @@ Everything described in the loop below is shipped and installable today. The ful
 - **`/flow:audit-plan`** / **`/flow:audit-completion`** — auditor passes (unverified assumptions + recall; false-verification proxies). `/flow:audit-plan` takes the same optional plan-file path argument; on a standalone plan-document review, artifact read-status renders UNKNOWN (never UNREAD), so a merely-absent transcript can't mint false unverified-recall findings.
 - **`/flow:prototype`** — D1's prototype phase and **human gate 1**. For a UI-surface change the human's first decision point becomes a prototype they can look at rather than a plan they read. Writes the design brief, runs `/flow:review-brief` over it, builds and self-evaluates an HTML prototype, presents it with the click-to-pin annotation layer, and captures approval as a checkable record. Iterative by design — no ship pipeline, no evals, no doc synthesis. Never approves on the human's behalf. See § "2. Pre-execution gate".
 - **`/flow:review-brief`** — the review of a plan or a design brief before anything is built from it: one extraction, read side by side by seven readers (evidence, scope, approach, UX, design, experience, push-further), returning one triaged verdict. `reviewLenses` and `uiSurface` in the config choose the readers, and `/flow:autoplan` refuses a pass when one is missing. `decision-required` findings render as an answerable question list, never a document to read. **Two call sites, one harness** — `/flow:prototype` passes a *design brief* before the prototype, `/flow:autoplan` passes a *technical plan* before Execute; the caller names the artifact and the next step; also standalone-invocable, the same way `/flow:critique-plan <path>` is. See § "D1 design-brief template".
-- **`/flow:log-disagreement`** — auto-invoked feedback channel that captures user pushback on a finding for prompt-tuning input.
-- **`/flow:contribute`** — drains the lesson-harvest queue (and the `log-disagreement` store) into a **draft** PR back to the flow plugin. The drain end of the self-improvement loop; run from the flow checkout, self-triggered, never merges (v1.11.0; see § "Contributing lessons back to flow").
-- **`/flow:retro`** — post-merge: the "merged — anything left, or safe to archive?" close-out, for **one PR or a group** (`/flow:retro 151 153 154`; with no argument, every PR merged since the last retro). Typed by you, or run by the agent when you ask for a retro or tell it PRs have merged; its merge gate refuses anything unmerged. Confirms each merge (queue-safe), captures the merge-gate feedback, cleans up merged branches and gives a verdict per PR. Opens no PR; never merges (§ "11. STOP").
+- **`/flow:retro`** — post-merge: the "merged — anything left, or safe to archive?" close-out, for **one PR or a group** (`/flow:retro 151 153 154`; with no argument, every PR merged since the last retro). Typed by you, or run by the agent when you ask for a retro or tell it PRs have merged; its merge gate refuses anything unmerged. Confirms each merge (queue-safe), captures the merge-gate feedback, cleans up merged branches, gives a verdict per PR, and asks whether anything about flow itself should change (§ "Lessons about flow itself"). Never merges (§ "11. STOP").
 - **`/flow:orchestrate`** / **`/flow:spawn`** / **`/flow:handoff`** / **`/flow:gate`** — the orchestrator suite, for running several worker workspaces from one seat. `/flow:orchestrate` doubles as the "where do things stand" digest, derived on demand and stored nowhere. All four are **agent-invocable**, because a freshly-spawned worker has to be able to run them with no human in the loop. Host mechanics live behind the `dispatchBackend` config slot (five command templates you supply), so no host's CLI is named anywhere in the plugin. They wrap checklists and decision trees — **the judgment stays the agent's** — and compose the rest of the loop rather than reimplementing it. `/flow:gate` classifies and formats only: **it never merges.** See § "Running several workspaces from one seat".
 - **`/flow:workflow-help`** / **`/flow:doctor`** — onboarding (print the loop + resolved config) and setup verification.
 
-Plus the seven plan-stage readers `/flow:review-brief` sends out together (`auditor`, `plan-critic`, `lens-staff-engineer`, `lens-ux-designer`, `lens-design-engineer`, `lens-experience`, `lens-push-further`), the four portable rules (`general`, `plan-discipline`, `documentation`, `exploration` — model-invoked skills, `user-invocable: false`, no `paths:`; a plugin cannot ship `.claude/rules/*.md`, so Claude loads these by judgment from their descriptions), the memory machinery (`tools/memory/check.mjs`), the `flow.config.json` JSON Schema (35 slots), a **Stop hook** (`hooks/hooks.json`, on by default: it sends a session that ran `/flow:ship` back when commits aren't pushed or the PR's CI is failing, and leaves every other session alone), a safety baseline `/flow:doctor` offers to add to your own Claude settings (`lib/safety_baseline.py`), and the template directory (`template/base/` + per-stack overlays). `/simplify` is bundled with Claude Code — flow references it directly rather than re-implementing it.
+Plus the seven plan-stage readers `/flow:review-brief` sends out together (`auditor`, `plan-critic`, `lens-staff-engineer`, `lens-ux-designer`, `lens-design-engineer`, `lens-experience`, `lens-push-further`), the three portable rules (`general`, `plan-discipline`, `documentation` — model-invoked skills, `user-invocable: false`, no `paths:`; a plugin cannot ship `.claude/rules/*.md`, so Claude loads these by judgment from their descriptions), the `flow.config.json` JSON Schema (30 slots), a **Stop hook** (`hooks/hooks.json`, on by default: it sends a session that ran `/flow:ship` back when commits aren't pushed or the PR's CI is failing, and leaves every other session alone), a safety baseline `/flow:doctor` offers to add to your own Claude settings (`lib/safety_baseline.py`), and the template directory (`template/base/` + per-stack overlays). `/simplify` is bundled with Claude Code — flow references it directly rather than re-implementing it.
 
 ## What this workflow is (and isn't)
 
@@ -128,7 +126,7 @@ Skills marked `disable-model-invocation: true` (**today none of flow's own** —
 
 ### Flow's own audit/critique skills
 
-`/flow:audit-plan`, `/flow:audit-completion`, `/flow:critique-plan`, and `/flow:log-disagreement` are **flow-internal** (bundled into flow v1.0.0), not an external `assumption-auditor` plugin. Prior versions of flow's lineage shipped them as a separate plugin; v1.0.0 absorbs them because they're used together with the workflow skills 100% of the time and separation imposes install friction without compositional value.
+`/flow:audit-plan`, `/flow:audit-completion` and `/flow:critique-plan` are **flow-internal** (bundled into flow v1.0.0), not an external `assumption-auditor` plugin. Prior versions of flow's lineage shipped them as a separate plugin; v1.0.0 absorbs them because they're used together with the workflow skills 100% of the time and separation imposes install friction without compositional value.
 
 ---
 
@@ -400,7 +398,6 @@ Claude comes here from Step 8 on its own when the record's deliverable is a pull
 3. **Synthesize session feedback (two layers)**:
    - **User feedback** — review the conversation since the last PR for corrections, preferences, decisions, and solved challenges. New entries go in `flow.config.json.feedbackPath`.
    - **Agent self-feedback (pattern capture)** — review the session for recurring failure patterns and write memory entries per the source-diversity bar (§ "Continuous improvement").
-   - **Flow-generalizable lessons (Step 4c)** — a third routing branch over the same evidence: a ~free deterministic pre-scan (`harvest_lesson.py prescan`) gates whether to spend any tokens; if it trips, the analyzer classifies each finding as PROJECT-LOCAL (handled by the two layers above) vs FLOW-GENERALIZABLE (a reviewer false-positive, a gate misfire, a transferable taste call) vs BOTH, drops noise/low-confidence, and enqueues the generalizable ones to a user-scope cross-project queue. No cross-repo action here — `/flow:contribute` drains the queue later (see § "Contributing lessons back to flow").
 4. **Update project docs** (ship Step 5). Every write is a new file (history, feedback, release note) or lines only this PR owns (its feature record, the spec lines it changed), so **two PRs opened from the same `main` can merge in either order**. Ship doesn't touch the roadmap; the history entry names the item it closes. No status summary is copied into a shared doc: what shipped is `ls` over the history and release notes. A mechanical gate (Step 5b) blocks the ship when the branch adds no history entry, or no release note and no stated reason.
 5. Commit doc updates.
 6. Push and open the PR with base branch via fallback chain (`git symbolic-ref` → `flow.config.json.defaultBranch` → literal `main`).
@@ -511,16 +508,11 @@ The PR is **deliberately the last artifact created**, not the first:
 
 **When this calculus changes:** a second human reviewer joins, deploy previews land, or CI starts running checks the laptop can't. Until then, end-of-pipeline PR creation is correct.
 
-### Contributing lessons back to flow (FB-0059)
+### Lessons about flow itself
 
-The feedback machinery above improves **this project**. Flow also learns about **itself**: a reviewer that false-positives, a gate that misfires, a taste call you overruled is a lesson about the *workflow*, not the project — and it should make the flow plugin better for every project that uses it. That loop has two ends:
+The feedback above improves **your project**. Some lessons are about the workflow: a reviewer that keeps getting something wrong, a gate that stops the wrong thing. `/flow:retro` asks for those once per run: "Anything about flow itself that should change?" A yes becomes one short pull request to flow, through `/flow:ship`, for flow's maintainer to merge or close. No answer is a no. Nothing is queued.
 
-- **Harvest (automatic, every ship).** Step 4c (above) runs a ~free deterministic pre-scan; on a clean PR it spends nothing. When the transcript carries a correction / symptom / overrule / endorsed-reviewer signal, the analyzer routes flow-generalizable lessons — with a deterministic confidence score (source weight × evidence strength + cross-session recurrence − sanitization penalty) — into a user-scope cross-project queue (`contributionsQueuePath`). The score, routing, and noise-filter are best-effort LLM judgment backstopped by the draft-PR gate; only the score math and pre-scan are mechanical.
-- **Contribute (the drain).** `/flow:contribute`, run **from the flow checkout** (`flowRepoPath`), drains the queue **and** the previously-manual `/flow:log-disagreement` store (each disputed reviewer finding → a `reviewer-prompt` candidate, reusing its captured session window as the eval-fixture skeleton). It dedups, **sanitizes out personal-project tokens (fail-closed — a residual leak holds the item for human attention, never ships it)**, scores, and opens a **single rolling PR — ready for review, not a draft (FB-0073)** — applying the high-confidence clean lessons (everything else held + listed with a specific reason). It **never merges** — the *merge* is the human gate, not the draft state, and the next run calibrates from that PR's merge/close/edit outcome.
-
-**It runs itself.** You never have to remember to harvest or drain. Harvest is in `/flow:ship`; the drain self-triggers from a **flow-repo SessionStart hook** (primary — fires whenever you open the flow checkout with a non-empty queue) and, optionally, a **local OS job** (`launchd`/cron running `claude -p "/flow:contribute"` in `flowRepoPath`, for firing even when you haven't opened flow — opt-in, since a PR-opening timer is an outward action). A *cloud* `/schedule` routine is **not** used in v1: the queue + checkout are local, and a cloud agent can't see them. The single human action left is reviewing a PR that appears on its own.
-
-**Deferred (rung 2):** auto-marking the draft ready / auto-merging when confidence + calibration history clear a bar. The `confidence` score and `feedback_signals.json` are built for this, but contributing to a public repo is a one-way door (FB-0011) — v1 always gates the merge on the human. Tracked in the roadmap.
+Flow is public and your project may not be, so the pull request is made in a fresh clone whose every push is checked for your project's names, paths and links, and refused if the check can't run (`scripts/sanitize_tokens.py`). The check reads names, not meaning: read the pull request before you share anything sensitive about a project nobody should know exists.
 
 ### Why doc updates centralize at /flow:ship
 
@@ -656,17 +648,16 @@ The risk: agent writes a memory entry → next session reads it → agent is pri
 
 The bigger novel risk is **process ossification**: memory entries accumulate as load-bearing rules, no one prunes them, the corpus becomes a thicket of half-true patterns the agent feels obligated to honor. Same failure mode as human-team coding standards; memory makes it worse because the entries feel authoritative when context-injected.
 
-The five guardrails below are designed to make the asymmetry favor compounding rather than degradation.
+The guardrails below are designed to make the asymmetry favor compounding rather than degradation.
 
 ### Agent self-feedback (memory)
 
-Captured at `/flow:ship` step 3b. **All five guardrails apply.**
+Captured at `/flow:ship` step 4b. **All of these apply.**
 
 1. **Source-diversity bar** — evidence from at least **2 of 3** sources: recurrence in time, two reviewers, or one review + user-feedback rule. Single-source findings don't earn an entry.
 2. **Mechanical-check beats memory** — if a preflight rule could catch it deterministically, write the preflight rule (or file as follow-up). Memory is for judgment-level patterns that resist mechanization.
 3. **User feedback wins ties** — if memory contradicts a feedback rule, user feedback wins. Memory entry gets revised or archived.
-4. **Hard cap (~30 entries)** — forces curation pressure rather than unbounded growth. (Tunable; the PR-2 `tools/memory/check.mjs` checks this.)
-5. **Periodic audit (every 5 ship runs)** — fresh-context audit pass over the corpus to identify stale, contradicting, or over-fitted entries. The staleness half is mechanically computed (`tools/memory/check.mjs --dead` — no Fire-log/First-seen activity in 60+ days) so the audit agent judges archive-vs-keep on a deterministic candidate list instead of eyeballing dates across the whole corpus.
+4. **Consolidate before adding** — apply, broaden or replace an entry that already exists. Add one only when none covers it. `/flow:retro` proposes what to prune, and the person approves every deletion.
 
 ### Promotion path: memory → preflight (user-gated)
 
@@ -742,7 +733,7 @@ Optional, and only worth it above roughly three independent workstreams. Below t
 
 ## Skills cheat sheet
 
-Listed in loop order. **Invocation:** AUTO (self-fires) / HUMAN (you type it; carries `disable-model-invocation: true` — no flow skill does today) / BOTH (typed, or called by another skill — `/flow:ship`, `/flow:retro` — or a phrase-trigger on a diff).
+Listed in loop order. **Invocation:** HUMAN (you type it; carries `disable-model-invocation: true` — no flow skill does today) / BOTH (typed, or called by another skill — `/flow:ship`, `/flow:retro` — or a phrase-trigger on a diff).
 
 | Skill | What it does | When | Invocation | Source |
 |---|---|---|---|---|
@@ -765,8 +756,7 @@ Listed in loop order. **Invocation:** AUTO (self-fires) / HUMAN (you type it; ca
 | `/flow:handoff` | Orchestrator succession: flush durable currency, externalize sandbox-local artifacts, hand over a mechanically-checked brief, archive-safety verdict | Per seat rotation — cheap and frequent by design | BOTH | flow |
 | `/flow:gate` | Four-axis plan-gate + merge-gate classification, ships-or-paperwork pre-check, escalation formatting with a return address. **Classifies only — never merges** | Per gate decision | BOTH | flow |
 | `/flow:ship-spike` | Lightweight ship for spike-mode PRs (also invokes `/flow:verify-build --spike` for a 3-check smoke gate) | At spike-loop end (never cold-start); also typeable | BOTH | flow |
-| `/flow:log-disagreement` | Capture user pushback on a finding for prompt tuning | After a reviewer issues a finding the user disputes in plain language | AUTO | flow |
-| `/flow:retro` | The "merged — safe to archive?" close-out for **one PR or a group** (no argument = everything merged since the last retro): queue-safe merge confirm → merge-gate feedback synthesis (user-scope memory + contribute queue) → per-PR branch cleanup (remote tip must equal the merged head; other worktrees skipped; squash-merged locals reported, never force-deleted) → one archive-safety verdict listing every PR. Never merges | After **you** merge PRs (Step 11) — typed, or run by the agent when you ask for a retro / report a merge. Its §2 gate refuses anything unmerged; never mid-loop | BOTH | flow |
+| `/flow:retro` | The "merged — safe to archive?" close-out for **one PR or a group** (no argument = everything merged since the last retro): queue-safe merge confirm → merge-gate feedback into agent memory → per-PR branch cleanup (remote tip must equal the merged head; other worktrees skipped; squash-merged locals reported, never force-deleted) → one archive-safety verdict listing every PR → one question about flow itself. Never merges | After **you** merge PRs (Step 11) — typed, or run by the agent when you ask for a retro / report a merge. Its §2 gate refuses anything unmerged; never mid-loop | BOTH | flow |
 | project's `/link` (or equivalent) | Start the dev server, return URL | Whenever you need a live preview | — | project-specific (not flow) |
 
 ---
@@ -783,7 +773,7 @@ Listed in loop order. **Invocation:** AUTO (self-fires) / HUMAN (you type it; ca
 | `preflightCmd` | unset → consumer must wire (project-shaped); typical convention `node tools/preflight/check.mjs` | preflight step 4 |
 | `historyPath` | `core-docs/history.md` (schema default) — **a directory is preferred**: `core-docs/history/` (consumers) / `dev-docs/history/` (flow's own repo), one file per entry | `/flow:ship` step 4 |
 | `planPath` | `core-docs/plan.md` (consumers) / `dev-docs/plan.md` (flow's own repo) | names the folder of feature records: `<planPath without .md>/<branch>.md`, resolved by `skills/flow/lib/record.py` for every skill that reads the plan |
-| `roadmapPath` | `core-docs/roadmap.md` (consumers) / `dev-docs/roadmap.md` (flow's own repo) | the `exploration` rule-skill, `/flow:orchestrate` |
+| `roadmapPath` | `core-docs/roadmap.md` (consumers) / `dev-docs/roadmap.md` (flow's own repo) | `/flow:orchestrate` |
 | `specPath` | `core-docs/spec.md` (consumers) / `dev-docs/spec.md` (flow's own repo) | clarify, `/flow:ship` step 4 |
 | `feedbackPath` | `core-docs/feedback.md` (schema default) — **a directory is preferred**: `core-docs/feedback/` (consumers) / `dev-docs/feedback/` (flow's own repo), one file per entry | clarify, `/flow:ship` step 3a |
 | `changelogPath` | `CHANGELOG.md` (schema default) — **a directory is preferred**: `changelog/`, one file per release note | `/flow:ship` step 5 + gate 5b |

@@ -40,9 +40,6 @@
   "$comment-reviewLenses": "Which of these lenses /flow:review-brief runs on a plan or brief. Removing one means nobody looks at a plan that way — document why in your spec.",
   "reviewLenses": ["staff-engineer", "ux-designer", "design-engineer", "push-further"],
 
-  "$comment-memoryHardCap": "Max failure-pattern memory entries before tools/memory/check.mjs forces curation. Most projects need < 30 if the source-diversity bar is honored.",
-  "memoryHardCap": 30,
-
   "$comment-branchPrefix": "Conventional prefix for feature branches created by /flow:ship and /flow:ship-spike. Common: 'claude/', 'feature/', 'fix/'. Empty disables.",
   "branchPrefix": "claude/",
 

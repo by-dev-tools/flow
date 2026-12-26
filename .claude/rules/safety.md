@@ -8,7 +8,7 @@ paths:
   - "plugins/flow/skills/ship/SKILL.md"
   - "plugins/flow/scripts/extract_session.py"
   - "plugins/flow/scripts/bounding_logic.py"
-  - "plugins/flow/scripts/log_disagreement.py"
+  - "plugins/flow/scripts/sanitize_tokens.py"
   - ".claude-plugin/marketplace.json"
   - "plugins/flow/.claude-plugin/plugin.json"
   - "plugins/flow/evals/run_evals.py"
@@ -23,7 +23,7 @@ Safety-critical surfaces in this plugin:
 
 - **`plugins/flow/agents/auditor.md`** and **`plugins/flow/agents/plan-critic.md`** -- the reviewer system prompts. Changes here directly alter audit/critique behavior. Small wording shifts can flip false-positive rates.
 - **`plugins/flow/scripts/extract_session.py`** and **`plugins/flow/scripts/bounding_logic.py`** -- session parsing and context assembly. Silent failure modes here starve the reviewers of evidence without surfacing an error. Already known to skip malformed JSONL lines silently (its `json.JSONDecodeError` handler); be deliberate about any change to that.
-- **`plugins/flow/scripts/log_disagreement.py`** -- writes user-pushback records to user-scope storage. The storage path is load-bearing for the disagreement-capture contract; changes here orphan prior data.
+- **`plugins/flow/scripts/sanitize_tokens.py`** -- keeps the project a lesson came from out of the public pull request `/flow:retro` opens against flow. It fails closed: whatever it can't check, it refuses.
 - **`plugins/flow/skills/audit-plan/SKILL.md`**, **`plugins/flow/skills/audit-completion/SKILL.md`**, **`plugins/flow/skills/critique-plan/SKILL.md`** -- slash command dispatch. Shell substitution is used to inject preprocessed context; no size guards today.
 - **`plugins/flow/skills/ship/SKILL.md`** -- the workflow ship pipeline. Changes here affect what every project's `/flow:ship` invocation does.
 - **`.claude-plugin/marketplace.json`** and **`plugins/flow/.claude-plugin/plugin.json`** -- install surface. Breaking these breaks installation for every user. The `description` fields are **rendered in the `/plugin` terminal UI**. Claude Code's own [plugin-marketplace reference](https://code.claude.com/docs/en/plugin-marketplaces) (the plugin-entry field table) calls this a "Brief plugin description" and the marketplace-level one a "Brief marketplace description" -- one or two sentences on what the plugin does for the user. Two things must never go in them:

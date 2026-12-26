@@ -32,6 +32,17 @@ Entries that modify error handling, persistence, fallback behavior, or sanitizat
 
 When any narrative entry (history, roadmap, plan) records that an alternative was rejected — "we did not do X because Y", "chose A over B because…" — Y must be a *measured* result, or the entry must state plainly that X is unevaluated and name the cheap experiment that would settle it. An unverified prediction may not, on its own, carry a rejection: a future reader inherits "X is closed" as settled fact and never re-opens it. A hedge word ("plausibly", "likely", "probably") does not discharge this — it flags the claim as exactly the unmeasured kind that must not close an alternative by itself.
 
+## Consolidate before you add
+
+This covers feedback entries and memory entries. The goal is a few rules that build judgment, not one entry per incident. When a correction or lesson arrives, find the rule closest to it and take the first of these that fits:
+
+1. **Apply it.** The rule already covers this, so nothing is written. If it was missed, fix where it is read, not the rule.
+2. **Broaden it.** Edit the rule so it covers both cases, and add the date.
+3. **Replace it.** The new rule makes the old one wrong or redundant. Deleting the old one needs the person's yes.
+4. **Add an entry.** Nothing covers it. Say why in the entry, in one line.
+
+Pruning happens at `/flow:retro`.
+
 ## feedback.md format
 
 Every entry must include:
@@ -50,9 +61,13 @@ Each branch's plan, approvals, step results and decisions live in one record (`$
 
 A PR never edits the roadmap to say something shipped, because that is the line PRs collide on. Its history entry says `**Closes:** <item title>`, word for word, and that marks the item done. List them with `grep -rhF '**Closes:**' <historyPath>`; delete finished items when you next regroom the roadmap. When the user's profile says history is not kept, the line goes in the feature record, and you search the folder of records.
 
+## Follow-ups that wait for a file
+
+An item that ends with `Surfaces when: <paths>` should come back when someone touches those files. Before you finish a change, list them with `grep -rn "Surfaces when:" <historyPath> <roadmapPath>` and raise any that names a file you touched. Don't widen the change for one without a yes. When the user's profile says history is not kept, search the folder of records.
+
 ## memory entry format (failure-pattern memory)
 
-Memory entries live at `~/.claude/projects/<canonical-project>/memory/feedback_<short_snake_name>.md`. They are written at `/flow:ship` step 4b only when the 5 guardrails in `${CLAUDE_PLUGIN_ROOT}/docs/workflow.md` § "Continuous improvement" pass. Required fields:
+Memory entries live at `~/.claude/projects/<canonical-project>/memory/feedback_<short_snake_name>.md`. They are written at `/flow:ship` step 4b only when the guardrails in `${CLAUDE_PLUGIN_ROOT}/docs/workflow.md` § "Continuous improvement" pass. Required fields:
 
 - **Source** — which review surfaced it
 - **First seen** — YYYY-MM-DD on branch <name>

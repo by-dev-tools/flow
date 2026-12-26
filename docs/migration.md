@@ -76,7 +76,6 @@ Once those are confirmed:
     "referenceGlob": "core-docs/*.md",
     "uiSurface": true,
     "reviewLenses": ["staff-engineer", "ux-designer", "design-engineer", "push-further"],
-    "memoryHardCap": 30,
     "branchPrefix": "claude/"
   }
   ```
@@ -174,11 +173,6 @@ rm .claude/agents/docs.md
 rm .claude/rules/general.md
 rm .claude/rules/plan-discipline.md
 rm .claude/rules/documentation.md
-rm .claude/rules/exploration.md
-
-# Memory tool now provided by flow (delete only the plugin-provided files; preserve any project-shaped tools/memory/ content)
-rm -f tools/memory/check.mjs tools/memory/.gitignore
-rmdir tools/memory 2>/dev/null || true   # leaves the dir if it has other project files
 ```
 
 Adjust the deletion list per what your project actually has. `/simplify` is bundled Claude Code native — your project never had a local `simplify` skill to delete.
@@ -309,7 +303,6 @@ short enough to restate:
 
 - **Plugin skill missing a behavior your local skill had.** Don't restore the local skill. File a flow follow-up PR. Workarounds in your project belong in `.claude/rules/<project-rule>.md` if they're rules, or `.claude/skills/<project-skill>/` if they're project-specific orchestration.
 - **`/flow:ship` writes docs to the wrong path.** Your `flow.config.json` slot values aren't being read. Run `claude --print "/flow:workflow-help"` — resolved slot values should match your `flow.config.json`. If not: JSON parse error.
-- **Memory entries written to the wrong project.** The plugin's `tools/memory/check.mjs` derives the canonical project path from the harness; for worktrees / Conductor workspaces, slug scoring is in play. Verify entries land at `~/.claude/projects/<your-project-canonical-slug>/memory/`. If a foreign slug wins, file a flow follow-up (this is the path-derivation cross-scope question PR 4-6 are designed to surface).
 - **Stage 1.5 surfaced 5+ rough edges.** That's the gate working. Don't proceed to Stage 2. Open a flow PR with the entries, get it merged, re-run Stage 1.5 on a second small change.
 
 Open issues + improvements: https://github.com/by-dev-tools/flow/issues

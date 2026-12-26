@@ -464,9 +464,10 @@ def test_plans_only():
         first.parent.mkdir(parents=True, exist_ok=True)
         first.write_text("## Decisions\n\n- Answer: yes.\n- Later. Surfaces when: `app.py`\n\n**Closes:** Search\n")
         w.git("checkout", "-qb", "feat/two")
-        for skill, find in (("exploration", 'grep -rn "Surfaces when:"'), ("documentation", "grep -rhF '**Closes:**'")):
-            text = (PLUGIN / ("skills/%s/SKILL.md" % skill)).read_text(encoding="utf-8")
-            check("keeps/%s-names-the-search" % skill, find in text and "history is not kept" in text, find)
+        for skill, find in (("follow-ups", 'grep -rn "Surfaces when:"'), ("closed-items", "grep -rhF '**Closes:**'")):
+            text = (PLUGIN / "skills/documentation/SKILL.md").read_text(encoding="utf-8")
+            near = next((p for p in text.split("\n\n") if find in p), "")
+            check("keeps/%s-names-the-search" % skill, "history is not kept" in near, find)
             folder = Path(w.run(sys.executable, RECORD, "path").stdout.strip()).parent
             r = w.run("sh", "-c", find + ' "$1"', "sh", folder)
             check("keeps/%s-search-finds-it" % skill, r.returncode == 0 and r.stdout.strip() != "", r.stdout + r.stderr)

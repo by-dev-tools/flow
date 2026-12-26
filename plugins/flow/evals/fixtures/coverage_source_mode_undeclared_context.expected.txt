@@ -9,4 +9,4 @@ Why uncovered: the pin-creation criterion exercises clicking only, and the acces
 Suggested: Declare a Spec-walk criterion for the keyboard path (e.g. "With commenting mode on, Shift+Arrow moves the walk target and Enter opens the editor on it, with no pointer involved") and let /flow:verify-build verify it, or waive it at the merge gate.
 
 ---
-If a finding is wrong, just say so. Your pushback will be logged for prompt tuning.
+If a finding is wrong, just say so.

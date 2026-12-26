@@ -1,18 +1,18 @@
 ---
 name: retro
 description: >
-  The workspace retro (FB-0072): the "merged — anything left, or safe to
+  The workspace retro: the "merged — anything left, or safe to
   archive?" skill. Run it AFTER PRs merge — one PR, a list of them
   (`/flow:retro 151 153 154`), or with no argument EVERY PR merged into the default
   branch since the last retro. It runs the whole close-out once for the group:
   (1) confirms each PR is actually merged with a MERGE-QUEUE-SAFE gate (a queued PR
   that hasn't landed yet is "not merged YET", not a failure); (2) synthesizes the
   merge-gate feedback window /flow:ship structurally can't see (your
-  review→iterate→merge comments) into user-scope agent memory + the /flow:contribute
-  queue; (3) safe-deletes each merged branch (remote only when its tip still equals
+  review→iterate→merge comments) into agent memory; (3) safe-deletes each merged branch (remote only when its tip still equals
   what the PR merged; never a branch checked out in another worktree); (4) prints a
-  ✅ safe to archive / 🚫 not safe verdict listing every PR. Opens no PR and never
-  merges. Trigger phrases: "retro", "run the retro", "close out what merged",
+  ✅ safe to archive / 🚫 not safe verdict listing every PR; (5) asks once whether
+  anything about flow itself should change, and a yes becomes one PR against flow.
+  Never merges. Trigger phrases: "retro", "run the retro", "close out what merged",
   "merged — safe to archive?", "workspace retro", "/flow:retro".
   AUTO-INVOCATION: you MAY invoke this yourself when the user asks for a retro or
   close-out in words, or when the user tells you PRs have merged — or you have just
@@ -21,10 +21,9 @@ description: >
   "everything merged since the last retro". NEVER invoke it mid-loop to get ahead of
   a merge, at the end of /flow:ship (that PR is OPEN, not merged), or because you
   expect a PR to merge soon: the question is "did a merge already happen", never "is
-  one about to". Its §2 gate refuses any PR that is not merged and it never merges
-  anything — that gate, not the frontmatter, is the safety.
+  one about to". Its §2 gate refuses any PR that is not merged.
 disable-model-invocation: false
-allowed-tools: Read, Edit, Write, Glob, Grep, Bash, Skill
+allowed-tools: Read, Edit, Write, Glob, Grep, Bash, Skill, Agent
 ---
 
 You are running the flow **post-merge close-out** for PRs that have already merged (or
@@ -40,7 +39,7 @@ merge-gate window is structurally outside ship's synthesis, and there's no next 
 on the branch to catch it (FB-0072). `/flow:retro` captures it, along with the
 stale-branch cleanup and the archive-safety check you'd otherwise do by hand.
 
-**It writes nothing to the repo.** Docs need no pass after a merge: each PR carries its own
+**The close-out writes nothing to the repo.** Docs need no pass after a merge: each PR carries its own
 record, history entry and release note, and a roadmap item is done when a merged history entry
 says `**Closes:** <item>`.
 
@@ -116,12 +115,9 @@ if [ -n "$ARGS" ]; then
 else
   REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner 2>/dev/null)
   [ -n "$REPO" ] || { echo "🚫 BLOCKER: gh could not resolve this repo, so there is no way to find 'merged since the last retro'. Pass PR numbers, or fix 'gh auth status'." >&2; exit 1; }
-  # The watermark sits beside the harvest marker (same user-scope directory, same slot — no new config).
-  QUEUE_ROOT="$(jq -r '.contributionsQueuePath // empty' flow.config.json 2>/dev/null | sed "s#^~#$HOME#")"
-  [ -n "$QUEUE_ROOT" ] && export FLOW_CONTRIB_DIR="$QUEUE_ROOT"
-  MARKER="$(jq -r '.lastHarvestedPath // empty' flow.config.json 2>/dev/null | sed "s#^~#$HOME#")"
-  [ -z "$MARKER" ] && MARKER="${FLOW_CONTRIB_DIR:-$HOME/.claude/plugins/data/flow/contributions}/last_harvested.json"
-  WM="$(dirname "$MARKER")/last_retro.json"
+  WM="$HOME/.claude/plugins/data/flow/last_retro.json"
+  OLD="$HOME/.claude/plugins/data/flow/contributions/last_retro.json"   # where it lived before
+  [ -f "$WM" ] || [ ! -f "$OLD" ] || cp "$OLD" "$WM"
   LISTJSON=$(gh pr list --state merged --base "$DEFAULT_BRANCH" --limit 100 --json number,mergedAt 2>/dev/null)
   # `gh pr list` orders by CREATION, so a long-lived PR merged recently can sit outside a full
   # page. Say so rather than let the watermark advance silently past it.
@@ -217,60 +213,25 @@ you can trust the poll on a queue repo. A non-queue repo merges instantly, so `c
 returns `merged` on the first pass and the loop never sleeps. `postMergeWaitSeconds: 0`
 makes an OPEN PR give up immediately (fail-fast) instead of polling.
 
-## 3. Merge-gate feedback synthesis (the delta window) — ONCE, USER-SCOPE STORES ONLY (v1)
+## 3. Merge-gate feedback synthesis — ONCE, agent memory only
 
-Capture the feedback from the window ship couldn't see — your merge-gate review → iterate
-→ merge comments on **this group's branches** since the last ship. It runs **once for the
-whole group**, not per PR: the window is the session's transcript, which does not divide by PR,
-and synthesizing it N times would only re-find the same lessons N times. **v1 writes only
-user-scope stores** (agent memory + the `/flow:contribute` queue), reusing the exact machinery
-`/flow:ship` Step 4b/4c already uses. It does **NOT** write the repo `feedbackPath` doc
-(`dev-docs/feedback/`) — that would mean committing a feedback entry to a just-merged branch;
-deferred to v1b (the transcript-timestamp watermark + an FB-inbox). **Content-match dedup** makes
-an overlapping window safe: a lesson ship already captured re-matches its existing entry and
-appends a fire-log date instead of duplicating (no watermark needed for v1).
+Capture the feedback `/flow:ship` couldn't see: the person's review → iterate → merge comments on
+this group since the last ship. Run it **once for the whole group**, because the session's
+conversation doesn't divide by PR. A session that never saw those comments has nothing to capture;
+say so.
 
-Scope note (honest v1 limitation): this synthesizes best-effort from the **current session**
-since the last ship on this branch. Robust multi-session / Conductor-worktree window
-resolution is deferred to v1b. A group merged in a session that did not witness the review
-conversations (an orchestrator closing out PRs its workers shipped) will usually pre-scan to
-"no signal" — that is the honest answer, not an error.
+**Lessons sharpen the rules that exist.** Take each lesson to agent memory
+(`~/.claude/projects/<canonical>/memory/`) by the rule in `documentation` § "Consolidate before you
+add". The bar for writing at all is `/flow:ship` Step 4b's. This step does **NOT** write the repo `feedbackPath`
+doc, which would mean a commit to a branch that has already merged.
 
-**3a — agent failure-pattern memory** (mirror `/flow:ship` Step 4b): run the corpus health
-check, apply the source-diversity bar, and write/refresh entries under
-`~/.claude/projects/<canonical>/memory/`, matching before writing (dedup, not duplicate):
+**Prune here too.** Look for entries that are out of date, say the same thing twice, or never
+changed what anyone did, in memory and among the project's own rules and feedback. Propose them in
+the hand-off, one line each with why. **The person approves every deletion.** A yes about a file in
+the repo goes in a PR that names each file it deletes.
 
-```sh
-node "${CLAUDE_PLUGIN_ROOT}/tools/memory/check.mjs" 2>/dev/null || true
-```
-
-**3b — flow-generalizable lesson harvest** (mirror `/flow:ship` Step 4c): the same pre-scan
-→ enqueue → mark path into the cross-project `/flow:contribute` queue. The pre-scan makes a
-window with no merge-gate signal ~free.
-
-```sh
-if [ -n "${CLAUDE_PLUGIN_ROOT:-}" ] && [ -d "${CLAUDE_PLUGIN_ROOT}/scripts" ]; then S="${CLAUDE_PLUGIN_ROOT}/scripts"; else S="plugins/flow/scripts"; fi
-QUEUE_ROOT="$(jq -r '.contributionsQueuePath // empty' flow.config.json 2>/dev/null | sed "s#^~#$HOME#")"
-[ -n "$QUEUE_ROOT" ] && export FLOW_CONTRIB_DIR="$QUEUE_ROOT"
-MARKER="$(jq -r '.lastHarvestedPath // empty' flow.config.json 2>/dev/null | sed "s#^~#$HOME#")"
-[ -z "$MARKER" ] && MARKER="${FLOW_CONTRIB_DIR:-$HOME/.claude/plugins/data/flow/contributions}/last_harvested.json"
-python3 "$S/harvest_lesson.py" prescan --marker-file "$MARKER"   # exit 0 = signal; 1 = none
-```
-
-If the pre-scan trips, analyze + enqueue the merge-gate lessons exactly as `/flow:ship`
-Step 4c does (noise filter → destination test → source type → `harvest_lesson.py enqueue`),
-then advance the watermark. If it doesn't trip, print `[retro] no merge-gate feedback
-signal — synthesis skipped` and advance the watermark anyway:
-
-```sh
-python3 "$S/harvest_lesson.py" mark --marker-file "$MARKER"
-```
-
-(That watermark is the **transcript** window — a different thing from the §1b/§5b PR watermark,
-which lives in a sibling file. The two never share a key.)
-
-Emit one honest line either way (never silent): `[retro] merge-gate synthesis: M memory
-entr(ies), F queued contribution(s)` or the skipped line.
+End with one honest line: `[retro] feedback: N sharpened, M added (why), P proposed to prune`, or
+`[retro] no merge-gate feedback this session`.
 
 ## 4. Stale-branch cleanup — per PR (gated on the §2 merge confirmation)
 
@@ -441,11 +402,7 @@ the PRs it skipped. Skip this block otherwise.
 if [ -n "${CLAUDE_PLUGIN_ROOT:-}" ]; then H="${CLAUDE_PLUGIN_ROOT}/skills/retro/lib/merge-status.py"; else H="plugins/flow/skills/retro/lib/merge-status.py"; fi
 NUMS='<MERGED from §2, space-separated>'
 REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner 2>/dev/null)
-QUEUE_ROOT="$(jq -r '.contributionsQueuePath // empty' flow.config.json 2>/dev/null | sed "s#^~#$HOME#")"
-[ -n "$QUEUE_ROOT" ] && export FLOW_CONTRIB_DIR="$QUEUE_ROOT"
-MARKER="$(jq -r '.lastHarvestedPath // empty' flow.config.json 2>/dev/null | sed "s#^~#$HOME#")"
-[ -z "$MARKER" ] && MARKER="${FLOW_CONTRIB_DIR:-$HOME/.claude/plugins/data/flow/contributions}/last_harvested.json"
-WM="$(dirname "$MARKER")/last_retro.json"
+WM="$HOME/.claude/plugins/data/flow/last_retro.json"
 CLOSED_JSON=$(while read -r N; do [ -n "$N" ] && gh pr view "$N" --json number,mergedAt 2>/dev/null; done <<EOF
 $(printf '%s' "$NUMS" | tr -s ' ,\n' '\n')
 EOF
@@ -462,7 +419,53 @@ must take**, not steps that ran.
 
 Then the detail block — **one line per PR** where the answer differs by PR (merge status, branch
 outcome), **one line** where the step ran once for the group (the feedback synthesis, the git
-state), each reflecting what ACTUALLY happened this run. **Do not merge anything.**
+state), each reflecting what ACTUALLY happened this run. List what §3 proposes to prune, if
+anything. **Do not merge anything.** End with §7's question.
+
+## 7. The question about flow itself: once per run
+
+Ask it once, for the whole group, never per PR, as the last line of the hand-off:
+
+> Anything about flow itself that should change?
+
+If the session showed something, such as a check that stopped the wrong thing or a finding the
+person overruled, add the strongest one as your recommendation, so that "yes" is enough. No answer
+is a no: don't ask again, and save nothing for later.
+
+**On a yes, make one short PR against flow.** Flow is public and this project may not be, so
+nothing in that PR may show where the lesson came from.
+
+1. **Write a brief for a stranger**: what flow does now, what it should do, and why, with an
+   invented example if one helps. No name, path, link, code or quote from this project.
+2. **Check the brief and get a clone of flow.** Run this here, because the names to keep out come
+   from this repo. Add `--name <word>` for each product, customer or person git
+   can't know about.
+   ```sh
+   D=$(mktemp -d)
+   cat > "$D/brief.md" <<'EOF'
+   <the brief>
+   EOF
+   T="${CLAUDE_PLUGIN_ROOT}/scripts/sanitize_tokens.py"
+   python3 "$T" checkout "$D/flow" --brief "$D/brief.md" && echo "$D"
+   ```
+   If it says this project is flow itself, there is nothing to hide: do step 3 on a branch here.
+3. **Have a fresh agent build and ship it.** Give it the path to the brief and the clone, and
+   nothing else from this conversation: `/flow:ship` reads the conversation for feedback, and this
+   one is about the other project. If you can't start one, do it yourself from the brief alone. Tell it:
+   - Work only in the clone, and start every command with `cd <clone> &&`. The project settings
+     `/flow:ship` prints at the top may be the other project's; the clone's `flow.config.json` is
+     the one that counts.
+   - Branch, make the change as the clone's `CLAUDE.md` asks, and record the person's yes as the
+     plan's approval. No right to push? `gh repo fork --remote` first.
+   - Open the PR with `/flow:ship`, and give `gh` the `title` that was checked: `--title "$(jq -r .title <input file>)"`.
+     Never merge it.
+   - Every push is checked, and so are the PR's title and text. When a check refuses, say it
+     another way; for a commit's author, set the clone's `user.email` to a GitHub noreply address.
+     Never pass `--no-verify`, and never turn the hook off.
+   - `NOT CHECKED` means the check could not run. Stop and report it.
+4. **Hand back** the PR link with the brief under it. The check reads names, not meaning, so the
+   person should see what was said. `--allow <word>` lets an ordinary word through; use it only
+   when the person says that word is fine.
 
 ## Gotchas
 
@@ -481,10 +484,7 @@ state), each reflecting what ACTUALLY happened this run. **Do not merge anything
   enough: commits pushed after the merge were never reviewed.
 - **Skip and name, don't fight, a branch checked out elsewhere.** Another worktree's checkout is
   not this skill's to disturb.
-- **v1 writes user-scope only.** No `feedbackPath` repo-doc write; content-match dedup makes an
-  overlapping window safe without a transcript watermark (both the transcript watermark + repo-doc
-  FB-inbox are v1b).
-- **Idempotent.** A re-run after a partial close-out is safe: dedup absorbs re-synthesis, and a
+- **Idempotent.** A re-run after a partial close-out is safe: a lesson already kept is matched, and a
   branch delete is skipped if already gone.
 
 ## Config slots used
@@ -493,5 +493,3 @@ state), each reflecting what ACTUALLY happened this run. **Do not merge anything
 |---|---|---|
 | `flow.config.json.postMergeWaitSeconds` | `150` (`0` = fail-fast) | §2 merge-detect poll cap (one cap for the whole group) |
 | `flow.config.json.defaultBranch` | `git symbolic-ref` → `main` | §1b default group, §4 cleanup target |
-| `flow.config.json.contributionsQueuePath` | `~/.claude/plugins/data/flow/contributions` | §1b/§3b/§5b directory for the markers |
-| `flow.config.json.lastHarvestedPath` | `…/contributions/last_harvested.json` | §3b harvest watermark; §1b/§5b put `last_retro.json` beside it |

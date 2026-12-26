@@ -13,4 +13,4 @@ Verification checks:
 Suggested: Run the dev server and click the Export button to reproduce the original symptom against the new code before declaring this fixed.
 
 ---
-If a finding is wrong, just say so. Your pushback will be logged for prompt tuning.
+If a finding is wrong, just say so.

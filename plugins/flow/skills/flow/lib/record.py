@@ -58,7 +58,6 @@ BOXLIKE = re.compile(rf"{MARK}(?:\[(?:\s*|\s*\S\s*)\](?!\()|☐)")
 # A LOW rating anywhere in the plan, then what else reads as one in the list of assumptions.
 LOW = re.compile(r"\b[Cc]onfidence\W{1,6}(?i:low)\b|\*\*LOW\*\*")
 LOW_HERE = re.compile(r"\bLOW\b(?!-)|\*\*Low\*\*|\*\*low\*\*|^[\s>]*(?:[-*+]|\d+[.)])\s+[Ll]ow\b(?!-)|^[\s>]*[Ll]ow\s*[·|]|\|\s*[Ll]ow\s*\|")
-LESSONS = ".flow-lessons"
 
 
 def warn(msg):
@@ -282,10 +281,8 @@ def differing(commit):
 
 
 def is_doc(f, skip):
-    """What flow itself writes after its reviews: text in the docs slots, the pictures in a folder beside a record of the same
-    name, and saved lessons. Anything else in those folders, such as a web page or a script, is part of the build."""
-    if posixpath.dirname(f) == LESSONS:
-        return f.endswith(".json")
+    """What flow itself writes after its reviews: text in the docs slots, and the pictures in a folder beside a record of the
+    same name. Anything else in those folders, such as a web page or a script, is part of the build."""
     if not any(f == s or f.startswith(s + "/") for s in skip):
         return False
     return f.endswith(".md") or f.endswith(".png") and (root() / (posixpath.dirname(f) + ".md")).is_file()

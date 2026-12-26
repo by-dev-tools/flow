@@ -42,8 +42,8 @@ import re
 import sys
 from pathlib import Path
 
-#: The four portable rule-skills flow ships. Adding one means adding it HERE, once.
-RULE_SKILLS: tuple[str, ...] = ("general", "plan-discipline", "documentation", "exploration")
+#: The three portable rule-skills flow ships. Adding one means adding it HERE, once.
+RULE_SKILLS: tuple[str, ...] = ("general", "plan-discipline", "documentation")
 
 #: The marker that identifies a rule-skill. Also what `plugin-provenance.py` classifies by:
 #: a rule-skill and a command skill fail DIFFERENTLY when absent from the installed tree,

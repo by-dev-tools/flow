@@ -614,7 +614,7 @@ audit, and you must check which one happened:
 
 1. **The block above already read it.** Some *caller* wrote the path to
    the stamped arg file before invoking this skill (its exact name comes from `python3
-   ${CLAUDE_PLUGIN_ROOT}/lib/arg_placeholders.py --arg-path audit-coverage` — it carries the branch
+   ${CLAUDE_PLUGIN_ROOT}/lib/arg_path.py audit-coverage` — it carries the branch
    and short HEAD, so it cannot be spelled by hand), so the evidence block resolved it,
    applied the pattern filters and the byte cap, and printed the source under `----- source -----`.
    Nothing more to do — audit what it printed. **No shipped flow skill writes that file today**
@@ -651,7 +651,7 @@ Two distinct causes, kept distinct because they take different fixes:
   contradiction is recorded rather than quietly deleted because it is the reason to read a tool
   grant instead of assuming one.
 - *Why no caller populates it either:* nothing in the shipped plugin writes
-  the stamped arg file (`--arg-path audit-coverage`, above). `/flow:ship` invokes this skill
+  the stamped arg file (`arg_path.py audit-coverage`, above). `/flow:ship` invokes this skill
   argument-less, and
   `/flow:prototype` — the skill that actually points source mode at a prototype, and which *does*
   hold `Write` — passes the path in prose. Wiring that one producer would make path 1 genuinely

@@ -72,7 +72,7 @@ def _frontmatter_of(path: Path) -> str:
         spec.loader.exec_module(_LINT_MODULE)
     return _LINT_MODULE._frontmatter(path.read_text(encoding="utf-8"))
 
-FOOTER = "If a finding is wrong, just say so. Your pushback will be logged for prompt tuning."
+FOOTER = "If a finding is wrong, just say so."
 
 _failures: list[str] = []
 _passes = 0

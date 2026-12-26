@@ -38,7 +38,7 @@ $ARGUMENTS
 1. **Ask for the target path — do not compose it.** Run, with the `Bash` tool:
 
    ```sh
-   python3 "${CLAUDE_PLUGIN_ROOT}/lib/arg_placeholders.py" --arg-path autoplan
+   python3 "${CLAUDE_PLUGIN_ROOT}/lib/arg_path.py" autoplan
    ```
 
    It prints one absolute path, bound to repo+branch+short-HEAD so a leftover from an earlier run cannot be inherited — which also means **you cannot reliably spell it by hand**: the branch is slugified and the short-HEAD width is git-configurable.
@@ -106,7 +106,7 @@ Write the technical plan to the path from `## Argument`. That is normally this b
 ## 3. Arm A — criterion quality. Deterministic, hard gate.
 
 ```sh
-ARGF=$(python3 "${CLAUDE_PLUGIN_ROOT}/lib/arg_placeholders.py" --arg-path autoplan) || {
+ARGF=$(python3 "${CLAUDE_PLUGIN_ROOT}/lib/arg_path.py" autoplan) || {
   echo "[autoplan] could not resolve the argument path — refusing to guess it." >&2; exit 1; }
 # Without these two guards an empty $ARGF becomes `--plan-from ""`, which resolves to
 # cwd, PASSES confinement when cwd is the repo root, and only fails later as "could not
@@ -154,7 +154,7 @@ trade, because the criterion still claimed the proof the shipped path had stoppe
 
 Run `/flow:audit-coverage` in **source mode** against the approved prototype's source, **twice** (the depth from Step 1), and union the results.
 
-**You must WRITE the stamped argument file, and this is the first shipped skill that does.** `/flow:audit-coverage` documents two ways a path reaches it. Path 1 — a caller writes the path to the file named by `arg_placeholders.py --arg-path audit-coverage` — gets the pattern filters and byte cap applied. Path 2 is the reviewer reading the tree itself and emitting **`WEAKENED · FILTERS-ADVISORY`**.
+**You must WRITE the stamped argument file, and this is the first shipped skill that does.** `/flow:audit-coverage` documents two ways a path reaches it. Path 1 — a caller writes the path to the file named by `arg_path.py audit-coverage` — gets the pattern filters and byte cap applied. Path 2 is the reviewer reading the tree itself and emitting **`WEAKENED · FILTERS-ADVISORY`**.
 
 **The 82%/100% figures were measured on path 1.** A gate that silently took path 2 would run a different procedure from the one its own honesty string describes. So: write the arg file, and **assert the output carries no `WEAKENED` line**. If it does, Arm B did not run the procedure it claims — report that, do not average it in.
 
@@ -172,7 +172,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/skills/autoplan/lib/gate.py" union --passes-file 
 
 Arm C is **not new machinery**. `/flow:review-brief` already does exactly this: one extraction, fanned to every reader the project uses (`auditor`, `plan-critic` and five lenses by default) in a single tool message, returning one triaged verdict. Building it again beside itself would be the merge-instead-of-compose error inverted.
 
-Invoke it through the same stamped-arg-file channel (`arg_placeholders.py --arg-path review-brief`, then `Write` the plan path), then:
+Invoke it through the same stamped-arg-file channel (`arg_path.py review-brief`, then `Write` the plan path), then:
 
 ```
 Skill("flow:review-brief")

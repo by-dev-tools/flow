@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Where Claude Code substitutes a slash-command argument, and where that is safe.
 
-ONE definition, several readers (`evals/run_arg_safety_evals.py` today; `/flow:doctor`
-if it ever grows an install-time lint). The FB-0010 fan-out class says a contract
+ONE definition, read by the evals that check flow's own skill files. The FB-0010 fan-out class says a contract
 spelled out in N files is held together by author memory, so the regexes below are
 written once, here, and transcribed from the shipped Claude Code bundle rather than
 inferred from observed behaviour.
@@ -156,9 +155,8 @@ BANG_FENCE = re.compile(r"```!\s*\n?([\s\S]*?)\n?```")
 BANG_SPAN = re.compile(r"(?:^|(?<=\s))!`([^`]+)`", re.M)
 
 # Leading whitespace is ALLOWED, deliberately. An anchored `^(?:```|~~~)` sees only
-# column-0 fences, and this repo's skills indent fences constantly inside list items --
-# `ship/SKILL.md` carries 34 indented fences and `log-disagreement/SKILL.md` carries 4
-# indented and ZERO at column 0. Missing those inverts the open/close parity, so a real
+# column-0 fences, and this repo's skills indent fences constantly inside list items.
+# Missing those inverts the open/close parity, so a real
 # code fence can land OUTSIDE every computed region and be classified `prose`, i.e.
 # certified safe. That is the "a lint with a gap certifies" class this whole file exists
 # to avoid.
@@ -273,136 +271,3 @@ def render(body: str, argument: str | None) -> str:
     body = re.sub(r"\$(\d+)(?![0-9A-Za-z_])", positional, body)
     body = body.replace("$ARGUMENTS", esc)
     return body.replace(SENTINEL, "$")
-
-
-# ------------------------------------------------------------------------ CLI
-# A directory-scanning entrypoint so this predicate can be a `/flow:doctor` check and
-# not only a CI eval. That distinction is the whole point: flow's CI glob covers flow's
-# own skills, but flow's PRODUCT is a workflow for other people's repos -- a consumer who
-# writes an argument-taking skill and interpolates the placeholder into a shell block gets
-# render-time RCE, and flow's CI will never see their file. So doctor scans a project's
-# own `.claude/skills/` too (Check 1.5).
-#
-# Exit codes are the contract doctor keys on; keep them stable and distinguish them, so
-# "the lint could not run" is never reported as "no violations" (failure-open) and never
-# as a violation (a false accusation):
-#     0  no placeholder in any executable context
-#     1  at least one violation (the real finding)
-#     2  could not scan (no such directory, unreadable)
-# ---------------------------------------------------------------- Tier-2 arg path
-# ONE implementation of the stamped arg-file name. It was derived in three places -- two
-# shell blocks and an eval -- and a one-character disagreement between any two of them is
-# silent: the consumer's `[ -s "$ARGF" ]` is simply false, source mode never engages, and the
-# gate reports clean over work it never read. Worse, the PRODUCER is a model composing the
-# name by hand against a sanitized branch and a git-configurable short-HEAD width, with no
-# error to notice when it gets it wrong.
-#
-# So the name is printed by a program, and every party asks the same program. The shell blocks
-# keep their own derivation for the render-time case (they cannot depend on this module being
-# importable), and `evals/run_arg_safety_evals.py::test_arg_path_agreement` asserts the two
-# constructions produce identical strings -- the FB-0109 discipline: two readers of one
-# boundary, pinned against each other rather than trusted.
-_SLUG_KEEP = frozenset(
-    b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-"
-)
-
-
-def _slug(value: str) -> str:
-    """Branch -> filename-safe token, byte-for-byte identical to `tr -c 'A-Za-z0-9._-' '-'`.
-
-    Operates on UTF-8 BYTES, not codepoints, and that is the whole point: `tr` is byte-based, so
-    a branch `feat/caf\u00e9-x` becomes `feat-caf---x` in shell (two bytes -> two dashes) and
-    `feat-caf--x` under a naive codepoint loop. A one-character divergence here is silent -- the
-    consumer's `[ -s "$ARGF" ]` is just false, and source mode never engages.
-    """
-    return "".join(
-        chr(b) if b in _SLUG_KEEP else "-" for b in value.encode("utf-8", "surrogatepass")
-    )
-
-
-def arg_path(skill: str, repo_root=None) -> str:
-    """Absolute path of the stamped Tier-2 argument file for `skill`.
-
-    Bound to repo+branch+head so a leftover from an earlier run cannot be inherited (FB-0116).
-    """
-    import subprocess
-    from pathlib import Path as _P
-
-    def _git(*a):
-        try:
-            r = subprocess.run(["git", *a], cwd=repo_root, capture_output=True, text=True)
-            return r.stdout.strip() if r.returncode == 0 else ""
-        except OSError:
-            return ""
-
-    root = repo_root or _git("rev-parse", "--show-toplevel")
-    if not root:
-        raise RuntimeError("not inside a git repository; the arg path is repo-bound")
-    br = _slug(_git("branch", "--show-current")) or "nobranch"
-    head = _git("rev-parse", "--short", "HEAD") or "nohead"
-    return str(_P(root) / ".flow" / f"{skill}-arg.{br}.{head}.txt")
-
-
-def _main(argv: list) -> int:
-    import sys as _sys
-    from pathlib import Path as _Path
-
-    if len(argv) == 2 and argv[0] == "--arg-path":
-        # Producer-facing: print the exact path to Write the argument to. A model composing
-        # this name by hand is the silent-miss hazard this exists to remove.
-        try:
-            print(arg_path(argv[1]))
-        except RuntimeError as e:
-            _sys.stderr.write(f"[arg-placeholders] {e}\n")
-            return 2
-        return 0
-    if len(argv) != 1:
-        _sys.stderr.write("usage: arg_placeholders.py <skills-dir>\n"
-                          "       arg_placeholders.py --arg-path <skill-name>\n")
-        return 2
-    root = _Path(argv[0])
-    if not root.is_dir():
-        _sys.stderr.write(f"[arg-placeholders] not a directory: {root}\n")
-        return 2
-    skills = sorted(root.glob("*/SKILL.md"))
-    if not skills:
-        # Not a violation, and NOT silence: an empty scan that printed nothing would read
-        # identically to a clean one (the FB-0062 failure-open shape).
-        print(f"[arg-placeholders] no SKILL.md files under {root} — nothing to lint")
-        return 0
-    violations = 0
-    for skill in skills:
-        try:
-            text = skill.read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError) as e:
-            _sys.stderr.write(f"[arg-placeholders] could not read {skill}: {e}\n")
-            return 2
-        for f in unsafe(text):
-            violations += 1
-            print(
-                f"[arg-placeholders] FAIL {skill}:{f['line']} — {f['placeholder']} sits inside "
-                f"a {'render-time !`…` block' if f['context'] == 'bang' else 'shell fence'}. "
-                "The host substitutes it there BEFORE any shell parses it and does not "
-                "shell-escape it, so a caller-supplied argument becomes code"
-                + (" that runs with no permission prompt." if f["context"] == "bang" else ".")
-            )
-    if violations:
-        print(
-            f"[arg-placeholders] {violations} violation(s). Fix: move the placeholder into prose "
-            "under a '## Argument' heading and let the agent Read it, or have the model Write it "
-            "to a fixed scratch path the block reads. For a genuine shell positional write "
-            "${1}; for an awk field write $(0). See flow's docs/workflow.md "
-            "§ \"Skill arguments: the prose rule\"."
-        )
-        return 1
-    # "PASS —" mirrors skill-composition-lint, whose detail line prints adjacent to this one
-    # under doctor's shared indent. Without the token this is the only clean detail line in
-    # Section 1 with no severity anchor for a skim.
-    print(f"[arg-placeholders] PASS — {len(skills)} skill(s) scanned, no placeholder in shell")
-    return 0
-
-
-if __name__ == "__main__":
-    import sys
-
-    raise SystemExit(_main(sys.argv[1:]))

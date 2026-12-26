@@ -104,6 +104,7 @@ Each step is a list of passes. The profile can add, replace or remove one; other
 - No evidence means `unknown`, and `unknown` never counts as a pass.
 - A fresh reader is another agent or a new session, given the work and the plan but not your reasoning. Your own second look isn't one. If your host can't start one, record `unknown` and keep going when a person has approved the plan or design, even though `--for build` says no for that one reason. Then open the pull request as a draft and ask for a reader instead of the merge.
 - `not needed` carries its reason, and the diff decides it, not you: no UI changed, so no accessibility pass.
+- Before the build ends, look for deferred items that name a file you touched (`documentation` § "Follow-ups that wait for a file").
 - New code makes build, verify and review rows out of date. Run those passes again.
 - **A step is done only when every pass in its list is `pass` or `not needed`.** On `fail`, fix it and run the pass again. Never hand over work with a failing pass.
 

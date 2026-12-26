@@ -117,7 +117,7 @@ def skill_mentions(text: str, skills: list[str]) -> list[str]:
 
     The bare form counts for HYPHENATED slugs only — `staff-review`, `verify-build`,
     `audit-coverage` and friends read as command names wherever they appear. The
-    single-word skills (`ship`, `land`, `doctor`, `contribute`) require the `/flow:`
+    single-word skills (`ship`, `land`, `doctor`, `gate`) require the `/flow:`
     prefix, because they are also ordinary English a legitimate description will use,
     and a check that fires on prose gets edited away rather than obeyed. The rule is
     derived from the slug shape on disk, not a hand-maintained exemption list — that
@@ -300,8 +300,8 @@ def main() -> int:
               f"{kind} frontmatter description carries a release token: {stamped} — "
               "frontmatter description is trigger text loaded every invocation, not a changelog")
 
-    # ---- the four rule-skills: the contract that makes model invocation possible ----
-    # FB-0124. These four are `user-invocable: false` background knowledge: a plugin cannot
+    # ---- the three rule-skills: the contract that makes model invocation possible ----
+    # FB-0124. These three are `user-invocable: false` background knowledge: a plugin cannot
     # ship `.claude/rules/*.md` (no `rules/` plugin component), so the ONLY way they reach a
     # session is Claude reading the description and deciding to load the body. From v1.33.0
     # to v1.49.0 every one of them ended with "Not user-invocable -- path-activated only.",
@@ -325,7 +325,7 @@ def main() -> int:
           f"what each token means; this is the same predicate /flow:doctor Check 3.2 runs")
     # The roster itself must not silently empty, or the audit above passes vacuously
     # (FB-0104's vacuous-criterion class): a zero-length roster yields `bad == {}`.
-    check("rule-skill-roster-nonempty", len(rs.RULE_SKILLS) >= 4 and all(rs.RULE_SKILLS),
+    check("rule-skill-roster-nonempty", len(rs.RULE_SKILLS) >= 3 and all(rs.RULE_SKILLS),
           f"RULE_SKILLS must name every rule-skill; got {rs.RULE_SKILLS!r}")
 
     # ---- NEGATIVE CONTROL: prove `violations()` can FAIL ----

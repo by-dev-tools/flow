@@ -8,7 +8,7 @@ These rules apply to all work in this project. They enforce the documentation wo
 
 - Every non-trivial change must have a corresponding `dev-docs/history/` entry before committing — a new file, `YYYY-MM-DD-<slug>.md`, never an append to a rollup.
 - This branch's feature record (`dev-docs/plan/<branch>.md`; `python3 plugins/flow/skills/flow/lib/record.py path`) must reflect reality. If you completed something, mark it done. If scope changed, raise the plan's revision.
-- When the user corrects your approach or expresses a preference, add a synthesized entry as a NEW FILE under `dev-docs/feedback/` (`YYYY-MM-DD-<slug>.md`) before continuing. Cite it by filename; there is no number to pick.
+- When the user corrects your approach or expresses a preference, turn it into a rule under `dev-docs/feedback/` before continuing: apply, broaden or replace an entry that exists, and add a new file (`YYYY-MM-DD-<slug>.md`) only when none covers it (`.claude/rules/documentation.md` § "Consolidate before you add"). Cite entries by filename; there is no number to pick.
 - Before starting work, find the past corrections that touch it: `grep -rli '<keyword>' dev-docs/feedback` (try a few keywords) and read those entries. The folder holds 130+ entries, too many to read whole.
 
 ## Decision tracking

@@ -13,4 +13,4 @@ Why it matters: an accidental-deletion recovery feature that's easy to miss defe
 Suggested: extend the window or replace the timed disappearance with a dismissible toast, and consider whether the delete action itself should feel reversible-by-default rather than requiring the user to catch a 5-second link.
 
 ---
-If a finding is wrong, just say so. Your pushback will be logged for prompt tuning.
+If a finding is wrong, just say so.

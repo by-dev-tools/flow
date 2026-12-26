@@ -201,8 +201,8 @@ def main() -> int:
 
     blocking = [(n, p) for n, p in targets if n not in CARVE_OUTS and not is_fork(p)]
     forks = [(n, p) for n, p in targets if n not in CARVE_OUTS and is_fork(p)]
-    check("found the expected jq-using-skill population (>= 10)",
-          len(targets) >= 10, f"only {len(targets)} found: {sorted(names)}")
+    check("found the expected jq-using-skill population (>= 9)",
+          len(targets) >= 9, f"only {len(targets)} found: {sorted(names)}")
 
     # ---- Part A: INLINE blocking skills exit non-zero + install hint when jq is absent ----
     for name, path in blocking:

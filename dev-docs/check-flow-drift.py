@@ -9,8 +9,8 @@ when that commit is on main and at most MAX_BEHIND plugin commits (commits touch
 older than the point where the branch left main. Anything it can't verify fails: no row, UNKNOWN, a
 version with no commit (FB-0062: "not verified" is not a pass).
 
-Two kinds of PR never run the pipeline and pass with a note: `/flow:contribute`'s, on a label only
-maintainers can add, and one made by GitHub's Revert button, while it only takes the merged PR back out.
+One kind of PR never runs the pipeline and passes with a note: one made by GitHub's Revert button, while it
+only takes the merged PR back out.
 
 It guards against forgetting, not lying: an author can type any row.
 
@@ -40,8 +40,8 @@ ROW = re.compile(r"^\s*\|\s*" + re.escape(LABEL) + r"\s*\|([^|\n]*)\|", re.M)
 COMMIT = re.compile(r"(?<![0-9A-Za-z.])[0-9a-f]{7,40}(?![0-9A-Za-z.])")
 FIX = ("To fix it, update flow (claude plugin marketplace update flow && claude plugin update flow@flow), start a "
        "new session, and run /flow:ship again. It rewrites the row. Then re-run this job from the PR's Checks "
-       "tab: editing the body doesn't start it. Two kinds of PR pass without a row: a /flow:contribute PR once a "
-       "maintainer adds the flow-contribution label, and GitHub's own Revert PR while it holds nothing but the revert.")
+       "tab: editing the body doesn't start it. Only GitHub's own Revert PR passes without a row, while it "
+       "holds nothing but the revert.")
 
 
 class Broken(Exception):
@@ -84,9 +84,6 @@ def exempt(pr, left_main, head_ref, cwd):
     repo = (head.get("repo") or {}).get("full_name")
     if repo is None or repo != (base.get("repo") or {}).get("full_name"):
         return ""                                   # a fork can copy a title and a branch name
-    labels = {x.get("name") for x in pr.get("labels") or []}
-    if title.startswith("flow-contribution:") and "flow-contribution" in labels:
-        return "a /flow:contribute PR"
     # GitHub cuts a long title short, so the closing quote can be missing.
     number = re.match(r"revert-(\d+)-", head.get("ref") or "")
     if title.startswith('Revert "') and number and undoes(number[1], left_main, head_ref, cwd):
@@ -198,9 +195,7 @@ def selftest():
         row = lambda v: f"## Flow run\n| {LABEL} | {v} | note |\n"  # noqa: E731
         good = row(plugin[5][:12])
         me = {"repo": {"full_name": "o/r"}}
-        contrib = {"title": "flow-contribution: harvested lessons"}
         undo = {"title": 'Revert "A merged change"', "head": {**me, "ref": "revert-7-some/branch"}, "body": "Reverts o/r#7"}
-        tag = {"labels": [{"name": "flow-contribution"}]}
         cases = [
             # (name, branch, PR fields, should pass, text the message must hold)
             ("current", "code", {"body": good}, True, "0 plugin commits"),
@@ -220,8 +215,8 @@ def selftest():
             ("a good row, then a stale one", "code", {"body": good + row(plugin[0][:12])}, False, "5 plugin"),
             ("a docs: land PR", "docs", {"title": "docs: land #1", "head": {**me, "ref": "land-1"}}, False,
              "no 'Flow version"),
-            ("contribute", "code", {**contrib, **tag}, True, "a /flow:contribute PR"),
-            ("contribute without the label", "code", contrib, False, "no 'Flow version"),
+            ("a label and title that used to pass", "code", {"title": "flow-contribution: lessons",
+             "labels": [{"name": "flow-contribution"}]}, False, "no 'Flow version"),
             ("GitHub's revert", "revert", undo, True, "GitHub's revert of #7"),
             ("a revert with its title cut short", "revert", {**undo, "title": 'Revert "A merged ch…'}, True, "revert of #7"),
             ("a revert with main merged in", "revert, main merged in", undo, True, "revert of #7"),
