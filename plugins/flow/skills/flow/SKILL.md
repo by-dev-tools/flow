@@ -110,12 +110,14 @@ Each step is a list of passes. The profile can add, replace or remove one; other
 
 **Approvals are a person's words.** Silence, "continue", or your own judgment is not one. If they handed the approval to a check ("the reviewers can approve plans"), quote that and name the checks, which need rows. Changing the scope makes a new revision: give it the plan pass again, then ask for a new yes. Keep only the current plan in the record. Following a guide the profile names is not a scope change; list it when you ask for the merge.
 
+**When their feedback changes work that was already reviewed,** get the change a second look without being asked. Quote what they said under Decisions, make the change and commit it. With flow's skills, `/flow:review` § 4 sorts it and says who reads it. Without them, sort it yourself: a change to layout, flow or looks goes to one fresh reader for design and one for how a person gets through it, a change to approach, data or failure handling goes to one for engineering, and a tweak inside what they approved goes to nobody. Give each reader only that change and the approved plan or prototype. Start them side by side, **keep working while they read**, and put their rows in Steps.
+
 **A pass flow didn't write** can be a skill, a plugin, a command or a page of guidelines. Run it its own way, then write its row: `fail` if it names something that must change, `pass` if it finished and names nothing, `unknown` if you can't tell. If it replaces a default pass, give that pass a `not needed` row saying what replaced it, and do whatever part of it the replacement leaves out. If the profile names a step or pass you don't recognize, run it if its meaning is clear, record it as `unknown` if not, and tell the person in one line. A guide wins over this page, except on the approvals.
 
 ## 5. The only things that stop you
 
 1. **An approval:** of the plan or prototype, unless they already gave it, and the merge.
-2. **A LOW-confidence assumption the work rests on, or a one-way door.**
+2. **A LOW-confidence assumption the work rests on, or a one-way door.** Look it up, measure it or try it first. It stops you when what is left is theirs to supply.
 3. **Cost, permanence, security or privacy:** spending money, anything you can't undo, anything that exposes data.
 4. **Something only a person can supply:** access, a secret, a tool this machine lacks, or where docs go when no profile says.
 5. **Not converging:** the same pass still fails after three genuinely different attempts.
@@ -124,9 +126,11 @@ Each step is a list of passes. The profile can add, replace or remove one; other
 
 ## 6. Asking
 
+**Ask only what is theirs to decide:** an approval, taste, a fact only they know, their accounts, cost, permanence or risk. If a step that needs nobody would settle it or make you surer, take that step first. If they would just tell you to go and do it, do it. Don't force it either way: something that is theirs goes to them, however sure you are.
+
 One question at a time, answerable with one word from a phone. Every ask has this shape, and `lib/ask.py`, next to this page, writes it:
 
-> **<What you need to decide>** I recommend <X> (<high, medium or low>), because <reason>. Reply "yes" to accept.
+> **<What you need to decide>** I recommend <X> (<high, medium or low>), because <reason>. Only you <can supply what; needed below high>. Reply "yes" to accept.
 >
 > <the picture, when there is something to look at, and a link that opens when this machine is asleep>
 >

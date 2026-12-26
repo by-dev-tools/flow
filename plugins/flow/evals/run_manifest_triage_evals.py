@@ -108,6 +108,8 @@ def test_asks() -> None:
     every = asks({"residual": never("tests", "correctness", "security", "accessibility", "design", "behavior", "coverage", "plan match", "profile")})
     expect("however many there are", len(every), 1)
     expect_true("it says how many it left out", "correctness" in every[0] and re.search(r", \d more\.", every[0]), every[0])
+    named = asks({"residual": never("tests", "correctness", "security", "accessibility", "design", "coverage", "plan match")})[0]
+    expect_true("and names them all when they fit", "plan match" in named and " more" not in named, named)
     crowd = asks({"residual": never(*[f"a pass the profile adds, number {i}" for i in range(12)], "x" * 300)})
     expect("a profile's own passes can't make it too long", len(crowd), 1)
     huge = asks({"residual": never("y" * 300)})
@@ -116,6 +118,14 @@ def test_asks() -> None:
     for kind in sorted(TRIAGE.KIND_COPY):       # "yes" has to move something, whatever kind it is
         said[kind] = TRIAGE.as_ask({"kind": kind, "class": "ask", "needs": "re-run", "finding": "x", "fix": "", "waivable": True})["recommend"]
     expect("every kind recommends a move of its own", len(set(said.values())), len(said), str(said))
+    list_ = "review · tests: unknown | build · tests: no row | needs: `record.py`"
+    text = asks(classify(("record", "re-run", list_)))[0]
+    expect_true("the record's checklist is asked about in a sentence", "**The feature's own record says a step is missing" in text and list_ not in text, text)
+    for kind in TRIAGE.KINDS:       # Ben: "an obvious next step for you that doesn't need me"
+        a = TRIAGE.as_ask({"kind": kind, "class": "ask", "needs": "re-run", "finding": "x", "fix": "", "waivable": True})
+        expect_true(f"{kind} · says whose it is, and offers no step the agent could just take", a["yours"] in ASK.THEIRS and not ASK.MY_STEP.match(a["recommend"]), a)
+        a = TRIAGE.as_ask({"kind": kind, "class": "ask", "needs": "re-run", "finding": "x", "fix": "do y", "waivable": True})
+        expect_true(f"{kind} · a drafted fix goes out with what only they can add", a["confidence"] == "medium" and f"Only you {a['only_you']}. " in ASK.ask_line(a), a)
     fp = lambda t: TRIAGE._fingerprint("coverage", t)  # noqa: E731
     expect_true("an answer is still found after the PR body escaped its text",
                 fp(r"a \<b> and one ` here") == fp("a &lt;b> and one ` here") != fp("a b and one here"), "")

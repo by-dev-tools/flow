@@ -134,7 +134,9 @@ python3 "${CLAUDE_PLUGIN_ROOT}/skills/gate/lib/gate-classify.py" format \
   --decision-file .flow/gate-decision.json
 ```
 
-Write the JSON with the **Write tool**, never as a shell string: `title`, `recommendation`, `confidence`, `justification`, `originating_session` and `other_threads[]`.
+Write the JSON with the **Write tool**, never as a shell string: `title`, `recommendation`, `confidence`, `justification`, `originating_session` and `other_threads[]`. Add `plan_result`, what step 1 printed; without it, add `yours`: why the decision is theirs (`approval`, `taste`, `fact`, `account`, `cost`, `permanence` or `risk`). Below high confidence add `only_you`: what only they can supply.
+
+**Raise the confidence before you raise the question.** A plan held up only by its own confidence, or by an axis nobody declared, comes back to you: check the assumption, fix what the critique found, or declare the axis, then classify again. It goes out when `only_you` says what the person alone can supply. Don't force it: a decision that is theirs goes to them.
 
 It prints the ask in the one shape every ask has (section 6 of the loop page, `skills/flow/SKILL.md`), and ends with everything else that waits on them. **Send it as it is.** It refuses an ask with no recommendation, confidence or reason, and one with no `originating_session`: an escalation is finished only when the answer has been **relayed back** to the worker that raised it, from this seat.
 

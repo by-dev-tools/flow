@@ -117,7 +117,7 @@ def own_ask(a):
     """The choice the agent says is theirs besides the merge, or None."""
     for k in ("ask", "recommend", "because", "answer", "notes", "what", "picture", "skipped", "verify"):
         refuse_safe(k, a.get(k))
-    return {k: a[k] for k in ("ask", "recommend", "confidence", "because", "answer") if k in a} if "ask" in a else None
+    return {k: a[k] for k in ("ask", "recommend", "confidence", "because", "yours", "only_you", "answer") if k in a} if "ask" in a else None
 
 
 def the_ask(a, facts, chat):

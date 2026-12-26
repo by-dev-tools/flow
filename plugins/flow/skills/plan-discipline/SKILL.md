@@ -91,7 +91,7 @@ If "If it flips" answers "the entire approach," confidence is automatically **LO
 
 - **HIGH** — proceed on user approval, normal path.
 - **MEDIUM** — proceed; surface the assumption in step 8 (Present) so the user can redirect before `/flow:ship`.
-- **LOW** — **automatic human gate.** The plan cannot proceed. Surface the question to the user in the Clarify/Plan conversation and wait for an explicit answer that resolves the assumption (which then upgrades to HIGH or MEDIUM). The workflow's actual enforcement here is the human gate; `/flow:critique-plan` is advisory.
+- **LOW** — **automatic human gate.** The plan cannot proceed. First do what needs nobody: read the code, look it up, measure it, try it. If that settles it, write what you found and raise the rating. If what is left is something only the user can supply, surface the question to them in the Clarify/Plan conversation and wait for an explicit answer that resolves the assumption (which then upgrades to HIGH or MEDIUM). The workflow's actual enforcement here is the human gate; `/flow:critique-plan` is advisory.
 
 Do not lower confidence to dodge the gate. If two reasonable answers would meaningfully change the implementation, that's MEDIUM at minimum.
 

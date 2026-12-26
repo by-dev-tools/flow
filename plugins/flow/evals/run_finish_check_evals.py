@@ -172,7 +172,7 @@ def test_flows_own_messages():
     spec = importlib.util.spec_from_file_location("flow_ask", str(PLUGIN / "skills/flow/lib/ask.py"))
     ask = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(ask)
-    part = {"recommend": "merging", "confidence": "high", "because": "the review is clean"}
+    part = {"recommend": "merging", "confidence": "high", "because": "the review is clean", "yours": "taste"}
     merge = ask.ask_line({**part, "ask": "Ready to merge: the export button works offline.", "merge": "https://github.com/o/r/pull/7"})
     ends = {"nothing else": "**Waiting on you:** only the question above.",
             "other work": "**Waiting on you**\n- Sam: approve the importer's plan?\n- answer: which logo?\nOff the list: x.",

@@ -2,6 +2,7 @@
 """The review stage's routing and its verdict. Agents read the code; this decides who must, and whether they did.
 
     review.py pick     decide every lens from the diff, the config and the record, and write a job for each one to run
+                       `--iteration`: only who has to read what changed after the last review
     review.py tests    run `preflightCmd` and write down what happened
     review.py verdict  one answer for the whole stage: 0 nothing open, 3 something open. Any other exit
                        means it could not tell, a crash included
@@ -34,7 +35,7 @@ from typing import NamedTuple, Optional
 
 HERE = Path(__file__).resolve()
 FLOW = HERE.parents[3]
-sys.path[:0] = [str(FLOW / "lib"), str(FLOW / "skills/verify-build/lib")]
+sys.path[:0] = [str(FLOW / "lib"), str(FLOW / "skills/verify-build/lib"), str(HERE.parent)]
 
 
 def load(rel):
@@ -47,6 +48,7 @@ def load(rel):
 import diff_scope  # noqa: E402
 import doc_patterns  # noqa: E402
 import file_patterns  # noqa: E402
+import iteration  # noqa: E402
 import toolchain  # noqa: E402
 import walk_extract  # noqa: E402
 
@@ -58,6 +60,10 @@ ASK = load("skills/flow/lib/ask.py")
 
 STEP = {name: step for step in RECORD.AGES for name in RECORD.PASSES[step]}     # the lenses, and the feature record's step for each
 LENSES = tuple(STEP)
+# Who reads a change the person asked for after the review: {lens: (what in `iteration.py` calls for it, the plan-stage reader whose
+# questions it asks)}. `design` is the review's own lens. The other two read the plan, so they run here only when a change calls for them.
+SECOND = {"design": ("ux", "lens-design-engineer"), "ux": ("ux", "lens-ux-designer"), "approach": ("approach", "lens-staff-engineer")}
+LATER = tuple(name for name in SECOND if name not in LENSES)
 MAKERS = {"tests": "tests", "behavior": "verify-build"}  # who runs a lens that isn't a reader with a job file
 KIND = {"security": "security", "accessibility": "a11y", "design": "design", "coverage": "coverage",
         "behavior": "verify-build"}                      # the draft-PR entry each files; the rest are `review`
@@ -71,6 +77,14 @@ NEARLY = re.compile(r"^[\W\d_]*(?:(?:BLOCKER|QUESTION|NIT|FOLLOW-UP|STATE)\b|(?i
 FIELD = re.compile(r"^(result|read|ran|frames):\s*(.*)$")
 PICTURE = re.compile(r"\bpicture:\s*(\S+)")
 NEEDS = re.compile(r"\s*\bneeds:\s*(%s)\b" % "|".join(map(re.escape, TRIAGE.VERBS)))
+
+
+QUOTED = re.compile(r"([`\"'])%s\1" % NEEDS.pattern.replace(r"\s*\b", "", 1))
+
+
+def verbs(text):
+    """What a finding says it needs. One right between quote marks is somebody else's, unless it is the only one."""
+    return NEEDS.findall(QUOTED.sub("", text)) or NEEDS.findall(text)
 
 
 # A leaked key: the verb where a finding ends its field, not quoted in the middle of a sentence.
@@ -234,13 +248,13 @@ class Change:
         prose = {f for f in files if any(p.search(f) for p in self.docs)}
         files = {f for f in files if f in prose or not RECORD.is_doc(f, self.skip)}
         source = set(diff_scope.classify(self.cfg, files=sorted(files))["matched"])
-        return {"behavior": source, "code": source | prose, "accessibility": {f for f in files if self.a11y.search(f)},
-                "design": {f for f in files if self.seen.search(f) or self.asset.search(f)}}
+        drawn, spoken = {f for f in files if self.seen.search(f) or self.asset.search(f)}, {f for f in files if self.a11y.search(f)}
+        return {"behavior": source, "code": source | prose, "accessibility": spoken, "design": drawn, "ux": drawn | spoken}
 
     def concerns(self, lens, files):
         """Those of `files` this lens reads. A lens that runs though no name matches its patterns reads all the code."""
         def own(some, by):
-            return by.get(lens, by["code"]) if lens in LENSES else {f for f in some if not RECORD.is_doc(f, self.skip)}
+            return by.get(lens, by["code"]) if lens in LENSES + LATER else {f for f in some if not RECORD.is_doc(f, self.skip)}
         by = self.sort(files)
         return own(files, by) or (set() if own(self.files, self.by) else by["code"])
 
@@ -254,6 +268,19 @@ class Change:
         if now is None or then is None:
             return None
         return sorted(self.concerns(lens, set(now) & (then | set(self.files))))
+
+    @lru_cache(maxsize=None)
+    def asks_for(self, commit):
+        """{"ux" | "approach": the fact}: who has to read what this branch changed since `commit`."""
+        files = [self.newer(commit, lens) for lens in LATER]
+        diff = None if None in files else RECORD.git(
+            "--literal-pathspecs", "diff", "-U0", "-M", "--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/", commit, "--",
+            *sorted(set().union(*files))) if any(files) else ""
+        if diff is None:
+            return dict.fromkeys(LATER, f"git can't say what changed since {one_line(commit, 12)}")
+        ui = VISUAL.ui_surface(self.cfg)
+        return iteration.perspectives(diff, lambda f: ui and bool(self.seen.search(f) or self.a11y.search(f)),
+                                      lambda f: any(p.search(f) for p in self.docs))
 
     def had(self, commit):
         """The files this branch had changed at `commit`, or None."""
@@ -315,8 +342,65 @@ def needs(ch, stage):
     unseen = " (flow can't open that page, so nobody checked the quote)" if prof is not None and prof.text is None else ""
     for name, quote in stage["drop"].items():
         out[name] = (False, f"the profile says: \"{quote}\"" + unseen)
+    for name in LATER:
+        why, _ = unread(ch, name, stage)
+        if no_ui[0] and name == "ux":
+            continue
+        if why or name in stage["also"] or any(not r.problem for r in reports(ch, name)):
+            out[name] = (True, why or "it read an earlier change")
     for name in stage["also"]:
         out[name] = (True, "asked for")
+    return out
+
+
+def last_read(ch, stage):
+    """The commit the review last read whole, or None. On another machine only the record knows, and a commit that isn't in this repo
+    says nothing: every lens then reads the branch from its start."""
+    if stage["read"]:
+        return stage["read"]["at"]
+    steps = RECORD.rows(RECORD.sections(ch.plan.split("\n"), [])[0].get("steps", []), [])
+    said = [commit for (step, _), (result, commit, _) in steps.items() if step == "review" and result in ("pass", "fail") and
+            git("rev-parse", "--verify", "-q", commit + "^{commit}")]
+    return said[-1] if said else None
+
+
+def unread(ch, lens, stage):
+    """(the fact that makes this lens of `SECOND` read what changed since the last look, or None; the commit to read from).
+
+    What the review's last verdict asked to fix is a fix and calls for nobody, until the record holds something new from the person."""
+    who, last = SECOND[lens][0], next((r for r in reports(ch, lens) if not r.problem), None)
+    if last and any(f[0] in ("BLOCKER", "QUESTION") and not settled(stage, last, f) for f in last.found) and ch.newer(last.end, lens) != []:
+        return "the code changed after it found something", last.end
+    at, why = last_read(ch, stage), None
+    fixes = stage["read"] and stage["read"]["fixing"] and stage["read"]["said"] == said_so_far(ch)
+    points = ([last.end] if last else []) + ([at] if at else [])
+    for point in points:
+        fact = None if fixes and point == at else ch.asks_for(point).get(who)
+        if not fact:
+            return None, point
+        why = why or fact
+    return why, points[0] if points else None
+
+
+def said_so_far(ch):
+    return digest(*sorted(f"{words} {n}" for words, n in quotes(ch).items()))
+
+
+def looked(ch, lens, stage):
+    """Has this lens read something since the review last read everything?"""
+    at, every = last_read(ch, stage), reports(ch, lens)
+    return bool(at and every and not merge_base(every[0].end, at).startswith(every[0].end))
+
+
+def second_look(ch, stage):
+    """{lens: (must it run, the fact)} for a change made after the review: who has to read it now, or already has."""
+    wanted, out = needs(ch, stage), {}
+    for lens in SECOND:
+        why, _ = unread(ch, lens, stage)
+        must, fact = wanted.get(lens, (False, "uiSurface is false" if lens == "ux" and not VISUAL.ui_surface(ch.cfg) else ""))
+        idle = "only a tweak or a fix since the last read" if last_read(ch, stage) else "the review hasn't read this branch yet, so it reads all of it"
+        out[lens] = (False, fact) if not must and fact else (True, why) if why else (True, "asked for") if lens in stage["also"] else \
+            (True, "it read this change") if looked(ch, lens, stage) else (False, idle)
     return out
 
 
@@ -417,7 +501,7 @@ class Report:
         if not read & given:
             return "it names no file it was given, so it read something else or nothing"
         for severity, where, text in self.found:
-            if severity == "QUESTION" and not NEEDS.search(text):          # guessed, one word could wave a leaked key through
+            if severity == "QUESTION" and not verbs(text):          # guessed, one word could wave a leaked key through
                 return f"its question about \"{one_line(where, 60)}\" doesn't say what it needs, in the words it was given"
         return self.design_gap() if self.lens == "design" else None
 
@@ -482,7 +566,7 @@ def quotes(ch):
 def keep_keys(ch, stage):
     """Note every leaked key a reader has reported, before anything can replace its report. Deleting the line, or a reader who forgets it, doesn't take one back; only the
     person can settle it (`settle`)."""
-    for lens in LENSES + tuple(stage["extra"]):
+    for lens in LENSES + LATER + tuple(stage["extra"]):
         for r in reports(ch, lens):         # not another branch's, nor one that was merged before this one started
             if merge_base(r.end, ch.base).startswith(r.end):
                 continue
@@ -494,7 +578,7 @@ def keep_keys(ch, stage):
 
 
 def is_key(severity, text):
-    return "secret rotation" in NEEDS.findall(text) if severity == "QUESTION" else bool(KEY.search(f"- {text}"))
+    return "secret rotation" in verbs(text) if severity == "QUESTION" else bool(KEY.search(f"- {text}"))
 
 
 def settle(ch, stage, words, places):
@@ -535,9 +619,12 @@ def open_keys(stage):
     return [k for k in stage["keys"] if not k.words]
 
 
-def standing(ch, lens, stage):
-    """(the newest report about this code or None, why it doesn't count or None)."""
+def standing(ch, lens, stage, second=False):
+    """(the newest report about this code or None, why it doesn't count or None). One from a second look counts until something it
+    would have to read changes, and stands alone: what came before was read on the plan, or by the review."""
     every = reports(ch, lens)
+    if (lens in LATER or second) and every:
+        return (every[0], every[0].problem) if every[0].problem or not unread(ch, lens, stage)[0] else (None, "the code changed after it ran")
     told = [r for r in every if r.told == ch.told(lens, stage)]
     now = [r for r in told if ch.newer(r.end, lens) == []]
     if not now:
@@ -579,7 +666,32 @@ Write `{report}`, in exactly this shape:
 """
 
 
-def shape(ch, lens, how):
+AFTER = """## This change came after the review
+
+The person asked for it: their words are in the plan's Approvals and Decisions, and what they asked for is settled. Judge whether the change
+does it well, what it costs them that they may not have seen, and whether it still fits the plan and the approved design. Look at it
+running when it is something people see. Work goes on in this checkout while you read, so read the files at your commit
+(`git show {head}:<file>`), and run the app from a copy of your own (`git worktree add --detach <a folder outside the repo> {head}`),
+which you remove when you are done.
+
+The questions below were written for a plan. Where they say plan, brief or document, read this change; for a REDIRECT, write a QUESTION.
+"""
+
+
+def questions(lens):
+    """What the plan-stage reader for this lens looks for, from its own page."""
+    page = (FLOW / "agents" / f"{SECOND[lens][1]}.md").read_text(encoding="utf-8")
+    return page[page.index("## What to look for"):page.index("## Report")].strip()
+
+
+def shape(ch, lens, how, second=False):
+    after = AFTER.format(head=ch.head[:12]) + "\n" + questions(lens) if second or lens in LATER else ""
+    if lens in LATER:
+        return after
+    return "\n\n".join(filter(None, [lens_text(lens, how).rstrip(), after]))
+
+
+def lens_text(lens, how):
     f = FLOW / "skills/review/lenses" / f"{key(lens)}.md"
     if how is None and f.is_file():
         return f.read_text(encoding="utf-8")
@@ -594,11 +706,16 @@ def write_job(ch, lens, stage, docs, page):
     every = [r for r in reports(ch, lens) if r.told == told]
     earlier = None if lens in stage["again"] else \
         next((r for r in every if not r.problem and ch.newer(r.end, lens) and whole(r, every)), None)
-    files = sorted(ch.subject(lens)) if earlier is None else ch.newer(earlier.end, lens)
     start = "base" if earlier is None else earlier.end
+    if lens in LATER:           # it read the plan, so it starts where the review stopped, or its own last look did
+        every = [r for r in every if not r.problem]
+        again = lens in stage["again"] and every
+        start = (every[0].start if again else unread(ch, lens, stage)[1] or "base")[:12]
+        earlier = every[0] if every and not again and every[0].end.startswith(start) else None
+    files = sorted(ch.subject(lens)) if start == "base" else ch.newer(start, lens)
     report = new_report(lens, start, ch.head, told)
     # A file can be named `:!other.py`, which git would read as "leave out other.py".
-    diff = f"git --literal-pathspecs diff {ch.base if earlier is None else start} {ch.head[:12]} --"
+    diff = f"git --literal-pathspecs diff {ch.base if start == 'base' else start} {ch.head[:12]} --"
     many = len(files) > 40
     text = [f"# Review lens: {lens}", "",
             f"Repo `{RECORD.root()}`, branch `{RECORD.current_branch()}`, commit `{ch.head[:12]}`.", "",
@@ -621,7 +738,7 @@ def write_job(ch, lens, stage, docs, page):
         text += ["", "The person has settled these leaked keys. Don't raise the same key again, wherever its line has moved to. A key added "
                  "or changed after the commit named is a new one: raise it, and say what kind it is.", ""]
         text += [f"- {k.where} · {k.text} · at `{k.end}`, they said: \"{k.words}\"" for k in stage["keys"] if k.words]
-    text += ["", shape(ch, lens, stage["extra"].get(lens)).strip(),
+    text += ["", shape(ch, lens, stage["extra"].get(lens), lens in SECOND and bool(unread(ch, lens, stage)[0])).strip(),
              REPORT.format(report=report, verbs=", ".join(TRIAGE.VERBS), docs=", ".join(docs) or "wherever it keeps them")]
     job = scratch(f"{key(lens)}.job.md")
     job.write_text("\n".join(text), encoding="utf-8")
@@ -695,10 +812,10 @@ def save_stage(stage):
 
 def start_stage(args):
     """What `pick` was told, now or in an earlier call on this branch."""
-    blank = {"extra": {}, "drop": {}, "also": [], "asked": False, "keys": []}
+    blank = {"extra": {}, "drop": {}, "also": [], "asked": False, "keys": [], "read": {}}
     try:
         saved = json.loads(branch_file(STAGE).read_text(encoding="utf-8"))
-        stage = {k: type(v)(saved[k]) for k, v in blank.items()}
+        stage = {k: type(v)(saved.get(k, v)) for k, v in blank.items()}
         stage["keys"] = [Key(*k) for k in stage["keys"]]
     except (OSError, ValueError, KeyError, TypeError):
         stage = blank
@@ -723,21 +840,21 @@ def cmd_pick(args):
             raise CantTell("which leaked key those words settle. Name its place too: --replaced \"<their words>\" <file:line>")
         settle(ch, stage, args.replaced[0], args.replaced[1:])
     for name in stage["also"] + stage["again"]:
-        if name not in LENSES and name not in stage["extra"]:
-            raise CantTell(f"which lens {name!r} is. Lenses: {', '.join(LENSES + tuple(stage['extra']))}")
+        if name not in LENSES + LATER and name not in stage["extra"]:
+            raise CantTell(f"which lens {name!r} is. Lenses: {', '.join(LENSES + LATER + tuple(stage['extra']))}")
     docs = doc_paths(ch)
     print(f"[review] {len(ch.files)} changed files at {ch.head[:12]} (mode: {ch.mode})")
     for n in ch.notes + nothing_added(stage):
         print(f"⚠️ {n}")
-    for lens, (must, why) in needs(ch, stage).items():
+    for lens, (must, why) in (second_look if args.iteration else needs)(ch, stage).items():
         who = MAKERS.get(lens, "reader")
         if not must:
             say = f"not needed: {why}"
-        elif lens not in stage["again"] and answer(ch, lens, stage)[0] in (("pass", "fail") if who == "reader" else ("pass",)):
+        elif lens not in stage["again"] and answer(ch, lens, stage, args.iteration)[0] in (("pass", "fail") if who == "reader" else ("pass",)):
             say = "current"
         else:
             say = {"verify-build": "RUN /flow:verify-build", "tests": "RUN review.py tests"}.get(who) or \
-                f"RUN an agent on {write_job(ch, lens, stage, docs, page)}"
+                f"RUN an agent on {write_job(ch, lens, stage, docs, page)}" + (f"\n{'':17}because {why}" if lens in LATER or args.iteration else "")
         print(f"  {lens:<14} {say}")
     save_stage(stage)
     if args.replaced:
@@ -784,12 +901,12 @@ def cmd_tests(_):
 
 # ------------------------------------------------------------------------------------------------ verdict
 
-def answer(ch, lens, stage):
+def answer(ch, lens, stage, second=False):
     """(pass | fail | unknown, evidence, findings) for a lens that has to run. `pick` and `verdict` both ask here."""
     who = MAKERS.get(lens, "reader")
     if who == "verify-build":
         return judge_behavior(ch)
-    r, gap = standing(ch, lens, stage)
+    r, gap = standing(ch, lens, stage, second)
     found = [f for f in r.found if not settled(stage, r, f)] if r else []
     if gap:         # what it found still counts: an author reading alone can be right
         return "unknown", gap, found
@@ -798,9 +915,11 @@ def answer(ch, lens, stage):
     return "fail" if open_ else "pass", f"{'preflightCmd' if who == 'tests' else 'a fresh reader, ' + r.saw}: {count}", found
 
 
-def judge(ch, stage):
+def judge(ch, stage, second=False):
     """[(lens, result, evidence, findings)] with findings as (severity, where, text)."""
     out = []
+    if second:
+        return [(lens,) + (answer(ch, lens, stage, True) if must else ("not needed", why, [])) for lens, (must, why) in second_look(ch, stage).items()]
     for lens, (must, why) in needs(ch, stage).items():
         if not must:
             absent = lens == "behavior" and why.startswith(toolchain.SKIP_REASON_PREFIX)
@@ -846,13 +965,13 @@ def entries(judged):
         elif result == "unknown":
             yield "unread", "re-run", f"The {lens} check has no result for this code: {evidence}", "run it again"
         for severity, where, text in found:
-            verbs = NEEDS.findall(text)
-            if severity not in ("BLOCKER", "QUESTION") or severity == "QUESTION" and not verbs:
+            wants = verbs(text)
+            if severity not in ("BLOCKER", "QUESTION") or severity == "QUESTION" and not wants:
                 continue            # a question that doesn't say what it needs isn't a result: its lens is listed above to run again
-            text = NEEDS.sub("", text).strip()
+            text = NEEDS.sub(lambda m: m.group() if QUOTED.search(text[max(0, m.start() - 1):m.end() + 1]) else "", text).strip()
             what, _, fix = text.partition(" · ")
             # The reader's own verb comes last, and one it wrote beside it must not make a leaked key waivable.
-            verb = next((v for v in ("secret rotation", *TRIAGE.OUT_OF_SESSION_VERBS) if v in verbs), verbs[-1] if verbs else "regression fix")
+            verb = next((v for v in wants if v in TRIAGE.OUT_OF_SESSION_VERBS), wants[-1] if wants else "regression fix")
             # Whoever found it, what must happen outside this session (a leaked key) is never one word to wave through.
             kind = "security" if verb in TRIAGE.OUT_OF_SESSION_VERBS else KIND.get(lens, "review")
             vague = what.startswith("Declared criterion (too vague)")
@@ -865,11 +984,16 @@ def cmd_verdict(args):
     keep_keys(ch, stage)
     stage["keys"] = [k if k.before is not None else k._replace(before=dict(quotes(ch))) for k in stage["keys"]]
     save_stage(stage)
-    judged = judge(ch, stage)
+    judged = judge(ch, stage, args.iteration)
     every = [(lens, f) for lens, _, _, found in judged for f in found]
     pick = lambda s: [(lens, f) for lens, f in every if f[0] == s]  # noqa: E731
     fix, ask, nits, later = map(pick, ("BLOCKER", "QUESTION", "NIT", "FOLLOW-UP"))
     missing = [j for j in judged if j[1] == "unknown"]
+    # A reader who came back without finishing still had this code. One who never came back, or read older code, did not.
+    readers = {j[0] for j in missing if j[0] not in MAKERS and not any(ch.newer(r.end, j[0]) == [] for r in reports(ch, j[0])[:1])}
+    if not args.iteration and not readers and any(j[1] in ("pass", "fail") for j in judged):       # everything here has been read
+        stage["read"] = {"at": ch.head, "fixing": bool(fix), "said": said_so_far(ch)}
+        save_stage(stage)
     state = "clean" if not (fix or ask or missing) else ", ".join(filter(None, [
         f"{len(fix)} to fix" if fix else "", f"{len(ask)} to ask" if ask else "",
         f"incomplete, {len(missing)} without a result" if missing else ""]))
@@ -884,10 +1008,12 @@ def cmd_verdict(args):
             print(f"\n{title}")
             for n, (lens, (_, where, text)) in enumerate(rows, 1):
                 print(f"{n}. [{lens}] {where}: {text}")
-    print("\nRows for the feature record:")
+    judged = [j for j in judged if not args.iteration or j[1] != "not needed"]
+    print("\nRows for the feature record:" if judged else "\nNo rows for the feature record: nobody had to read this change.")
     head = git("rev-parse", "--short", "HEAD")
     for lens, result, evidence, _ in judged:
-        cells = (STEP.get(lens, "review"), lens, result, head, evidence)
+        read = reports(ch, lens)[:1] if args.iteration else []
+        cells = (STEP.get(lens, "review"), lens, result, read[0].end[:len(head)] if read else head, evidence)
         print("| " + " | ".join(c.replace("|", "\\|") for c in cells) + " |")
     if args.list:
         Path(args.list).write_text(json.dumps(list(entries(judged))), encoding="utf-8")
@@ -899,6 +1025,7 @@ def main(argv=None):
     where = argparse.ArgumentParser(add_help=False)
     where.add_argument("--record", help="a file holding the feature record's text, when it lives on a page")
     where.add_argument("--docs-dir", help="the profile's docs folder for this repo, when flow can't look it up")
+    where.add_argument("--iteration", action="store_true", help="only who has to read what changed after the last review")
     sub = ap.add_subparsers(dest="cmd")
     p = sub.add_parser("pick", parents=[where])
     p.add_argument("--extra", action="append", help='a lens the profile adds or replaces: "name: what to check, and a link"')

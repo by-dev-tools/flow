@@ -135,7 +135,7 @@ Commit what came after the build, files by name. Never stage `.env`, secrets or 
 
 Then bring the record up to date. Fill its `build`, `verify` and `review` rows with the ones the review printed, set `Next` to `waiting for <person>: <what they will decide>`, and commit that. When there is a picture, push its commit first; `skills/flow/lib/ask.py picture <file>` prints its link, which goes in that line too.
 
-`ship.py check` asks the review and the record again and lists what is open. What it names is work left, not a question for the person: do it, and ask again. If a lens says the code changed after it ran, go back to Step 2 once.
+`ship.py check` asks the review and the record again and lists what is open. What it names is work left, not a question for the person: do it, and ask again. That includes drafting the fix or the missing line you would recommend: hand over what only they can decide. If a lens says the code changed after it ran, go back to Step 2 once.
 
 ## 7. Push and PR
 

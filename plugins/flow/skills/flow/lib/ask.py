@@ -11,10 +11,12 @@
 The shape is written out for people in section 6 of the loop page (`../SKILL.md`). Every skill that asks something
 renders it here, so the shape changes in one place.
 
-`render` reads {"ask", "recommend", "confidence", "because"}, plus any of "merge" (the pull request's link, when the ask
-is to merge it), "answer" (how to reply, when "yes" isn't it), "picture" {"file", "shows", "link"}, "notes" (up to 3
+`render` reads {"ask", "recommend", "confidence", "because", "yours"}. "yours" says why the decision is the person's: approval,
+taste, fact (only they know it), account, cost, permanence or risk. Below high confidence it also needs "only_you": what only
+they can supply ("can say which one feels right"). A step that needs nobody isn't an ask: take it. Then any of "merge" (the
+pull request's link, when the ask is to merge it, which is always theirs), "answer" (how to reply, when "yes" isn't it), "picture" {"file", "shows", "link"}, "notes" (up to 3
 short lines), "more" (a link to the details) and "to" (an opener such as "[w:p3] GATE"). A message that asks nothing has
-"say" instead of the first four.
+"say" instead of the first five.
 `digest` reads {"items": [{"name", "link", "state", "since"}], "gaps": [what you couldn't read]}.
 
 The standing list comes from the feature records: every `Next: waiting for <person>: <what>` and `Waiting: <person>:
@@ -49,9 +51,17 @@ def load(name, path):
 
 RECORD = load("flow_record", HERE / "record.py")
 
+# `Next: needs a rebase` is a note about work, and nobody waits on it. Anything else that "needs" is shown.
+WORK = r"(?! (?:to |be |a |an |another |the |more |some )*(?:rebas|merge conflict|test|fix|clean|refactor|rebuil|build|push|polish|split|work|docs\b|changelog))"
 CONFIDENCE = ("high", "medium", "low")
+THEIRS = {"approval": "of the plan, the prototype or the merge", "taste": "how it should look, feel or read", "fact": "something only they know",
+          "account": "their accounts, access or devices", "cost": "spending money", "permanence": "it can't be undone",
+          "risk": "security, privacy, or going on with something unchecked"}
+# The agent's own next step, dressed as a recommendation. In the last four of those it may still need a yes.
+MY_STEP = re.compile(r"^(?:(?:letting|allowing|having) me\b|(?:me|my) \w+ing\b|(?:first )?(?:re-?)?(?:checking|reading|testing|looking|investigating|"
+                     r"measuring|verifying|finding out)\b)", re.I)
 ASK = re.compile(r'\*\*(?P<ask>[^*]+)\*\* I recommend (?P<recommend>.+?) \((?P<confidence>high|medium|low)\), '
-                 r'because (?P<because>.+?)\. (?P<answer>Reply .+|Merge it here: \[[^\]]+\]\(https://\S+\)\. .+)')
+                 r'because (?P<because>.+?)\. (?:Only you (?P<only_you>[^*]+?)\. )?(?P<answer>Reply .+|Merge it here: \[[^\]]+\]\(https://\S+\)\. .+)')
 # Text that means somebody is being asked something. A line with any of these must be a whole ask.
 ASKING = re.compile(r'\bI recommend\b|\bReply "|\bMerge it here\b|\*\*[^*]+\?\*\*')
 OPENER = re.compile(r"\[(?:w:[\w.-]+|seat)\](?: (?P<status>GATE|DONE|BLOCKED|FYI))?")
@@ -128,6 +138,14 @@ def ask_line(a):
     ask, recommend, because = (text(a[k].replace("**", "") if isinstance(a.get(k), str) else a.get(k), k) for k in ("ask", "recommend", "because"))
     if a.get("confidence") not in CONFIDENCE:
         raise Bad("`confidence` must be high, medium or low")
+    yours = "approval" if a.get("merge") else a.get("yours")
+    if yours not in THEIRS:
+        raise Bad("`yours` must say why this is the person's to decide: " + "; ".join(f"{k} ({v})" for k, v in THEIRS.items()) +
+                  ". If none fits, it isn't: do what you would recommend, and write it under Decisions")
+    if yours in ("approval", "taste", "fact") and MY_STEP.match(recommend):
+        raise Bad(f"`recommend` is a step you can take yourself: {recommend[:80]!r}. Take it, then ask with what you learned, if there is still "
+                  "something to ask")
+    only = re.sub(r"^[Oo]nly you ", "", text(a["only_you"], "only_you")).rstrip(".") if a.get("only_you") else ""
     if a.get("merge"):
         link = https(a["merge"], "merge")
         number = re.search(r"/(?:pull|merge_requests)/(\d+)", link)
@@ -137,7 +155,7 @@ def ask_line(a):
         if not answer.startswith("Reply "):
             raise Bad('`answer` must start with "Reply", so it can be answered from a phone')
     line = (f"**{ask}** I recommend {re.sub(r'^[Ii] recommend ', '', recommend).rstrip('.')} ({a['confidence']}), "
-            f"because {re.sub(r'^[Bb]ecause ', '', because).rstrip('.')}. {answer}")
+            f"because {re.sub(r'^[Bb]ecause ', '', because).rstrip('.')}. {f'Only you {only}. ' if only else ''}{answer}")
     bad = line_problems(line)
     if bad:
         raise Bad(bad[0])
@@ -146,9 +164,13 @@ def ask_line(a):
 
 def line_problems(line):
     """What is wrong with one line that asks something, as people will read it."""
-    if not ASK.fullmatch(line):
+    m = ASK.fullmatch(line)
+    if m and m.group("confidence") != "high" and not m.group("only_you"):
+        return [f"its confidence is {m.group('confidence')}, and it doesn't say what only the person can supply. If a step that needs nobody "
+                "would raise it, take that step first. If not, say it in `only_you`: `Only you <can say what>.` For a merge, write your own `ask` beside it"]
+    if not m:
         return ["an ask must read `**<what you need to decide>** I recommend <what> (high, medium or low), because "
-                f"<reason>. Reply \"yes\" to accept.` Found: {line[:160]}"]
+                f"<reason>. [Only you <can say what>.] Reply \"yes\" to accept.` Found: {line[:160]}"]
     if len(shown(line)) > ASK_MAX:
         return [f"the ask is {len(shown(line))} characters; {ASK_MAX} is the most that fits above a picture on a phone. "
                 "Shorten the reason"]
@@ -294,8 +316,10 @@ def lasting(path, link=None):
             raise CantAsk("this repo has no `origin` with a plain address to link to")
         return f"https://{remote}/blob/{sha}/" + "/".join(quoted(p) for p in rel.split("/"))
     if inside and git("ls-files", "--", rel):
-        raise Bad(f"{path} is committed to the code repo, and this repo's profile keeps docs out of it. Remove it from the "
-                  "commit and put it where the profile says")
+        raise Bad(f"{path} is committed to the code repo, and " + (
+            "nobody has said flow's docs may live there. Remove it from the commit, or run `/flow:doctor setup` first" if kind == "none" and
+            profile_lookup().find()[0] != "profile" else "this repo's profile keeps docs out of it. Remove it from the commit and put it where the "
+            "profile says"))
     if link:
         link = https(link, "link")
         if remote and re.match(re.escape(remote) + r"(?:[/?#]|$)", repo_of(link), re.I):
@@ -350,7 +374,7 @@ def waits(name, record):
         m = re.match(r"(?:(Next):\s*waiting for|Waiting:)\s+([^:]{1,60}):\s*(\S.*)", line, re.I)
         if m:
             out.append((clip(m.group(2), 60), clip(m.group(3), ITEM_MAX), bool(m.group(1))))
-        elif line.startswith("Waiting:") or re.match(r"Next:\s*(waiting|awaiting|blocked (?:on|by)|(?:\w+ )?needs\b|\S+ to (?:approve|merge|answer|decide|sign)|ready for|the person\b|.*\b(merges|approves|answers|replies|decides|picks)\b)", line, re.I):
+        elif line.startswith("Waiting:") or re.match(r"Next:\s*(waiting|awaiting|blocked (?:on|by)|(?:\w+ )?needs\b" + WORK + r"|\S+ to (?:approve|merge|answer|decide|sign)|ready for|the person\b|.*\b(merges|approves|answers|replies|decides|picks)\b)", line, re.I):
             out.append(("", f'check `{name}`, whose record says "{clip(line.split(":", 1)[1], 120)}"', False))
     return out
 

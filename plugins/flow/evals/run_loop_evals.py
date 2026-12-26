@@ -336,6 +336,15 @@ STOPS = ("An approval:", "A LOW-confidence assumption", "Cost, permanence, secur
          "Something only a person can supply:", "Not converging:")
 
 
+# Ben: "I probably shouldn't have to ask for this", and "I only want to do this when necessary".
+SECOND_LOOK = ("**When their feedback changes work that was already reviewed,**", "without being asked", "Quote what they said under Decisions",
+               "a tweak inside what they approved goes to nobody", "only that change and the approved plan or prototype", "**keep working while they read**")
+# Ben: "Only give me things that I need to act on", and "But don't force it".
+ASK_LESS = ("**Ask only what is theirs to decide:**", "take that step first", "Don't force it either way", "Look it up, measure it or try it first.")
+REVIEW_LOOK = ("review.py\" pick --iteration", "They never have to ask", "A tweak, or a fix for something a reader found, starts nobody.",
+               "**keep working on what the person asked for next.**", "verdict --iteration")
+
+
 def page_problems(page):
     """Rules the page must state, and host-only text it must not carry."""
     wrong = [f"host-only: {m.group(0)}" for m in HOST_ONLY.finditer(page)]
@@ -348,7 +357,7 @@ def page_problems(page):
                  "No evidence means `unknown`", "New code makes build, verify and review rows out of date",
                  "(`pass`, `fail`, `unknown` or `not needed`)", "You never do.", "one word from a phone",
                  "Everything it points to must open on another machine", "these five sections, once each",
-                 "If neither exists, ask once where docs go.", "or where docs go when no profile says"):
+                 "If neither exists, ask once where docs go.", "or where docs go when no profile says", *SECOND_LOOK, *ASK_LESS):
         if rule not in page:
             wrong.append(rule)
     return wrong
@@ -360,8 +369,11 @@ def test_page():
     for text in ("Use Skill(\"x\")", "Run ${CLAUDE_PLUGIN_ROOT}/x", "Start a subagent"):
         check(f"page-check-catches: {text}", page_problems(page + "\n" + text), "missed")
     for old, new in (("**Nothing else stops you.**", ""), ("5. **Not converging:", "5. **Anything else:"),
-                     ("## 6. Asking", "6. **Not sure:** ask.\n\n## 6. Asking"), ("Write no build code.", "")):
+                     ("## 6. Asking", "6. **Not sure:** ask.\n\n## 6. Asking"), ("Write no build code.", ""), ("without being asked", "when they ask"), ("**keep working while they read**", "wait"),
+                     ("take that step first", "say so"), ("Don't force it either way", "Ask less")):
         check(f"page-check-catches-edit: {old}", page_problems(page.replace(old, new)), "missed")
+    review = (FLOW / "skills/review/SKILL.md").read_text(encoding="utf-8")
+    check("the-review-page-does-it-unasked", all(r in review for r in REVIEW_LOOK), [r for r in REVIEW_LOOK if r not in review])
     lines = len(page.splitlines())
     check("page-stays-one-page", lines <= 170, f"{lines} lines")
 

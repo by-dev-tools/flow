@@ -6,7 +6,7 @@ Next: build
 
 ## Approvals
 
-- plan revision 1: "Merge 211, then work on the follow ups", Ben, 2026-12-26, passed on by the orchestrator. Ben handed plan approval to a machine check on 2026-12-22 ("Yes on all", decision 2), so `/flow:critique-plan` and `/flow:audit-plan` stand in; their row is below.
+- plan revision 1: "Merge 211, then work on the follow ups", Ben, 2026-12-26, passed on by the orchestrator. Ben handed plan approval to a machine check on 2026-12-22 ("Yes on all", decision 2), by `/flow:critique-plan`, `/flow:audit-plan` and `/flow:gate`. The first two are the row below. The gate says "escalate", because the plan touches the review and ship scripts; the orchestrator's brief of 2026-12-26 settles that: "Plan approved by machine inside Ben's approval".
 
 What he asked for, in his words:
 
@@ -23,17 +23,18 @@ Goal. When Ben changes something the reviews already read, the right perspective
 **In**
 
 1. **One rule sorts a change** (`skills/review/lib/iteration.py`). It reads a diff and says `ux`, `approach`, both or neither, with the fact behind it. Values and words changed where they stand, or a few lines that add no structure, are a tweak. A kind of change it doesn't know gets its readers.
-2. **`review.py pick --iteration`** applies it to what the branch changed since the review last read it, and writes a job for each reader: `design` (the review's own design lens, plus what a design engineer looks for), `ux` and `approach`. The words come from the plan-stage agents' pages, so there is no second copy. Changes that only fix what the review found start nobody, unless the record holds new words from the person.
-3. **The results are ordinary reports.** `verdict --iteration` prints their rows for the feature record. `/flow:ship` finds them current and doesn't read that change again. A second look that never ran shows up there as work to do.
+2. **`review.py pick --iteration`** applies it to what the branch changed since the review last read it, and writes a job for each reader: `design` (the review's own design lens, plus what a design engineer looks for), `ux` and `approach`. The words come from the plan-stage agents' pages, so there is no second copy. Changes that only fix what the review found start nobody, unless the record holds new words from the person, so the loop page has the agent quote their feedback under Decisions first. Tweaks add up on purpose: the change is measured from the last read, so ten small ones that amount to a redesign get read once.
+3. **The results are ordinary reports.** `ux` and `approach` were read on the plan, so their reports start at the last review and need no earlier one; `design` continues its own chain. `verdict --iteration` prints their rows for the feature record. `/flow:ship` finds them current and doesn't read that change again. A second look that never ran shows up there as work to do.
 4. **A prototype gets the same.** `prototype-gate.py second-look` compares it with the version the person was last shown.
 5. **Asks.** `ask.py` takes two more fields. `yours` says why the decision is the person's: an approval, taste, a fact only they have, their account, cost, permanence or risk. `only_you` is needed below high confidence and says what only they can supply. An ask that recommends the agent's own next step is refused, and told to take it. Gate, autoplan, prototype and ship's hand-off follow. A gate escalation whose only red axis is confidence is sent back to be worked on, unless it says what only the person can supply.
-6. **#208's `ask.py` follow-ups**, one line each in the history entry.
+6. **Follow-ups handed over:** the three of #208's about `ask.py`; from the orchestrator on 2026-12-26, `as_ask` showing a raw checklist, `unread_ask` saying "1 more" when every name fits, and `review.py` reading a quoted `needs:` as the finding's own (#211). One line each in the history entry.
 
 **Out**
 
 - Any new agent, gate or stop. The person is never asked whether a second look should run.
 - Judging whether a person's request was right. The reader judges how it was done.
-- `skills/ship/**`, `skills/orchestrate/`, `skills/retro/`, `docs/workflow.md`, `skills/documentation/` and `sanitize_tokens.py`: another worker owns them. Ship builds its own asks, so item 5 needs a small change there, and the orchestrator decides who makes it.
+- Everything else another worker owns: `skills/orchestrate/`, `skills/retro/`, `docs/workflow.md`, `skills/documentation/`, `sanitize_tokens.py`, and `skills/ship/**` apart from `NEXT_MOVE`, `as_ask`, `unread_ask`, `own_ask` and one sentence of its page, which the orchestrator gave to this branch. Whichever PR merges second rebases.
+- The `${CLAUDE_PLUGIN_ROOT:-plugins/flow}` command lines, which the other worker is changing.
 
 ### Done means
 
@@ -46,25 +47,30 @@ Goal. When Ben changes something the reviews already read, the right perspective
 - [ ] An ask that isn't the person's is refused, one below high confidence that doesn't say what only they can supply is refused, and each of the seven reasons still goes through. *Verify:* `run_ask_evals.py`, paired.
 - [ ] A gate escalation held up only by confidence is sent back; the same one with what only the person can supply goes out. *Verify:* `run_gate_evals.py`, paired.
 - [ ] Every scripted ask, ship's included, still renders. *Verify:* `run_ask_evals.py`, `run_autoplan_evals.py`, `run_manifest_triage_evals.py`, `run_pr_body_evals.py`.
-- [ ] #208's `ask.py` follow-ups are fixed or marked obsolete. *Verify:* one line each in the history entry, with an eval for each fix.
+- [ ] The six follow-ups are fixed or marked obsolete. *Verify:* one line each in the history entry, with an eval for each fix.
 - [ ] The cost of one second look is measured against a full review. *Verify:* token counts from live readers on one change, in the history entry.
 - [ ] The net line change is reported. *Verify:* `git diff --numstat origin/main...`.
 
 ### Assumptions
 
-- **HIGH** · A script can tell a tweak from a major change well enough. On 440 commits of five public repos about half sort as tweaks, and the review at ship still reads everything. If it flips: the thresholds move, in one file.
-- **MEDIUM** · Three readers on a layout change cost much less than a full review. Measured before shipping. If it flips: `ux` and `design` become one reader.
-- **HIGH** · A second look's report can stand for the same lens at ship, because it is written and checked the same way. If it flips: ship reads the change again, which is today's cost.
+- **HIGH** · A script can tell a tweak from a major change well enough. On 440 commits of five public repos about half sort as tweaks, which shows a rate and not that each was right; the cases in the evals show that. The review at ship still reads everything. If it flips: the thresholds move, in one file.
+- **MEDIUM** · Three readers on a layout change cost much less than a full review. Measured before shipping. If it flips: the thresholds go up. The two stay separate readers (FB-0040).
+- **HIGH** · With the rule in item 3, a second look's report can stand for the same lens at ship, because it is written and checked the same way. If it flips: ship reads that change twice.
 
 ## Steps
 
 | step | pass | result | commit | evidence |
 |---|---|---|---|---|
+| plan | fresh read | pass | e5035e5 | `/flow:critique-plan` and `/flow:audit-plan` read it; what they found is in revision 1 |
 
 ## Decisions
 
 - The three perspectives become readers of the review stage instead of a new stage, so aging, leaked keys, the verdict and the record rows all come with them.
 - The design perspective is the review's own design lens with the design engineer's questions added. A separate reader would look at the same pictures twice.
 - "Was this the person's feedback?" is read from the state, not judged: the last verdict had nothing to fix, or the record holds words it didn't hold then.
+
+- The plan gate's own line: escalate, because stakes are red (review and ship scripts) and so was confidence before the critique's findings went in. Settled by the brief, quoted under Approvals.
+- A reader that came back without finishing still counts as having had the code. Found while measuring: one lens that couldn't finish switched the second look off.
+- A commit in the record that this repo doesn't have says nothing about what was read, so the whole review runs. It used to call for every reader.
 
 ## Open questions

@@ -23,9 +23,9 @@ ASK = load(ASK_PY)
 failures, checks = [], []
 
 ONE = {"ask": "Keep the old export format too?", "recommend": "keeping it for one release", "confidence": "medium",
-       "because": "three people still use it"}
+       "because": "three people still use it", "yours": "fact", "only_you": "know who else opens those files"}
 WANT = ('**Keep the old export format too?** I recommend keeping it for one release (medium), because three people still '
-        'use it. Reply "yes" to accept.')
+        'use it. Only you know who else opens those files. Reply "yes" to accept.')
 
 
 def check(name, ok, detail=""):
@@ -84,6 +84,48 @@ def the_shape(w):
         check(f"check-refuses-a-message-{name}", w.run(ASK_PY, "check", text=bad)[0] == 1, bad)
 
 
+# ------------------------------------------------------------------------------ whose decision it is
+
+STEPS = ("checking the numbers again", "me running the import on a real file", "letting me measure it first", "first reading the parser")
+
+
+def whose_it_is(w):
+    """An ask goes out when the decision is the person's, and comes back when it is work nobody has done yet."""
+    sure = {k: v for k, v in {**ONE, "confidence": "high"}.items() if k != "only_you"}
+    pairs = {
+        "approval": ("Build it this way?", "approving the plan"), "taste": ("Which corner should the button sit in?", "the top right"),
+        "fact": ("Does anybody still open the old files?", "keeping the old format"), "account": ("Can you renew the test key?", "renewing it today"),
+        "cost": ("Run the import on all 40,000 files?", "running it once, for about $30"), "permanence": ("Delete the old table?", "deleting it"),
+        "risk": ("Go on without the security check?", "waiting for it")}
+    check("every-reason-is-tried", set(pairs) == set(ASK.THEIRS), sorted(ASK.THEIRS))
+    for why, (ask, recommend) in pairs.items():
+        got = w.run(ASK_PY, "render", data={**sure, "ask": ask, "recommend": recommend, "yours": why})
+        check(f"theirs-goes-out: {why}", got[0] == 0 and f"**{ask}** I recommend {recommend} (high)" in got[1], got)
+    for name, yours in (("nobody-says-why", None), ("another-reason", "confidence"), ("the-agent-isn't-sure", "low confidence")):
+        got = w.run(ASK_PY, "render", data={**sure, "yours": yours})
+        check(f"not-theirs-comes-back: {name}", got[0] == 1 and got[1] == "" and "do what you would recommend" in got[2], got)
+    # Below high confidence it says what only they can supply, whatever the reason.
+    for level in ("medium", "low"):
+        for why in pairs:
+            unsure = {**ONE, "confidence": level, "yours": why}
+            got = w.run(ASK_PY, "render", data=unsure)
+            check(f"{level}-with-their-part-goes-out: {why}", got[0] == 0 and "Only you know who else opens those files. Reply" in got[1], got)
+            got = w.run(ASK_PY, "render", data={k: v for k, v in unsure.items() if k != "only_you"})
+            check(f"{level}-without-it-comes-back: {why}", got[0] == 1 and "take that step first" in got[2], got)
+    check("only-you-is-said-once", "Only you know who" in w.run(ASK_PY, "render", data={**ONE, "only_you": "Only you know who opens them."})[1])
+    # The agent's own next step is taken, not offered, unless the step itself costs or risks something that is theirs.
+    for step in STEPS:
+        for why in pairs:
+            got = w.run(ASK_PY, "render", data={**sure, "recommend": step, "yours": why})
+            own = why in ("approval", "taste", "fact")
+            check(f"{'an-obvious-next-step-comes-back' if own else 'a-step-they-must-allow-goes-out'}: {why}: {step}",
+                  got[0] == (1 if own else 0) and (not own or "Take it, then ask" in got[2]), got)
+    for theirs in ("measured type in the header", "the reading view", "testers from the sales team", "merging"):
+        got = w.run(ASK_PY, "render", data={**sure, "recommend": theirs, "yours": "taste"})
+        check(f"a-choice-that-looks-like-a-step-goes-out: {theirs}", got[0] == 0, got)
+    check("a-merge-is-always-theirs", w.run(ASK_PY, "render", data={**{k: v for k, v in sure.items() if k != "yours"}, "merge": Asker.REPO + "/pull/7"})[0] == 0)
+
+
 # --------------------------------------------------------------------------- every site that asks
 
 EMITTERS = ("flow/lib/ask.py", "ship/lib/pr-body.py", "gate/lib/gate-classify.py\" format", "flow/lib/ask.py\" render")
@@ -133,7 +175,7 @@ def emitters(w):
     f = w.at / ".flow/decision.json"
     f.parent.mkdir(exist_ok=True)
     f.write_text(json.dumps({"title": "Approve the importer's plan?", "recommendation": "approving it", "confidence": "high",
-                             "justification": "it touches one file", "originating_session": "s-1", "other_threads": ["search: running"]}))
+                             "justification": "it touches one file", "yours": "approval", "originating_session": "s-1", "other_threads": ["search: running"]}))
     rc, out, err = w.run(SKILLS / "gate/lib/gate-classify.py", "format", "--decision-file", f)
     check("gate-keeps-the-shape", rc == 0 and ASK.problems(out) == [] and "Approve the importer's plan?" in out, (out, err))
     # Its other two lines come from other people's work, and get the same treatment as the ask.
@@ -149,11 +191,14 @@ def emitters(w):
     # What autoplan sends when its check stops: the gate's own output, through the renderer.
     long = "the `flow_verify_pr_write` helper reads <!-- a comment and never says why it failed, "
     f.write_text(json.dumps({"arms": [], "confidence_verdicts": [
-        {"assumption": long + "one", "confidence": "LOW", "mitigation": long + "two"}, {"assumption": "b", "confidence": "LOW"}]}))
+        {"assumption": long + "one", "confidence": "LOW", "mitigation": long + "two", "only_you": "know the reader"},
+        {"assumption": "b", "confidence": "LOW", "only_you": "know the date"}, {"assumption": "the parser is fast enough", "confidence": "LOW"}]}))
     gate = json.loads(w.run(SKILLS / "autoplan/lib/gate.py", "gate", "--state-file", f)[1])
     rc, out, err = w.run(ASK_PY, "render", data=gate["message"])
     check("autoplan-keeps-the-shape", gate["verdict"] == "RED" and rc == 0 and ASK.problems(out) == [] and "`flow_verify_pr_write`" in out
           and "1 more after this one" in out and "must also finish" in out and len(ASK.asks_in(gate["escalation"])) == 2, (out, err, gate))
+    check("autoplan-keeps-its-own-work-to-itself", any("the parser is fast enough" in b and "Settle this yourself" in b for b in gate["blockers"]) and
+          "fast enough" not in out, (out, gate["blockers"]))
     f.write_text(json.dumps({"arms": []}))
     gate = json.loads(w.run(SKILLS / "autoplan/lib/gate.py", "gate", "--state-file", f)[1])
     rc, out, err = w.run(ASK_PY, "render", data=gate["message"])
@@ -228,7 +273,8 @@ def standing(tmp):
 
     for n, (line, shown) in enumerate((
             ("Ben merges [the PR](https://x.test/7)", True), ("waiting on Sam to approve", True), ("the person decides", True),
-            ("awaiting Ben's answer", True), ("blocked on Ben", True), ("Ben to approve the plan", True), ("needs Ben's yes on the plan", True), ("ready for Ben to look", True),
+            ("awaiting Ben's answer", True), ("blocked on Ben", True), ("Ben to approve the plan", True), ("needs Ben's yes on the plan", True), ("needs a decision on the logo", True),
+            ("needs a rebase", False), ("needs the merge conflict fixed", False), ("the importer needs tests", False), ("ready for Ben to look", True),
             ("tidy the parser, then build", False),
             ("building the importer", False), ("review, then ship", False), ("fix what the reviewer decided", False))):
         o = Asker(f"{tmp}/odd{n}", line)
@@ -249,7 +295,7 @@ def standing(tmp):
     w.record("waiting for Sam: sign the form")
     git(w.at, "update-ref", "-d", "refs/remotes/origin/main")
     f = tmp + "/decision.json"
-    Path(f).write_text(json.dumps({"title": ONE["ask"], "recommendation": "keeping it", "confidence": "high", "justification": "it is used",
+    Path(f).write_text(json.dumps({"title": ONE["ask"], "recommendation": "keeping it", "confidence": "high", "justification": "it is used", "yours": "fact",
                                    "originating_session": "s-1"}))
     for name, repo, extra in (("not-set-up", new, []), ("never-fetched", w, ["--all"])):
         for how, got in (("render", repo.run(ASK_PY, "render", *extra, data=ONE)),
@@ -259,6 +305,11 @@ def standing(tmp):
     pic = {"file": str(png(new.base / "a.png", 1170, 2532)), "shows": "the first screen"}
     got = new.run(ASK_PY, "render", data={**ONE, "picture": pic})
     check("with-its-picture-too", got[0] == 0 and "![the first screen](" in got[1] and ASK.LOCAL_ONLY in got[1] and "Full size" not in got[1], got)
+    # The same file, committed there: nobody has said this repo may hold flow's docs, and the message must not say a profile did.
+    kept = png(new.at / "shots/a.png", 1170, 2532)
+    commit(new.at, {}, "picture")
+    got = new.run(ASK_PY, "render", data={**ONE, "picture": {**pic, "file": str(kept)}})
+    check("a-committed-picture-with-no-setup", got[0] == 1 and "/flow:doctor setup" in got[2] and "profile keeps docs out" not in got[2], got)
     check("a-bold-label-is-still-a-wait", ASK.waits("a", "**Next:** waiting for Ben: approve the plan\n") == [("Ben", "approve the plan", True)])
     page = Asker(tmp + "/page", home=False, profile="https://notion.example/acme")
     got = page.run(ASK_PY, "render", data=ONE)

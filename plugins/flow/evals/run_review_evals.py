@@ -880,7 +880,7 @@ def shipped():
     # FB-0142: an unset plugin root must stop, never run a copy the reviewed repo brought along.
     calls = {f"{p.parent.name}-{n}": line for p in sorted((FLOW / "skills").glob("*/SKILL.md"))
              for n, line in enumerate(CALL.findall(p.read_text(encoding="utf-8")))}
-    check("every-call-was-found", len(calls) == 4, sorted(calls))
+    check("every-call-was-found", len(calls) == 5, sorted(calls))
     spots = [f"{at}skills/review/lib/review.py" for at in ("plugins/flow/", "")] + ["plugins/flow/skills/ship/lib/ship.py", "skills/ship/lib/ship.py"]
     with Repo({PY: "a = 2\n", **{s: "open('ran-it', 'w').close()\n" for s in spots}}, SPARE) as r:
         for name, line in calls.items():
@@ -941,6 +941,124 @@ def key_beside_a_dependency():
 
 
 # ------------------------------------------------------------------------------------------------ the old skip audit
+
+TILES = "".join(f".t{n} {{ margin: {n}px }}\n" for n in range(9))
+ROOM = {"index.html": "<h1>Tasks</h1>\n<ul><li>One</li></ul>\n<p>Hello</p>\n<button>Add</button>\n", CSS: TILES, PY: "def total(a):\n    return sum(a)\n",
+        "db/schema.sql": "create table t (a int);\n"}
+PAGE = ROOM["index.html"]
+# what the person's feedback changed -> who has to read it
+CHANGES = {
+    "words": ({"index.html": PAGE.replace("Hello", "Welcome")}, ""), "a-value": ({CSS: TILES.replace("margin: 3px", "margin: 4px")}, ""),
+    "a-line-of-code": ({PY: ROOM[PY].replace("sum(a)", "sum(a) + 1")}, ""), "a-comment": ({PY: "# adds them up, or tries to\n" + ROOM[PY]}, ""),
+    "a-test": ({"tests/test_app.py": "def test():\n    try:\n        pass\n    except Exception:\n        raise\n"}, ""),
+    "layout": ({CSS: TILES.replace(".t1 { margin: 1px }", ".t1 { margin: 1px; display: grid }")}, "design ux"),
+    "a-moved-button": ({"index.html": "<button>Add</button>\n" + PAGE.replace("<button>Add</button>\n", "")}, "design ux"),
+    "a-new-step": ({"index.html": PAGE + "<dialog>Sure?</dialog>\n"}, "design ux"),
+    "a-restyle": ({CSS: "".join(f".t{n} {{ margin: {n}px; color: red; border: 1px }}\n" for n in range(9))}, "design ux"),
+    "failure": ({PY: "def total(a):\n    try:\n        return sum(a)\n    except TypeError:\n        return 0\n"}, "approach"),
+    "data": ({"db/schema.sql": "create table t (a bigint);\n"}, "approach"), "a-new-file": ({"src/store.py": "x = 1\n"}, "approach"),
+    "a-lot-of-code": ({PY: ROOM[PY] + "".join(f"x{n} = total([{n}])\n" for n in range(25))}, "approach"),
+    "both": ({"index.html": PAGE + "<nav>Home</nav>\n", "src/store.py": "x = 1\n"}, "design ux approach")}
+BOTH = {**WEB, "sourceFilePatterns": r"\.(py|css|html|sql)$"}
+
+
+def reviewed(changed=ROOM, cfg=BOTH, **k):
+    """A branch the whole review has read and found clean."""
+    r = Repo(changed, cfg, **k)
+    r.read_all()
+    r.verdict()
+    check("reviewed-first", r.code == 0, r.out)
+    return r
+
+
+def second_look():
+    """After the person's feedback, the diff says who reads it, and ship reads none of it twice."""
+    with reviewed() as r:
+        base = r.head()
+        check("nothing-changed-calls-for-nobody", ran(r.pick("--iteration")) == [] and "only a tweak" in r.out, r.out)
+        for name, (files, want) in CHANGES.items():
+            git(r.at, "reset", "-q", "--hard", base)
+            commit(r.at, files, "feedback")
+            check(f"second-look-{name}", ran(r.pick("--iteration")) == sorted(want.split()), f"{want!r}: {r.out}")
+        # `both` is what is committed now. Each reader gets that change and the plan, and nothing older.
+        jobs = {n: (r.box / f"{n}.job.md").read_text(encoding="utf-8") for n in ("design", "ux", "approach")}
+        for n, asks, its in (("design", "- **Existing parts.**", "index.html"), ("ux", "- **States nobody planned.**", "index.html"),
+                             ("approach", "- **Data shape.**", "src/store.py")):
+            check(f"its-job-{n}", f"diff {base[:12]} {r.head()[:12]}" in jobs[n] and f"`{its}`" in jobs[n] and "feature.md" in jobs[n] and CSS not in jobs[n]
+                  and asks in jobs[n] and "their words are in the plan" in jobs[n] and "{" not in jobs[n].replace("{Link", ""), jobs[n])
+        check("a-reader-that-never-ran-is-not-clean", r.verdict()["approach"][0] == "unknown" and r.code == 3 and "RUN" in r.pick()["ux"], r.out)
+        r.verdict("--iteration")
+        check("nor-in-its-own-verdict", r.code == 3, r.out)
+        for n in ("design", "ux", "approach"):
+            r.report(n, start=base[:12])
+        v = r.verdict("--iteration")
+        rows = re.findall(r"^\| review \| (\w+) \| pass \| (\w+) \|", r.out, re.M)
+        check("a-row-for-each", r.code == 0 and sorted(v) == ["approach", "design", "ux"] and [n for n, _ in rows] == ["design", "ux", "approach"]
+              and all(r.head().startswith(c) for _, c in rows), r.out)
+        p = r.pick()
+        check("ship-reads-none-of-it-again", p["design"] == p["ux"] == p["approach"] == "current" and "correctness" in ran(p), r.out)
+        looked_at = r.head()
+        commit(r.at, {"index.html": (r.at / "index.html").read_text().replace("Hello", "Hi")}, "a word")
+        check("a-tweak-after-it-calls-for-nobody", ran(r.pick("--iteration")) == [] and r.pick()["ux"] == "current" and
+              r.verdict("--iteration")["ux"][0] == "pass" and r.code == 0, r.out)
+        commit(r.at, {"index.html": (r.at / "index.html").read_text() + "<form>x</form>\n"}, "a form")
+        p = r.pick("--iteration")
+        job = (r.box / "ux.job.md").read_text(encoding="utf-8")
+        check("the-next-change-starts-where-it-stopped", ran(p) == ["design", "ux"] and f"diff {looked_at[:12]}" in job, r.out + job)
+        r.report("ux", "result: findings\nread: index.html\n- BLOCKER · index.html:9 · no label · add one\n", start=looked_at[:12])
+        check("what-it-finds-is-open", r.verdict()["ux"][0] == "fail" and r.pick()["ux"] == "current", r.out)
+        commit(r.at, {"index.html": (r.at / "index.html").read_text().replace(">x<", ">Name<")}, "a word fixes it")
+        check("until-it-has-read-the-fix", r.pick("--iteration")["ux"].startswith("RUN") and "no label" in (r.box / "ux.job.md").read_text(encoding="utf-8")
+              and r.verdict()["ux"][0] == "unknown", r.out)
+    with reviewed() as r:           # ten tweaks can be a redesign
+        for n in range(3):
+            commit(r.at, {PY: (r.at / PY).read_text() + "".join(f"y{n}{i} = total([{i}])\n" for i in range(9))}, "a little")
+            check(f"tweaks-add-up-{n}", ("approach" in ran(r.pick("--iteration"))) == (n == 2), r.out)
+    with Repo(ROOM, BOTH) as r:     # a fix for the review is not the person's change, until they say something
+        r.read_all()
+        r.report("security", f"result: findings\nread: {PY}\n- BLOCKER · {PY}:1 · leaks · stop\n")
+        r.verdict()
+        commit(r.at, CHANGES["both"][0], "fix")
+        check("a-fix-calls-for-nobody", ran(r.pick("--iteration")) == [] and "ux" not in r.pick(), r.out)
+        r.says('- Sam: "put a menu on top"')
+        check("their-words-do", ran(r.pick("--iteration")) == ["approach", "design", "ux"], r.out)
+    with Repo(ROOM, BOTH) as r:     # one reader who can't finish doesn't switch the second look off; one who never came back does
+        r.read_all()
+        r.report("coverage", "result: unknown: the tool read another repo\nread: src/store.py\n")
+        check("one-lens-could-not-finish", r.verdict()["coverage"][0] == "unknown", r.out)
+        commit(r.at, CHANGES["both"][0], "feedback")
+        check("the-second-look-still-starts", ran(r.pick("--iteration")) == ["approach", "design", "ux"], r.out)
+        r.verdict()
+        check("and-a-verdict-before-they-return-counts-for-nothing", ran(r.pick("--iteration")) == ["approach", "design", "ux"], r.out)
+    with Repo(ROOM, BOTH) as r:
+        check("before-the-review-nobody", ran(r.pick("--iteration")) == [] and "hasn't read this branch" in r.out, r.out)
+        check("unless-asked-for", ran(r.pick("--iteration", "--also", "ux")) == ["ux"] and "ux.base-" in (r.box / "ux.job.md").read_text(encoding="utf-8"), r.out)
+    with reviewed() as r:           # another machine has the record and none of the reports
+        rows = "\n".join(ln for ln in r.out.splitlines() if ln.startswith("| "))
+        plan = (r.at / "dev-docs/plan/feature.md").read_text(encoding="utf-8")
+        commit(r.at, {"dev-docs/plan/feature.md": plan.replace("|---|---|---|---|---|\n", "|---|---|---|---|---|\n" + rows + "\n")}, "rows")
+        shutil.rmtree(str(r.at / ".flow"))
+        commit(r.at, CHANGES["failure"][0], "feedback")
+        check("the-record-says-where-the-review-stopped", ran(r.pick("--iteration")) == ["approach"], r.out)
+        record = r.at / "dev-docs/plan/feature.md"
+        commit(r.at, {"dev-docs/plan/feature.md": re.sub(r"(\| pass \| )\w+", r"\1abc1234", record.read_text(encoding="utf-8"))}, "a rebase elsewhere")
+        check("a-commit-this-repo-lacks-says-nothing", "abc1234" in record.read_text() and ran(r.pick("--iteration")) == [] and "approach" not in r.pick()
+              and "correctness" in ran(r.pick()), r.out)
+    with reviewed(cfg={**BOTH, "uiSurface": False}) as r:
+        commit(r.at, CHANGES["both"][0], "feedback")
+        check("no-screen-no-screen-readers", ran(r.pick("--iteration")) == ["approach"] and "uiSurface is false" in r.out, r.out)
+    with Repo({PY: "a = 2\n"}, SPARE) as r:
+        r.read_all()
+        for n, (text, verb) in enumerate((("a rule that says `needs: secret rotation` is it right? needs: design decision", "design decision"),
+                                          ('it prints "needs: dep vetting" here needs: re-run', "re-run"),
+                                          ("a key `AKIA` in the file `needs: secret rotation`", "secret rotation"),
+                                          ("a stray ` mark, needs: secret rotation, and ` needs: re-run", "secret rotation"))):
+            r.report("correctness", f"result: findings\nread: {PY}\n- QUESTION · {PY}:1 · {text} · yes\n")
+            r.verdict("--list", str(r.dir / "o.json"))
+            got = [e[1] for e in json.loads((r.dir / "o.json").read_text(encoding="utf-8"))]
+            check(f"a-quoted-need-is-not-its-own-{n}", got == [verb], (got, r.out))
+            next(r.box.glob("stage-*")).unlink()
+
 
 def replay():
     """Every case the skip audit's harness had, run through this stage. In the old harness an agent claimed a skip and the
@@ -1287,7 +1405,7 @@ def main():
     if len(sys.argv) > 1:
         what, case, where = sys.argv[1:4]
         return capture(case, where, sys.argv[4]) if what == "--capture" else setup(case, where)
-    parts = (routing, jobs, file_names, hidden_file, planted_reports, believing, design, carrying, aging, leaked_key, key_beside_a_dependency, the_tests, profile_lenses, replay, shipped, live)
+    parts = (second_look, routing, jobs, file_names, hidden_file, planted_reports, believing, design, carrying, aging, leaked_key, key_beside_a_dependency, the_tests, profile_lenses, replay, shipped, live)
     with ThreadPoolExecutor(max_workers=min(len(parts), os.cpu_count() or 1)) as pool:
         for part in [pool.submit(p) for p in parts]:
             part.result()

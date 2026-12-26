@@ -249,24 +249,25 @@ def render_manifest(result: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-# What to recommend when nobody drafted a fix, and how sure flow is: (recommendation, confidence).
+# What to recommend when nobody drafted a fix, whose the decision is, and what only they can supply. Holding the merge needs nobody's yes;
+# merging over an open item is the risk that is theirs to take.
 NEXT_MOVE = {
-    "ci-failing": ("letting me read the log and propose a fix", "high"),
-    "ci-pending": ("letting me read them again", "high"),
-    "ci-unknown": ("letting me look once more", "medium"),
-    "toolchain": ("running the check on a machine that can build this", "high"),
-    "visual-deliverable": ("letting me take the picture", "high"),
-    "verify-build": ("letting me try a different fix", "low"),
-    "record": ("letting me work through that list once more, then ask about each thing left", "medium"),
-    "security": ("letting me draft the safest fix for you to approve", "medium"),
-    "a11y": ("letting me draft a fix that works by keyboard and screen reader", "medium"),
-    "coverage": ("letting me draft the missing line for you to approve", "medium"),
-    "vacuous-criterion": ("letting me draft a line somebody can check", "medium"),
-    "unread": ("running it first", "high"),
-    "review": ("letting me draft a fix for you to approve", "medium"),
-    "design": ("following the project's design rules here", "medium"),
-    "secret rotation": ("replacing it at the service it belongs to, now", "high"),
-    "dep vetting": ("swapping that dependency for one you trust", "medium"),
+    "ci-failing": ("holding the merge while I read the log and draft a fix", "risk", "can approve a fix to a failing check"),
+    "ci-pending": ("holding the merge until they finish", "risk", "can choose not to wait"),
+    "ci-unknown": ("holding the merge while I look again", "risk", "can say whether this project has checks"),
+    "toolchain": ("running the check on a machine that can build this", "account", "have such a machine"),
+    "visual-deliverable": ("holding the merge while I take the picture", "risk", "can decide without seeing it"),
+    "verify-build": ("holding the merge while I try a different fix", "risk", "can accept it as it is"),
+    "record": ("holding the merge while I finish that list", "risk", "can accept what is left"),
+    "security": ("holding the merge while I draft the safest fix", "risk", "can accept this risk"),
+    "a11y": ("holding the merge until it works by keyboard and screen reader", "risk", "can say this can wait"),
+    "coverage": ("holding the merge while I draft the missing line", "approval", "can say it should do this"),
+    "vacuous-criterion": ("holding the merge while I draft a line somebody can check", "approval", "can say what done means"),
+    "unread": ("running it first", "risk", "can go on without it"),
+    "review": ("holding the merge while I draft a fix", "risk", "can say which way this goes"),
+    "design": ("following the project's design rules here", "taste", "can say it looks right"),
+    "secret rotation": ("replacing it at the service it belongs to, now", "account", "can replace it there"),
+    "dep vetting": ("swapping that dependency for one you trust", "risk", "can vouch for it"),
 }
 
 
@@ -282,31 +283,30 @@ def as_ask(e: dict[str, Any]) -> dict[str, str]:
     because = _copy(kind, "why")
     # An ask has to fit above a picture on a phone (ask.py's ASK_MAX), so the finding and the fix share what is left.
     # A cut loses only words the manifest still has. `*` would close the bold early.
-    room = (270 - len(because) - len(answer)) // 2
+    move, yours, only = NEXT_MOVE[e["needs"] if e["class"] == "blocked" and kind != "toolchain" else kind]
+    room = (270 - len(because) - len(answer) - (len(only) + 11 if fix else 0)) // 2
     plain = lambda t: md_safe.inline(str(t).replace("*", ""), room)  # noqa: E731
-    if fix:
-        recommend, confidence = "this: " + plain(fix), "medium"
-    else:
-        recommend, confidence = NEXT_MOVE[e["needs"] if e["class"] == "blocked" and kind != "toolchain" else kind]
-    return {"ask": plain(e["finding"]).rstrip(".") + ".", "recommend": recommend, "confidence": confidence,
-            "because": because, "answer": answer}
+    asked = _copy(kind, "means") if kind == "record" else e["finding"]      # that one is a checklist, and the manifest shows it
+    return {"ask": plain(asked).rstrip(".") + ".", "recommend": "this: " + plain(fix) if fix else move, "yours": yours,
+            **({"confidence": "medium", "only_you": only} if fix else {"confidence": "high"}), "because": because, "answer": answer}
 
 
 def unread_ask(unread: list[dict[str, Any]]) -> dict[str, str]:
     """One ask for every check with no result. "ship" isn't an answer to it: that settles a finding, and there is none."""
     names = [(re.match(r"The (.+?) check has", e["finding"]) or [None, "one check"])[1] for e in unread]
-    some = [md_safe.one_line(names[0], 60)]     # a profile can add any number, and the ask has to fit a phone
-    for name in names[1:]:
-        if len(", ".join(some + [name])) > 70:
-            some.append(f"{len(names) - len(some)} more")
-            break
-        some.append(name)
-    listed = ", ".join(some)
+    listed = ", ".join(names)
+    if len(listed) > 84:        # what is left on a phone. The default passes a reader does fit; a profile can add any number
+        some = [md_safe.one_line(names[0], 60)]
+        for name in names[1:]:
+            if len(", ".join(some + [name])) > 70:
+                break
+            some.append(name)
+        listed = ", ".join(some + ([f"{len(names) - len(some)} more"] if len(some) < len(names) else []))
     if set(names) <= {"tests", "behavior", "profile"}:      # nothing a second reader would do
-        return {"ask": "Merge this before its checks have run?", "recommend": "running them first", "confidence": "high",
+        return {"ask": "Merge this before its checks have run?", "recommend": "running them first", "confidence": "high", "yours": "risk",
                 "because": f"there is no result for this code yet from: {listed}",
                 "answer": 'Reply "yes" and I try them again, or "merge anyway" to skip that.'}
-    return {"ask": "Merge this without a second reader?", "recommend": "getting one first", "confidence": "high",
+    return {"ask": "Merge this without a second reader?", "recommend": "getting one first", "confidence": "high", "yours": "risk",
             "because": f"nobody has checked this code fresh for: {listed}",
             "answer": 'Reply "merge anyway" to skip that, or open a new agent session on this branch and say "Continue this feature".'}
 

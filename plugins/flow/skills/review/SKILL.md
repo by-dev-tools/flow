@@ -68,3 +68,20 @@ After fixing, commit and go back to step 1. Only the lenses whose files changed 
 rounds that didn't get it clean and hand over what is left.
 
 Then copy the rows it prints into the feature record's Steps. Never merge.
+
+## 4. A second look, while they iterate
+
+When the person's feedback changes work this stage already read, run this yourself, every time. They never have to ask, and don't ask
+them whether to. Quote what they said under Decisions in the record, make the change, commit both, then:
+
+```sh
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/review/lib/review.py" pick --iteration
+```
+
+It measures the change since the last read. A tweak, or a fix for something a reader found, starts nobody. New layout, flow or looks
+start `design` and `ux`; a new approach, data or failure handling starts `approach`. If you can see that a "tweak" changes more than it
+looks, name the reader with `--also`.
+
+Start them as in step 2, in the background, and **keep working on what the person asked for next.** They read at their own commit. When
+they are back, run `verdict --iteration`, handle what it lists as in step 3, and copy its rows into the record. Tell the person in a
+line only what changes something for them. `/flow:ship` counts these reports, so it doesn't read the same change for them again.

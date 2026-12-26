@@ -164,6 +164,14 @@ Give each the **absolute path** to `$PROTO_DIR/prototype.html`, the design-langu
 
 **This is not a verdict, and the distinction matters.** FB-0066 forbids an implementer *self-certifying* shipped visual work from frames it read itself. Nothing here is certified: the verdict at gate 1 is the **human's**. This pass exists to raise the floor before spending their attention. Run it once on the candidate you intend to present — not once per edit.
 
+**After their feedback, only what changed is read, and only when it matters.** Make the change, then before you `present` again:
+
+```sh
+python3 ${CLAUDE_PLUGIN_ROOT}/skills/prototype/lib/prototype-gate.py second-look --file "$PROTO_DIR/prototype.html"
+```
+
+It compares the file with what they were last shown and names who reads the difference: both reviewers, or nobody for a tweak. Don't ask the person whether to. Start the ones it names together, with the `diff` it prints, the brief and what the person said, word for word, and tell them to judge only that change. Keep working while they read, and put one row in the record's Steps: `prototype`, `design`, the result, and what they read.
+
 *Optional strengthening where a browser is available:* capture a frame and run it through `${CLAUDE_PLUGIN_ROOT}/skills/verify-build/lib/frame-integrity-checklist.md`. Deliberately **not** required — that checklist is written for captured frames and demands a per-edge description; applying it to source HTML is a different activity.
 
 ## 8. Present — human gate 1
@@ -191,7 +199,8 @@ Write this to it with the Write tool:
 
 ```json
 {"ask": "Build this <what it is>?", "recommend": "building it as shown", "confidence": "<high, medium or low>",
- "because": "<one reason>", "answer": "Reply \"yes\", or say what to change.",
+ "because": "<one reason>", "yours": "approval", "only_you": "<below high confidence: what only they can supply, like: can say whether it feels calm enough>",
+ "answer": "Reply \"yes\", or say what to change.",
  "picture": {"file": "<path>", "shows": "<what they're looking at>"},
  "notes": ["<each expensive or infeasible thing in must_surface[], and what it costs>"],
  "more": "<a link that opens the prototype itself, if there is one>"}
