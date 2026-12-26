@@ -69,7 +69,7 @@ The user's request kicks the loop off (input, not a Claude step). From there:
 
 **Spike mode** (`mode: spike` in the plan): a cheap escape hatch for throwaway exploratory PRs. Skips step 6 and the review's read for bugs, and its history entry is the deliverable. See § "Spike mode" below.
 
-**Tiny mode** (`mode: tiny` in the plan): a 1–3 line bug fix the user explicitly asked you to "just do." Skips spec-walk + confidence verdict + steps 6 and 7; preflight still runs. `/flow:ship` for tiny mode skips synthesis and goes straight to commit + push + PR — feedback synthesis is overhead a 1-line fix doesn't earn. Rarely the right call; bias toward the full loop.
+**Tiny mode** (`mode: tiny` in the plan): a 1–3 line bug fix the user explicitly asked you to "just do." Skips spec-walk, the confidence verdict and `/simplify` (step 6). Everything else still runs: `/flow:review` picks its lenses from the diff, and `/flow:ship` has less to write down because less happened. Rarely the right call; bias toward the full loop.
 
 ### A note on bundled-vs-flow skills
 
@@ -377,7 +377,6 @@ It is read on a phone, so it leads with the decision. `skills/ship/lib/pr-body.p
 
 A person who doesn't read diffs can't act on a draft that says "criterion 3 unresolved". So every open item gets a plain question with a fix drafted, and a class from a fixed table (`skills/ship/lib/manifest-triage.py`), never from judgment:
 
-- **`auto`**: flow has a prescribed fix it hasn't tried. Only a missing picture is one. It is tried once.
 - **`ask`**: the person can answer now. The agent drafts the answer; the person approves it.
 - **`blocked`**: needs an action outside this session, such as replacing a leaked key. Never waivable.
 
@@ -642,15 +641,16 @@ Listed in loop order. **Invocation:** HUMAN (you type it; carries `disable-model
 | Slot | Default | Used by |
 |---|---|---|
 | `role` | unset → classic plan gate | **`/flow:prototype`** (D1's pre-execution-gate trigger: `designer` implies `Surface: visual` when a brief omits it) |
-| `defaultBranch` | falls back to `git symbolic-ref refs/remotes/origin/HEAD`, then literal `main` | `/flow:ship` (NOTHING-TO-SHIP check, PR base) |
+| `defaultBranch` | falls back to `git symbolic-ref refs/remotes/origin/HEAD`, then literal `main` | `/flow:review` and `/flow:ship` (what the branch is compared with, PR base) |
 | `typecheckCmd` | unset → loud warning, never silent | `/flow:ship` (post-fix re-check) |
 | `preflightCmd` | unset → consumer must wire (project-shaped); typical convention `node tools/preflight/check.mjs` | preflight step 4 |
-| `historyPath` | `core-docs/history.md` (schema default) — **a directory is preferred**: `core-docs/history/` (consumers) / `dev-docs/history/` (flow's own repo), one file per entry | `/flow:ship` step 4 |
+| `historyPath` | `core-docs/history.md` (schema default) — **a directory is preferred**: `core-docs/history/` (consumers) / `dev-docs/history/` (flow's own repo), one file per entry | `/flow:ship` step 5 |
 | `planPath` | `core-docs/plan.md` (consumers) / `dev-docs/plan.md` (flow's own repo) | names the folder of feature records: `<planPath without .md>/<branch>.md`, resolved by `skills/flow/lib/record.py` for every skill that reads the plan |
 | `roadmapPath` | `core-docs/roadmap.md` (consumers) / `dev-docs/roadmap.md` (flow's own repo) | `/flow:orchestrate` |
-| `specPath` | `core-docs/spec.md` (consumers) / `dev-docs/spec.md` (flow's own repo) | clarify, `/flow:ship` step 4 |
-| `feedbackPath` | `core-docs/feedback.md` (schema default) — **a directory is preferred**: `core-docs/feedback/` (consumers) / `dev-docs/feedback/` (flow's own repo), one file per entry | clarify, `/flow:ship` step 3a |
-| `changelogPath` | `CHANGELOG.md` (schema default) — **a directory is preferred**: `changelog/`, one file per release note | `/flow:ship` step 5 + gate 5b |
+| `specPath` | `core-docs/spec.md` (consumers) / `dev-docs/spec.md` (flow's own repo) | clarify, `/flow:ship` step 5 |
+| `feedbackPath` | `core-docs/feedback.md` (schema default) — **a directory is preferred**: `core-docs/feedback/` (consumers) / `dev-docs/feedback/` (flow's own repo), one file per entry | clarify, `/flow:ship` step 4 |
+| `changelogPath` | `CHANGELOG.md` (schema default) — **a directory is preferred**: `changelog/`, one file per release note | `/flow:ship` step 5 |
+| `ciWaitSeconds` | `600` | `/flow:ship` step 7: how long it waits for GitHub's checks. `0` reads them once. Running out of time is not a pass |
 | `referenceGlob` | `core-docs/*.md` | `/flow:critique-plan` preprocessor |
 | `verifyEnabled` | `true` | `/flow:verify-build` skip-path (project-wide opt-out) |
 | `verifyFindingsPath` | `.flow/verify-findings.json` | written by `/flow:verify-build`, read by `/flow:review` and `/flow:ship` |

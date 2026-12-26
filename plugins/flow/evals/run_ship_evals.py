@@ -14,10 +14,10 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from eval_utils import Asker, OpenItems, commit, git, git_repo, load, png
+from eval_utils import Asker, OpenItems, commit, git, git_repo, png
 
 FLOW = Path(__file__).resolve().parent.parent
-SHIP = FLOW / "skills/ship/lib/ship.py"
+SHIP, DRIVER = FLOW / "skills/ship/lib/ship.py", FLOW / "evals/ship_with.py"
 SKILL = (FLOW / "skills/ship/SKILL.md").read_text(encoding="utf-8")
 GREEN, RED, RUNNING = ("SUCCESS", "COMPLETED"), ("FAILURE", "COMPLETED"), ("", "IN_PROGRESS")
 NOT_READY = "🚫 NOT READY TO MERGE"
@@ -42,7 +42,7 @@ what = a[:2]
 if s.get("down"):
     sys.exit("error connecting to api.github.com")
 if what == ["pr", "list"]:
-    print(json.dumps([{k: p[k] for k in ("number", "url", "headRefOid")} for p in s.get("others", []) + ([pr] if pr else [])]))
+    print(json.dumps([{"id": "NODE", **{k: p.get(k) for k in val("--json").split(",") if k != "id"}} for p in s.get("others", []) + ([pr] if pr else [])]))
 elif what == ["pr", "create"]:
     s["pr"] = {"number": 7, "url": "https://github.com/acme/app/pull/7", "title": val("--title"), "body": Path(val("--body-file")).read_text(),
                "isDraft": "--draft" in a, "headRefOid": s["head"], "base": val("--base"), "labels": [val("--label")]}
@@ -52,8 +52,6 @@ elif what == ["pr", "view"] and "statusCheckRollup" in val("--json"):
     at.write_text(json.dumps(s))
     print(json.dumps({"statusCheckRollup": [{"__typename": "CheckRun", "name": n, "conclusion": c, "status": st, "detailsUrl": "https://ci.example.com/" + n}
                       for n, (c, st) in seen], "mergeStateStatus": s.get("merge", "BLOCKED"), "headRefOid": s.get("shows", pr["headRefOid"])}))
-elif what == ["pr", "view"]:
-    cards(); print(json.dumps(pr))
 elif what == ["pr", "edit"]:
     cards()
     pr.update(title=val("--title"), body=Path(val("--body-file")).read_text(), labels=pr["labels"] + [val("--add-label")]); save()
@@ -66,8 +64,6 @@ elif a[0] == "api" and "graphql" in a:
 elif a[0] == "api" and "PATCH" in a:
     f = dict(x.split("=", 1) for i, x in enumerate(a) if a[i - 1] in ("-f", "-F"))
     pr.update(title=f["title"], body=Path(f["body"][1:]).read_text()); save()
-elif a[0] == "api":
-    print("NODE" if ".node_id" in a else json.dumps({"title": pr["title"], "body": pr["body"], "draft": pr["isDraft"], "head": {"sha": pr["headRefOid"]}}))
 elif what == ["repo", "view"]:
     print('{"nameWithOwner":"acme/app","isPrivate":false}')
 else:
@@ -79,6 +75,11 @@ def check(name, ok, detail=""):
     checks.append(name)
     if not ok:
         failures.append(f"{name}: {str(detail)[-1500:]}")
+
+
+def told(name, result, code, words=""):
+    """`check`, on what one run ended with and said."""
+    check(name, result[0] == code and words in result[1], result)
 
 
 RECORD = """# feat-a
@@ -139,7 +140,7 @@ class Work(Asker):
         self.push()
 
     def input(self, **more):
-        spike = {"scope": "spike", "title": "spike: files open offline", "ask": "Go on with files?", "recommend": "going on"} if self.mode == "spike" else {}
+        spike = {"scope": None, "title": "files open offline", "ask": "Go on with files?", "recommend": "going on"} if self.mode == "spike" else {}
         a = {"title": "Exports open offline", "what": "exports open offline", "because": "the review is clean and the checks pass", "confidence": "high",
              "scope": "docs-only", "detail": str(self.detail), "skipped": "only documentation changed", "verify": "Open the guide.", **spike, **more}
         (self.at / ".flow").mkdir(exist_ok=True)
@@ -162,7 +163,7 @@ class Work(Asker):
         return [json.loads(ln) for ln in log.read_text().splitlines()] if log.exists() else []
 
     def ship(self, *args):
-        rc, out, err = self.run(SHIP, *args)
+        rc, out, err = self.run(DRIVER, *args)
         return rc, out + "\n" + err
 
     def ask(self, kind, needs, finding):
@@ -185,7 +186,7 @@ def nothing_open(w):
           and w.pr["isDraft"] is False, out + w.pr["body"][:300])
     rc, out = w.ship("handoff")
     check("handoff-asks-for-the-merge", rc == 0 and out.startswith("**Ready to merge: exports open offline.**"), out)
-    check("a-good-pr-is-coherent", w.ship("coherent")[0] == 0, w.ship("coherent"))
+    told("a-good-pr-is-coherent", w.ship("coherent"), 0)
     # New code: what the checks said was about the old commit.
     commit(w.at, {"docs/guide.md": "hello again\n"}, "more")
     w.ready()
@@ -204,26 +205,22 @@ def something_open(w):
           and "Nothing says what happens to an empty file" in w.pr["body"], out)
     one = w.open_id()
     # The list changes after it was shown: another item lands above it.
-    kept = (w.at / ".flow").glob("manifest-*.md")
-    path = next(kept)
-    line = path.read_text()
-    path.write_text("")
-    w.ask("design", "design decision", "The button is off the grid")
-    path.write_text(path.read_text() + line)
+    items, empty = OpenItems(w.at), ("coverage", "declare + fence", "Nothing says what happens to an empty file", "add one")
+    items.put(("design", "design decision", "The button is off the grid", ""), empty)
     rc, out = w.ship("waive", one)
     check("an-answer-lands-on-the-item-it-was-given-for", rc == 0 and "empty file" in out, out)
     left = w.ship("check")[1]
     check("and-only-that-one-leaves", "coverage-" not in left and "design-" in left, left)
-    path.write_text(line.replace("empty file", "missing file"))
+    items.put(("coverage", "declare + fence", "Nothing says what happens to a missing file", "add one"))
     rc, out = w.ship("waive", one)
     check("a-reworded-item-needs-a-new-answer", rc == 1 and "new answer" in out and w.ship("check")[0] == 3, out)
-    path.write_text(line)
+    items.put(empty)
     w.ship("pr"), w.ship("ci")
     check("once-answered-the-pr-is-ready-and-says-so", w.pr["isDraft"] is False and "waived by you" in w.pr["body"] and NOT_READY not in w.pr["body"], w.pr["body"])
     # Another machine: no scratch, only what GitHub has.
     for f in (w.at / ".flow").glob("ship-state-*"):
         f.unlink()
-    check("an-answer-survives-another-machine", w.ship("check")[0] == 0, w.ship("check"))
+    told("an-answer-survives-another-machine", w.ship("check"), 0)
 
 
 def cannot_be_waived(w):
@@ -240,12 +237,7 @@ def record_not_ready(w):
     rc, out = w.ship("check")
     check("a-record-that-says-no-is-open", rc == 3 and "record-" in out and "coverage" in out, out)
     w.ready()
-    check("and-leaves-when-the-record-says-yes", w.ship("check")[0] == 0, w.ship("check"))
-    # Only the record's own line is replaced, whatever bytes another one holds.
-    items = OpenItems(w.at)
-    items.list.write_bytes(b"- [record] old \xe2\x80\x94 needs: re-run\n" + items.triage.entry_line("coverage", "declare + fence", "re\0try").encode() + b"\n")
-    rc, out = w.ship("check")
-    check("and-takes-nothing-else-with-it", rc == 3 and "coverage-" in out and "record-" not in out, out)
+    told("and-leaves-when-the-record-says-yes", w.ship("check"), 0)
     commit(w.at, {"dev-docs/plan/feat-a.md": None}, "no record")
     for again in ("", "-again"):
         rc, out = w.ship("check")
@@ -253,10 +245,14 @@ def record_not_ready(w):
     # A cloned branch can plant a link where flow writes.
     victim = w.base / "victim"
     victim.write_text("keep\n")
-    items.list.unlink()
-    items.list.symlink_to(victim)
+    state = OpenItems(w.at).state
+    state.unlink()
+    state.symlink_to(victim)
+    w.ship("check")
+    check("a-planted-link-is-replaced-not-written-through", victim.read_text() == "keep\n" and not state.is_symlink() and state.is_file(), state)
+    state.write_text("{")
     rc, out = w.ship("check")
-    check("a-linked-list-is-refused", rc == 2 and "is a symlink" in out and victim.read_text() == "keep\n", out)
+    check("a-damaged-answer-file-is-said", rc == 3 and "can't be read" in out and json.loads(state.read_text()) == {"waivers": []}, out)
 
 
 def skipping_check(w):
@@ -279,7 +275,8 @@ def writes(w):
     rc, out = w.ship("pr")
     check("and-so-does-the-draft", rc == 0 and w.pr["isDraft"] and NOT_READY in w.pr["body"], out)
     w.github(cards=False, down=True)
-    check("no-github-is-can't-tell", w.ship("pr")[0] == 2 and w.ship("coherent")[0] == 2, w.ship("pr"))
+    told("no-github-is-can't-tell", w.ship("pr"), 2)
+    told("nor-is-it-coherent", w.ship("coherent"), 2)
 
 
 def refused_text(w):
@@ -291,9 +288,10 @@ def refused_text(w):
     w.input()
     pr = {**w.pr, "isDraft": False, "body": w.pr["body"] + "\n## 🚫 NOT READY TO MERGE\n"}
     w.github(pr=pr)
-    check("a-contradiction-is-named", w.ship("coherent")[0] == 1 and w.ship("handoff")[0] == 1, w.ship("coherent"))
+    told("a-contradiction-is-named", w.ship("coherent"), 1, "still says")
+    told("and-stops-the-handoff", w.ship("handoff"), 1, "still says")
     w.github(pr={**pr, "body": pr["body"].replace("- [ ] Open the guide.", "- [x] Open the guide.").split("\n## 🚫")[0]})
-    check("so-is-a-box-ticked-by-hand", w.ship("coherent")[0] == 1, w.ship("coherent"))
+    told("so-is-a-box-ticked-by-hand", w.ship("coherent"), 1)
 
 
 def titles(w):
@@ -302,7 +300,7 @@ def titles(w):
     w.ship("pr")
     check("a-title-arrives-as-it-was-checked", w.pr["title"] == odd and w.pr["isDraft"] is False and not (w.at / "pwned").exists(), w.pr["title"])
     w.input(title=None)
-    check("no-title-no-pr", w.ship("pr")[0] == 1 and "`title` is missing" in w.ship("pr")[1], w.ship("pr"))
+    told("no-title-no-pr", w.ship("pr"), 1, "`title` is missing")
     # A clone `/flow:retro` made carries the names to keep out.
     guard = w.at / ".git/flow-guard"
     guard.mkdir()
@@ -353,7 +351,7 @@ def not_green(w):
 
 
 def before_there_is_a_pr(w):
-    check("ci-needs-a-pr", w.ship("ci")[0] == 1, w.ship("ci"))
+    told("ci-needs-a-pr", w.ship("ci"), 1)
     commit(w.at, {"docs/more.md": "x\n"}, "unpushed")
     rc, out = w.ship("pr")
     check("an-unpushed-commit-is-refused", rc == 1 and "git push" in out and not w.pr, out)
@@ -366,11 +364,12 @@ def before_there_is_a_pr(w):
 def stacked_and_plain(w):
     text = w.base / "mine.md"
     text.write_text("Exports open offline.\n", encoding="utf-8")
-    w.ship("pr", "--base", "feat/below", "--plain", text)
+    w.input(plain=str(text))
+    w.ship("pr", "--base", "feat/below")
     check("a-stacked-pr-goes-onto-the-one-below", w.pr["base"] == "feat/below", w.pr)
     check("a-profile's-own-text-is-sent-as-written", w.pr["body"].strip() == "Exports open offline.", w.pr["body"])
     w.github(checks=[[("evals", RED)]])
-    w.ship("ci", "--plain", text)
+    w.ship("ci")
     check("and-is-still-a-draft-when-something-is-open", w.pr["isDraft"] and w.pr["body"].strip() == "Exports open offline.", w.pr)
     rc, out = w.ship("handoff")
     check("then-the-message-says-what-is-open", rc == 0 and "CI is failing: evals" in out, out)
@@ -380,10 +379,8 @@ def visible(w):
     w.ship("start")
     rc, out = w.ship("docs")
     rc, out = w.ship("check")
-    check("a-visible-change-owes-a-walkthrough-and-a-picture", rc == 3 and "visual-deliverable" in out and "make it now, once" in out
+    check("a-visible-change-owes-a-walkthrough-and-a-picture", rc == 3 and "visual-deliverable" in out and "(the person decides)" in out
           and "walkthrough" in out and "a picture to decide on" in out, out)
-    out = w.ship("check")[1]
-    check("the-second-miss-asks-the-person", re.search(r"visual-deliverable-\w+ \(the person decides\)", out), out)
     # A walkthrough of this code and a picture beside the record, pushed. What the walkthrough found is the review's to judge.
     shot = png(w.at / "dev-docs/plan/feat-a/decision.png", 1170, 2532)
     commit(w.at, {}, "picture")
@@ -396,10 +393,11 @@ def visible(w):
     check("with-both-nothing-is-owed", "visual-deliverable" not in out, out)
     commit(w.at, {"dev-docs/history/2026-01-02-x.md": "words\n"}, "docs")
     w.push()
-    check("a-docs-commit-doesn't-make-them-old", "visual-deliverable" not in w.ship("check")[1], w.ship("check"))
+    out = w.ship("check")[1]
+    check("a-docs-commit-doesn't-make-them-old", "visual-deliverable" not in out, out)
     commit(w.at, {"src/App.tsx": "export const A = () => <button>later</button>\n"}, "code")
     w.push()
-    check("new-code-does", "visual-deliverable" in w.ship("check")[1], w.ship("check"))
+    told("new-code-does", w.ship("check"), 3, "visual-deliverable")
 
 
 def spike(w):
@@ -413,28 +411,34 @@ def spike(w):
         w.github(checks=[[("evals", state)]])
         w.ship("ci")
         check(f"a-spike-with-{name}-checks", w.pr["isDraft"] is draft and NOT_READY not in w.pr["body"], w.pr)
-    w.input(title="files open offline")
-    check("a-spike-needs-its-title", w.ship("pr")[0] == 1, w.ship("pr"))
+    w.input(title="Spike: files open offline")
+    w.ship("pr")
+    check("a-title-that-says-so-isn't-marked-twice", w.pr["title"] == "Spike: files open offline", w.pr["title"])
     w.input()
+    w.ship("pr")
     before = w.pr
     w.ask("review", "regression fix", "It can't answer the question")
     rc, out = w.ship("pr")
     check("anything-open-stops-a-spike", rc == 1 and "review-" in out and w.pr["body"] == before["body"], out)
     w.ship("waive", w.open_id("review"))
-    check("until-the-person-answers", w.ship("pr")[0] == 0, w.ship("pr"))
+    told("until-the-person-answers", w.ship("pr"), 0)
     w.ask("unread", "re-run", "The security check has no result for this code")
     w.ship("waive", w.open_id("unread"))
-    check("they-can-go-on-without-a-check", w.ship("check")[0] == 0, w.ship("check"))
+    told("they-can-go-on-without-a-check", w.ship("check"), 0)
+    w.ship("pr")
+    OpenItems(w.at).state.unlink()
+    told("a-spike's-answers-survive-another-machine", w.ship("check"), 0, "2 taken as they are")
     w.ask("security", "secret rotation", "A key is in the code")
-    check("but-never-with-a-leaked-key", w.ship("waive", w.open_id("security"))[0] == 1 and w.ship("pr")[0] == 1, w.ship("check"))
+    told("but-never-with-a-leaked-key", w.ship("waive", w.open_id("security")), 1)
+    told("so-it-stops-there", w.ship("pr"), 1, "security-")
     OpenItems(w.at).waive("security", "A key is in the code")       # as an edited pull request could claim
-    check("whoever-says-so", w.ship("pr")[0] == 1, w.ship("check"))
+    told("whoever-says-so", w.ship("pr"), 1, "security-")
 
 
 def feature_dressed_as_spike(w):
-    w.input(title="spike: a whole feature")
+    w.input(scope="spike")
     rc, out = w.ship("pr")
-    check("a-feature-can't-pass-as-a-spike", rc == 1 and not w.pr and "the record doesn't" in out, out)
+    check("a-feature-can't-pass-as-a-spike", rc == 1 and not w.pr and "only when the record's plan says" in out, out)
 
 
 def start():
@@ -452,29 +456,31 @@ def start():
             p = subprocess.run([sys.executable, str(SHIP), "start"], cwd=str(root), capture_output=True, text=True,
                                env={**os.environ, "PATH": path, "GH_STATE": str(state), "GIT_CONFIG_GLOBAL": os.devnull})
             return p.returncode, p.stdout + p.stderr
-        check("nothing-to-ship", said()[0] == 1 and "nothing to ship" in said()[1], said())
+        told("nothing-to-ship", said(), 1, "nothing to ship")
         (root / "b.txt").write_text("b\n")
-        check("not-from-the-default-branch", said()[0] == 1 and "git checkout -b 'me/<short-name>'" in said()[1], said())
+        git(root, "update-ref", "refs/remotes/origin/trunk", "HEAD")
+        (root / "flow.config.json").write_text('{"defaultBranch": "trunk", "branchPrefix": "me/"}')
+        git(root, "checkout", "-qb", "trunk")
+        told("the-default-branch-is-the-one-the-settings-name", said(), 1, "this is the default branch")
+        git(root, "checkout", "-q", "main")
+        git(root, "checkout", "-q", "--", "flow.config.json")
+        told("not-from-the-default-branch", said(), 1, "git checkout -b 'me/<short-name>'")
         git(root, "checkout", "-qb", "work")
-        check("an-uncommitted-change-is-something", said()[0] == 0 and "work onto main" in said()[1], said())
-        left = next((root / ".flow").glob("manifest-*.md"))
-        left.write_text("- [verify-build] old — needs: re-run — confidence: x — candidate resolutions: y\n")
-        said()
-        check("start-empties-the-list", left.read_text() == "", left.read_text())
+        told("an-uncommitted-change-is-something", said(), 0, "work onto main")
         commit(up, {"c.txt": "c\n"}, "theirs")
-        check("behind-is-refused", said()[0] == 1 and "1 commit(s) behind" in said()[1], said())
+        told("behind-is-refused", said(), 1, "1 commit(s) behind")
         git(root, "checkout", "-q", "--detach")
-        check("a-detached-head-is-refused", said()[0] == 1 and "no branch" in said()[1], said())
+        told("a-detached-head-is-refused", said(), 1, "no branch")
         only = Path(t) / "only"
         only.mkdir()
         (only / "git").symlink_to("/usr/bin/git" if Path("/usr/bin/git").exists() else __import__("shutil").which("git"))
-        check("missing-tools-are-named", said(str(only))[0] == 1 and "gh and jq not installed" in said(str(only))[1], said(str(only)))
+        told("missing-tools-are-named", said(str(only)), 1, "gh and jq not installed")
         planted = root / ".flow"
         __import__("shutil").rmtree(planted)
         planted.symlink_to(Path(t))
         git(root, "checkout", "-q", "work")
         git(root, "merge", "-q", "--no-edit", "origin/main")
-        check("a-linked-scratch-folder-is-refused", said()[0] == 2 and "link" in said()[1], said())
+        told("a-linked-scratch-folder-is-refused", said(), 2, "link")
 
 
 def skill():

@@ -36,7 +36,7 @@ What has to be true at the end:
 - Run every review, check and gate as written. The record, history and feedback go where the page says.
 - If the record is a page or stays in this conversation, copy its current text into a file under `.flow/` before each command that reads it, and pass `--record <file>`.
 - Commit only what its `commit:` rule allows. Unless it asks for them, skip every doc in Step 5 except history, feedback and the record. If the rule limits what a commit may mention, that covers the co-author line too.
-- Write the pull request's title and text the way its guide says. If it names none, say what changed, why, and how it was tested. If the page keeps flow out of the pull request, write the whole text to a file with nothing of flow's in it and pass `--plain <file>` to `pr` and `ci`; the hand-off then carries what is open.
+- Write the pull request's title and text the way its guide says. If it names none, say what changed, why, and how it was tested. If the page keeps flow out of the pull request, write the whole text to a file with nothing of flow's in it and name that file as `plain` in `pr.json` (Step 7); the hand-off then carries what is open.
 - Before you push, read `git diff --name-only` against the base and `git log --format=%B`, and check both against the rule.
 
 **One script does the shell work.** Every `ship.py` below is this one. Run it as it is written; it asks GitHub again after every write, so its word is enough:
@@ -49,7 +49,7 @@ Exit 0 is yes. 1 is no, with the reason: fix that and run it again, don't work a
 
 ## 1. Pre-flight
 
-`ship.py start` stops when tools are missing, the branch is behind, it is the default branch, or there is nothing to ship. It also clears the last run's list of open items.
+`ship.py start` stops when tools are missing, the branch is behind, it is the default branch, or there is nothing to ship.
 
 Then run the project's own typecheck, lint and tests, before anyone reads the code:
 
@@ -135,7 +135,7 @@ Commit what came after the build, files by name. Never stage `.env`, secrets or 
 
 Then bring the record up to date. Fill its `build`, `verify` and `review` rows with the ones the review printed, set `Next` to `waiting for <person>: <what they will decide>`, and commit that. When there is a picture, push its commit first; `skills/flow/lib/ask.py picture <file>` prints its link, which goes in that line too.
 
-`ship.py check` asks the review and the record again and lists what is open. What it names is work left, not a question for the person: do it, and ask again. Do an item marked "make it now" once. If a lens says the code changed after it ran, go back to Step 2 once.
+`ship.py check` asks the review and the record again and lists what is open. What it names is work left, not a question for the person: do it, and ask again. If a lens says the code changed after it ran, go back to Step 2 once.
 
 ## 7. Push and PR
 
@@ -173,16 +173,8 @@ A spike answers a question, and its code is thrown away or rebuilt. `**Mode:** s
 - **Review:** the stage leaves out the read for bugs, and `/simplify` doesn't run, so run `typecheckCmd` every time, fix or no fix. Disposable excuses nothing else: a key stays in git history after the code is gone, and a flaw in a prototype people approve comes back in the real feature. If preflight still fails, or a check can't run, say in the answer what it rests on.
 - **Open items:** there is no list to carry them, so anything open stops you at Step 6. Fix it, or ask with `ask.py render`, the most pressing first (`/flow:flow` § 6). When they choose to go on, quote them in the history entry and run `ship.py waive`. A leaked key can't be waived.
 - **Docs:** the history entry is the deliverable, so write that and the record, and no feedback entry: preferences voiced in a spike wait for the feature that confirms them. Its heading is `Spike: <title>`, with the research question, what was built, what we learned, the recommendation (proceed, pivot or abandon, and what comes next or what would reopen it), and what happens to the code. If the profile's docs line says `NOT KEPT`, it goes in the record, under Decisions. If users wouldn't notice, it carries the `**Changelog:** none` line too.
-- **Commit and pull request:** the subject and `title` start with `spike:`, `scope` is `spike`, `ask` is what the answer leaves them to decide, and `recommend` is proceed, pivot or abandon. The script adds the `spike` label. Only a failing check makes it a draft; running or unread checks are said in one line under its question, never as passing.
+- **Commit and pull request:** the commit's subject starts with `spike:`, `ask` is what the answer leaves them to decide, and `recommend` is proceed, pivot or abandon. The script marks the title, adds the `spike` label and needs no `scope`. Only a failing check makes it a draft; running or unread checks are said in one line under its question, never as passing.
 
 ## Config slots
 
-| Slot | Default | Used for |
-|---|---|---|
-| `defaultBranch` | `origin`'s own, then `main` | what the branch is compared with, and the PR's base |
-| `branchPrefix` | none | the branch name `start` suggests |
-| `preflightCmd`, `typecheckCmd` | unset, said out loud | Steps 1 and 2 |
-| `sourceFilePatterns` | common source and config files | what counts as code |
-| `historyPath`, `feedbackPath`, `changelogPath`, `planPath`, `specPath`, `roadmapPath` | `dev-docs/<name>` | Steps 4 and 5. The feature records sit beside `planPath` |
-| `verifyFindingsPath` | `.flow/verify-findings.json` | Step 4, and whether the change is visible |
-| `ciWaitSeconds` | `600` | how long Step 7 waits for checks. `0` reads them once. Running out of time is not a pass |
+Every slot and its default is in `${CLAUDE_PLUGIN_ROOT}/docs/workflow.md` § "Project config slots".

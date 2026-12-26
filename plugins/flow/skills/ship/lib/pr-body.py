@@ -1,32 +1,29 @@
 #!/usr/bin/env python3
 """The pull request's body, and the message that hands it over: the decision first, everything else folded.
 
-    pr-body.py body    --ci STATE [--pr URL]  write the whole PR body to a file, and print its path
-    pr-body.py handoff --ci STATE --pr URL    the chat message that asks for the decision
-
-`ship.py` calls it. The agent writes the input, `.flow/pr.json`:
+A library for `ship.py`, which finds the facts. The agent writes the rest, `.flow/pr.json`:
   what        what changed, in a few plain words ("the export button works offline")
   because     why it is ready, or why you recommend what you recommend
   confidence  high, medium or low
-  scope       docs-only, new feature, bugfix, refactor, test, chore, mixed or spike
+  scope       docs-only, new feature, bugfix, refactor, test, chore or mixed. A spike needs none
   detail      a markdown file with `## Summary` and whatever else a reviewer needs
   ask, recommend, answer, notes, picture    as in ask.py. Leave `ask` out when merging is the only thing to decide.
                                             A spike always has one: go on, change course or stop
   skipped     why no behavior check ran, when none did
   verify      how a person can check it by hand, for that case
-  title       the PR's title, in plain words. `ship.py` sends this one, after the check on names in a clone `/flow:retro` made
+  title       the PR's title, in plain words. `ship.py` sends this one, after the check on names in a clone `/flow:retro` made,
+              and starts a spike's with `spike:`
+  plain       a file with the whole body, written by hand, when a profile keeps flow out of the pull request
 
 What is open comes from triage, not from the input, and only this script writes "safe to merge": when triage has nothing open,
 the checks passed, and the review is clean or the person answered everything it found. A check nobody ran can't be answered:
-the PR stays a draft, whoever says "merge anyway". A spike's PR isn't held by triage: it asks
-its own question first. The step table is copied from the feature record.
-
-Exit 1 means the input breaks a rule; 2 means something this needs couldn't be read. Stdlib only, Python 3.7+.
+the PR stays a draft, whoever says "merge anyway". A spike asks its own question first, and stops before this when anything
+is open. The step table is copied from the feature record. Raises `Bad` when the input breaks a rule and `CantAsk` when something
+this needs couldn't be read. Stdlib only, Python 3.7+.
 """
 
 from __future__ import annotations
 
-import argparse
 import html
 import importlib.util
 import json
@@ -51,7 +48,7 @@ TRIAGE = load("flow_triage", HERE / "manifest-triage.py")
 RECORD, Bad, CantAsk = ASK.RECORD, ASK.Bad, ASK.CantAsk
 
 INPUT = "pr.json"
-SCOPES = ("docs-only", "new feature", "bugfix", "refactor", "test", "chore", "mixed", "spike")
+SCOPES = ("docs-only", "new feature", "bugfix", "refactor", "test", "chore", "mixed")
 CI = {  # state: (words for the verdict line, what is open when nothing else says it)
     "pass": ("CI green", ""),
     "ci-pending": ("CI still running", "GitHub's checks are still running"),
@@ -71,38 +68,23 @@ def run(*cmd, stdin=None):
 
 
 class Facts:
-    """What the pipeline knows about this branch. None of it comes from the input."""
+    """What `ship.py` found out about this branch. None of it comes from the input."""
 
-    def __init__(self, args, spike=False):
-        branch = RECORD.current_branch()
-        if not branch:
-            raise CantAsk("no branch is checked out, so there is nothing to describe")
-        if args.pr:
-            ASK.https(args.pr, "--pr")
-        self.pr, self.ci = args.pr, args.ci
-        old = Path(args.pr_body).read_text(encoding="utf-8") if args.pr_body else None
-        self.listed = bool(old) and LEAD in old     # a profile can keep flow's part out of the PR
-        state = TRIAGE.load_state(branch, None, old)
-        # The list of open items is ship's. On a spike, whatever is in it was left by an earlier ship of this branch.
-        self.triage = TRIAGE.classify([] if spike else TRIAGE._load_entries(TRIAGE._default_manifest_path(branch)), state)
-        found = ASK.scratch("review-open.md")
-        found.write_text("", encoding="utf-8")
-        said = run(sys.executable, SKILLS / "review/lib/review.py", "verdict", "--list", found,
-                   *(["--record", args.record] if args.record else []))
-        first = re.match(r"REVIEW of .*: (.+)", said.stdout)
-        items = TRIAGE._load_entries(found) if said.returncode == 3 else []
-        answered = bool(items) and TRIAGE.classify(items, state)["verdict"] == "READY"
-        self.reviewed = said.returncode == 0 or answered
-        self.review = ("Review clean" if said.returncode == 0 else "Review: everything open answered by you" if answered
-                       else f"Review: {first.group(1)}" if said.returncode == 3 and first else "Review not confirmed")
-        path = args.record or RECORD.record_path(args)
-        self.record = Path(path).read_text(encoding="utf-8") if path and Path(path).is_file() else ""
-        self.asks = TRIAGE.open_asks(self.triage)
-        self.draft = bool(self.asks) or spike and self.ci == "ci-failing"
-        if CI[self.ci][1] and not any(e["kind"].startswith("ci-") for e in self.triage["residual"]):
-            self.asks.append(TRIAGE.as_ask({"kind": self.ci, "class": "ask", "finding": CI[self.ci][1]}))
-        if self.triage["verdict"] != "READY" and not self.draft:
-            raise CantAsk(f"triage says {self.triage['verdict']} and names nothing open")
+    def __init__(self, args, pr, ci, record, spike, items, review, answered):
+        """`pr` is the open pull request or None, `items` what triage says, and `review` the finished `review.py verdict`, whose every
+        open item the person `answered` or not."""
+        self.args, self.pr, self.ci, self.record, self.spike, self.triage = args, pr and pr["url"], ci, record, spike, items
+        if self.pr:
+            ASK.https(self.pr, "the pull request's link")
+        self.listed = bool(pr) and LEAD in pr["body"]     # a profile can keep flow's part out of the PR
+        first = re.match(r"REVIEW of .*: (.+)", review.stdout)
+        self.reviewed = review.returncode == 0 or answered
+        self.review = ("Review clean" if review.returncode == 0 else "Review: everything open answered by you" if answered
+                       else f"Review: {first.group(1)}" if first else "Review not confirmed")
+        self.asks = TRIAGE.open_asks(items)
+        self.draft = bool(self.asks) or spike and ci == "ci-failing"
+        if CI[ci][1] and not any(e["kind"].startswith("ci-") for e in items["residual"]):
+            self.asks.append(TRIAGE.as_ask({**TRIAGE.entry(ci, "re-run", CI[ci][1]), "class": "ask"}))
 
     def verdict(self, scope):
         n = len(self.triage["residual"])
@@ -131,7 +113,7 @@ def own_ask(a):
 def the_ask(a, facts, chat):
     """The one thing to decide on a PR with nothing open: a choice the agent names, or the merge."""
     if not facts.pr:
-        raise Bad("nothing is open, so the decision is the merge: pass the pull request's link as `--pr`")
+        raise Bad("nothing is open, so the decision is the merge, and there is no pull request to merge yet")
     mine = own_ask(a)
     if mine:
         return mine if "answer" in mine else {**mine, "merge": facts.pr}
@@ -146,7 +128,7 @@ def the_ask(a, facts, chat):
 def decisions(a, facts, chat):
     """Everything to decide, the most pressing first."""
     mine = own_ask(a)
-    if a.get("scope") == "spike":
+    if facts.spike:
         if not mine:
             raise Bad("a spike leaves something to decide: say in `ask` whether to go on, change course or stop")
         return [mine] + facts.asks
@@ -252,10 +234,10 @@ def waived(facts):
         if facts.triage["waived"] else ""
 
 
-def body(a, args, facts=None):
-    if a.get("scope") not in SCOPES:
-        raise Bad(f"`scope` must be one of: {', '.join(SCOPES)}")
-    facts = facts or Facts(args, a["scope"] == "spike")
+def body(a, facts):
+    scope = "spike" if facts.spike else a.get("scope")
+    if not facts.spike and scope not in SCOPES:
+        raise Bad(f"`scope` must be one of: {', '.join(SCOPES)}. It is a spike only when the record's plan says `Mode: spike`")
     lines = [ASK.ask_line(x) for x in decisions(a, facts, chat=False)]
     lead = (["This is a draft, not ready to merge. Answer in chat, by number."] if facts.draft else []) + (
         ["\n".join(f"{n}. {ln}" for n, ln in enumerate(lines, 1))] if len(lines) > 1 else lines)
@@ -268,31 +250,29 @@ def body(a, args, facts=None):
     open_items = "\n".join(ln if ln.startswith("<!--") else ASK.harmless(ln) for ln in TRIAGE.render_manifest(facts.triage).split("\n"))
     inside = [open_items, detail(a), test_plan(a), waived(facts), flow_run(facts)]
     folded = FOLD.sub("&lt;", "\n\n".join(filter(None, inside)))
-    return "\n\n".join(filter(None, [LEAD, *lead, f"<details>\n<summary>{html.escape(facts.verdict(a['scope']))}</summary>",
+    return "\n\n".join(filter(None, [LEAD, *lead, f"<details>\n<summary>{html.escape(facts.verdict(scope))}</summary>",
                                      folded, "</details>", MADE_BY]))
 
 
-def title(a):
+def title(a, spike=False):
     """The PR's title, on one line. GitHub shows a title as it is, so no tag in it needs hiding."""
     if not isinstance(a.get("title"), str) or not ASK.one_line(a["title"]):
         raise Bad("`title` is missing or empty")
-    return ASK.one_line(a["title"])
+    said = ASK.one_line(a["title"])
+    return f"spike: {said}" if spike and not said.lower().startswith("spike:") else said
 
 
-def keep_out(a, whole):
+def keep_out(title, whole):
     """In a clone the retro made, the PR's title and text get the same check as every push."""
     guard = Path(ASK.git("rev-parse", "--path-format=absolute", "--git-common-dir")) / "flow-guard"       # the clone's worktrees share it
     if guard.is_dir() or Path(ASK.git("config", "--local", "--get", "core.hooksPath")).name == guard.name:      # either one can go missing
-        said = run(sys.executable, "-I", guard / "sanitize_tokens.py", "pr", "--title", title(a), stdin=whole)
+        said = run(sys.executable, "-I", guard / "sanitize_tokens.py", "pr", "--title", title, stdin=whole)
         if said.returncode:
             raise Bad(said.stderr.strip() or "the check on names could not run")
 
 
-def handoff(a, args):
-    spike = a.get("scope") == "spike"
-    facts = Facts(args, spike)
-    if not args.pr:
-        raise Bad("the message needs the pull request's link: `--pr`")
+def handoff(a, facts):
+    spike = facts.spike
     one, *rest = decisions(a, facts, chat=True)
     # What the PR doesn't list has to be named here, or nobody ever sees it.
     unlisted = [] if spike or facts.listed else [r["ask"] for r in rest]
@@ -303,46 +283,4 @@ def handoff(a, args):
                  + ([f"{len(rest)} more after this one, " + ("listed in the pull request" if facts.listed else "in the list below")] if rest else []))
     # When nothing is open, this branch's `Next` line holds this same question, in whatever words it had when it was pushed.
     return ASK.message({**one, **{k: a[k] for k in ("to", "picture") if a.get(k)}, "notes": notes or a.get("notes") or [],
-                        "more": args.pr}, args, asked_next=spike or not facts.asks, also=unlisted)
-
-
-def main(argv=None):
-    ap = argparse.ArgumentParser(prog="pr-body.py", description=__doc__.split("\n")[0])
-    sub = ap.add_subparsers(dest="cmd")
-    for name in ("body", "handoff"):
-        p = sub.add_parser(name)
-        p.add_argument("--ci", choices=sorted(CI), required=True, help="what the CI gate said")
-        p.add_argument("--pr", help="the pull request's link")
-        p.add_argument("--pr-body", help="the PR's body as it is now, so an answer given earlier still counts")
-        p.add_argument("--record", help="a file holding the feature record's text, when it lives on a page")
-        p.add_argument("--docs-dir", help="the profile's docs folder for this repo")
-    args = ap.parse_args(argv)
-    if not args.cmd:
-        ap.error("pick one of: body, handoff")
-    try:
-        source = ASK.scratch(INPUT)
-        a = json.loads(source.read_text(encoding="utf-8"))
-        if not isinstance(a, dict):
-            raise Bad(f"{source} must hold a JSON object")
-        args.all, args.records = False, [args.record] if args.record else None
-        if args.cmd == "handoff":
-            print(handoff(a, args))
-            return 0
-        out = ASK.scratch("pr-body.md")
-        if out.exists():
-            out.unlink()
-        whole = body(a, args)
-        keep_out(a, whole)
-        out.write_text(whole + "\n", encoding="utf-8")
-        print(out)
-    except Bad as exc:
-        print(f"[pr-body] refused: {exc}", file=sys.stderr)
-        return 1
-    except (CantAsk, OSError, ValueError) as exc:
-        print(f"⚠️ [pr-body] {exc}", file=sys.stderr)
-        return 2
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())
+                        "more": facts.pr}, facts.args, asked_next=spike or not facts.asks, also=unlisted)

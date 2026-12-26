@@ -184,31 +184,29 @@ def png_rows(path):
 
 
 class OpenItems:
-    """Ship's list of open items for one branch of the repo at `at`, and the answers given to them."""
+    """Open items for the branch of the repo at `at` beyond what flow finds there (`ship_with.py` reads them), and answers to them."""
 
     def __init__(self, at, branch="feat/a"):
         self.triage = load(Path(__file__).resolve().parent.parent / "skills/ship/lib/manifest-triage.py")
-        self.branch, slug = branch, self.triage._slug(branch)
-        self.list, self.state = Path(at) / f".flow/manifest-{slug}.md", Path(at) / f".flow/ship-state-{slug}.json"
+        self.list, self.state = Path(at) / ".flow/test-items.json", Path(at) / f".flow/ship-state-{branch.replace('/', '-')}.json"
 
     def fresh(self):
         self.list.parent.mkdir(exist_ok=True)
         (self.list.parent / ".gitignore").write_text("*\n", encoding="utf-8")
-        self.list.write_text("", encoding="utf-8")
-        self.state.unlink() if self.state.exists() else None
-        self.triage._write_state(self.branch, str(self.state), lambda d: None)
+        self.put()
+        self.state.write_text('{"waivers": []}', encoding="utf-8")
 
-    def add(self, kind, needs, finding, fix=""):
-        with self.list.open("a", encoding="utf-8") as f:
-            f.write(self.triage.entry_line(kind, needs, self.triage.clean_text(finding), self.triage.clean_text(fix)) + "\n")
+    def put(self, *items):
+        """These and no others: (kind, needs, finding, fix)."""
+        self.list.write_text(json.dumps(items), encoding="utf-8")
+
+    def add(self, *item):
+        self.put(*(json.loads(self.list.read_text(encoding="utf-8")) if self.list.exists() else []), item)
 
     def waive(self, kind, finding):
-        said = {"fingerprint": self.triage._fingerprint(kind, finding), "kind": kind, "finding": finding}
-        self.triage._write_state(self.branch, str(self.state), lambda d: d["waivers"].append(said))
-
-    def answer(self):
-        """What ship makes of the list."""
-        return self.triage.classify(self.triage._load_entries(self.list), self.triage.load_state(self.branch, str(self.state), None))
+        kept = json.loads(self.state.read_text(encoding="utf-8")) if self.state.exists() else {"waivers": []}
+        kept["waivers"].append({"fingerprint": self.triage._fingerprint(kind, finding), "kind": kind, "finding": finding})
+        self.state.write_text(json.dumps(kept), encoding="utf-8")
 
 
 def load(path):

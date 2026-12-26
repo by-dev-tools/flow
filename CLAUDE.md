@@ -33,7 +33,7 @@ These files are published when the plugin is installed.
 | `plugins/flow/skills/ship/lib/ship-readiness.py` | What GitHub's checks add up to, from one `gh pr view`. **`pending` is not `passing`**, and "could not read" is neither. A library for `ship.py` (FB-0131/FB-0137). Whether the rest of the work is ready is `record.py check --for merge` |
 | `plugins/flow/skills/ship/lib/md_safe.py` | The markdown-safety policy for text the pipeline puts in a PR body but does not write itself. One definition for every script that does |
 | `plugins/flow/skills/ship/lib/manifest_contract.py` | The marks flow writes into a PR body and looks for there: the not-ready block's fences, the test plan's stamp and digest. One definition for the writers and the checker |
-| `plugins/flow/skills/ship/lib/manifest-triage.py` | The list of open items: its line format, which are auto/ask/blocked, what an answer can clear, and the plain-language not-ready block (FB-0075). A library |
+| `plugins/flow/skills/ship/lib/manifest-triage.py` | One open item: its fields, whether it is `ask` or `blocked`, what an answer can clear, and the plain-language not-ready block (FB-0075). A library |
 | `plugins/flow/skills/flow/SKILL.md` | `/flow:flow` — the loop on one page: deliverables and where to enter, the feature record and its row contract, the five things that stop the work |
 | `plugins/flow/skills/flow/lib/record.py` | The one place that knows where a feature record is (`path`), whether it holds up (`check`, from a file or text), which are in flight (`list`), and the plan's `mode` |
 | `plugins/flow/skills/ship/SKILL.md` | `/flow:ship` — finished work to a pull request, spikes included (`Mode: spike` in the record). Says what has to be true |

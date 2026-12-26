@@ -18,7 +18,7 @@ from eval_utils import Asker, OpenItems, commit, git, load, png
 
 FLOW = Path(__file__).resolve().parent.parent
 SHIP = FLOW / "skills/ship"
-BODY = SHIP / "lib/pr-body.py"
+DRIVER = FLOW / "evals/ship_with.py"
 PR = Asker.REPO + "/pull/7"
 ASK = load(FLOW / "skills/flow/lib/ask.py")
 failures, checks = [], []
@@ -41,7 +41,7 @@ class Ship(Asker):
         self.gh("true")
         self.detail = self.base / "detail.md"
         self.detail.write_text("## Summary\n\nExports open offline.\n\n### Net lines\n\n-40\n", encoding="utf-8")
-        self.input = {"what": "exports open offline", "because": "the review is clean and the checks pass", "confidence": "high",
+        self.input = {"title": "Exports open offline", "what": "exports open offline", "because": "the review is clean and the checks pass", "confidence": "high",
                       "scope": "docs-only", "detail": str(self.detail), "skipped": "only documentation changed",
                       "verify": "Open the guide."}
 
@@ -58,8 +58,8 @@ class Ship(Asker):
         """(exit code, what it wrote or said)"""
         (self.at / ".flow").mkdir(exist_ok=True)
         (self.at / ".flow/pr.json").write_text(json.dumps({k: v for k, v in {**self.input, **changes}.items() if v is not None}))
-        rc, out, err = self.run(BODY, cmd, "--ci", ci, *(["--pr", pr] if pr else []), *args)
-        return rc, Path(out).read_text(encoding="utf-8") if cmd == "body" and rc == 0 else out + err
+        rc, out, err = self.run(DRIVER, cmd, "--ci", ci, *(["--pr", pr] if pr else []), *args)
+        return rc, out + err
 
     def open(self, kind, needs, finding, fix=None):
         self.items.add(kind, needs, finding, fix or "")
@@ -93,7 +93,7 @@ def ready(w):
     check("ready-opens-with-the-decision", rc == 0 and body.startswith("## What you need to decide\n\n**Nothing, safe to merge.** I recommend merging (high), "
           f"because the review is clean and the checks pass. Merge it here: [#7]({PR})."), body[:400])
     check("ready-has-one-fold", body.count("<details>") == body.count("</details>") == 1 and "\n<summary>Review clean · CI green · docs-only</summary>\n" in body
-          and body.endswith("\n</details>\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n"), body)
+          and body.endswith("\n</details>\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)"), body)
     check("ready-top-is-short", len(top.strip().splitlines()) <= 4 and "Exports open offline" not in top, top)
     fold = body.split("<details>")[1]
     odd = "| build | types | fail | abc1234 | grep a|b <!-- found 2 |"
@@ -108,10 +108,10 @@ def ready(w):
     for part in ("## Summary", "### Net lines", "## Test plan", "- [ ] Open the guide.", "## Flow run", "| Flow version that ran this pipeline |"):
         check(f"the-fold-has-{part}", part in fold, fold)
     check("ready-has-no-not-ready-block", "NOT READY" not in body, body)
-    rc, out = w.say("handoff")
+    rc, out = w.say("message")
     check("handoff-asks-for-the-merge", rc == 0 and out.startswith("**Ready to merge: exports open offline.** I recommend merging (high)")
           and ASK.problems(out) == [], out)
-    rc, out = w.say("handoff", to="[w:x] DONE")
+    rc, out = w.say("message", to="[w:x] DONE")
     check("handoff-to-another-chat", rc == 0 and out.startswith("[w:x] DONE\n"), out)
     rc, out = w.say("body", ask="Turn it on for everybody?", recommend="turning it on for a tenth first", answer='Reply "yes" to accept.',
                     notes=["Old exports still open."])
@@ -126,7 +126,7 @@ def not_safe(w):
     for ci, safe in (("ci-pending", False), ("pass", True), ("ci-pending", False)):
         check(f"rendered-again-with-{ci}", ("**Nothing, safe to merge.**" in w.say("body", ci=ci)[1]) == safe)
     for ci, words in (("ci-pending", "still running"), ("ci-failing", "failing"), ("ci-unknown", "confirm")):
-        for cmd in ("body", "handoff"):
+        for cmd in ("body", "message"):
             rc, out = w.say(cmd, ci=ci)
             check(f"{cmd}-with-{ci}", rc == 0 and "safe to merge" not in out.lower() and "Ready to merge" not in out and words in out
                   and "Merge it here" not in out, out[:600])
@@ -134,9 +134,9 @@ def not_safe(w):
     rc, out = w.say("body", ci="ci-unknown", **choice)
     check("their-choice-is-still-asked", rc == 0 and "\n2. **Go ahead with the cache?** I recommend going ahead (high)" in before_fold(out)
           and "Merge it here" not in out, out[:700])
-    check("and-counted-in-the-handoff", "1 more after this one" in w.say("handoff", ci="ci-unknown", **choice)[1])
+    check("and-counted-in-the-handoff", "1 more after this one" in w.say("message", ci="ci-unknown", **choice)[1])
     rc, out = w.say("body", ask="It is safe to merge.", recommend="merging")
-    check("the-agent-can't-write-the-words", rc == 1 and "Only this script" in out and w.say("handoff", ask="Ready to merge: x.")[0] == 1, out)
+    check("the-agent-can't-write-the-words", rc == 1 and "Only this script" in out and w.say("message", ask="Ready to merge: x.")[0] == 1, out)
     for field, words in (("recommend", "merging, it is safe to merge"), ("because", "it is good to ship"), ("notes", ["Ready to land"]),
                          ("because", "it is safe\nto  merge"), ("verify", "Nothing to do: ready **to** merge.")):
         for ci in ("ci-failing", "pass"):
@@ -160,15 +160,15 @@ def not_safe(w):
     check("a-draft's-asks-keep-the-shape", len(ASK.asks_in(top)) == 2 and not any(ASK.line_problems(a) for a in ASK.asks_in(top)), top)
     live = w.base / "draft-live.md"
     live.write_text(out, encoding="utf-8")
-    rc, said = w.say("handoff", "--pr-body", live)
+    rc, said = w.say("message", "--pr-body", live)
     check("a-draft's-handoff-asks-the-first", rc == 0 and ASK.problems(said) == [] and "the retry has no criterion" in said
           and "a key is in" not in said and "1 more after this one, listed in the pull request" in said and "stays a draft" in said, said)
     # `Next` can be about something else than what this message asks. Then it has to be on the list.
     w.record("waiting for Kim: sign off the legal text")
-    rc, said = w.say("handoff", "--pr-body", live)
+    rc, said = w.say("message", "--pr-body", live)
     check("a-Next-line-about-something-else-is-listed", rc == 0 and "- sign off the legal text" in said and "only the question above" not in said, said)
     w.fresh()
-    said = w.say("handoff", "--pr-body", live)[1]
+    said = w.say("message", "--pr-body", live)[1]
     check("and-the-merge-is-asked-once", said.startswith("**Ready to merge") and said.endswith("only the question above."), said)
     return out
 
@@ -176,19 +176,18 @@ def not_safe(w):
 def spike(w):
     """A spike asks its own question first, whatever the checks say, and is a draft only when a check failed."""
     w.fresh()
-    w.open("coverage", "declare + fence", "left over from an earlier ship", "x")
-    q = {"scope": "spike", "ask": "Go ahead with the cache?", "recommend": "going ahead", "answer": 'Reply "yes" to accept.'}
+    q = {"scope": None, "ask": "Go ahead with the cache?", "recommend": "going ahead", "answer": 'Reply "yes" to accept.'}
     for ci, words in (("pass", None), ("ci-pending", "still running"), ("ci-failing", "failing"), ("ci-unknown", "confirm")):
-        rc, out = w.say("body", ci=ci, **q)
+        rc, out = w.say("body", "--spike", ci=ci, **q)
         top = before_fold(out)
-        check(f"a-spike's-body-with-{ci}", rc == 0 and ASK.asks_in(top)[0].startswith("**Go ahead with the cache?**") and "left over" not in out
+        check(f"a-spike's-body-with-{ci}", rc == 0 and ASK.asks_in(top)[0].startswith("**Go ahead with the cache?**") and " · spike</summary>" in out
               and "NOT READY" not in out and ("This is a draft" in top) == (ci == "ci-failing") and (words is None or words in top)
               and "safe to merge" not in out.lower(), out[:700])
-        rc, out = w.say("handoff", ci=ci, **q)
+        rc, out = w.say("message", "--spike", ci=ci, **q)
         check(f"a-spike's-handoff-with-{ci}", rc == 0 and ASK.problems(out) == [] and ASK.asks_in(out)[0].startswith("**Go ahead with the cache?**")
               and (words is None or f"- " in out and words in out), out)
-    check("a-spike-with-no-question-is-refused", w.say("body", scope="spike")[0] == 1)
-    check("the-same-list-holds-a-feature", "This is a draft" in w.say("body")[1])
+    check("a-spike-with-no-question-is-refused", w.say("body", "--spike")[0] == 1)
+    check("a-feature-can't-call-itself-one", w.say("body", scope="spike")[0] == 1)
 
 
 def refused(w):
@@ -205,7 +204,7 @@ def refused(w):
     check("a-tag-can't-open-another-fold", rc == 0 and out.count("<details>") == 1 and out.count("</details>") == 1, out)
     for name, change in (("another-scope", {"scope": "huge"}), ("no-reason", {"because": None}), ("no-words-for-it", {"what": None}),
                          ("no-way-to-check-it", {"verify": None}), ("a-list-of-notes-too-long", {"notes": list("abcd")})):
-        rc, out = w.say("handoff" if name == "no-words-for-it" else "body", **change)
+        rc, out = w.say("message" if name == "no-words-for-it" else "body", **change)
         check(f"refused-{name}", rc == 1, out[:200])
     check("no-link-no-merge", w.say("body", pr=None)[0] == 1)
 
@@ -215,20 +214,23 @@ def unreviewed(tmp):
     w = Ship(tmp, {"src/app.py": "a = 2\n", "flow.config.json": '{"platform": "library"}\n'})
     w.fresh()
     review, live = FLOW / "skills/review/lib/review.py", w.base / "answered.md"
-    manifest = w.items.list
-    for cmd in ("body", "handoff"):
-        rc, out = w.say(cmd)
-        check(f"unreviewed-{cmd}-is-refused", rc == 1 and "can't say it is safe to merge" in out, out[:300])
+    body = load(SHIP / "lib/pr-body.py")
+    half = body.Facts(None, {"url": PR, "body": ""}, "pass", "", False, {"residual": [], "waived": []},
+                      subprocess.CompletedProcess([], 3, "REVIEW of x at y: 1 to fix\n", ""), False)
+    try:
+        said = body.body(w.input, half)
+    except body.Bad as exc:
+        said = str(exc)
+    check("a-review-that-isn't-done-is-never-safe-even-with-nothing-listed", "can't say it is safe to merge" in said, said)
 
     def file_and_answer():
-        """What ship does: file what the review has open. Then the person says "ship" to every line of it."""
-        manifest.write_text("", encoding="utf-8")
-        w.run(review, "verdict", "--manifest", manifest)
-        filed = re.findall(r"^- \[([\w-]+)\] (.+?) — needs:", manifest.read_text(encoding="utf-8"), re.M)
+        """The person says "ship" to everything the review has open."""
+        w.run(review, "verdict", "--list", w.base / "open.json")
+        filed = [(kind, finding) for kind, _, finding, _ in json.loads((w.base / "open.json").read_text(encoding="utf-8"))]
         before = w.say("body")[1]
         for kind, finding in filed:
             w.items.waive(kind, finding)
-        return [kind for kind, _ in filed], before, w.say("body"), w.say("handoff")
+        return [kind for kind, _ in filed], before, w.say("body"), w.say("message")
 
     kinds, before, (rc, out), (handed, said) = file_and_answer()
     first = ASK.asks_in(said)
@@ -259,11 +261,10 @@ def unreviewed(tmp):
     for name, change, safe in (("a-docs-commit", {"docs/more.md": "x\n"}, True), ("new-code", {"src/app.py": "a = 3\n"}, False)):
         commit(w.at, change, name)
         w.push()
-        w.items.list.write_text("", encoding="utf-8")
         w.items.state.unlink() if w.items.state.exists() else None      # another machine: only the pull request knows what was answered
         rc, out = w.say("body", "--pr-body", live)
-        handed = w.say("handoff", "--pr-body", live)
-        check(f"answers-after-{name}", ("safe to merge.**" in out) == safe and (handed[0] == 0) == safe, (out[:500], handed))
+        handed = w.say("message", "--pr-body", live)
+        check(f"answers-after-{name}", ("safe to merge.**" in out) == safe and ("Ready to merge" in handed[1]) == safe, (out[:500], handed))
     kinds, before, (rc, out), handed = file_and_answer()
     check("and-that-is-unread-again", "unread" in kinds and "This is a draft" in out and "Nothing, safe" not in out, (kinds, out[:500]))
 
@@ -296,9 +297,10 @@ def readers(w, draft):
     check("the-same-item-alone-is-a-draft", alone[0] == 0 and "This is a draft" in alone[1], alone)
     live = w.base / "live.md"
     live.write_text(waived, encoding="utf-8")
+    w.items.state.unlink()
     rc, again = w.say("body", "--pr-body", live)
     check("the-body-carries-the-waiver", rc == 0 and "1 waived by you" in again and "This is a draft" not in again, again[:700])
-    rc, said = w.say("handoff", "--pr-body", live)
+    rc, said = w.say("message", "--pr-body", live)
     check("so-does-the-handoff", rc == 0 and said.startswith("**Ready to merge: ") and "retry" not in said, said)
     # A finding can quote a tag. It is shown, it hides nothing, and an answer to it still counts when read back.
     w.fresh()
@@ -307,7 +309,7 @@ def readers(w, draft):
     rc, out = w.say("body")
     check("a-finding-with-a-tag-is-asked", rc == 0 and "This is a draft" in out and "&lt;!-- token" in before_fold(out)
           and out.split("<details>\n<summary>")[1].count("<details>") == 0 and "- [coverage] the page prints &lt;!-- token" in out, out[:900])
-    check("and-handed-over", w.say("handoff")[0] == 0)
+    check("and-handed-over", w.say("message")[0] == 0)
     w.items.waive("coverage", quoted)
     rc, waived = w.say("body")
     fold = waived.split("## Waived at ship")[1]
@@ -334,7 +336,7 @@ def pictures(tmp):
         w.gh(private)
         top = before_fold(w.say("body", **shown)[1])
         check(f"any-other-repo-links-it-{private}", "<img" not in top and f"]({link})" in top, top)
-    out = w.say("handoff", **shown)[1]
+    out = w.say("message", **shown)[1]
     (w.at / ".flow/verify-report.html").write_text("<p>walkthrough</p>")
     whole = w.say("body", **shown)[1]
     check("the-local-walkthrough-isn't-named", "verify-report" not in whole and "file://" not in whole and "after.png" in whole, whole)
@@ -349,14 +351,17 @@ def pictures(tmp):
         assert rc in (0, 3), err
         return "\n".join(re.findall(r"^- visual-deliverable-.*\n.*", out, re.M))
 
-    check("nothing-owed-with-both", owed(w, **shown) == "", owed(w, **shown))
-    check("a-walkthrough-is-owed", "walkthrough of this code, with" in owed(w, frames=0, **shown) and "a picture to" not in owed(w, frames=0, **shown), owed(w, frames=0, **shown))
+    said = owed(w, **shown)
+    check("nothing-owed-with-both", said == "", said)
+    said = owed(w, frames=0, **shown)
+    check("a-walkthrough-is-owed", "walkthrough of this code, with" in said and "a picture to" not in said, said)
     loose = png(w.at / "docs/after.png", 1170, 2532)
     commit(w.at, {}, "loose")
     w.push()
     said = owed(w, picture={"file": str(loose), "shows": "x"})
     check("a-picture-away-from-the-record-is-refused", "a picture to decide on (" in said and "dev-docs/plan/feat-a/" in said, said)
-    check("a-picture-is-owed", "make what is missing: a picture to decide on" in owed(w), owed(w))
+    said = owed(w)
+    check("a-picture-is-owed", "make what is missing: a picture to decide on" in said, said)
     # A profile can keep flow's text out of the PR. Then the message names what the PR doesn't.
     base = Path(tmp) / "kept-out"
     base.mkdir()
@@ -368,9 +373,9 @@ def pictures(tmp):
     copy, live = o.base / "r.md", o.base / "live.md"
     copy.write_text("Next: building\n", encoding="utf-8")
     live.write_text("Exports open offline.\n", encoding="utf-8")
-    rc, said = o.say("handoff", "--record", copy, "--pr-body", live)
-    check("nothing-open-is-left-out", rc == 0 and ASK.problems(said) == [] and "- the cache has none either." in said and "- a live key is in the history." in said
-          and "listed in the pull request" not in said and "2 more after this one, in the list below" in said, said)
+    rc, said = o.say("message", "--record", copy, "--pr-body", live)
+    check("nothing-open-is-left-out", rc == 0 and ASK.problems(said) == [] and "- the retry has no criterion.\n- the cache has none either." in said and "- a live key is in the history." in said
+          and "listed in the pull request" not in said and "3 more after this one, in the list below" in said, said)
     for kind, docs, link in (("page", "https://notion.example/acme", "https://notion.example/acme/a.png"), ("folder", None, None), ("none", "none", None)):
         base = Path(tmp) / kind
         (base / "notes").mkdir(parents=True)

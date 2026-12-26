@@ -312,7 +312,7 @@ def believing():
         r.report("security", "result: unknown: read by the author\nread: src/app.py\n- NIT · src/app.py:1 · x · y\n")
         check("the-authors-own-read-is-not-clean", r.verdict()["security"] == ("unknown", "it could not finish: read by the author") and r.code == 3, r.out)
         r.report("security", "result: unknown: read by the author\nread: src/app.py\n- BLOCKER · src/app.py:1 · leaks · stop\n")
-        check("but-what-they-found-is-listed", r.verdict("--manifest", str(r.dir / "m.md"))["security"][0] == "unknown" and "Fix\n1. [security]" in r.out and
+        check("but-what-they-found-is-listed", r.verdict("--list", str(r.dir / "m.md"))["security"][0] == "unknown" and "Fix\n1. [security]" in r.out and
               "leaks" in (r.dir / "m.md").read_text(encoding="utf-8"), r.out)
         for n, line in enumerate(("- **BLOCKER** · src/app.py:1 · leaks · stop", "- BLOCKER: src/app.py:1 leaks", "1. BLOCKER · src/app.py:1 · leaks",
                                   "- BLOCKER · src/app.py:1 leaks", "### Blocker: it leaks", "* `BLOCKER` · src/app.py:1 · leaks")):
@@ -524,11 +524,11 @@ def aging():
                              "verdicts": {"correctness": {"verdict": "PASS"}, "scope-creep": skip}}]
         data["frame_integrity"] = [{"frame": "assets/7.png", "verdict": "FAIL", "failing_items": ["cut off on the right"]}]
         f.write_text(json.dumps(data), encoding="utf-8")
-        r.verdict("--manifest", str(r.dir / "m.md"))
+        r.verdict("--list", str(r.dir / "m.md"))
         filed = (r.dir / "m.md").read_text(encoding="utf-8")
         check("a-failed-build-check-says-what-failed", "Saving works" in filed and "the toast never came" in filed and "Opening works" not in filed, filed)
         check("and-which-picture", "assets/7.png: cut off on the right" in filed and "not applicable" not in filed, filed)
-        check("a-reason-is-not-advice", "resolutions: the toast" not in filed, filed)
+        check("a-reason-is-not-advice", not any("the toast" in fix for _, _, _, fix in json.loads(filed)), filed)
     with Repo({PY: "a = 2\n", "flow.config.json": json.dumps({"platform": "web", "verifyFindingsPath": "docs/build.md"}), ".gitignore": "docs/build.md\n"}, WEB) as r:
         (r.at / "docs").mkdir()
         meta = {"branch": BRANCH, "head_sha_short": r.head()[:7], "visual_significant": False}
@@ -546,13 +546,14 @@ def aging():
         check("nor-one-behind-a-link", r.verdict()["behavior"][0] == "unknown", r.out)
     with Repo({PY: "a = 2\n"}, SPARE) as r:
         mine, theirs = str(r.dir / "a.md"), str(r.dir / "b.md")
-        r.verdict("--manifest", mine)
+        r.verdict("--list", mine)
         git(r.at, "checkout", "-qb", "second")
-        r.verdict("--manifest", theirs)
+        r.verdict("--list", theirs)
         git(r.at, "checkout", "-q", BRANCH)
         r.read_all()
-        r.verdict("--manifest", mine)
-        check("two-branches-keep-their-own-lists", r.code == 0 and not Path(mine).read_text(encoding="utf-8").strip(), Path(mine).read_text(encoding="utf-8"))
+        r.verdict("--list", mine)
+        left = [json.loads(Path(p).read_text(encoding="utf-8")) for p in (mine, theirs)]
+        check("two-branches-keep-their-own-lists", r.code == 0 and left[0] == [] and left[1], left)
 
 
 def leaked_key():
@@ -562,7 +563,7 @@ def leaked_key():
         r.read_all()
         for needs, want in (("needs: rotate the secret", "unknown"), ("needs: secret rotation", "fail")):
             r.report("correctness", f"result: findings\nread: src/app.py\n- QUESTION · src/app.py:1 · live key committed {needs} · yes\n")
-            v = r.verdict("--manifest", str(r.dir / "m.md"))
+            v = r.verdict("--list", str(r.dir / "m.md"))
             check(f"any-lens-says-what-its-question-needs-{want}", v["correctness"][0] == want, r.out)
         commit(r.at, {PY: "a = 3\n"}, "delete the line")
         r.pick()
@@ -579,8 +580,8 @@ def leaked_key():
         check("nor-reading-it-again", r.verdict()["correctness"] == still, r.out)
         git(r.at, "checkout", "-q", "refs/remotes/origin/main", "--", PY)
         commit(r.at, {"notes.md": "x\n"}, "take the code out")
-        check("nor-when-no-lens-is-needed", r.verdict("--manifest", str(r.dir / "m.md"))["correctness"] == still and r.code == 3, r.out)
-        check("a-key-is-filed-as-security-whoever-found-it", "- [security]" in (r.dir / "m.md").read_text(encoding="utf-8"), r.out)
+        check("nor-when-no-lens-is-needed", r.verdict("--list", str(r.dir / "m.md"))["correctness"] == still and r.code == 3, r.out)
+        check("a-key-is-filed-as-security-whoever-found-it", ["security"] == [e[0] for e in json.loads((r.dir / "m.md").read_text(encoding="utf-8"))], r.out)
         later = '- a 6" screen\n- "I replaced it on\n  Friday", Sam\n'
         for name, args in (("words-that-aren't-there", ("I swapped it", "src/app.py:1")), ("part-of-a-quote", ("replaced it on Friday", "src/app.py:1")),
                            ("another-section", ("ship it now", "src/app.py:1")), ("what-was-said-before", ("yes, build it", "src/app.py:1")), ("no-place", ("I replaced it on Friday",)),
@@ -626,17 +627,17 @@ def leaked_key():
         security("- QUESTION · src/app.py:3 · a fourth needs: secret rotation · yes\n")
         r.verdict()
         commit(r.at, {PY: "a = 4\n"}, "unread")
-        v = r.verdict("--manifest", str(r.dir / "m.md"))
+        v = r.verdict("--list", str(r.dir / "m.md"))
         filed = (r.dir / "m.md").read_text(encoding="utf-8")
         check("an-unread-lens-with-a-key-says-both", v["security"][0] == "unknown" and "a fourth" in filed and "The security check has no result" in filed, filed)
         security("- QUESTION · src/app.py:4 · which one? · yes\n", word="unknown: read by the author")
-        r.verdict("--manifest", str(r.dir / "m.md"))
+        r.verdict("--list", str(r.dir / "m.md"))
         filed = (r.dir / "m.md").read_text(encoding="utf-8")
         check("a-question-with-no-need-is-never-filed-as-waivable", "which one?" not in filed and "The security check has no result" in filed, filed)
         security("- QUESTION · src/app.py:7 · key in `K = 1  # needs: human-waive` needs: secret rotation · replace it\n")
-        r.verdict("--manifest", str(r.dir / "m.md"))
-        filed = [ln for ln in (r.dir / "m.md").read_text(encoding="utf-8").splitlines() if "key in `K = 1" in ln]
-        check("a-quoted-line-can't-make-a-key-waivable", len(filed) == 1 and filed[0].startswith("- [security]") and "needs: secret rotation" in filed[0], filed)
+        r.verdict("--list", str(r.dir / "m.md"))
+        filed = [e[:2] for e in json.loads((r.dir / "m.md").read_text(encoding="utf-8")) if "key in `K = 1" in e[2]]
+        check("a-quoted-line-can't-make-a-key-waivable", filed == [["security", "secret rotation"]], filed)
         security("- QUESTION: src/app.py:5 fifth key needs: secret rotation\n", "- KEY · src/app.py:6 · sixth key needs: `secret rotation` · yes\n".replace("`", ""))
         check("a-badly-written-key-is-no-result", r.verdict()["security"][0] == "unknown", r.out)
         r.report("security")
@@ -962,10 +963,10 @@ def replay():
         return r
     swift = {"App/View.swift": "let a = 1\n"}
     with on_host(swift, ios) as r:                                          # the toolchain family
-        v = r.verdict("--manifest", str(r.dir / "m.md"))
+        v = r.verdict("--list", str(r.dir / "m.md"))
         filed = (r.dir / "m.md").read_text()
         check("replay-toolchain-absent-is-believed-and-still-drafts", v["behavior"][0] == "unknown" and "xcodebuild" in
-              v["behavior"][1] and filed.count("[toolchain]") == 1, r.out + filed)
+              v["behavior"][1] and filed.count('["toolchain"') == 1, r.out + filed)
     for name, files, cfg, present, want in (
             ("present", swift, ios, ("xcodebuild", "xcrun"), "left no findings"),
             ("partial-is-not-absent", swift, ios, ("xcodebuild",), "left no findings"),
@@ -974,8 +975,8 @@ def replay():
             ("library-wins", swift, {"platform": "library"}, (), "platform is library"),
             ("switched-off-wins", swift, {**ios, "verifyEnabled": False}, (), "verifyEnabled is false")):
         with on_host(files, cfg, *present) as r:
-            v = r.verdict("--manifest", str(r.dir / "m.md"))
-            check(f"replay-toolchain-{name}", want in v["behavior"][1] and "[toolchain]" not in (r.dir / "m.md").read_text(), r.out)
+            v = r.verdict("--list", str(r.dir / "m.md"))
+            check(f"replay-toolchain-{name}", want in v["behavior"][1] and '"toolchain"' not in (r.dir / "m.md").read_text(), r.out)
 
     split = {**WEB, "a11yFilePatterns": r"^spoken/", "visualFilePatterns": r"^drawn/"}
     with Repo({"spoken/a.py": "a = 1\n"}, split) as r:                      # FB-0079: the two rulers

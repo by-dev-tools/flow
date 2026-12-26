@@ -18,7 +18,7 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from eval_utils import git, load
+from eval_utils import git
 
 PLUGIN = Path(__file__).resolve().parents[1]
 TRIAGE = PLUGIN / "skills/ship/lib/manifest-triage.py"
@@ -143,7 +143,7 @@ def test_waiting_stays_stopped():
 
 def entry(kind):
     """A not-ready block holding one entry, as ship writes it."""
-    return f"{MANIFEST_OPEN}\n{load(TRIAGE).entry_line(kind, 'regression fix', 'evals is red')}\n{MANIFEST_CLOSE}\n"
+    return f"{MANIFEST_OPEN}\n- [{kind}] evals is red — needs: regression fix\n{MANIFEST_CLOSE}\n"
 
 
 def test_ship_already_handed_the_failure_over():

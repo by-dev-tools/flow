@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """What /flow:ship does on this machine and on GitHub. The skill says what has to be true; this does it and says what isn't.
 
-    ship.py start                 is there something to ship, from a branch that can be shipped? Empties the list of open items
+    ship.py start                 is there something to ship, from a branch that can be shipped?
     ship.py docs                  does this branch add its history entry and release note? Is a picture owed?
     ship.py check                 what is still open: the review, the record, and on a visible change its walkthrough and picture
     ship.py waive ID              the person takes that one open item as it is
@@ -11,9 +11,9 @@
     ship.py coherent              does the open pull request still say what flow wrote? `/flow:doctor` asks this
 
 Each takes `--record FILE` when the feature record is a page or in the conversation, and `--docs-dir DIR` for a profile's docs folder.
-`pr` and `ci` take `--plain FILE`, a body written by hand, for a profile that keeps flow out of the pull request.
 The pull request's title and text come from `.flow/pr.json`; `pr-body.py` lists its fields.
 
+What is open is never kept: every command asks each check again. Only the person's answers are, in `.flow/` and in the pull request.
 `Mode: spike` in the record changes three things: a spike has no list of open items, so anything open stops it; its title starts
 `spike:` and it carries that label; and only a failing check makes it a draft.
 
@@ -54,8 +54,7 @@ REVIEW = load("flow_review", FLOW / "skills/review/lib/review.py")
 ASK, TRIAGE, RECORD = BODY.ASK, BODY.TRIAGE, BODY.RECORD
 
 RAN, FIX = "ship-ci.json", "ci-fix.txt"     # what the checks said and about which commit; the fix the agent proposes for a red one
-CI_KINDS = ("ci-failing", "ci-pending", "ci-unknown")
-UNSEEN = ("This change is visible, and there is no walkthrough of this code or no picture of it to decide on")
+UNSEEN = "This change is visible, and there is no walkthrough of this code or no picture of it to decide on"
 CARDS = re.compile(r"projectCards|Projects \(classic\)", re.I)      # `gh` asks for a field GitHub dropped, and fails
 
 
@@ -65,6 +64,11 @@ class No(Exception):
 
 class CantTell(Exception):
     """Something this needs couldn't be read. Never a yes."""
+
+
+def pause(seconds):
+    """GitHub takes a moment to show a write or start a check. A test's stand-in doesn't."""
+    time.sleep(float(os.environ.get("FLOW_CI_SETTLE_SECONDS", seconds)))
 
 
 def sh(*cmd, timeout=None, env=None):
@@ -81,8 +85,11 @@ def git(*args):
 
 
 def default_branch():
-    return re.sub("^refs/remotes/origin/", "", git("symbolic-ref", "refs/remotes/origin/HEAD")) \
-        or str(RECORD.config().get("defaultBranch") or "main")
+    """The one the review compares with too."""
+    base = REVIEW.diff_scope.resolve_base(RECORD.config())
+    if not base:
+        raise CantTell("there is no default branch here to compare with. Set `defaultBranch` in flow.config.json, or run: git fetch origin")
+    return re.sub("^origin/", "", base)
 
 
 class Run:
@@ -98,33 +105,22 @@ class Run:
             text = Path(path).read_text(encoding="utf-8") if path and Path(path).is_file() else ""
         except (OSError, UnicodeDecodeError) as exc:
             raise CantTell(f"the feature record can't be read: {exc}")
-        self.spike = RECORD.mode(text) == "spike"
+        self.record, self.spike = text, RECORD.mode(text) == "spike"
         self._live = None
-
-    def flags(self):
-        return [x for name, v in (("--record", self.args.record), ("--docs-dir", self.args.docs_dir)) if v for x in (name, str(v))]
 
     # ------------------------------------------------------------------------------------ the pull request on GitHub
 
     def live(self, again=False):
-        """The open pull request as GitHub has it now, or None: {number, url, title, body, draft, head}."""
+        """The open pull request as GitHub has it now, or None: {id, number, url, title, body, isDraft, headRefOid}."""
         if self._live is None or again:
-            said = sh("gh", "pr", "list", "--head", self.branch, "--state", "open", "--json", "number,url,headRefOid", "--limit", "20")
+            said = sh("gh", "pr", "list", "--head", self.branch, "--state", "open", "--limit", "20",
+                      "--json", "id,number,url,title,body,isDraft,headRefOid")
             if said.returncode:
                 raise CantTell(f"GitHub couldn't say whether a pull request is open: {said.stderr.strip()[:300]}")
             # Somebody else's fork can have a branch of this name. Its commit isn't in this clone.
             ours = [p for p in json.loads(said.stdout or "[]") if git("cat-file", "-t", p["headRefOid"]) == "commit"]
-            self._live = fetch(ours[0]) if ours else {}
+            self._live = ours[0] if ours else {}
         return self._live or None
-
-    def live_file(self):
-        """Its text in a file. It holds answers given on another machine, so leaving it out would ask them again."""
-        pr = self.live()
-        if not pr:
-            return None
-        path = ASK.scratch("live-body.md")
-        path.write_text(pr["body"], encoding="utf-8")
-        return path
 
     def pushed(self):
         if git("rev-list", "--count", "HEAD", "--not", "--remotes") != "0":
@@ -132,33 +128,26 @@ class Run:
 
     # ------------------------------------------------------------------------------------------------ what is open
 
-    def state(self):
-        """Answers and attempts so far. On a machine that has none, the pull request's text is the record of them."""
-        path = Path(TRIAGE._default_state_path(self.branch))
-        if not path.exists():
-            old = self.live()
-            kept = TRIAGE.load_state(self.branch, None, old["body"] if old else None)
-            TRIAGE._write_state(self.branch, None, lambda d: d.update(waivers=kept["waivers"], attempts=kept["attempts"], recovered=bool(old)))
-        return TRIAGE.load_state(self.branch, None, None)
-
-    def note(self, key, entry):
-        told = {k: entry[k] for k in ("fingerprint", "kind", "finding")}
-        TRIAGE._write_state(self.branch, None, lambda d: told in d[key] or d[key].append(told))
-
-    def file(self, kind, needs=None, finding=None, fix=""):
-        """Replace this kind's line in the list of open items, or take it out."""
-        path = Path(TRIAGE._default_manifest_path(self.branch))
-        old = path.read_text(encoding="utf-8", errors="replace").split("\n") if path.exists() else []
-        kept = [ln for ln in old if ln and not ln.startswith(f"- [{kind}] ")]
-        if finding:
-            kept.append(TRIAGE.entry_line(kind, needs, TRIAGE.clean_text(finding), TRIAGE.clean_text(fix)))
-        path.write_text("".join(ln + "\n" for ln in kept), encoding="utf-8")
+    def answers(self, *new):
+        """What the person took as it is. On a machine that has no record of that, the pull request's text is the record."""
+        path = ASK.scratch(f"ship-state-{RECORD.slug(self.branch)}.json")
+        try:
+            kept = json.loads(path.read_text(encoding="utf-8"))["waivers"]
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            if path.exists():
+                print(f"⚠️ [ship] {path} can't be read ({exc}), so the answers come from the pull request", file=sys.stderr)
+            pr = self.live()
+            kept, new = TRIAGE.waivers_in(pr["body"]) if pr else [], new or (None,)
+        if new:
+            kept += [{k: e[k] for k in ("fingerprint", "kind", "finding")} for e in new if e]
+            path.write_text(json.dumps({"waivers": kept}, indent=2), encoding="utf-8")
+        return kept
 
     def unseen(self):
         """What a person would be missing on a visible change, or ""."""
         ch = REVIEW.Change(self.args.record, self.args.docs_dir)
         ran = REVIEW.behavior_buffer(ch) or {}
-        if not (ran.get("visual") or ch.looks_different()[0]):
+        if not ch.visible()[0]:
             return ""
         out = [] if ran.get("frames") else ["a /flow:verify-build walkthrough of this code, with at least one picture"]
         shown = pr_input(must=False).get("picture")
@@ -168,65 +157,71 @@ class Run:
             out.append(f"a picture to decide on ({exc})")
         return " and ".join(out)
 
-    def open(self):
-        """Ask everything again and return (triage's answer, what the review printed)."""
-        state, path = self.state(), TRIAGE._default_manifest_path(self.branch)
-        said = sh(sys.executable, FLOW / "skills/review/lib/review.py", "verdict", "--manifest", path, *self.flags())
+    def reviewed(self):
+        """(what is open in the review, the finished command)."""
+        listed = ASK.scratch("review-open.json")
+        said = sh(sys.executable, FLOW / "skills/review/lib/review.py", "verdict", "--list", listed,
+                  *(["--record", self.args.record] if self.args.record else []), *self.docs())
         if said.returncode not in (0, 3):
             raise CantTell(f"the review couldn't say what is open (exit {said.returncode}): {said.stderr.strip()[-600:]}")
-        for kind in (("record", "visual-deliverable") if self.spike else ()) + (CI_KINDS if self.spike or self.checks() is None else ()):
-            self.file(kind)         # not a spike's to answer, or about an earlier commit
+        return [TRIAGE.entry(*e) for e in json.loads(listed.read_text(encoding="utf-8"))], said
+
+    def owed(self):
+        """What the record says is missing, and what a person would need to see. A spike answers for neither."""
+        ready = sh(sys.executable, FLOW / "skills/flow/lib/record.py", "check", *([self.args.record] if self.args.record else []),
+                   *self.docs(), "--for", "merge")
+        if ready.returncode:
+            yield TRIAGE.entry("record", "re-run", (ready.stdout + ready.stderr).strip() or "The feature record could not be checked.")
+        gap = self.unseen()
+        if gap:
+            yield TRIAGE.entry("visual-deliverable", "re-run", UNSEEN, f"make what is missing: {gap}")
+
+    def docs(self):
+        return ["--docs-dir", self.args.docs_dir] if self.args.docs_dir else []
+
+    def open(self):
+        """Ask everything again: (what triage says, the finished review, whether the person answered all that it left open)."""
+        found, said = self.reviewed()
+        answers, ran = self.answers(), self.checks()
+        answered = bool(found) and not TRIAGE.classify(found, answers)["residual"]
         if not self.spike:
-            ready = sh(sys.executable, FLOW / "skills/flow/lib/record.py", "check", *([self.args.record] if self.args.record else []),
-                       *(["--docs-dir", self.args.docs_dir] if self.args.docs_dir else []), "--for", "merge")
-            why = (ready.stdout + ready.stderr).strip() or "The feature record could not be checked."
-            self.file("record", "re-run", why if ready.returncode else None)
-            gap = self.unseen()
-            self.file("visual-deliverable", "re-run", UNSEEN if gap else None, gap and f"make what is missing: {gap}")
-        entries = TRIAGE._load_entries(path)
-        if self.spike:      # only a yes, or a review that has nothing left, lets a spike go on. A leaked key takes neither
-            yes = {w["fingerprint"] for w in state["waivers"]}
-            entries = [e for e in entries if e["fingerprint"] not in yes or e["needs"] in TRIAGE.OUT_OF_SESSION_VERBS]
-        return TRIAGE.classify(entries, state), said.stdout
+            found += self.owed()
+            if ran and ran["state"] != "pass":
+                fix, red = ASK.scratch(FIX), ran["state"] == "ci-failing"
+                found.append(TRIAGE.entry(ran["state"], "regression fix" if red else "re-run", ran["said"],
+                                          fix.read_text(encoding="utf-8", errors="replace") if red and fix.exists() else ""))
+        return TRIAGE.classify(found, answers, self.spike), said, answered
+
+    def facts(self):
+        """The same, for the pull request and the message about it."""
+        items, *review = self.open()
+        if self.spike and items["residual"]:
+            raise No("a spike has no list to carry what is open. Settle it, or have the person take it as it is:\n" + listed(items))
+        return BODY.Facts(self.args, self.live(), (self.checks() or {"state": "ci-pending"})["state"], self.record, self.spike, items, *review)
 
     # ---------------------------------------------------------------------------------------------- GitHub's checks
 
     def checks(self):
-        """What they said about this very commit, or None when nobody has looked."""
+        """{state, said}: what they said about this very commit, or None when nobody has looked."""
         try:
             ran = json.loads(ASK.scratch(RAN).read_text(encoding="utf-8"))
-            return ran["state"] if ran["head"] == self.head and ran["state"] in BODY.CI else None
+            return ran if ran["head"] == self.head and ran["state"] in BODY.CI and isinstance(ran["said"], str) else None
         except (OSError, ValueError, KeyError, TypeError):
             return None
-
-
-def fetch(pr):
-    """One pull request, by the route that works: some versions of `gh` ask for project boards and fail."""
-    host, repo, number = re.match(r"https://([^/]+)/([^/]+/[^/]+)/pull/(\d+)", pr["url"]).groups()
-    said, draft, head = sh("gh", "pr", "view", number, "--json", "title,body,isDraft,headRefOid"), "isDraft", lambda d: d["headRefOid"]
-    if said.returncode:
-        said, draft, head = sh("gh", "api", "--hostname", host, f"repos/{repo}/pulls/{number}"), "draft", lambda d: d["head"]["sha"]
-    try:
-        got = json.loads(said.stdout)
-        return {"number": number, "url": pr["url"], "host": host, "repo": repo, "title": got["title"], "body": got["body"] or "",
-                "draft": bool(got[draft]), "head": head(got)}
-    except (ValueError, KeyError, TypeError):
-        raise CantTell(f"pull request #{number} couldn't be read: {said.stderr.strip()[:300]}")
 
 
 def write(pr, did, *fallback):
     """One change to a pull request. The other route is only for the project-board failure."""
     if did.returncode and CARDS.search(did.stderr):
-        did = sh("gh", "api", "--hostname", pr["host"], *fallback)
+        did = sh("gh", "api", "--hostname", pr["url"].split("/")[2], *fallback)
     if did.returncode:
         raise No(f"GitHub refused the change to #{pr['number']}: {did.stderr.strip()[:400]}")
 
 
 def set_draft(pr, draft):
-    did = sh("gh", "pr", "ready", pr["number"], *(["--undo"] if draft else []))
-    node = sh("gh", "api", "--hostname", pr["host"], f"repos/{pr['repo']}/pulls/{pr['number']}", "-q", ".node_id").stdout.strip() if did.returncode else ""
     change = "convertPullRequestToDraft" if draft else "markPullRequestReadyForReview"
-    write(pr, did, "graphql", "-f", "query=mutation($id:ID!){%s(input:{pullRequestId:$id}){pullRequest{isDraft}}}" % change, "-f", f"id={node}")
+    write(pr, sh("gh", "pr", "ready", pr["number"], *(["--undo"] if draft else [])),
+          "graphql", "-f", "query=mutation($id:ID!){%s(input:{pullRequestId:$id}){pullRequest{isDraft}}}" % change, "-f", f"id={pr['id']}")
 
 
 def same(text):
@@ -248,39 +243,30 @@ def pr_input(must=True):
     return a
 
 
-def publish(run, base=None, plain=None):
-    """Write the pull request from what is true now. Returns it, as read back from GitHub."""
+def publish(run, base=None):
+    """Write the pull request from what is true now, and read it back from GitHub."""
     run.pushed()
-    result, _ = run.open()
-    a, pr, ci = pr_input(), run.live(), run.checks()
-    if run.spike and result["residual"]:
-        raise No("a spike has no list to carry what is open. Settle it, or have the person take it as it is:\n" + listed(result, run.spike))
+    facts, a, pr = run.facts(), pr_input(), run.live()
     try:
-        title = BODY.title(a)
-        if run.spike != (a.get("scope") == "spike") or run.spike != title.startswith("spike:"):
-            raise ASK.Bad("the record says `Mode: spike`, so `scope` is `spike` and the title starts `spike:`" if run.spike else
-                          "`scope` or the title says this is a spike, and the record doesn't")
-        a_run = argparse.Namespace(ci=ci or "ci-pending", pr=pr and pr["url"], pr_body=run.live_file(), record=run.args.record,
-                                   docs_dir=run.args.docs_dir, all=False, records=[run.args.record] if run.args.record else None)
-        facts = BODY.Facts(a_run, run.spike)
-        text = Path(plain).read_text(encoding="utf-8") if plain else BODY.body(a, a_run, facts)
+        title, plain = BODY.title(a, run.spike), a.get("plain")
+        text = Path(ASK.text(plain, "plain")).read_text(encoding="utf-8") if plain else BODY.body(a, facts)
         if plain and COHERE.has_manifest(text):
             raise ASK.Bad("a body written by hand can't hold flow's not-ready list")
-        BODY.keep_out(a, text)
+        BODY.keep_out(title, text)
     except (ASK.Bad, ASK.CantAsk):
-        if pr and not pr["draft"]:      # what it says now may be "safe to merge", about other code
+        if pr and not pr["isDraft"]:      # what it says now may be "safe to merge", about other code
             set_draft(pr, True)
         raise
     # A draft isn't called ready until the checks on this commit have been read.
-    draft = facts.draft or bool(pr and pr["draft"] and ci is None)
+    draft = facts.draft or bool(pr and pr["isDraft"] and not run.checks())
     out = ASK.scratch("pr-body.md")
     out.write_text(text + "\n", encoding="utf-8")
     if pr:
-        if draft and not pr["draft"]:
+        if draft and not pr["isDraft"]:
             set_draft(pr, True)
         write(pr, sh("gh", "pr", "edit", pr["number"], f"--title={title}", "--body-file", out, *(["--add-label", "spike"] if run.spike else [])),
-              "-X", "PATCH", f"repos/{pr['repo']}/pulls/{pr['number']}", "-f", f"title={title}", "-F", f"body=@{out}")
-        if pr["draft"] and not draft:
+              "-X", "PATCH", f"repos/{{owner}}/{{repo}}/pulls/{pr['number']}", "-f", f"title={title}", "-F", f"body=@{out}")
+        if pr["isDraft"] and not draft:
             set_draft(pr, False)
     else:
         did = sh("gh", "pr", "create", "--head", run.branch, "--base", base or default_branch(), f"--title={title}", "--body-file", out,
@@ -288,34 +274,29 @@ def publish(run, base=None, plain=None):
         if did.returncode:
             raise No(f"GitHub didn't open the pull request: {did.stderr.strip()[:400]}")
     for wait in (0, 2, 5):      # `gh` can say yes and change nothing, so only what GitHub shows counts
-        time.sleep(wait)
+        if wait:
+            pause(wait)
         now = run.live(again=True)
         wrong = ["there is no open pull request"] if not now else [what for what, ok in (
-            ("the title", now["title"] == title), ("the text", same(now["body"]) == same(text)), ("draft or ready", now["draft"] == draft)) if not ok]
+            ("the title", now["title"] == title), ("the text", same(now["body"]) == same(text)), ("draft or ready", now["isDraft"] == draft)) if not ok]
         if not wrong:
             print(f"[ship] {'draft' if draft else 'ready'}: {now['url']}")
-            return now
+            return
     raise No(f"GitHub doesn't show what was sent: {', '.join(wrong)}. Don't report this as done; run it again")
 
 
-def listed(result, spike=False):
+def listed(result):
     out = []
     for e in result["residual"]:
-        how = {"auto": "make it now, once", "blocked": "needs an action outside this session"}.get(e["class"], "the person decides")
-        if not waivable(e, spike) and e["class"] == "ask":
-            how = "has to pass; no answer clears it"
-        fix = e.get("drafted_resolution") or ""
-        out.append(f"- {ident(e)} ({how}): {e['finding']}" + (f"\n    proposed: {fix}" if fix and fix != "(none drafted)" else ""))
+        how = "the person decides" if e["waivable"] else "needs an action outside this session" if e["class"] == "blocked" else \
+            "has to pass; no answer clears it"
+        out.append(f"- {ident(e)} ({how}): {e['finding']}" + (f"\n    proposed: {e['fix']}" if e["fix"] else ""))
     return "\n".join(out)
 
 
 def ident(e):
     """Made from the finding's own words: it can't slide onto another item, and a reworded finding needs a new answer."""
     return f"{e['kind']}-{e['fingerprint'][:6]}"
-
-
-def waivable(e, spike=False):
-    return e["waivable"] or spike and e["needs"] not in TRIAGE.OUT_OF_SESSION_VERBS
 
 
 # ---------------------------------------------------------------------------------------------------- the commands
@@ -325,9 +306,10 @@ def cmd_start(args):
     if missing:
         raise No(f"{' and '.join(missing)} not installed. macOS: brew install {' '.join(missing)}. Debian or Ubuntu: apt install "
                  f"{' '.join(missing)}. Then, for gh: gh auth login")
-    run, base = Run(args), default_branch()
+    run = Run(args)
     if sh("git", "fetch", "-q", "origin").returncode:
         print("⚠️ [ship] couldn't reach origin, so this compares with the last copy of it", file=sys.stderr)
+    base = default_branch()
     behind = git("rev-list", "--count", f"HEAD..origin/{base}")
     if not behind:
         raise CantTell(f"there is no origin/{base} to compare this branch with")
@@ -339,42 +321,36 @@ def cmd_start(args):
     if run.branch == base:
         prefix = str(RECORD.config().get("branchPrefix") or "") + ("spike/" if run.spike else "")
         raise No(f"this is the default branch. Run: git checkout -b '{prefix}<short-name>'")
-    run.state()
-    Path(TRIAGE._default_manifest_path(run.branch)).write_text("", encoding="utf-8")
-    ASK.scratch(BODY.INPUT), ASK.scratch(RAN), ASK.scratch(FIX)       # clears links a cloned branch planted
+    for name in (BODY.INPUT, RAN, FIX):
+        ASK.scratch(name)       # clears links a cloned branch planted
     pr = run.live()
     print(f"[ship] {run.branch} onto {base} · mode {'spike' if run.spike else 'feature or tiny'} · "
           + (f"updating {pr['url']}" if pr else "no pull request yet"))
 
 
 def cmd_check(args):
-    run = Run(args)
-    result, said = run.open()
-    print(said.strip() + "\n")
-    if not result["residual"]:
-        print("[ship] nothing is open" + (f", {len(result['waived'])} taken as they are by the person" if result["waived"] else ""))
+    items, review, _ = Run(args).open()
+    print(review.stdout.strip() + "\n")
+    if not items["residual"]:
+        print("[ship] nothing is open" + (f", {len(items['waived'])} taken as they are by the person" if items["waived"] else ""))
         return 0
-    print(f"[ship] {len(result['residual'])} open\n{listed(result, run.spike)}")
-    for e in result["residual"]:
-        if e["class"] == "auto":
-            run.note("attempts", e)
+    print(f"[ship] {len(items['residual'])} open\n{listed(items)}")
     return 3
 
 
 def cmd_waive(args):
     run = Run(args)
-    state = run.state()
-    found = [e for e in TRIAGE.classify(TRIAGE._load_entries(TRIAGE._default_manifest_path(run.branch)), state)["residual"] if ident(e) == args.id]
+    found = [e for e in run.open()[0]["residual"] if ident(e) == args.id]
     if not found:
         raise No(f"no open item is called {args.id}. Run `ship.py check` for the list as it is now; a reworded item needs a new answer")
-    if not waivable(found[0], run.spike):
+    if not found[0]["waivable"]:
         raise No(f"{args.id} can't be taken as it is, so the pull request stays a draft. They can mark it ready on GitHub themselves")
-    run.note("waivers", found[0])
+    run.answers(found[0])
     print(f"[ship] taken as it is: {found[0]['finding']}")
 
 
 def cmd_pr(args):
-    publish(Run(args), args.base, args.plain)
+    publish(Run(args), args.base)
 
 
 def look(run, pr, settled):
@@ -412,16 +388,11 @@ def cmd_ci(args):
         if seen is not False:
             break
         if not settled:     # a new pull request or push has no checks for some seconds, and so does a project with no CI
-            time.sleep(float(os.environ.get("FLOW_CI_SETTLE_SECONDS", 20)))
+            pause(20)
     kind = told["kind"]
-    for k in CI_KINDS:
-        run.file(k)
-    if kind and not run.spike:
-        proposed = fix.read_text(encoding="utf-8", errors="replace") if fix.exists() else ""
-        run.file(kind, "regression fix" if kind == "ci-failing" else "re-run", told["reason"], proposed if kind == "ci-failing" else "")
-    ASK.scratch(RAN).write_text(json.dumps({"head": run.head, "state": kind or "pass"}), encoding="utf-8")
+    ASK.scratch(RAN).write_text(json.dumps({"head": run.head, "state": kind or "pass", "said": told["reason"]}), encoding="utf-8")
     print(f"[ship] {told['reason']}" + "".join(f"\n- {f['name']}: {f['url']}" for f in told["failing"]))
-    publish(run, plain=args.plain)
+    publish(run)
     if kind == "ci-failing" and not fix.exists():
         print(f"Read the log and write the fix you propose, in plain words, to {fix}. Then run this again. Don't apply it: the person decides")
     return 3 if kind else 0
@@ -429,7 +400,7 @@ def cmd_ci(args):
 
 def coherent(pr):
     """What contradicts itself in a pull request flow wrote, in words, or ""."""
-    wrong = [COHERE.contradiction(pr["body"], pr["draft"]), BODY.LEAD in pr["body"] and COHERE.forged_test_plan(pr["body"], required=True)]
+    wrong = [COHERE.contradiction(pr["body"], pr["isDraft"]), BODY.LEAD in pr["body"] and COHERE.forged_test_plan(pr["body"], required=True)]
     return "; ".join(filter(None, wrong))
 
 
@@ -450,9 +421,7 @@ def cmd_handoff(args):
     wrong = coherent(pr)
     if wrong:
         raise No(f"#{pr['number']} contradicts itself, so it isn't ready to hand over: {wrong}. Run `ship.py pr`")
-    print(BODY.handoff(pr_input(), argparse.Namespace(
-        ci=run.checks() or "ci-pending", pr=pr["url"], pr_body=run.live_file(), record=args.record, docs_dir=args.docs_dir, all=False,
-        records=[args.record] if args.record else None)))
+    print(BODY.handoff(pr_input(), run.facts()))
 
 
 # ---------------------------------------------------------------------------------------------------- the doc gate
@@ -485,8 +454,7 @@ class Docs:
 
     @staticmethod
     def outside(path):
-        real = Path(os.path.realpath(path))
-        return bool(path) and RECORD.root() not in [real, *real.parents]
+        return bool(path) and not REVIEW.flow_profile.inside(path, RECORD.root())
 
     def written(self, path):
         """A folder counts new entry files, not renamed ones; a single file counts any edit. Outside this repo there is no diff,
@@ -548,7 +516,7 @@ def cmd_docs(args):
             shutil.copyfile(str(index), str(copy))
         print(f"[doc-gate] {doc_gate(run, str(copy))}")
     try:
-        visible = REVIEW.Change(args.record, args.docs_dir).looks_different()[0]
+        visible = REVIEW.Change(args.record, args.docs_dir).visible()[0]
         beside = Path(RECORD.record_dir(RECORD.config())) / RECORD.slug(run.branch)
         print(f"[picture] {f'this change is visible, so it needs one, in {beside}/' if visible else 'none needed: nothing visible changed'}")
     except REVIEW.CantTell as exc:
@@ -568,11 +536,10 @@ def main(argv=None):
             p.add_argument("id", help="the item, as `check` names it")
         if name == "pr":
             p.add_argument("--base", help="the branch this goes onto, when it depends on another open pull request")
-        if name in ("pr", "ci"):
-            p.add_argument("--plain", type=os.path.abspath, help="the text, written by hand, when a profile keeps flow out of the pull request")
     args = ap.parse_args(argv)
     if not args.cmd:
         ap.error("pick a command: start, docs, check, waive, pr, ci, handoff or coherent")
+    args.all, args.records = False, [args.record] if args.record else None      # what ask.py's list of waits asks for
     try:
         os.chdir(str(RECORD.root()))
         return args.fn(args) or 0

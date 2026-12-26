@@ -50,7 +50,7 @@ HERE = Path(__file__).parent
 PLUGIN = HERE.parent
 SKILLS = PLUGIN / "skills"
 sys.path.insert(0, str(HERE))
-from eval_utils import OpenItems, commit, git_repo  # noqa: E402  the shared hoist target
+from eval_utils import commit, git_repo, load  # noqa: E402  the shared hoist target
 sys.path.insert(0, str(PLUGIN / 'skills' / 'verify-build' / 'lib'))
 from diff_scope import DOCS_ONLY, SOURCE_TOUCHING, UNDETERMINED  # noqa: E402
 import diff_scope as ds_mod  # noqa: E402  (the module, for its pattern constants)
@@ -330,22 +330,19 @@ def main() -> int:
               "neither exit fired, so the assertion above proved nothing")
 
         print("\n3. END TO END -- a docs-only PR reaches a MERGE-READY verdict")
-        items = OpenItems(git_repo(tmp / "e2e", {"flow.config.json": json.dumps(IOS)}), "work")
-        items.fresh()
-        # A docs-only run files NO entry, so the list is empty -> READY. That is the property that was
-        # broken: a `toolchain` entry used to sit here permanently.
-        check("docs-only (no entry filed) => verdict READY", items.answer()["verdict"] == "READY", str(items.answer()))
-        # ...and the NEGATIVE half: a real gap on a source-touching diff blocks, and no answer clears it.
-        for kind in ("toolchain", "verify-build"):
-            items.fresh()
-            items.add(kind, "human-waive", "cannot build the ios target - xcrun absent")
-            check(f"a real {kind} gap does NOT reach READY", items.answer()["verdict"] != "READY", str(items.answer()))
-            items.waive(kind, "cannot build the ios target - xcrun absent")
-            check(f"...and waiving {kind} STILL does not", items.answer()["verdict"] != "READY", str(items.answer()))
-        items.fresh()
-        items.add("coverage", "declare + fence", "x")
-        items.waive("coverage", "x")
-        check("...while an answer that may clear an item does", items.answer()["verdict"] == "READY", str(items.answer()))
+        # The review lists NOTHING for a docs-only run on a host that can't build. That is the property that was broken: a
+        # `toolchain` item used to sit here for good. The negative half is a source file on the same host.
+        triage, none = load(SKILLS / "ship/lib/manifest-triage.py"), tmp / "no-tools"
+        none.write_text("", encoding="utf-8")
+        for name, files, want in (("docs", {"README.md": "# more\n"}, False), ("source", {"app.py": "print(1)\n"}, True)):
+            repo, listed = repo_with(tmp, f"e2e-{name}", IOS, files), tmp / f"{name}.json"
+            said = subprocess.run([sys.executable, str(SKILLS / "review/lib/review.py"), "verdict", "--list", str(listed)], cwd=str(repo),
+                                  capture_output=True, text=True, env={**os.environ, "FLOW_EVAL_WHICH": str(none)})
+            found = [triage.entry(*e) for e in json.loads(listed.read_text(encoding="utf-8"))]
+            check(f"{name}: a machine that can't build is {'' if want else 'not '}in the way", (said.returncode, "toolchain" in [e["kind"] for e in found])
+                  == ((3, True) if want else (0, False)) and (want or not found), said.stdout + said.stderr)
+        left = triage.classify(found, found)["residual"]
+        check("...and no answer takes that away", "toolchain" in [e["kind"] for e in left], str(left))
 
     print()
     if _failures:

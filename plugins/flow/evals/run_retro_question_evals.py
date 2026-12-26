@@ -359,7 +359,7 @@ def test_the_pull_request(tmp):
     """`pr-body.py`, in a clone with the guard."""
     s = Ship(tmp)
     title = "Say what a refused push means"
-    check("no-guard-no-title-needed", s.say("body")[0] == 0)
+    check("without-a-guard-any-name-passes", s.say("body", title="As LedgerWeb does it")[0] == 0)
 
     def git(*args, stdin=None):
         return subprocess.run(["git", *map(str, args)], cwd=str(s.at), input=stdin, capture_output=True, text=True, env=s.env, check=True).stdout
@@ -373,26 +373,24 @@ def test_the_pull_request(tmp):
     (kept / "names.json").write_text(json.dumps({"names": ["LedgerWeb"], "flow": owner, "base": base}))
     rc, out = s.say("body", title=title)
     check("a-clean-pull-request-passes", rc == 0 and "Exports open offline" in out, (rc, out))
-    written = lambda: list((s.at / ".flow").rglob("pr-body.md"))  # noqa: E731
-    check("and-is-written", written())
     clean, named = s.detail.read_text(encoding="utf-8"), "## Summary\n\nledger web opens offline.\n"
     for name, sees, text, change in (("title", "the title", clean, {"title": "As LedgerWeb does it"}), ("text", "the text", named, {"title": title}),
-                                     ("no-title", "title", clean, {}),
+                                     ("no-title", "title", clean, {"title": None}),
                                      ("an-address", "email address", "## Summary\n\nAsk jo@example.com.\n", {"title": title})):
         s.detail.write_text(text, encoding="utf-8")
         rc, out = s.say("body", **change)
-        check(f"pull-request-refuses/{name}", rc != 0 and sees in out and not written(), (rc, out, written()))
+        check(f"pull-request-refuses/{name}", rc != 0 and sees in out and "## Summary" not in out, (rc, out))
     git("config", "core.hooksPath", ".husky")
     s.detail.write_text(named, encoding="utf-8")
     rc, out = s.say("body", title=title)
-    check("pull-request-refuses/when-the-hooks-setting-moved", rc != 0 and "LedgerWeb" in out and not written(), (rc, out))
+    check("pull-request-refuses/when-the-hooks-setting-moved", rc != 0 and "LedgerWeb" in out and "## Summary" not in out, (rc, out))
     git("config", "core.hooksPath", kept)
     s.detail.write_text(clean, encoding="utf-8")
     (kept / "names.json").write_text("{")
     rc, out = s.say("body", title=title)
     kept.rename(s.at / ".git/gone")
-    check("pull-request-refuses/the-guard-is-gone", s.say("body", title=title)[0] != 0 and not written())
-    check("pull-request-fails-closed", rc != 0 and "NOT CHECKED" in out and not written(), (rc, out))
+    check("pull-request-refuses/the-guard-is-gone", s.say("body", title=title)[0] != 0)
+    check("pull-request-fails-closed", rc != 0 and "NOT CHECKED" in out and "## Summary" not in out, (rc, out))
 
 
 def question_faults(text):

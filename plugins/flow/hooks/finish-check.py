@@ -148,7 +148,7 @@ def problem(cwd, head):
             return "unpushed", "%s commit%s not pushed" % (ahead, " is" if ahead == "1" else "s are")
     if pr and not recorded(pr):
         result = ci(pr)
-        if result["state"] == "failing":
+        if result["kind"] == "ci-failing":
             # No check names: the repo picks them, and Claude would read them as part of flow's instruction.
             return "ci", "CI is failing on PR #%d (%d failing)" % (pr["number"], len(result["failing"]))
     return "", ""

@@ -35,7 +35,7 @@ Every plan declares one of three modes:
 
 - **`feature`** (default) — full 11-step loop in `${CLAUDE_PLUGIN_ROOT}/docs/workflow.md`.
 - **`spike`** — exploratory PR that answers a question, not a feature ship. Skips `/simplify`. `/flow:ship` reads the mode from the record: preflight and `/flow:review` still run, without the read for bugs, and the history entry is the deliverable. See `workflow.md` § "Spike mode" for the abuse-prevention guards.
-- **`tiny`** — 1–3 line fix the user said "just do." Skips spec-walk, confidence verdict and `/simplify`. `/flow:review` still runs: the diff picks its lenses, and a small UI change gets the design one. `/flow:ship` for tiny mode skips synthesis and goes straight to commit + push + PR. Rarely the right call; bias toward the full loop.
+- **`tiny`** — 1–3 line fix the user said "just do." Skips spec-walk, confidence verdict and `/simplify`. `/flow:review` still runs: the diff picks its lenses, and a small UI change gets the design one. Rarely the right call; bias toward the full loop.
 
 ## Scope discipline
 

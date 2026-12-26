@@ -10,10 +10,11 @@ Stdlib only. Run:
     python3 plugins/flow/evals/run_ship_readiness_evals.py
 """
 
-import importlib.util
 import json
 import sys
 from pathlib import Path
+
+from eval_utils import load
 
 HERE = Path(__file__).parent
 PLUGIN = HERE.parent
@@ -30,14 +31,7 @@ def check(name, ok, detail=""):
     print(f"  {'PASS' if ok else 'FAIL'}  {name}" + (f": {detail}" if detail and not ok else ""))
 
 
-def load(name):
-    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), PLUGIN / "skills/ship/lib" / (name + ".py"))
-    m = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(m)
-    return m
-
-
-ENGINE, mt = load("ship-readiness"), load("manifest-triage")
+ENGINE, mt = (load(PLUGIN / f"skills/ship/lib/{name}.py") for name in ("ship-readiness", "manifest-triage"))
 
 
 def blob(name):

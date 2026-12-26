@@ -45,15 +45,15 @@ def _bucket(node):
 
 
 def ci_condition(blob, *, unreadable_reason=None, settled=False):
-    """{state, kind, reason, failing}. `kind` is the not-ready entry it owes: None only when the checks passed.
+    """{kind, reason, failing}. `kind` is the not-ready entry it owes: None only when the checks passed.
 
     `blob` is None when GitHub couldn't be asked. `settled` says the caller waited and looked again: a new pull request
     has no checks for some seconds, and so does a project that has none, and only waiting tells them apart."""
-    def said(state, kind, reason, failing=()):
-        return {"state": state, "kind": kind, "reason": reason, "failing": list(failing)}
+    def said(kind, reason, failing=()):
+        return {"kind": kind, "reason": reason, "failing": list(failing)}
 
     if blob is None:
-        return said("unknown", "ci-unknown", unreadable_reason or "CI status unknown — could not read it from GitHub.")
+        return said("ci-unknown", unreadable_reason or "CI status unknown — could not read it from GitHub.")
     checks = blob.get("statusCheckRollup") or []
     merge = (blob.get("mergeStateStatus") or "").upper()
     meaning = _MERGE_STATE_MEANING.get(merge, "GitHub did not report whether this PR can merge")
@@ -65,23 +65,23 @@ def ci_condition(blob, *, unreadable_reason=None, settled=False):
 
     # The order is the point: a pass comes last, so it is reached only when nothing else is outstanding.
     if found["fail"]:
-        return said("failing", "ci-failing", f"CI is failing: {names['fail']}.", found["fail"])
+        return said("ci-failing", f"CI is failing: {names['fail']}.", found["fail"])
     if found["pending"]:
-        return said("pending", "ci-pending", f"checks pending ({len(found['pending'])} of {len(checks)} still running: "
+        return said("ci-pending", f"checks pending ({len(found['pending'])} of {len(checks)} still running: "
                                              f"{names['pending']}). Not failing — not passing either.")
     if found["unknown"]:
-        return said("unknown", "ci-unknown", f"CI status unknown — {len(found['unknown'])} check(s) reported a state this "
+        return said("ci-unknown", f"CI status unknown — {len(found['unknown'])} check(s) reported a state this "
                                              f"version of flow cannot classify: {names['unknown']}.")
     if not checks and merge == "CLEAN" and settled:
-        return said("no-checks-clean", None, "no checks are configured or required for this PR, and GitHub reports it as "
+        return said(None, "no checks are configured or required for this PR, and GitHub reports it as "
                                              "CLEAN after a second look — nothing to wait for.")
     if not checks and merge == "CLEAN":
-        return said("no-checks-unsettled", "ci-unknown", "no checks have been reported yet, and a PR created moments ago "
+        return said("ci-unknown", "no checks have been reported yet, and a PR created moments ago "
                                                          "looks exactly like a project with no CI.")
     if not checks:
-        return said("unknown", "ci-unknown", f"CI status unknown — no checks have been reported, and {meaning}. "
+        return said("ci-unknown", f"CI status unknown — no checks have been reported, and {meaning}. "
                                              "An absent check is not a passing check.")
     if merge in CONTRADICTS:
-        return said("unknown", "ci-unknown", f"every reported check passed, but {meaning}. Flow will not call a PR ready "
+        return said("ci-unknown", f"every reported check passed, but {meaning}. Flow will not call a PR ready "
                                              "while GitHub says otherwise.")
-    return said("passing", None, f"all {len(checks)} reported check(s) passed.")
+    return said(None, f"all {len(checks)} reported check(s) passed.")
