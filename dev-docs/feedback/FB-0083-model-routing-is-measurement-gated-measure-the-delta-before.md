@@ -4,7 +4,7 @@
 **Date:** 2026-07-08 to 2026-12-25 · **Source:** user direction, user correction · Table: `plugins/flow/skills/spawn/SKILL.md` § 2.
 
 **Rule.**
-- **Routing is measurement-gated.** Don't move a subagent off the default on a benchmark or cost argument: build per-subagent token attribution, an offline A/B over reviewer fixtures (overlap, false positives, cost) and a shadow sampler first. `plan-critic` and the lenses stay on the top tier until data clears it.
+- **Routing is measurement-gated.** Don't move a subagent off the default on a benchmark or cost argument: build per-subagent token attribution, an offline A/B over reviewer fixtures (overlap, false positives, cost) and a shadow sampler first. `plan-critic` and the lenses stay on the top tier until data clears it. The top tier stays the default; Sonnet is the only challenger; Haiku is not on the table yet.
 - **The orchestrator routes itself the same way:** every dispatch or successor spawn is `model · effort · why` from the table; a deviation is stated and justified, never by feel.
 - **The orchestrator runs top tier, long-context, medium effort,** because it judges on the human's behalf. Save seat tokens through context (rotate with `/flow:handoff`) and effort (low only for pure relay turns), not tier. To settle the judgment, compare `outcome` in `.flow/usage.tsv` across tiers.
 - **Never downshift one job to free capacity for another.** A capacity shortage is admission control (hold the queue), said as such; a tier change or overage is Ben's to raise.

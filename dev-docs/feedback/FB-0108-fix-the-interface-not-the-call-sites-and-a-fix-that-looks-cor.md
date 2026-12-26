@@ -9,6 +9,7 @@
 - **When a check disagrees with the contract it enforces, fix the check, not the data that exposed it.** Ask whether the fix makes the check correct or only makes this case stop complaining.
 - **A fix that does not address its own stated evidence is not a fix.** Enumerate a cited failure's causes before scoping; if you fix a subset, say so at the plan gate. Grep for a second implementation of a shared primitive.
 - **A fix that looks correct is not verified until you attack it,** with payloads designed against the chosen mechanism, named in the PR body.
+- **Test the field the decision actually turns on.** Measuring the field next to the load-bearing one gives a confident, wrong answer that is cheap to believe.
 
 **Text is never a boundary**
 - **Every text-based boundary can appear in the text** (heredoc delimiter, sentinel, fence, marker). The safe channels are ones the interpreter never parses: a file written out of band, or `jq -n --arg`. Ask what string inside the payload would break the mechanism.

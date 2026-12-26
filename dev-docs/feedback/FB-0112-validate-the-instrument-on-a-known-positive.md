@@ -14,6 +14,7 @@
 - **Ask a reviewer to find a shape the table misses.** An accept/reject table pins the shapes its author thought of, not the class.
 - **A borrowed rule answers the question it was written for.** State that question and yours, and check the evidence determines yours; resolve under-determination toward the alarming answer.
 - **Pin a claim at the layer where it is CLAIMED.** A test one layer below can be green while the surface is false.
+- **A lesson learned building flow that applies to any project goes in both places:** the dev-side rule and the shipped general rule-skill.
 - **A lint says a contract is violated, not which side to change,** and a check that passes whether a contract is honored or deleted needs a positive assertion beside it. **Renaming satisfies a prohibition as deletion does:** the positive assertion must pin current behavior, not the old string.
 - **A whole-file substring test can't tell a declaration from a mention of one.** Anchor to the frontmatter block and a line-anchored regex.
 

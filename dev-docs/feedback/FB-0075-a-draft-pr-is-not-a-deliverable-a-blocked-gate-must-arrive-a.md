@@ -5,6 +5,7 @@
 
 **Rule.**
 - **Ship-time blockers resolve three ways only: auto-fix, draft PR with a pinned `🚫 NOT READY TO MERGE` manifest, or follow-up.** Never a silent proceed, never a hard mid-loop halt. Each blocker is tagged `[auto-fixable]` or `[decision-required]`, defaulting to decision-required when unsure. The escalation routes into the merge gate, not a new one.
+- **The tags:** `[auto-fixable]` means one clear fix that can be checked mechanically. `[decision-required]` means several valid fixes, an action outside the repo, or a fix that can't be automated.
 - **Try before you gate:** if the agent could have produced what the gate asks for, attempt it once first.
 - **Draft the resolution, always.** Where the decision is reserved for the human (declaring a criterion, rewriting an un-fenced doc, calling a failing build shippable), the drafting is not.
 - **Hand it off in a form the reader can answer:** plain language, recommendation first, what was tried, an explicit waive option.
