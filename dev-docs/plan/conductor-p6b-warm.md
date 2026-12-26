@@ -2,7 +2,7 @@
 
 Branch: conductor/p6b-warm
 Deliverable: a PR
-Next: waiting for the orchestrator: whether to end the guessing about which repo a branch is pushed to with one more change, read like the last one
+Next: have the last change read by security and correctness
 
 ## Approvals
 
@@ -17,10 +17,13 @@ while something open stops ship from updating it.
 - plan revision 4: "Lines 1 and 2: yes. Line 3: yes, with one change.", the orchestrator, 2026-12-26. The orchestrator's approval, not Ben's. The change: a spike that changes a screen includes a picture, or its pull request says in its opening lines that there is none.
 
 Revision 4 adds the last three "Done means" lines, which the third coverage read asked for.
+- plan revision 5: "Yes to the revision 5 line as written.", the orchestrator, 2026-12-26. The orchestrator's approval, not Ben's.
+
+Revision 5 adds the last "Done means" line, about text another tool adds.
 
 Ben handed plan approval to a machine check on 2026-12-22 ("Yes on all", decision 2: each phase's plan is approved by `/flow:critique-plan` and `/flow:audit-plan`; it returns to him only on a LOW call). Those checks have rows below. The decision also names `/flow:gate`. It sends anything under `sensitivePaths` to a person, as it should, and `ship/**` is one of them. Ben's yes above is that person's answer, as it was for 6a. The spec is `dev-docs/handoffs/2026-12-22-model-era-workflow-refresh.md`, Phase 6, narrowed by the orchestrator's brief of 2026-12-26. The sizes come from `dev-docs/research/2026-12-flow-inventory.md`.
 
-## Plan (revision 4)
+## Plan (revision 5)
 
 **Mode:** feature · **Surface:** non-visual
 
@@ -88,6 +91,7 @@ Goal. `/flow:ship` says what has to be true and one script does the shell, so an
 - [x] Ship refuses a `pr.json` the branch brought, and says how to take it out. *Verify:* same file, `pr` with the file committed: exit 1, nothing sent.
 - [x] A spike passes the same doc gate as a feature: a history entry, and a release note or a reason for none. *Verify:* `run_two_pr_evals.py`, a spike with and without the reason.
 - [x] A spike isn't asked for the record's rows or a walkthrough, and the review's open items still stop it. One that changes a screen includes a picture. If none can be taken, the pull request says so in its opening lines, and that alone doesn't make it a draft. *Verify:* `run_ship_evals.py`, a visible spike.
+- [x] Text a tool adds below ours is accepted. A change inside ours, or an addition that says it is safe to merge or carries a not-ready list, a test plan, a decision or answers, is refused. *Verify:* `run_ship_evals.py`, `added_below`.
 
 ### Assumptions
 
@@ -137,8 +141,9 @@ Goal. `/flow:ship` says what has to be true and one script does the shell, so an
 - 2026-12-26, the orchestrator, on whether the person can take an unvetted dependency as it is on a spike: "Not now. Loosening a security refusal is Ben's call, not mine. Keep today's behavior: an unvetted dependency is refused on a spike as well. Don't add the line." So the stop is meant, and the question goes to Ben in the pull request without blocking it.
 - 2026-12-26, while building that fix: when git doesn't say where the branch is pushed and another remote has a branch of this name, ship stops and names the setting, instead of comparing remotes as the reader proposed. Any comparison can be won by a stranger's fork.
 - 2026-12-26, measured on #211: GitHub gives the text back as sent, but Conductor adds a link below it right after it opens. The medium-confidence assumption above was wrong about that. The orchestrator: "Yes, include it in the change the two readers read. Make the eval pin both sides: text appended after ours is accepted, and a change inside our text, or an appended line that contradicts the verdict (for example 'safe to merge' on a draft), is refused."
+- 2026-12-26, the orchestrator, after two more such cases were found: "Yes to the one change that ends the guessing. The approach is right: origin by default, the push settings as the only override, the remote asked directly, and the head named explicitly. Give each of the three cases (yours and both new ones) a paired eval: the stranger's fork is refused, and the normal push to origin works. Same two readers, on that change only. If either finds a blocker, stop: the PR stays a draft that names it, and Ben decides in the morning. No more rounds after that."
+- 2026-12-26, while building it: of git's two push settings only `branch.<name>.pushRemote` settles it when the branch follows another repo's branch of the same name. `remote.pushDefault` is about every branch, so ship stops and asks there.
 
 ## Open questions
 
-- Ship can still act on a stranger's pull request in two rare cases, found when the last fix was read. (1) The branch was started from a contributor's branch of the same name and pushed to `origin` without `-u`: git says it tracks theirs, and ship edits theirs. (2) `origin` is behind and only their fork has our commit: ship opens a pull request from their fork.
 - For Ben, and not for this pull request: on a spike, may the person take a dependency nobody vetted as it is? Today it is refused like a leaked key. Recommended: yes, in their own words, and listed in the pull request. Medium confidence.

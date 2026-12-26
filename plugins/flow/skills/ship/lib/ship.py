@@ -136,7 +136,7 @@ class Run:
     def live(self, again=False):
         """The open pull request as GitHub has it now, or None."""
         if self._live is None or again:
-            at = self.pushed_to()
+            at = self.home()[2]
             said = sh("gh", "pr", "list", "--head", self.branch, "--state", "open", "--limit", "20",
                       "--json", "id,number,url,title,body,isDraft,headRefOid,baseRefName,labels,headRepository,headRepositoryOwner")
             if said.returncode:
@@ -148,38 +148,36 @@ class Run:
             ours = [p for p in found if source(p) == at]
             if found and not ours:      # a repo that was renamed or moved still answers to the address this clone has
                 host = found[0]["url"].split("/")[2]
-                now = sh("gh", "repo", "view", f"{host}/{at}", "--json", "nameWithOwner", "-q", ".nameWithOwner")
-                if now.returncode or not now.stdout.strip():
-                    raise CantTell(f"a pull request from a branch of this name is open, and GitHub couldn't say whether {at} is where it comes "
-                                   f"from: {now.stderr.strip()[:300]}")
-                ours = [p for p in found if source(p) == now.stdout.strip().lower()]
+                now = name_now(host, at)
+                ours = [p for p in found if source(p) == now.lower()]
             self._live = ours[0] if ours else {}
         return self._live or None
 
-    def pushed_to(self):
-        """`owner/repo` this branch is pushed to. Anybody can open a pull request from a fork with this branch's name and this very
-        commit, and push other code to it later, so only the repo tells ours from theirs. Git's own settings say which it is. Without them
-        this never guesses between two remotes: the one that has the branch can be a stranger's."""
-        remote, names = git("for-each-ref", "--format=%(push:remotename)", f"refs/heads/{self.branch}"), git("remote").split()
-        said = git("config", f"branch.{self.branch}.pushRemote") or git("config", "remote.pushDefault") or git(
-            "config", f"branch.{self.branch}.merge") == f"refs/heads/{self.branch}"      # what it tracks can also be where it started
-        if not said or remote in ("", "."):
-            has = [r for r in names if git("rev-parse", "-q", "--verify", f"refs/remotes/{r}/{self.branch}")]
-            if len(names) > 1 and has not in ([], ["origin"]):
-                raise CantTell(f"{' and '.join(has)} can have this branch, and git doesn't say where you push it, so which pull request is ours isn't "
-                               f"known. Run: git config branch.{self.branch}.pushRemote <the remote>")
-            remote = names[0] if len(names) == 1 else "origin"
-        # `gh pr checkout` writes a fork's address where a remote's name goes.
-        url = git("remote", "get-url", "--push", remote) if remote in names else remote
+    def home(self):
+        """(the remote this branch is pushed to, its address, `owner/repo`). Anybody can open a pull request from a fork with this branch's
+        name and this very commit, and push other code to it later, so only the repo tells ours from theirs. It is `origin`, or what git's
+        push settings name. Nothing else here says it: a stranger's fork can be a remote, hold this branch, and be what the branch follows."""
+        names, key = git("remote").split(), f"branch.{self.branch}"
+        said = git("config", f"{key}.pushRemote")
+        remote = said or git("config", "remote.pushDefault") or (names[0] if len(names) == 1 else "origin")
+        if not said and git("config", f"{key}.remote") not in ("", remote) and git("config", f"{key}.merge") == f"refs/heads/{self.branch}":
+            raise CantTell(f"this branch follows one of the same name that isn't on {remote}, so whose pull request is ours isn't known. Say where "
+                           f"you push it: git config {key}.pushRemote <the remote>")
+        url = git("remote", "get-url", "--push", remote) if remote in names else remote       # git takes an address there too
         at = "/".join(REVIEW.flow_profile.normalize_remote(url).split("/")[-2:])
         if not at:
-            raise CantTell(f"the address of the remote {remote!r} doesn't name a repository, so which pull request is ours isn't known")
-        return at
+            raise CantTell("the address this branch is pushed to doesn't name a repository, so which pull request is ours isn't known")
+        return remote, url, at
 
     def pushed(self):
-        """Git keeps no copy of a branch it pushed to an address, so there the pull request says it."""
-        if git("rev-list", "--count", "HEAD", "--not", "--remotes") != "0" and (self.live() or {}).get("headRefOid") != self.head:
-            raise No("this commit isn't pushed, and a pull request shows what is. Run: git push, with -u origin HEAD the first time")
+        """Asks the remote itself: this clone's copy of it can be old or missing, and another remote that has the commit says nothing."""
+        remote, url, at = self.home()
+        ref = f"refs/heads/{self.branch}"
+        said = sh("git", "ls-remote", "--", url, ref, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+        if said.returncode:
+            raise CantTell(f"{at} couldn't be asked whether this commit is pushed: {said.stderr.strip()[:300]}")
+        if f"{self.head}\t{ref}" not in said.stdout.splitlines():
+            raise No(f"this commit isn't pushed to {at}, and a pull request shows what is. Run: git push -u {remote if remote == 'origin' else '<its remote>'} HEAD")
 
     # ------------------------------------------------------------------------------------------------ what is open
 
@@ -296,6 +294,35 @@ class Run:
             return None
 
 
+def name_now(host, at):
+    """The `owner/repo` GitHub has for one that may have been renamed."""
+    said = sh("gh", "repo", "view", f"{host}/{at}", "--json", "nameWithOwner", "-q", ".nameWithOwner")
+    if said.returncode or not said.stdout.strip():
+        raise CantTell(f"GitHub couldn't say what {at} is called now, so which pull request is ours isn't known: {said.stderr.strip()[:300]}")
+    return said.stdout.strip()
+
+
+def create(run, title, out, base, draft):
+    """Open the pull request and return it. Through GitHub's API: `gh pr create` picks the fork itself, from any remote that has this
+    commit, and can't be told one that an organization owns."""
+    said = sh("gh", "repo", "view", "--json", "url,nameWithOwner")
+    try:
+        onto = json.loads(said.stdout)
+        host, onto = onto["url"].split("/")[2], onto["nameWithOwner"]
+    except (ValueError, KeyError, TypeError, IndexError):
+        raise CantTell(f"GitHub couldn't say which repository a pull request goes to: {said.stderr.strip()[:300]}")
+    at = run.home()[2]
+    owner, name = (onto if at == onto.lower() else name_now(host, at)).split("/")
+    sibling = owner == onto.split("/")[0] and f"{owner}/{name}" != onto
+    did = sh("gh", "api", "--hostname", host, f"repos/{onto}/pulls", "-f", f"title={title}", "-F", f"body=@{out}", "-f", f"base={base}",
+             "-f", f"head={owner}:{run.branch}", *(["-f", f"head_repo={name}"] if sibling else []), "-F", f"draft={'true' if draft else 'false'}")
+    try:
+        made = json.loads(did.stdout) if did.returncode == 0 else {}
+        return {"number": made["number"], "url": made["html_url"]}
+    except (ValueError, KeyError, TypeError):
+        raise No(f"GitHub didn't open the pull request: {did.stderr.strip()[:200]} {did.stdout.strip()[:300]}")
+
+
 def source(pr):
     """The `owner/repo` a pull request's code comes from, or "" when that fork is gone."""
     try:
@@ -392,16 +419,11 @@ def send(run, pr, base):
         write(pr, sh("gh", "pr", "edit", pr["number"], f"--title={title}", "--body-file", out, *([f"--base={base}"] if base else [])),
               "-X", "PATCH", f"repos/{{owner}}/{{repo}}/pulls/{pr['number']}", "-f", f"title={title}", "-F", f"body=@{out}",
               *(["-f", f"base={base}"] if base else []))
-        if run.spike and not has_label(pr):
-            write(pr, sh("gh", "api", "--hostname", pr["url"].split("/")[2], f"repos/{{owner}}/{{repo}}/issues/{pr['number']}/labels", "-f", "labels[]=spike"))
         if pr["isDraft"] and not draft:
             set_draft(pr, False)
-    else:
-        # No `--head`: `gh` works out whose fork the branch was pushed to, and looks only in the main repo when it is given a name.
-        did = sh("gh", "pr", "create", "--base", base or default_branch(), f"--title={title}", "--body-file", out,
-                 *(["--draft"] if draft else []), *(["--label", "spike"] if run.spike else []))
-        if did.returncode:
-            raise No(f"GitHub didn't open the pull request: {did.stderr.strip()[:400]}")
+    now = pr or create(run, title, out, base or default_branch(), draft)
+    if run.spike and not (pr and has_label(pr)):
+        write(now, sh("gh", "api", "--hostname", now["url"].split("/")[2], f"repos/{{owner}}/{{repo}}/issues/{now['number']}/labels", "-f", "labels[]=spike"))
     for wait in (0, 2, 5):      # `gh` can say yes and change nothing, so only what GitHub shows counts
         if wait:
             pause(wait)

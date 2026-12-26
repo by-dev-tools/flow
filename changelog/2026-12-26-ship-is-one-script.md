@@ -10,5 +10,6 @@
 
 - **`/flow:ship-spike` is gone.** Put `**Mode:** spike` in the feature record and run `/flow:ship`. It still titles the pull request `spike:`, labels it, and
   makes the history entry the deliverable.
+- **Pushing to a fork that isn't called `origin`?** Run `git config branch.<name>.pushRemote <remote>` once. Ship no longer guesses which repo a branch is pushed to.
 - **Scripts of your own that call flow's helpers** need a change: `ci-gate.sh` and `verify-pr-body.sh` are gone, and `manifest-triage.py`, `ship-readiness.py` and
   `pr-coherence.py` no longer run on their own. `ship.py` does what they did.

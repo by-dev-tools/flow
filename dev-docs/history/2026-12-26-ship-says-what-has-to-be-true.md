@@ -16,10 +16,10 @@ Bash call to the next. Most of ship's text warned about getting that wrong. A sc
 
 | | before (`b4564ba`) | after | change |
 |---|---|---|---|
-| Shipped plugin, without evals | 28,757 | 25,694 | −3,063 |
-| Evals | 31,613 | 30,202 | −1,411 |
+| Shipped plugin, without evals | 28,757 | 25,716 | −3,041 |
+| Evals | 31,613 | 30,255 | −1,358 |
 
-The program's target is 24,000 for the plugin, so 1,694 lines are still to go. The five files furthest over their size in
+The program's target is 24,000 for the plugin, so 1,716 lines are still to go. The five files furthest over their size in
 `dev-docs/research/2026-12-flow-inventory.md`:
 
 | File | Lines | Its size there |
@@ -115,6 +115,8 @@ The program's target is 24,000 for the plugin, so 1,694 lines are still to go. T
 
 **Tradeoffs**
 
+- Somebody who pushes to a fork that isn't called `origin` sets `branch.<name>.pushRemote` once. Before, ship tried to work it out, and could be wrong about whose pull request it wrote.
+- Pull requests are opened through GitHub's API and not with `gh pr create`, which picks the fork itself and can't be told one that an organization owns. It doesn't tick "allow edits by maintainers" on a fork's pull request, which `gh` did.
 - An agent sees less of how it works. When GitHub does something new, somebody has to read the script.
 - A profile that keeps flow out of the pull request writes its text by hand, and the script can only check that the text says nothing of flow's.
 - `ship-readiness.py` and `manifest-triage.py` keep their names, though neither is what the name says any more. Renaming them would have doubled the diff.
@@ -124,8 +126,9 @@ The program's target is 24,000 for the plugin, so 1,694 lines are still to go. T
 - **Breaking ship on purpose found two missing cases** in 73: a link planted where `.gitignore` goes, and a leaked key that a pull request's own text says was accepted.
 - **A stand-in that is kinder than the real thing hides bugs.** Ours called drafts clean, took any label and any `--head`, and every test passed. The review found many ways ship
   could stick or say the wrong thing, most of them at that seam. The stand-in now refuses what GitHub refuses.
-- **Each fix for "whose pull request is this?" opened another hole, until ship stopped guessing.** One let the remote with the most of the branch win, and a stranger's fork can be that remote.
-  Now git's own settings say where the branch goes. Without them, and with another remote that has the branch, ship stops and names the setting.
+- **Each fix for "whose pull request is this?" opened another hole, until ship stopped guessing.** It once let the remote with the most of the branch win, then the one the branch follows, and a
+  stranger's fork can be both. Now it is `origin`, or what git's push settings name; the remote itself is asked whether it has the commit; and a new pull request names where it comes from.
+  After the second patch in the same place, look for what makes the guess necessary.
 - **Measure an assumption on the real thing.** Conductor adds a link below a pull request's text the moment it opens. No stand-in did, so the comparison with what was sent would have failed on a good write.
 - **Checking a rule in the text says nothing about what runs.** Several evals looked for a sentence in the old skill, and stayed green for shell that had moved elsewhere.
 
@@ -159,7 +162,6 @@ The new files are `run_ship_evals.py` (whole runs of `ship.py`) and `ship_with.p
 ### Follow-ups
 
 - **Small gaps in how ship reads its text back:** a profile's own text with its end cut off passes when GitHub dropped the write, and `__safe__ to merge` or a heading with a space in front gets through below a draft. Surfaces when: plugins/flow/skills/ship/lib/ship.py
-- **A general `remote.pushDefault` hides a pull request that was pushed to another remote,** so `coherent` says there is none. Surfaces when: plugins/flow/skills/ship/lib/ship.py
 - **On a spike, a dependency nobody vetted is refused like a leaked key,** and the refusal talks about a draft that isn't there. Whether the person may take it as it is, is Ben's to decide: it would loosen a security refusal. Recommended: yes, in their own words, and listed in the pull request. Surfaces when: plugins/flow/skills/ship/lib/manifest-triage.py
 - **A visible spike's reason for having no picture** isn't shown while GitHub's checks are running, and the hand-off drops the third of three notes. Surfaces when: plugins/flow/skills/ship/lib/pr-body.py
 - **Doctor says `[FAIL]` when `ship.py` crashes,** because Python exits 1 for that too. The old check warned. Surfaces when: plugins/flow/skills/doctor/**

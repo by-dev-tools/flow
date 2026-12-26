@@ -8,6 +8,7 @@ make it refuse, say yes and change nothing, and report any set of checks. Nothin
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -49,11 +50,14 @@ if what == ["pr", "list"] and s.get("garbled"):
 elif what == ["pr", "list"]:
     ours = {"id": "NODE", "headRepositoryOwner": {"login": "Acme"}, "headRepository": {"name": "app"}}
     print(json.dumps([{k: {**ours, **p}.get(k) for k in val("--json").split(",")} for p in s.get("others", []) + ([pr] if pr else [])]))
-elif what == ["pr", "create"]:
-    s["pr"] = {"number": 7, "url": "https://github.com/acme/app/pull/7", "title": val("--title"), "body": text(val("--body-file")),
-               "isDraft": "--draft" in a, "headRefOid": s["head"], "baseRefName": val("--base"),
-               "labels": [{"name": n} for n in [val("--label")] if n]}
-    save(); print(s["pr"]["url"])
+elif a[0] == "api" and "repos/acme/app/pulls" in a:
+    f = dict(x.split("=", 1) for i, x in enumerate(a) if a[i - 1] in ("-f", "-F"))
+    if f["head"] not in s.get("heads", ["acme:feat/a"]):
+        print('{"message":"Validation Failed"}'); sys.exit("gh: Validation Failed (HTTP 422)")
+    s["pr"] = {"number": 7, "url": "https://github.com/acme/app/pull/7", "title": f["title"], "body": text(f["body"][1:]),
+               "isDraft": f["draft"] == "true", "headRefOid": s["head"], "baseRefName": f["base"], "labels": [],
+               "headRepositoryOwner": {"login": f["head"].split(":")[0]}, "headRepository": {"name": f.get("head_repo", "app")}}
+    save(); print(json.dumps({"number": 7, "html_url": s["pr"]["url"]}))
 elif what == ["pr", "view"] and "statusCheckRollup" in val("--json"):
     next_ = lambda k, d: s[k].pop(0) if len(s.get(k) or []) > 1 else (s.get(k) or [d])[0]
     old = pr["isDraft"] or time.time() - s.get("made_ready", 0) < s.get("lag", 0)       # GitHub takes a moment to start what skipped the draft
@@ -67,8 +71,6 @@ elif what == ["label", "create"]:
 elif a[0] == "api" and "/labels" in " ".join(a):
     if not s.get("unlabelled"):
         pr["labels"].append({"name": a[-1].split("=")[1]}); save()
-elif val("--label") == "spike" and "label" not in s:
-    sys.exit("could not add label: 'spike' not found")
 elif what == ["pr", "edit"]:
     cards()
     if s.get("refuses"):
@@ -96,10 +98,31 @@ elif what == ["repo", "view"] and len(a) > 2 and not a[2].startswith("-"):
         sys.exit("GraphQL: Could not resolve to a Repository")
     print(s.get("now", name))
 elif what == ["repo", "view"]:
-    print('{"nameWithOwner":"acme/app","isPrivate":false}')
+    print('{"nameWithOwner":"acme/app","isPrivate":false,"url":"https://github.com/acme/app"}')
 else:
     sys.exit("the stand-in doesn't know: %%s" %% a)
 ''' % sys.executable
+
+
+# `git ls-remote` asks the remote itself. Here `hub` in the state says which commit each repo has on this branch, else what this clone last pushed.
+HUB = r'''#!%s
+import json, os, subprocess, sys
+s = json.loads(open(os.environ["GH_STATE"]).read())
+url, ref = sys.argv[-2:]
+at = "/".join(url.replace(":", "/").split("/")[-2:]).replace(".git", "").lower()
+if s.get("offline") or "--" not in sys.argv:
+    sys.exit("fatal: could not read from remote repository")
+last = subprocess.run([%r, "rev-parse", "-q", "--verify", ref.replace("heads/", "remotes/origin/")], capture_output=True, text=True).stdout.strip()
+sha = s.get("hub", {}).get(at, last)
+print("0" * 40 + "\t" + ref.replace("heads/", "heads/x/refs/heads/"))
+if sha:
+    print(sha + "\t" + ref)
+''' % (sys.executable, shutil.which("git"))
+
+
+def opened(w, since=0):
+    """The calls that opened a pull request."""
+    return [c for c in w.calls()[since:] if c[0] == "api" and "repos/acme/app/pulls" in c]
 
 
 def check(name, ok, detail=""):
@@ -157,6 +180,9 @@ class Work(Asker):
         fake.parent.mkdir()
         fake.write_text(GH, encoding="utf-8")
         fake.chmod(0o755)
+        for name, text in (("hub", HUB), ("git", f'#!/bin/sh\n[ "$1" = ls-remote ] && exec {fake.parent}/hub "$@"\nexec {shutil.which("git")} "$@"\n')):
+            (fake.parent / name).write_text(text, encoding="utf-8")
+            (fake.parent / name).chmod(0o755)
         self.env.update(PATH=f"{fake.parent}:{os.environ['PATH']}", GH_STATE=str(self.file), FLOW_CI_SETTLE_SECONDS="0")
         self.github(checks=[[("test", GREEN)]])
         self.detail = self.base / "detail.md"
@@ -409,7 +435,7 @@ def refused_text(w):
     w.github(pr=None)
     before = len(w.calls())
     told("one-the-branch-brought-is-refused", w.ship("pr"), 1, "git rm --cached")
-    sent = [c for c in w.calls()[before:] if c[:2] in (["pr", "create"], ["pr", "edit"])]
+    sent = opened(w, before) + [c for c in w.calls()[before:] if c[:2] == ["pr", "edit"]]
     check("and-nothing-is-sent", not w.pr and not sent, sent)
 
 
@@ -630,7 +656,7 @@ def before_there_is_a_pr(w):
     told("a-stranger's-answers-aren't-the-person's", w.ship("check"), 3, "coverage-")
     told("nor-is-their-pull-request-ours-to-check", w.ship("ci"), 1, "no pull request yet")
     w.ship("pr")
-    check("gh-works-out-whose-fork-it-is", not any("--head" in c for c in w.calls() if c[:2] == ["pr", "create"]), w.calls())
+    check("a-new-one-names-where-it-comes-from", [[x for x in c if x.startswith("head")] for c in opened(w)] == [["head=acme:feat/a"]], opened(w))
     check("a-stranger's-branch-of-the-same-name-is-left-alone", w.pr and w.pr["number"] == 7 and not any("3" in c for c in w.calls()), w.calls())
     told("the-handoff-links-ours", w.ship("handoff"), 0, "/pull/7")
     # The same repo under the name it had before, or one this clone pushes to and doesn't fetch from.
@@ -642,74 +668,101 @@ def before_there_is_a_pr(w):
     w.github(now="")
     told("where-it-is-pushed-counts", w.ship("coherent"), 0, "#7 says what flow wrote")
     git(w.at, "config", "--unset", "remote.origin.pushurl")
-    made = len([c for c in w.calls() if c[:2] == ["pr", "create"]])
     for cmd in ("coherent", "pr"):
-        told(f"{cmd}-a-name-github-can't-look-up-is-can't-tell", w.ship(cmd), 2, "couldn't say whether old/name")
-    check("so-no-second-pull-request-is-tried", made == len([c for c in w.calls() if c[:2] == ["pr", "create"]]) == 1, w.calls())
+        told(f"{cmd}-a-name-github-can't-look-up-is-can't-tell", w.ship(cmd), 2, "couldn't say what old/name is called")
+    check("so-no-second-pull-request-is-tried", len(opened(w)) == 1, w.calls())
     git(w.at, "remote", "set-url", "origin", str(w.base))
     told("no-telling-whose-it-is-is-no-yes", w.ship("pr"), 2, "isn't known")
 
 
 def whose_it_is(w):
-    """Which repo this branch is pushed to, as git says it. A remote that only has the branch can be a stranger's."""
+    """Mallory's fork is a remote here, with a branch of our name, and her pull request #3 is open. Ship never touches it, or opens one from there."""
     config = lambda *a: git(w.at, "config", *a)  # noqa: E731
-    seen = lambda remote, at="HEAD": git(w.at, "update-ref", f"refs/remotes/{remote}/feat/a", at)  # noqa: E731
-    lost = lambda remote: git(w.at, "update-ref", "-d", f"refs/remotes/{remote}/feat/a")  # noqa: E731
-    ours, unsaid = "#7 says what flow wrote", "git doesn't say where you push it"
-    w.ship("pr"), w.ship("ci")
-    # Mallory's fork is a remote here, with a branch of our name that holds our commit, and her pull request is open.
+    ref = lambda remote, at="HEAD": git(w.at, "update-ref", *([f"refs/remotes/{remote}/feat/a", at] if at else ["-d", f"refs/remotes/{remote}/feat/a"]))  # noqa: E731
+    head, before = git(w.at, "rev-parse", "HEAD"), git(w.at, "rev-parse", "HEAD~1")
     git(w.at, "remote", "add", "mallory", "https://github.com/mallory/app.git")
-    theirs = {**w.pr, "number": 3, "url": "https://github.com/acme/app/pull/3", "title": "hers", "headRepositoryOwner": {"login": "mallory"}}
-    w.github(others=[theirs])
-    config("branch.feat/a.remote", "origin")
-    config("branch.feat/a.merge", "refs/heads/feat/a")
-    seen("mallory")
-    for name, origin_is in (("behind", lambda: seen("origin", "HEAD~1")), ("missing", lambda: lost("origin"))):
-        origin_is()
-        Path(str(w.file) + ".log").unlink()
-        done = [w.ship(cmd) for cmd in ("pr", "ci", "handoff")]
-        touched = [c for c in w.calls() if "3" in c]
-        check(f"a-stranger's-remote-doesn't-win-when-ours-is-{name}", [rc for rc, _ in done] == [0, 0, 0] and "/pull/7" in done[2][1] and not touched
-              and ["pr", "edit", "7"] in [c[:3] for c in w.calls()], (done, touched))
-    # Nothing tracked, or only what it started from: then nobody guesses.
-    config("--unset", "branch.feat/a.merge")
-    for cmd in ("coherent", "pr"):
-        told(f"{cmd}-doesn't-guess-between-remotes", w.ship(cmd), 2, unsaid)
-    config("branch.feat/a.merge", "refs/heads/main")
-    told("nor-from-where-it-started", w.ship("coherent"), 2, unsaid)
-    config("branch.feat/a.remote", ".")
-    told("nor-from-a-branch-of-this-clone", w.ship("coherent"), 2, unsaid)
-    for key in ("branch.feat/a.pushRemote", "remote.pushDefault"):
-        config(key, "origin")
-        told(f"{key}-says-it", w.ship("coherent"), 0, ours)
+    theirs = {"number": 3, "url": "https://github.com/acme/app/pull/3", "title": "hers", "body": "hers", "isDraft": False, "headRefOid": head, "baseRefName": "main",
+              "labels": [], "headRepositoryOwner": {"login": "mallory"}, "headRepository": {"name": "app"}}
+    heads = ["acme:feat/a", "mallory:feat/a", "me:feat/a", "acme:feat/a"]
+
+    def goes(name, cmds, code, words="", new=0, edits=0):
+        """Run them, with what they end with, what they open and what they edit. #3 is left alone every time."""
+        since = len(w.calls())
+        done = [w.ship(cmd) for cmd in cmds]
+        calls = w.calls()[since:]
+        check(name, [rc for rc, _ in done] == [code] * len(cmds) and all(words in out for _, out in done) and not any("3" in c for c in calls)
+              and (len(opened(w, since)), len([c for c in calls if c[:3] == ["pr", "edit", "7"]])) == (new, edits), (done, calls))
+
+    def follows(remote, merge):
+        config("branch.feat/a.remote", remote), config("branch.feat/a.merge", merge)
+    ref("mallory")
+    # 1. It follows origin, and this clone's copy of origin is old or missing.
+    follows("origin", "refs/heads/feat/a")
+    for name, at in (("old", before), ("missing", None)):
+        ref("origin", at)
+        w.github(pr=None, others=[theirs], heads=heads, hub={"acme/app": before, "mallory/app": head})
+        goes(f"{name}-and-only-her-fork-has-the-commit", ["pr"], 1, "isn't pushed to acme/app")
+        w.github(hub={"acme/app": head, "mallory/app": head})
+        goes(f"{name}-and-origin-has-it-too", ["pr", "ci", "handoff"], 0, "", new=1, edits=1)
+        check(f"{name}-then-ours-is-handed-over", w.pr["headRepositoryOwner"]["login"] == "acme" and "/pull/7" in w.ship("handoff")[1], w.pr)
+    # 2. It was started from her branch, and pushed to origin without `-u`.
+    ref("origin")
+    follows("mallory", "refs/heads/feat/a")
+    for name, pr in (("before-ours-is-open", None), ("with-ours-open", w.pr)):
+        w.github(pr=pr)
+        goes(f"followed-hers-{name}", ["start", "pr", "ci", "handoff", "coherent"], 2, "git config branch.feat/a.pushRemote <the remote>")
+    config("remote.pushDefault", "origin")
+    goes("a-general-setting-doesn't-settle-it", ["pr", "coherent"], 2, "pushRemote")
+    config("--unset", "remote.pushDefault")
+    config("branch.feat/a.pushRemote", "origin")
+    goes("followed-hers-and-pushed-to-origin", ["pr", "ci"], 0, edits=2)
+    config("--unset", "branch.feat/a.pushRemote")
+    follows("origin", "refs/heads/feat/a")
+    goes("pushed-with-u-it-just-works", ["pr", "ci"], 0, edits=2)
+    # 3. No pull request of ours yet, ours open at an older commit, and nothing followed at all.
+    config("--unset", "branch.feat/a.remote"), config("--unset", "branch.feat/a.merge")
+    w.github(pr=None, hub={"mallory/app": head, "acme/app": ""})
+    goes("nothing-is-opened-from-her-fork", ["pr"], 1, "isn't pushed to acme/app")
+    w.github(hub={"mallory/app": head, "acme/app": head})
+    goes("one-is-opened-from-origin", ["pr"], 0, new=1)
+    w.ship("ci")
+    w.github(pr={**w.pr, "headRefOid": before}, moved=True, hub={"mallory/app": head, "acme/app": before})
+    was = w.pr
+    goes("ours-is-behind-her-fork", ["pr"], 1, "isn't pushed")
+    check("so-its-old-yes-comes-down", not was["isDraft"] and "safe to merge" in was["body"] and w.pr["isDraft"], w.pr)
+    w.github(offline=True, moved=False)
+    goes("a-remote-that-can't-be-asked-is-no-yes", ["pr", "ci", "handoff"], 2, "couldn't be asked")
+    # Started from another repo's main, or a branch of this clone, pushed to origin.
+    w.github(offline=False, hub={"mallory/app": head, "acme/app": head})
+    for remote in ("mallory", "."):
+        follows(remote, "refs/heads/main")
+        goes(f"started-from-{remote}", ["pr"], 0, edits=1)
+    # A fork of our own, by name or by address, and one its owner keeps under another name.
+    git(w.at, "remote", "add", "mine", "https://github.com/me/app.git")
+    for key, value in (("branch.feat/a.pushRemote", "mine"), ("remote.pushDefault", "mine"), ("branch.feat/a.pushRemote", "https://github.com/me/app.git")):
+        config(key, value)
+        w.github(pr=None, hub={"mallory/app": head, "acme/app": head, "me/app": before})
+        goes(f"our-fork-without-the-commit-{key}-{value[:5]}", ["pr"], 1, "isn't pushed to me/app")
+        w.github(hub={"me/app": head})
+        goes(f"our-fork-{key}-{value[:5]}", ["pr", "ci"], 0, new=1, edits=1)
+        check(f"is-named-{key}-{value[:5]}", w.pr["headRepositoryOwner"]["login"] == "me" and not w.pr["isDraft"], w.pr)
         config("--unset", key)
-    lost("mallory")
-    told("with-nobody-else-in-sight-it-is-origin", w.ship("coherent"), 0, ours)
-    # A push remote the person set wins over what the branch tracks, whoever has more of it.
-    seen("mallory"), seen("origin", "HEAD~1")
-    config("branch.feat/a.remote", "mallory")
-    config("branch.feat/a.merge", "refs/heads/feat/a")
-    for key in ("branch.feat/a.pushRemote", "remote.pushDefault"):
-        config(key, "origin")
-        told(f"{key}-wins", w.ship("coherent"), 0, ours)
-        config("--unset", key)
-    # `gh pr checkout` writes a fork's address where a remote's name goes, and git keeps no copy of what is pushed there.
-    config("branch.feat/a.remote", "https://github.com/acme/app.git")
-    lost("mallory"), lost("origin")
-    w.ship("pr")
-    told("a-fork's-branch-that-is-pushed-is-pushed", w.ship("ci"), 0)
-    check("so-it-stays-ready", w.pr["isDraft"] is False and "safe to merge" in w.pr["body"], w.pr)
-    commit(w.at, {"docs/more.md": "x\n"}, "unpushed")
-    w.github(pr={**w.pr}, moved=True)
-    told("and-one-that-isn't-isn't", w.ship("ci"), 1, "isn't pushed")
-    git(w.at, "reset", "-q", "--hard", "HEAD~1")
+    config("branch.feat/a.pushRemote", "https://github.com/acme/app-2.git")
+    w.github(pr=None, hub={"acme/app-2": head})
+    goes("a-copy-in-the-same-organization", ["pr"], 0, new=1)
+    check("is-named-too", "head_repo=app-2" in opened(w)[-1] and w.pr["headRepository"]["name"] == "app-2", opened(w)[-1])
+    config("--unset", "branch.feat/a.pushRemote")
+    git(w.at, "remote", "set-url", "origin", "https://github.com/old/name.git")
+    w.github(pr=None, now="Acme/App", heads=["Acme:feat/a"], hub={"old/name": head})
+    goes("a-renamed-repo-opens-one-under-its-name-now", ["pr"], 0, new=1)
     # One remote, whatever it is called.
-    git(w.at, "remote", "remove", "mallory")
+    git(w.at, "remote", "remove", "mallory"), git(w.at, "remote", "remove", "mine")
     git(w.at, "remote", "rename", "origin", "home")
-    config("--unset-all", "branch.feat/a.remote")
-    config("--unset-all", "branch.feat/a.merge")
-    seen("home")
-    told("the-only-remote-is-ours", w.ship("coherent"), 0, ours)
+    git(w.at, "remote", "set-url", "home", "https://github.com/acme/app.git")
+    w.github(pr=None, heads=heads, hub={"acme/app": head})
+    goes("the-only-remote-is-ours", ["pr"], 0, new=1)
+    w.github(heads=[], pr=None)
+    goes("what-github-refuses-is-said", ["pr"], 1, "Validation Failed", new=1)
 
 
 def stacked_and_plain(w):

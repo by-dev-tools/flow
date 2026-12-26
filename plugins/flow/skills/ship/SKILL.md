@@ -146,7 +146,7 @@ Then bring the record up to date. Fill its `build`, `verify` and `review` rows w
 - `ask`, `recommend` and up to 3 `notes`, only when something besides the merge is theirs to decide. What is still open is listed for you; don't repeat it.
 - `picture`, from Step 5. `skipped` and `verify`, when no behavior check ran.
 
-Push the branch, with `-u` the first time. Then `ship.py pr` asks once more what is open, renders the text, opens or updates the pull request, and reads it back. Anything open makes it a draft. Never write the text by hand and never edit it on GitHub. When it depends on another open pull request, add `--base <that branch>`.
+Push the branch, with `-u` the first time. Ship takes `origin` as yours. If you push to a fork under another name, `git config branch.<name>.pushRemote <that remote>` says so once. Then `ship.py pr` asks once more what is open, renders the text, opens or updates the pull request, and reads it back. Anything open makes it a draft. Never write the text by hand and never edit it on GitHub. When it depends on another open pull request, add `--base <that branch>`.
 
 Then `ship.py ci` waits for GitHub's checks and writes the pull request again with the answer. Checks start only once a pull request exists, so for those minutes it says they are still running. Running, unreadable and red all leave it a draft. **On a red check, propose the fix; don't apply it.** Read the log, write the fix in plain words to the file the script names, and run `ship.py ci` again. This step decides whether the code is ready, so it can't also be what changes it.
 
