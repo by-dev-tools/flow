@@ -2,13 +2,13 @@
 
 Branch: conductor/p6b-warm
 Deliverable: a PR
-Next: build it, once the plan's own review is folded in
+Next: build `ship.py`, then the skill, then the references and evals
 
 ## Approvals
 
 - plan revision 1: "1. Yes", Ben, 2026-12-26, passed on by the orchestrator. Item 1 was starting Phase 6.
 
-Ben handed plan approval to a machine check on 2026-12-22 ("Yes on all", decision 2: each phase's plan is approved by `/flow:critique-plan` and `/flow:audit-plan`; it returns to him only on a LOW call). Those checks have rows below. The spec is `dev-docs/handoffs/2026-12-22-model-era-workflow-refresh.md`, Phase 6, narrowed by the orchestrator's brief of 2026-12-26. The sizes come from `dev-docs/research/2026-12-flow-inventory.md`.
+Ben handed plan approval to a machine check on 2026-12-22 ("Yes on all", decision 2: each phase's plan is approved by `/flow:critique-plan` and `/flow:audit-plan`; it returns to him only on a LOW call). Those checks have rows below. The decision also names `/flow:gate`. It sends anything under `sensitivePaths` to a person, as it should, and `ship/**` is one of them. Ben's yes above is that person's answer, as it was for 6a. The spec is `dev-docs/handoffs/2026-12-22-model-era-workflow-refresh.md`, Phase 6, narrowed by the orchestrator's brief of 2026-12-26. The sizes come from `dev-docs/research/2026-12-flow-inventory.md`.
 
 ## Plan (revision 1)
 
@@ -21,10 +21,10 @@ Goal. `/flow:ship` says what has to be true and one script does the shell, so an
 1. **One script, `skills/ship/lib/ship.py`,** called from the installed plugin and never from the repo under review (FB-0142). It imports the engines that exist instead of repeating them.
    - `start`: `gh` and `jq` are there; the branch isn't behind the default branch; it isn't the default branch; there is something to ship; the not-ready list starts empty.
    - `docs`: today's doc gate (Step 5b), same questions, same answers.
-   - `check`: asks the review, the record and, on a visual change, the walkthrough and picture. It writes what is open to the not-ready list by itself, and prints it numbered.
-   - `waive N`: records the person's "ship it as it is" for one numbered item. Nobody copies finding text any more.
+   - `check`: asks the review, the record and, on a visual change, the walkthrough and picture. It writes what is open to the not-ready list by itself, and prints each item with its ID.
+   - `waive ID`: records the person's "ship it as it is" for one item. The ID is made from the finding's own words, so it can't slide onto another item when the list changes, and an edited finding needs a new answer. Nobody copies finding text any more.
    - `pr`: renders the body, creates or updates the PR with the title from the same `pr.json` that was checked, sets draft or ready from the verdict, reads it back and compares it with what was sent.
-   - `ci`: waits with one blocking command, files what isn't green, writes the PR again. The answer is kept with the commit it is about, so nobody types "pass".
+   - `ci`: waits with one blocking command, files what isn't green, writes the PR again. On a red check the agent hands in the fix it proposes as a file; ship puts it in the PR and never applies it. The answer is kept with the commit it is about, so nobody types "pass".
    - `handoff`: prints the message. `coherent`: what doctor asks about a live PR.
 2. **`ship/SKILL.md` rewritten around goals,** under 600 lines. The incident stories go to this PR's history entry.
 3. **`/flow:ship-spike` is a mode.** `Mode: spike` in the record changes what `/flow:ship` does: no list of open items, so anything open stops and asks; the history entry is the deliverable; the title starts `spike:`; the PR has the `spike` label and is a draft only when CI fails. The skill is deleted and every live reference updated.
@@ -38,20 +38,21 @@ Goal. `/flow:ship` says what has to be true and one script does the shell, so an
 - `.claude/rules/` and `dev-docs/feedback/` (the other worker's).
 - `prototype-gate.py`, `autoplan/lib/gate.py`, `render-test-plan.py`, `plugin-provenance.py`, `visual-significance.py`: over their inventory sizes, not touched by this change. The PR lists the five largest.
 - What the gates decide. A rule that changes is listed in the PR with its reason.
-- Old names in history, release notes, feedback, archives and past research.
+- Old names in history, release notes, feedback, archives (`dev-docs/plan/`, `dev-docs/handoffs/`) and past research.
 
 ### Done means
 
 - [ ] `/flow:ship` is under 600 lines. *Verify:* `wc -l`, held by `run_ship_evals.py`.
 - [ ] Every `ship.py` subcommand the skill names exists, and every one that exists is named by a skill. *Verify:* same file.
 - [ ] A PR with anything open is a draft that lists it, one with nothing open is ready, and a waived check that has to pass is still a draft. *Verify:* same file, whole runs against a stand-in GitHub.
+- [ ] An answer lands on the item it was given for, or is refused. *Verify:* same file: the list changes after it was shown, and a finding is reworded.
 - [ ] A PR write that didn't take is an error, however `gh` exits. *Verify:* same file: a `gh` that says yes and changes nothing, and one that fails with the old project-board error, where the other route is used.
 - [ ] The title sent is the title checked. *Verify:* same file: a title that reads as an option or holds shell characters arrives unchanged, and one that names a private project in a retro clone never leaves.
-- [ ] Red, running and unreadable CI each keep the PR a draft and say which. A green answer about another commit doesn't count. *Verify:* same file and `run_ship_readiness_evals.py`.
+- [ ] Red, running and unreadable CI each keep the PR a draft and say which. A red one carries the proposed fix, unapplied. A green answer about another commit doesn't count. *Verify:* same file and `run_ship_readiness_evals.py`.
 - [ ] The doc gate answers as it does today. *Verify:* `run_two_pr_evals.py`, every existing case, against `ship.py docs`.
 - [ ] A visual change without a current walkthrough and picture is not ready. The first miss says to make them, the second asks the person. *Verify:* `run_ship_evals.py`.
 - [ ] A spike ships through `/flow:ship`: titled `spike:`, labelled, a draft only on red CI, and stopped while its review has something open. *Verify:* same file.
-- [ ] `ship-spike` is gone. *Verify:* `git grep` finds it only in history, release notes, feedback, archives and `.claude/rules/general.md` (the other worker's file); paired with a known hit.
+- [ ] `ship-spike` is gone. *Verify:* `git grep` finds it only where Out allows it, in this record, in roadmap items that quote the past, and in `.claude/rules/general.md` (the other worker's file); paired with a known hit.
 - [ ] No unset plugin folder makes ship run a script the reviewed repo brought along. *Verify:* `run_review_evals.py`.
 - [ ] No pinned model name in a commit trailer; no word or line cap in a brief; no skill description over 1,000 characters. *Verify:* `run_plugin_desc_evals.py`, each with a planted positive.
 - [ ] `/flow:retro` still runs only after a merge, and never at the end of ship. *Verify:* `run_skill_composition_evals.py`.
@@ -71,12 +72,15 @@ Goal. `/flow:ship` says what has to be true and one script does the shell, so an
 ### Risks
 
 - The eval files that pin ship's prose move together with it. The sweep runs before and after, and each check that goes is matched to one that stays, in the history entry.
-- This PR is shipped by the old ship, from the installed plugin. The new one is proven by its evals and one read-only look at this PR.
+- This PR is shipped by the old ship, whose shell helpers fall back to this working tree, where they are deleted. So every ship command here runs with `CLAUDE_PLUGIN_ROOT` set to the installed copy. The new ship is proven by its evals and one read-only look at this PR.
 
 ## Steps
 
 | step | pass | result | commit | evidence |
 |---|---|---|---|---|
+| plan | fresh read | pass | eac107d | two readers who didn't write it, in the rows below |
+| plan | plan critic | pass | eac107d | `/flow:critique-plan`: 3 follow-ups; all folded in |
+| plan | auditor | pass | eac107d | `/flow:audit-plan`: 2 unverified assumptions, 1 recall; all folded in |
 
 ## Decisions
 
