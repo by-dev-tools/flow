@@ -22,6 +22,7 @@ CODE = 20       # lines of code, or of a prompt, that may change
 TEST = re.compile(r"(^|/)(tests?|__tests__|specs?|evals|fixtures)/|(^|/)test_[^/]*$|[._-](test|tests|spec|evals)\.\w+$", re.I)
 NEEDS = re.compile(r"(^|/)(package\.json|requirements[^/]*\.txt|pyproject\.toml|go\.mod|Cargo\.toml|Gemfile|Podfile|Package\.swift|"
                    r"build\.gradle(\.kts)?|pom\.xml|composer\.json)$")
+OWN_VERSION = re.compile(r"\s*\"?version\"?\s*[:=]")
 LOCK = re.compile(r"(^|/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|[^/]+\.lock|go\.sum|Package\.resolved)$")
 DATA = re.compile(r"\.(sql|prisma|proto|graphql|gql|avsc)$|(^|/)(migrations?|schemas?|models?|entities)(/|\.\w+$)", re.I)
 FAILS = re.compile(r"\b(try|except|catch|finally|rescue|raise|throws?|retry|retries|timeouts?|backoff|rollback|(?<![.<])fallback|transaction|abort|"
@@ -29,7 +30,21 @@ FAILS = re.compile(r"\b(try|except|catch|finally|rescue|raise|throws?|retry|retr
 LAYOUT = re.compile(r"</?(?!meta\b|link\b|title\b|script\b)[A-Za-z][\w.-]*|@(?:media|container)\b|\bon[A-Z]\w+|\b(?:position|float|order|columns?|"
                     r"display|(?:inline-)?(?:grid|flex)[\w-]*|overflow[\w-]*|absolute|fixed|sticky|hidden|[HVZ]Stack|Navigation\w*|sheet|"
                     r"dialog|modal|route|router|navigate|href|onclick|addEventListener)\b")
-COMMENT = re.compile(r"^\s*(//|/\*|\*(?![\w.#])|<!--|#(?![\w-]+\s*[{,.:>]|#|include|if|define|e(lse|ndif)))")
+# Something is stored, or sent to another place.
+SENDS = re.compile(r"\b(fetch|axios|XMLHttpRequest|WebSocket|EventSource|sendBeacon|localStorage|sessionStorage|indexedDB|AsyncStorage|UserDefaults|"
+                   r"URLSession|SharedPreferences|writeFile(?:Sync)?|write_text|write_bytes|urlopen|requests\.\w+)\s*[.(\[]|\bdocument\.cookie\b|"
+                   r"\b(?:INSERT\s+INTO|DELETE\s+FROM)\b")
+PICTURE = re.compile(r"\.(png|jpe?g|gif|svg|webp|avif|ico|bmp|woff2?|ttf|otf|eot)$", re.I)
+# What a screen's file holds besides logic: markup, attributes, and in a file that isn't a script, styles.
+MARKUP = re.compile(r"^\s*(?:return\s*\(?\s*)?<|</|/>|^\s*[\w:@.-]+=(?:[\"'{]|$)|^[\s{}()\[\];,>]*$")
+STYLES, STYLED = re.compile(r"\.(css|scss|sass|less|styl)$", re.I), re.compile(r"^\s*[\w$-]+\s*:.*;\s*$|^[^=()]*\{\s*$|^\s*[.@&]")
+# A layout property and its value: `display: none` to `block` moves things as much as adding it does.
+PLACED = re.compile(r"\b((?:display|position|float|order|columns|visibility|overflow[\w-]*|(?:grid|flex)(?![\w-]*gap)[\w-]*)\s*:\s*[^;}]+?)\s*(?=;|\}|$|,\s*[\w-]+\s*:)")
+SCRIPT = r"(//|/\*|\*(?![\w.#])|<!--"
+COMMENTS = ((re.compile(r"\.(md|mdx|markdown|txt|rst)$", re.I), re.compile(r"^\s*<!--")),        # a `*` is a bullet and a `#` a heading
+            (re.compile(r"\.(css|scss|sass|less|styl)$", re.I), re.compile(r"^\s*(//|/\*|\*(?!.*[{,]))")),       # `* {` and `#nav` are rules
+            (re.compile(r"\.(html?|vue|svelte|astro|[cm]?[jt]sx?|hbs|njk|ejs)$", re.I), re.compile(r"^\s*" + SCRIPT + ")")),
+            (re.compile(""), re.compile(r"^\s*" + SCRIPT + r"|#(?!include|if|define|e(lse|ndif)))")))
 CLASSES = re.compile(r"(?:class(?:Name)?|style)\s*=\s*\{?\s*[\"'`]|\b(?:cn|clsx|cva|twMerge)\(")
 
 
@@ -46,17 +61,25 @@ def shape(line, screen):
     return " ".join(re.sub(r"#[0-9a-fA-F]{3,8}\b|(?<![A-Za-z_])\d[\d._]*", "N", line).split())
 
 
+def logic(line, f):
+    """Is this line of a screen's file code, and not markup, style or text?"""
+    return not (STYLES.search(f) or MARKUP.search(line) or shape(line, True) == "T" or not re.search(r"\.[jt]sx?$", f) and STYLED.search(line))
+
+
 def files(diff):
     """[(path, "new" | "gone" | "", removed, added)] of a `git diff -U0 -M`. A line is (its hunk, its text); blank lines and
-    comments are left out."""
+    comments are left out, and a file git calls binary has one line that stands for all of it."""
     out = []
     for part in re.split(r"(?m)^diff --git ", diff)[1:]:
         head, *hunks = re.split(r"(?m)^@@ .*$\n?", part)
         name = lambda mark: re.search(rf"(?m)^{mark} \"?(?:[ab]/)?(.*?)\"?\t?$", head)  # noqa: B023,E731
         at = next((m.group(1) for m in map(name, (r"\+\+\+", "---", "rename to")) if m and m.group(1) != "/dev/null"), None) \
             or head.split("\n")[0].split(" b/")[-1]
-        lines = [(n, ln) for n, h in enumerate(hunks) for ln in h.split("\n") if ln[1:].strip() and not COMMENT.match(ln[1:])]
-        out.append((at, "new" if re.search(r"(?m)^new file", head) else "gone" if re.search(r"(?m)^deleted file", head) else "",
+        comment = next(marks for name, marks in COMMENTS if name.search(at))
+        lines = [(n, ln) for n, h in enumerate(hunks) for ln in h.split("\n") if ln[1:].strip() and not comment.match(ln[1:])]
+        binary = re.search(r"(?m)^Binary files ", head)
+        lines += [(0, "+binary")] if binary else []
+        out.append((at, "new" if re.search(r"(?m)^new file", head) else "gone" if re.search(r"(?m)^deleted file", head) else "replaced" if binary else "",
                     [(n, ln[1:]) for n, ln in lines if ln[0] == "-"], [(n, ln[1:]) for n, ln in lines if ln[0] == "+"]))
     return out
 
@@ -70,6 +93,10 @@ def reshaped(old, new, screen):
     return [ln for s, ln in a if s not in left or left.remove(s)], added
 
 
+def one(lines):
+    return " ".join(lines[0].split())[:60]
+
+
 def relaid(old, new):
     """What changed about where things are or what a person can do there, or None."""
     words = lambda some: Counter(w for _, ln in some for w in LAYOUT.findall(ln))  # noqa: E731
@@ -77,11 +104,14 @@ def relaid(old, new):
     for w in sorted(set(was) | set(now)):
         if was[w] != now[w]:
             return f"{'adds' if now[w] > was[w] else 'removes'} `{w}`"
+    was, now = ({m for _, ln in some for m in PLACED.findall(ln)} for some in (old, new))
+    if was != now:
+        return f"changes `{one(sorted(now - was) or sorted(was - now))}`"
     # The same line taken out in one place and put back in another has moved. In one place, it was only indented.
     gone = {(n, ln.strip()) for n, ln in old}
     for n, ln in new:
         if LAYOUT.search(ln) and ln.strip() in {t for _, t in gone} and (n, ln.strip()) not in gone:
-            return f"moves `{ln.strip()[:60]}`"
+            return f"moves `{one([ln])}`"
     return None
 
 
@@ -90,6 +120,10 @@ def perspectives(diff, is_screen, is_prose=lambda f: False):
     out, values, screen, code = {}, 0, 0, 0
     ask = lambda who, why: out.setdefault(who, why)  # noqa: E731
     for f, state, old, new in files(diff):
+        if PICTURE.search(f) and not TEST.search(f):        # it may have no lines to compare
+            if is_screen(f):
+                ask("ux", f"{f} is a picture or a font, and it changed")
+            continue
         if TEST.search(f) or LOCK.search(f) or not old + new:
             continue
         ui, removed, added = is_screen(f), *reshaped(old, new, is_screen(f))
@@ -100,15 +134,19 @@ def perspectives(diff, is_screen, is_prose=lambda f: False):
             values, screen, how = values + max(len(old), len(new)), screen + size, relaid(old, new)
             if how:
                 ask("ux", f"{f} {how}")
+            code += max(sum(logic(ln, f) for ln in some) for some in (removed, added))
         else:
             code += size
             if DATA.search(f):
                 ask("approach", f"{f} says what data looks like")
-            if NEEDS.search(f) and size:
+            if NEEDS.search(f) and any(not OWN_VERSION.match(ln) for _, ln in old + new):
                 ask("approach", f"{f} changes what this depends on")
         hit = None if is_prose(f) else next((ln for ln in removed + added if FAILS.search(re.sub(r">[^<>{}]+(?=<|$)", ">", ln) if ui else ln)), None)
+        sent = None if is_prose(f) else next((ln for ln in removed + added if SENDS.search(ln)), None)
+        if sent:
+            ask("approach", f"{f} changes what is stored or sent: `{one([sent])}`")
         if hit:
-            ask("approach", f"{f} changes what happens when something fails: `{hit.strip()[:60]}`")
+            ask("approach", f"{f} changes what happens when something fails: `{one([hit])}`")
     if screen > SCREEN or values > VALUES:
         ask("ux", f"{max(screen, values)} lines of the screen changed")
     if code > CODE:

@@ -120,7 +120,7 @@ def whose_it_is(w):
             own = why in ("approval", "taste", "fact")
             check(f"{'an-obvious-next-step-comes-back' if own else 'a-step-they-must-allow-goes-out'}: {why}: {step}",
                   got[0] == (1 if own else 0) and (not own or "Take it, then ask" in got[2]), got)
-    for theirs in ("measured type in the header", "the reading view", "testers from the sales team", "merging"):
+    for theirs in ("testing it with five customers first", "checking with legal", "reading the file in chunks", "measured type in the header", "the reading view", "testers from the sales team", "merging"):
         got = w.run(ASK_PY, "render", data={**sure, "recommend": theirs, "yours": "taste"})
         check(f"a-choice-that-looks-like-a-step-goes-out: {theirs}", got[0] == 0, got)
     check("a-merge-is-always-theirs", w.run(ASK_PY, "render", data={**{k: v for k, v in sure.items() if k != "yours"}, "merge": Asker.REPO + "/pull/7"})[0] == 0)
@@ -274,7 +274,8 @@ def standing(tmp):
     for n, (line, shown) in enumerate((
             ("Ben merges [the PR](https://x.test/7)", True), ("waiting on Sam to approve", True), ("the person decides", True),
             ("awaiting Ben's answer", True), ("blocked on Ben", True), ("Ben to approve the plan", True), ("needs Ben's yes on the plan", True), ("needs a decision on the logo", True),
-            ("needs a rebase", False), ("needs the merge conflict fixed", False), ("the importer needs tests", False), ("ready for Ben to look", True),
+            ("needs a rebase", False), ("needs the merge conflict fixed", False), ("the importer needs tests", False), ("needs to be rebased onto main", False),
+            ("needs a test key from Ben", True), ("needs the build approved by Sam", True), ("needs docs sign-off", True), ("needs a worker account", True), ("needs a fix from Kim", True), ("ready for Ben to look", True),
             ("tidy the parser, then build", False),
             ("building the importer", False), ("review, then ship", False), ("fix what the reviewer decided", False))):
         o = Asker(f"{tmp}/odd{n}", line)
@@ -472,6 +473,7 @@ def main():
     with tempfile.TemporaryDirectory() as t:
         w = Asker(t + "/one")
         the_shape(w)
+        whose_it_is(w)
         emitters(w)
         digest(w)
         standing(t + "/list")

@@ -1,0 +1,72 @@
+## 2026-12-26 — SAFETY: a second look while iterating, and asks that only need a human
+
+**Branch:** `conductor/followups-fub` · **Plan:** `dev-docs/plan/conductor-followups-fub.md`
+
+`SAFETY` because it changes what the review counts as read, and which questions reach a person at a gate.
+
+**What.** When a person's feedback changes work the reviews already read, `review.py pick --iteration` sorts that change and names who reads it.
+Everything flow asks now says why the decision is the person's, and when flow isn't sure, what only they can add.
+
+**Why.** Ben, 2026-12-26: "I probably shouldn't have to ask for this. If I make a major change through an iteration, it should use the relevant
+perspectives", and "I only want to do this when necessary." On asks: "It doesn't make sense to present something to me that isn't high confidence when
+the reason it isn't high confidence is because you haven't done enough work to figure it out", and "don't force it. If something needs me then I'd
+rather see it." The rules are in `FB-0092` and `2026-12-24-the-request-names-the-deliverable.md`.
+
+**Decisions, and what each cost**
+
+- **A script sorts the change, not the agent** (`skills/review/lib/iteration.py`). Values and words changed where they stand are a tweak. New
+  layout, flow or looks call for `design` and `ux`; a new approach, data or failure handling for `approach`. A kind of change it doesn't know gets its readers.
+  On 539 commits of five public repos, half sorted as tweaks. That is a rate; it doesn't show each one was right. Cost: a small change with a large meaning reads as a tweak. The agent
+  can add a reader by name, and the review at ship still reads everything.
+- **Readers of the review stage, not a new stage.** Aging, leaked keys, the verdict and the record's rows come with them. The questions come from the plan-stage agents' pages, so there is no second copy.
+- **Tweaks add up.** The change is measured from the last read, so ten small ones that amount to a redesign are read once.
+- **A fix for something a reader found calls for nobody,** until the record holds new words from the person. Cost: the agent has to quote their feedback in the
+  record, or a major change made straight after a review that found something isn't read until ship.
+- **One reader who can't finish doesn't switch this off (SAFETY).** Found while measuring: the starting point was saved only when every reader had succeeded. Now a reader who came back without
+  finishing counts as having had the code, and one who never came back doesn't. It is still reported as having no result.
+- **An ask needs `yours`,** one of approval, taste, fact, account, cost, permanence or risk, and below high confidence `only_you`. An ask that
+  recommends the agent's own next step is refused for the first three and allowed for the last four, where the step itself may need a yes. Cost: the check reads words, so an
+  agent can still claim a reason that isn't true.
+- **What would have asked, and now doesn't (SAFETY).** `/flow:gate` sends back a plan held up only by its confidence or by an axis nobody declared. `/flow:autoplan`
+  blocks on a LOW assumption without asking about it. Neither lets anything through: the plan stays unapproved until the work is done or the person's part is named.
+- **Ship recommends holding the merge while the agent works,** where it used to ask for permission to do the work.
+
+**What a second look costs.** Measured once, on a small web app: a form was added and reviewed, then the person asked for it at the bottom of the page and for
+drafts that survive a reload. Tokens as the host reports them for each reader.
+
+| | readers | tokens |
+|---|---|---|
+| The full review | correctness 47k, security 49k, accessibility 43k, design 71k, coverage 49k, plan match 40k | 299k |
+| The second look, all three readers | design 77k, ux 53k, approach 56k | 186k, 62% of the review |
+| When only the screen changed | design and ux, from the same run | 130k, 44% |
+| When only the approach changed | approach, from the same run | 56k, 19% |
+| A tweak | nobody | 0 |
+
+The plan expected three readers to cost "much less" than a full review. On an app this small they don't. The review grows with the branch and a second look with the iteration: this
+branch's own review took 545k with four readers. The design read isn't extra either, because ship would have read that change for design anyway. Side by side, the full review
+took 2m13s and the second look 2m41s, and work goes on meanwhile. The behavior check was off in both. One run each, so take these as sizes, not averages.
+
+The second look found two real breakages in the change: the form wasn't at the bottom when the list is short, and Add stopped working in a browser that
+blocks storage. All three found the second.
+
+**The handed-over follow-ups**
+
+1. A committed picture in a repo with no setup got a message about a profile: fixed, it says nobody has set flow up.
+2. "Next: needs a rebase" was listed as waiting on a person: fixed, and "needs Ben's yes" still is.
+3. `/flow:prototype` and `/flow:spawn` wrote `.flow/ask.json` directly: fixed, `ask.py path ask.json` clears a planted link first.
+4. The record's question showed its raw checklist: fixed, it is a sentence.
+5. The second-reader question said "1 more" when every name fits: fixed, with the patch the ship worker wrote.
+6. A review finding that quotes `needs: <verb>` was filed under the quote: fixed. A leaked key stays the strict case: it wins when it ends the field, when the only other verb sits
+   inside quoted code, and always beside `needs: dep vetting`, which used to win when it came first.
+
+**Size.** NETLINES
+
+**What the review changed.** Its first round found twelve things that had to be fixed. The ones worth remembering: the sort missed a changed picture, `display: none` turned into `block`, a
+swapped dependency and logic inside a component's file, because each had been left to a rule about something else; a second look on one branch asked for readers on another; and the first
+fix for item 6 let a leaked key be waived. Each has an eval now, and undoing each fix in a copy turns one red.
+
+### Follow-ups
+
+- **The loop's recorded test runs are older than its page.** `run_loop_evals.py` notes it and passes. Running the scenarios again needs live agents. Surfaces when: `plugins/flow/skills/flow/SKILL.md`
+- **`/flow:audit-coverage` reads the repo the session started in.** A reader sent to another checkout can't point it there. Found while measuring. Surfaces when: `plugins/flow/skills/audit-coverage/**`
+- **On a page with one script, `ux` and `approach` can find the same problem.** Seen once, in the measurement. Telling each reader who else is reading might help. Surfaces when: `plugins/flow/skills/review/lib/review.py`

@@ -115,7 +115,7 @@ def refuse_safe(name, value):
 
 def own_ask(a):
     """The choice the agent says is theirs besides the merge, or None."""
-    for k in ("ask", "recommend", "because", "answer", "notes", "what", "picture", "skipped", "verify"):
+    for k in ("ask", "recommend", "because", "only_you", "answer", "notes", "what", "picture", "skipped", "verify"):
         refuse_safe(k, a.get(k))
     return {k: a[k] for k in ("ask", "recommend", "confidence", "because", "yours", "only_you", "answer") if k in a} if "ask" in a else None
 

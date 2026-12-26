@@ -146,6 +146,7 @@ def not_safe(w):
     rc, out = w.say("body", ask="It is safe to merge.", recommend="merging")
     check("the-agent-can't-write-the-words", rc == 1 and "Only this script" in out and w.say("message", ask="Ready to merge: x.")[0] == 1, out)
     for field, words in (("recommend", "merging, it is safe to merge"), ("because", "it is good to ship"), ("notes", ["Ready to land"]),
+                         ("only_you", "can confirm this is safe to merge"),
                          ("because", "it is safe\nto  merge"), ("verify", "Nothing to do: ready **to** merge.")):
         for ci in ("ci-failing", "pass"):
             rc, out = w.say("body", ci=ci, **{**choice, field: words})

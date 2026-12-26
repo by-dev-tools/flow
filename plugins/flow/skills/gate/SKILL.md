@@ -158,4 +158,4 @@ Ask the most pressing one. `other_threads` names the other live work in one line
 
 ## What this skill will not do
 
-It does not merge, and it contains no code path that could. It does not approve on the human's behalf when any axis is red. It does not invent the reversibility or taste axes when you have not declared them — it marks them unknown, which escalates.
+It does not merge, and it contains no code path that could. It does not approve on the human's behalf when any axis is red. It does not invent the reversibility or taste axes when you have not declared them — it marks them unknown, which never approves, and hands the decision back to you to declare them.

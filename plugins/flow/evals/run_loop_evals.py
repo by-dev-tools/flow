@@ -341,7 +341,7 @@ SECOND_LOOK = ("**When their feedback changes work that was already reviewed,**"
                "a tweak inside what they approved goes to nobody", "only that change and the approved plan or prototype", "**keep working while they read**")
 # Ben: "Only give me things that I need to act on", and "But don't force it".
 ASK_LESS = ("**Ask only what is theirs to decide:**", "take that step first", "Don't force it either way", "Look it up, measure it or try it first.")
-REVIEW_LOOK = ("review.py\" pick --iteration", "They never have to ask", "A tweak, or a fix for something a reader found, starts nobody.",
+REVIEW_LOOK = ("review.py\" pick --iteration", "They never have to ask", "A tweak starts nobody.", "that one checks the fix",
                "**keep working on what the person asked for next.**", "verdict --iteration")
 
 
@@ -373,6 +373,8 @@ def test_page():
                      ("take that step first", "say so"), ("Don't force it either way", "Ask less")):
         check(f"page-check-catches-edit: {old}", page_problems(page.replace(old, new)), "missed")
     review = (FLOW / "skills/review/SKILL.md").read_text(encoding="utf-8")
+    plan = (FLOW / "skills/plan-discipline/SKILL.md").read_text(encoding="utf-8")
+    check("a-low-is-raised-only-with-what-was-found", "write what you found and raise the rating" in plan and "The plan cannot proceed." in plan, "missing")
     check("the-review-page-does-it-unasked", all(r in review for r in REVIEW_LOOK), [r for r in REVIEW_LOOK if r not in review])
     lines = len(page.splitlines())
     check("page-stays-one-page", lines <= 170, f"{lines} lines")

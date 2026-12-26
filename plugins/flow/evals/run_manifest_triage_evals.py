@@ -123,7 +123,8 @@ def test_asks() -> None:
     expect_true("the record's checklist is asked about in a sentence", "**The feature's own record says a step is missing" in text and list_ not in text, text)
     for kind in TRIAGE.KINDS:       # Ben: "an obvious next step for you that doesn't need me"
         a = TRIAGE.as_ask({"kind": kind, "class": "ask", "needs": "re-run", "finding": "x", "fix": "", "waivable": True})
-        expect_true(f"{kind} · says whose it is, and offers no step the agent could just take", a["yours"] in ASK.THEIRS and not ASK.MY_STEP.match(a["recommend"]), a)
+        expect_true(f"{kind} · says whose it is, and offers no step the agent could just take", a["yours"] in ASK.THEIRS and not ASK.MY_STEP.match(a["recommend"])
+                    and a["confidence"] == "high", a)
         a = TRIAGE.as_ask({"kind": kind, "class": "ask", "needs": "re-run", "finding": "x", "fix": "do y", "waivable": True})
         expect_true(f"{kind} · a drafted fix goes out with what only they can add", a["confidence"] == "medium" and f"Only you {a['only_you']}. " in ASK.ask_line(a), a)
     fp = lambda t: TRIAGE._fingerprint("coverage", t)  # noqa: E731

@@ -51,15 +51,17 @@ def load(name, path):
 
 RECORD = load("flow_record", HERE / "record.py")
 
-# `Next: needs a rebase` is a note about work, and nobody waits on it. Anything else that "needs" is shown.
-WORK = r"(?! (?:to |be |a |an |another |the |more |some )*(?:rebas|merge conflict|test|fix|clean|refactor|rebuil|build|push|polish|split|work|docs\b|changelog))"
+# `Next: needs a rebase` is a note about work, and nobody waits on it. Only a line that says no more than that is left out: hiding a real wait
+# costs more than showing a note.
+WORK = r"(?!(?: to| be| a| an| another| the| more| some| its)*(?: (?:rebas\w*|merge|conflicts?|tests?|fix(?:es|ing)?|clean-?up|refactor\w*|rebuil\w*|polish|changelog|" \
+    r"and|first|fixed|resolved|written|added|onto|on|against|main))+\W*$)"
 CONFIDENCE = ("high", "medium", "low")
 THEIRS = {"approval": "of the plan, the prototype or the merge", "taste": "how it should look, feel or read", "fact": "something only they know",
           "account": "their accounts, access or devices", "cost": "spending money", "permanence": "it can't be undone",
           "risk": "security, privacy, or going on with something unchecked"}
 # The agent's own next step, dressed as a recommendation. In the last four of those it may still need a yes.
 MY_STEP = re.compile(r"^(?:(?:letting|allowing|having) me\b|(?:me|my) \w+ing\b|(?:first )?(?:re-?)?(?:checking|reading|testing|looking|investigating|"
-                     r"measuring|verifying|finding out)\b)", re.I)
+                     r"measuring|verifying|finding out)\b(?!.* (?:with|by|in|for)\b))", re.I)
 ASK = re.compile(r'\*\*(?P<ask>[^*]+)\*\* I recommend (?P<recommend>.+?) \((?P<confidence>high|medium|low)\), '
                  r'because (?P<because>.+?)\. (?:Only you (?P<only_you>[^*]+?)\. )?(?P<answer>Reply .+|Merge it here: \[[^\]]+\]\(https://\S+\)\. .+)')
 # Text that means somebody is being asked something. A line with any of these must be a whole ask.
@@ -144,7 +146,7 @@ def ask_line(a):
                   ". If none fits, it isn't: do what you would recommend, and write it under Decisions")
     if yours in ("approval", "taste", "fact") and MY_STEP.match(recommend):
         raise Bad(f"`recommend` is a step you can take yourself: {recommend[:80]!r}. Take it, then ask with what you learned, if there is still "
-                  "something to ask")
+                  "something to ask. If it isn't your step, say it in other words")
     only = re.sub(r"^[Oo]nly you ", "", text(a["only_you"], "only_you")).rstrip(".") if a.get("only_you") else ""
     if a.get("merge"):
         link = https(a["merge"], "merge")

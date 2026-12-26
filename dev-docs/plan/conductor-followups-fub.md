@@ -2,11 +2,14 @@
 
 Branch: conductor/followups-fub
 Deliverable: a PR
-Next: build
+Next: waiting for the orchestrator: approve plan revision 2, four new "Done means" lines and two reworded
 
 ## Approvals
 
 - plan revision 1: "Merge 211, then work on the follow ups", Ben, 2026-12-26, passed on by the orchestrator. Ben handed plan approval to a machine check on 2026-12-22 ("Yes on all", decision 2), by `/flow:critique-plan`, `/flow:audit-plan` and `/flow:gate`. The first two are the row below. The gate says "escalate", because the plan touches the review and ship scripts; the orchestrator's brief of 2026-12-26 settles that: "Plan approved by machine inside Ben's approval".
+
+Revision 2 is not approved yet. It adds the four "Done means" lines before the last one and rewords the fourth and the eighth, because the review's coverage reader found behavior
+no line named. It adds no behavior beyond what the review asked for, and one thing the orchestrator asked for on 2026-12-26 (a leaked key wins over a dependency).
 
 What he asked for, in his words:
 
@@ -14,7 +17,7 @@ What he asked for, in his words:
 - "when something isn't high confidence, I want you to get it there yourself if you can. If something isn't high confidence and only I can solve it, it makes sense to present that to me. It doesn't make sense to present something to me that isn't high confidence when the reason it isn't high confidence is because you haven't done enough work to figure it out. Only give me things that I need to act on."
 - And then: "But don't force it. If something needs me then I'd rather see it. I just don't want to see things where there's an obvious next step for you that doesn't need me that I'm going to ask for anyway"
 
-## Plan (revision 1)
+## Plan (revision 2)
 
 **Mode:** feature · **Surface:** non-visual
 
@@ -41,14 +44,18 @@ Goal. When Ben changes something the reviews already read, the right perspective
 - [ ] A tweak starts no reader; a layout, flow or visual change starts the design and UX readers; a change to approach, data or failure handling starts the staff engineer. *Verify:* `run_review_evals.py`, one case for each, through `pick --iteration` on a repo that was already reviewed.
 - [ ] Each reader's job names only the files and commits of that iteration, and the approved plan or prototype. *Verify:* `run_review_evals.py` reads the written jobs.
 - [ ] After a second look, a full `pick` calls the same change `current` for those readers, and `verdict` prints a row for each. A second look that was needed and never ran keeps the review from being clean. *Verify:* `run_review_evals.py`, both ways.
-- [ ] Fixing what the review found starts no reader, and the person's new words in the record do. *Verify:* `run_review_evals.py`, paired.
+- [ ] Fixing what the review found starts no new reader: only a design, UX or engineering reader who found it checks the fix. The person's new words in the record do start them. *Verify:* `run_review_evals.py`, paired.
 - [ ] A prototype changed after it was shown is sorted the same way. *Verify:* `run_prototype_gate_evals.py`, a tweak and a moved button.
 - [ ] The loop page and the review page tell the agent to do this without being asked, and to keep working while the readers read. *Verify:* `run_loop_evals.py`, with the sentence taken out as the planted break.
 - [ ] An ask that isn't the person's is refused, one below high confidence that doesn't say what only they can supply is refused, and each of the seven reasons still goes through. *Verify:* `run_ask_evals.py`, paired.
-- [ ] A gate escalation held up only by confidence is sent back; the same one with what only the person can supply goes out. *Verify:* `run_gate_evals.py`, paired.
+- [ ] A gate escalation held up only by confidence, or by an axis nobody declared, is sent back; the same one with what only the person can supply goes out. *Verify:* `run_gate_evals.py`, paired.
 - [ ] Every scripted ask, ship's included, still renders. *Verify:* `run_ask_evals.py`, `run_autoplan_evals.py`, `run_manifest_triage_evals.py`, `run_pr_body_evals.py`.
 - [ ] The six follow-ups are fixed or marked obsolete. *Verify:* one line each in the history entry, with an eval for each fix.
 - [ ] The cost of one second look is measured against a full review. *Verify:* token counts from live readers on one change, in the history entry.
+- [ ] A LOW assumption stops the plan until it is settled. The agent settles it only by writing down what it found. Without `only_you` autoplan stays red and asks nobody; with it, the person is asked. *Verify:* `run_autoplan_evals.py`, both ways, and `run_loop_evals.py` for the sentence.
+- [ ] A second look starts from the last full read: a reader who came back unfinished still had the code, another machine takes it from the full review's rows, another branch's reports count for nothing, and before any review nobody starts. *Verify:* `run_review_evals.py`, one case for each.
+- [ ] A finding about a leaked key is filed as one when it also names a dependency, in either order, quoted or not. *Verify:* `run_review_evals.py`, paired with a dependency alone.
+- [ ] An open item with no drafted fix recommends holding the merge, at high confidence. *Verify:* `run_manifest_triage_evals.py`.
 - [ ] The net line change is reported. *Verify:* `git diff --numstat origin/main...`.
 
 ### Assumptions
@@ -72,5 +79,8 @@ Goal. When Ben changes something the reviews already read, the right perspective
 - The plan gate's own line: escalate, because stakes are red (review and ship scripts) and so was confidence before the critique's findings went in. Settled by the brief, quoted under Approvals.
 - A reader that came back without finishing still counts as having had the code. Found while measuring: one lens that couldn't finish switched the second look off.
 - A commit in the record that this repo doesn't have says nothing about what was read, so the whole review runs. It used to call for every reader.
+
+- The first review round found twelve things to fix, all right, and all fixed with an eval each. The list is in the history entry.
+- `secret rotation` wins beside `dep vetting` wherever it is written. Beside any other verb a quoted one in the middle of a sentence still doesn't count, which is the #211 follow-up this branch was given.
 
 ## Open questions

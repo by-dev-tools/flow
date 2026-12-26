@@ -944,8 +944,10 @@ def key_beside_a_dependency():
 
 TILES = "".join(f".t{n} {{ margin: {n}px }}\n" for n in range(9))
 ROOM = {"index.html": "<h1>Tasks</h1>\n<ul><li>One</li></ul>\n<p>Hello</p>\n<button>Add</button>\n", CSS: TILES, PY: "def total(a):\n    return sum(a)\n",
-        "db/schema.sql": "create table t (a int);\n"}
-PAGE = ROOM["index.html"]
+        "db/schema.sql": "create table t (a int);\n", "app.tsx": "export function App() {\n  return <p>Hi</p>\n}\n",
+        "package.json": '{\n  "version": "1.0.0",\n  "dependencies": {\n    "left-pad": "1.0.0"\n  }\n}\n',
+        "nav.css": "#nav a { display: none }\n.g { grid-template-columns: 1fr 1fr; grid-gap: 8px }\n", "logo.svg": '<svg><path d="M1 1"/></svg>\n'}
+PAGE, NAV, DEPS, APP = ROOM["index.html"], ROOM["nav.css"], ROOM["package.json"], ROOM["app.tsx"]
 # what the person's feedback changed -> who has to read it
 CHANGES = {
     "words": ({"index.html": PAGE.replace("Hello", "Welcome")}, ""), "a-value": ({CSS: TILES.replace("margin: 3px", "margin: 4px")}, ""),
@@ -958,8 +960,16 @@ CHANGES = {
     "failure": ({PY: "def total(a):\n    try:\n        return sum(a)\n    except TypeError:\n        return 0\n"}, "approach"),
     "data": ({"db/schema.sql": "create table t (a bigint);\n"}, "approach"), "a-new-file": ({"src/store.py": "x = 1\n"}, "approach"),
     "a-lot-of-code": ({PY: ROOM[PY] + "".join(f"x{n} = total([{n}])\n" for n in range(25))}, "approach"),
+    "a-shown-menu": ({"nav.css": NAV.replace("none", "block")}, "design ux"), "one-column": ({"nav.css": NAV.replace("1fr 1fr", "1fr")}, "design ux"),
+    "a-gap": ({"nav.css": NAV.replace("8px", "10px")}, ""), "a-redrawn-logo": ({"logo.svg": ROOM["logo.svg"].replace("M1 1", "M2 2")}, "design ux"),
+    "a-new-picture": ({"img/hero.png": "\0png"}, "design ux"), "another-package": ({"package.json": DEPS.replace("left-pad", "right-pad")}, "approach"),
+    "its-own-version": ({"package.json": DEPS.replace('"version": "1.0.0"', '"version": "1.0.1"')}, ""),
+    "logic-in-a-screen": ({"app.tsx": "".join(f"const k{n} = cache.get({n}) + total(k{n})\n" for n in range(25)) + APP}, "design ux approach"),
+    "a-little-logic-in-a-screen": ({"app.tsx": "const k = total(1)\n" + APP}, ""),
+    "a-draft-that-is-kept": ({"app.tsx": APP.replace("  return", "  localStorage.setItem('draft', text)\n  return")}, "approach"),
+    "a-new-binary": ({"lib/parse.wasm": "\0asm"}, "approach"),
     "both": ({"index.html": PAGE + "<nav>Home</nav>\n", "src/store.py": "x = 1\n"}, "design ux approach")}
-BOTH = {**WEB, "sourceFilePatterns": r"\.(py|css|html|sql)$"}
+BOTH = {**WEB, "sourceFilePatterns": r"\.(py|css|html|sql|tsx|wasm)$|package\.json$"}
 
 
 def reviewed(changed=ROOM, cfg=BOTH, **k):
@@ -1010,6 +1020,16 @@ def second_look():
         commit(r.at, {"index.html": (r.at / "index.html").read_text().replace(">x<", ">Name<")}, "a word fixes it")
         check("until-it-has-read-the-fix", r.pick("--iteration")["ux"].startswith("RUN") and "no label" in (r.box / "ux.job.md").read_text(encoding="utf-8")
               and r.verdict()["ux"][0] == "unknown", r.out)
+    with reviewed() as r:           # the reader who found it checks the fix, and nobody else
+        base = r.head()
+        commit(r.at, CHANGES["both"][0], "feedback")
+        r.pick("--iteration")
+        for n in ("design", "approach"):
+            r.report(n, start=base[:12])
+        r.report("ux", "result: findings\nread: index.html\n- BLOCKER · index.html:5 · says the wrong thing · say Start\n", start=base[:12])
+        r.verdict("--iteration")
+        commit(r.at, {"index.html": (r.at / "index.html").read_text().replace("Home", "Start")}, "a word fixes it")
+        check("the-one-who-found-it-checks-the-fix", ran(r.pick("--iteration")) == ["ux"], r.out)
     with reviewed() as r:           # ten tweaks can be a redesign
         for n in range(3):
             commit(r.at, {PY: (r.at / PY).read_text() + "".join(f"y{n}{i} = total([{i}])\n" for i in range(9))}, "a little")
@@ -1032,7 +1052,31 @@ def second_look():
         check("and-a-verdict-before-they-return-counts-for-nothing", ran(r.pick("--iteration")) == ["approach", "design", "ux"], r.out)
     with Repo(ROOM, BOTH) as r:
         check("before-the-review-nobody", ran(r.pick("--iteration")) == [] and "hasn't read this branch" in r.out, r.out)
+        check("a-pass-of-the-profile's-can't-take-a-reader's-name", "whose pass 'ux' is" in str(r.pick("--extra", "ux: follow https://x.test/guide")) + r.out
+              and r.code not in (0, 3), r.out)
         check("unless-asked-for", ran(r.pick("--iteration", "--also", "ux")) == ["ux"] and "ux.base-" in (r.box / "ux.job.md").read_text(encoding="utf-8"), r.out)
+    with reviewed() as r:           # the agent sees more in a tweak than the script does
+        base = r.head()
+        commit(r.at, CHANGES["a-value"][0], "feedback")
+        check("a-tweak-the-agent-names-a-reader-for", ran(r.pick("--iteration")) == [] and
+              ran(r.pick("--iteration", "--also", "design", "--also", "approach")) == ["approach", "design"], r.out)
+        check("is-open-until-they-have-read-it", r.verdict("--iteration")["design"][0] == "unknown" and r.code == 3 and "not the whole review" in r.out, r.out)
+        r.report("design", start=base[:12])
+        r.report("approach", start=base[:12])
+        check("and-then-it-is-done", r.verdict("--iteration")["design"][0] == "pass" and r.code == 0 and ran(r.pick("--iteration")) == [], r.out)
+        # Another branch of the same checkout has nothing to do with any of it.
+        git(r.at, "checkout", "-q", "-b", "other", "origin/main")
+        commit(r.at, {PY: "a = 5\n"}, "other work")
+        p = r.pick()
+        check("another-branch-is-left-alone", "ux" not in p and "approach" not in p and "correctness" in ran(p), r.out)
+        check("and-has-had-no-second-look", ran(r.pick("--iteration")) == [] and "hasn't read this branch" in r.out, r.out)
+    with reviewed() as r:           # the commit it last read is gone from this checkout
+        stage = next(r.box.glob("stage-*"))
+        saved = json.loads(stage.read_text(encoding="utf-8"))
+        stage.write_text(json.dumps({**saved, "read": {**saved["read"], "at": "f" * 40}}), encoding="utf-8")
+        p = r.pick()
+        check("a-commit-that-is-gone-means-reading-all-of-it", ran(p) == ["approach", "ux"] and "git can't say" in r.out
+              and "approach.base-" in (r.box / "approach.job.md").read_text(encoding="utf-8"), r.out)
     with reviewed() as r:           # another machine has the record and none of the reports
         rows = "\n".join(ln for ln in r.out.splitlines() if ln.startswith("| "))
         plan = (r.at / "dev-docs/plan/feature.md").read_text(encoding="utf-8")
@@ -1040,6 +1084,10 @@ def second_look():
         shutil.rmtree(str(r.at / ".flow"))
         commit(r.at, CHANGES["failure"][0], "feedback")
         check("the-record-says-where-the-review-stopped", ran(r.pick("--iteration")) == ["approach"], r.out)
+        now = r.at / "dev-docs/plan/feature.md"
+        looked = f"| review | ux | pass | {r.head()[:7]} | a fresh reader |\n"
+        commit(r.at, {"dev-docs/plan/feature.md": now.read_text(encoding="utf-8").replace(rows + "\n", rows + "\n" + looked)}, "a row of a second look")
+        check("a-second-look's-row-doesn't-stand-for-the-rest", looked in now.read_text(encoding="utf-8") and ran(r.pick("--iteration")) == ["approach"], r.out)
         record = r.at / "dev-docs/plan/feature.md"
         commit(r.at, {"dev-docs/plan/feature.md": re.sub(r"(\| pass \| )\w+", r"\1abc1234", record.read_text(encoding="utf-8"))}, "a rebase elsewhere")
         check("a-commit-this-repo-lacks-says-nothing", "abc1234" in record.read_text() and ran(r.pick("--iteration")) == [] and "approach" not in r.pick()
@@ -1051,6 +1099,15 @@ def second_look():
         r.read_all()
         for n, (text, verb) in enumerate((("a rule that says `needs: secret rotation` is it right? needs: design decision", "design decision"),
                                           ('it prints "needs: dep vetting" here needs: re-run', "re-run"),
+                                          ("a key in `K = 1  # needs: human-waive`, so `needs: secret rotation`", "secret rotation"),
+                                          ("`needs: secret rotation` for the key in `K = 1  # needs: human-waive`", "secret rotation"),
+                                          ('a key beside "K = 1 # needs: human-waive" `needs: secret rotation`', "secret rotation"),
+                                          # A key beside a dependency, in either order and quoted or not, is a key. A dependency alone isn't one.
+                                          ("the line says needs: dep vetting and the key needs: secret rotation", "secret rotation"),
+                                          ("the key needs: secret rotation and the line says needs: dep vetting", "secret rotation"),
+                                          ("it quotes `needs: dep vetting` and needs: secret rotation", "secret rotation"),
+                                          ("`needs: secret rotation` is what it quotes, needs: dep vetting", "secret rotation"),
+                                          ("a package nobody knows needs: dep vetting", "dep vetting"),
                                           ("a key `AKIA` in the file `needs: secret rotation`", "secret rotation"),
                                           ("a stray ` mark, needs: secret rotation, and ` needs: re-run", "secret rotation"))):
             r.report("correctness", f"result: findings\nread: {PY}\n- QUESTION · {PY}:1 · {text} · yes\n")
