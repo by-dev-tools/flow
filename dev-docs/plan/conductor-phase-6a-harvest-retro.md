@@ -2,7 +2,7 @@
 
 Branch: conductor/phase-6a-harvest-retro
 Deliverable: a PR
-Next: plan
+Next: build
 
 ## Approvals
 
@@ -67,6 +67,9 @@ Goal. Flow still learns from the projects that use it, with one question at `/fl
 
 | step | pass | result | commit | evidence |
 |---|---|---|---|---|
+| plan | fresh read | pass | bbeacdf | two readers who didn't write it, in the rows below |
+| plan | plan critic | pass | bbeacdf | `/flow:critique-plan`: 2 blockers, 2 follow-ups; all folded in |
+| plan | auditor | pass | bbeacdf | `/flow:audit-plan`: 4 unverified assumptions; all folded in |
 
 ## Decisions
 
