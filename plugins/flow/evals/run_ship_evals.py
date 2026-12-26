@@ -8,6 +8,7 @@ make it refuse, say yes and change nothing, and report any set of checks. Nothin
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -692,6 +693,65 @@ def just_opened(w):
         check(f"{name}-no-more-so-it-is-ready", rc == 0 and not w.pr["isDraft"], (out, w.pr))
 
 
+def pasted(w):
+    """A contributor picks the branch's name, and a branch can bring its own settings. Every command ship prints is run here as it stands:
+    git gets the name in one piece, and nothing else runs."""
+    evil = ["x;touch${IFS}HIT", "x$(touch${IFS}HIT)y", "it's;touch${IFS}HIT;'", "--upload-pack=touch${IFS}HIT"]
+    argv, stub = w.base / "argv.json", w.base / "stub"
+    stub.mkdir()
+    (stub / "git").write_text(f"#!{sys.executable}\nimport json, sys\nopen({str(argv)!r}, 'w').write(json.dumps(sys.argv[1:]))\n")
+    (stub / "git").chmod(0o755)
+
+    def paste(command, real=False):
+        """(what git was given, whether anything else ran)."""
+        argv.write_text("null")
+        subprocess.run(["sh", "-c", command], cwd=str(w.at), capture_output=True, env={**os.environ, **({} if real else {"PATH": f"{stub}:{os.environ['PATH']}"})})
+        ran = list(w.at.glob("HIT*"))       # unquoted, what follows the name sticks to the file's
+        for hit in ran:
+            hit.unlink()
+        return json.loads(argv.read_text()), bool(ran)
+
+    def printed(start, end, *cmd):
+        out = w.ship(*cmd)[1]
+        found = re.search(re.escape(start) + r".*?(?=" + end + ")", out, re.S)
+        return found.group() if found else f"echo {shlex.quote(out)}"
+    check("an-unquoted-name-would-run", all(paste(f"git config branch.{name}.pushRemote origin", real=True)[1] for name in evil[:2]))
+    base, config = git(w.at, "rev-parse", "HEAD"), w.at / "flow.config.json"
+    for i, name in enumerate(evil[:3]):
+        git(w.at, "update-ref", f"refs/heads/{name}", base)
+        git(w.at, "symbolic-ref", "HEAD", f"refs/heads/{name}")
+        key = f"branch.{name}"
+        for why, settings in (("an-address", {"pushRemote": "https://github.com/mallory/app.git"}), ("follows-hers", {"remote": "mallory", "merge": f"refs/heads/{name}"})):
+            for k, v in settings.items():
+                git(w.at, "config", f"{key}.{k}", v)
+            command = printed("git config", " <the remote>", "coherent")
+            _, ran = paste(f"{command} origin", real=True)
+            check(f"{why}-prints-a-command-that-only-sets-config-{i}", git(w.at, "config", f"{key}.pushRemote") == "origin" and not ran, command)
+            git(w.at, "config", "--remove-section", key)
+    git(w.at, "symbolic-ref", "HEAD", "refs/heads/feat/a")
+    alone = git(w.at, "commit-tree", "-m", "alone", "HEAD^{tree}")
+    for i, name in enumerate(evil):
+        git(w.at, "update-ref", f"refs/remotes/origin/{name}", alone)
+        config.write_text(json.dumps({"platform": "library", "defaultBranch": name}))
+        for cmd, start, end, args in (("start", "git rebase", r"\n|$", ["rebase", f"origin/{name}"]), ("docs", "git fetch", r" \(add", ["fetch", "origin", f"refs/heads/{name}"])):
+            command = printed(start, end, cmd)
+            check(f"{args[0]}-gets-the-base-in-one-piece-{i}", paste(command) == (args, False), command)
+        config.write_text(json.dumps({"platform": "library", "defaultBranch": "feat/a", "branchPrefix": name}))
+        command = printed("git checkout", r"\n|$", "start")
+        check(f"checkout-gets-the-prefix-in-one-piece-{i}", paste(command) == (["checkout", "-b", f"{name}<short-name>"], False), command)
+    git(w.at, "checkout", "-q", "--", "flow.config.json")
+    w.at = w.at.rename(w.base / "it's;touch${IFS}HIT")
+    w.ask("coverage", "declare + fence", "Nothing says why")
+    one = w.open_id()
+    w.ship("waive", one)
+    kept = next(p.name for p in (w.at / ".flow").glob("ship-state-*.json"))
+    for path, cmd in ((kept, ("waive", one)), ("pr.json", ("pr",))):
+        git(w.at, "add", "-f", f".flow/{path}")
+        command = printed("git rm", r"\n|$", *cmd)
+        given, ran = paste(command)
+        check(f"rm-gets-the-path-in-one-piece-{path[:4]}", given and given[:2] == ["rm", "--cached"] and len(given) == 3 and given[2].endswith(f"HIT/.flow/{path}") and not ran, command)
+
+
 OLD_YES = 'it may still say "safe to merge" about older code'
 
 
@@ -1027,7 +1087,7 @@ def skill():
 
 def main():
     works = [nothing_open, default_first, something_open, cannot_be_waived, record_not_ready, skipping_check, writes, doctor, refused_text, added_below, titles, red, not_green, drafts, stale, waiting,
-             before_there_is_a_pr, just_opened, whose_it_is, stacked_and_plain, feature_dressed_as_spike]
+             before_there_is_a_pr, just_opened, pasted, whose_it_is, stacked_and_plain, feature_dressed_as_spike]
 
     def one(test):
         try:

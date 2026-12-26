@@ -16,10 +16,10 @@ Bash call to the next. Most of ship's text warned about getting that wrong. A sc
 
 | | before (`b4564ba`) | after | change |
 |---|---|---|---|
-| Shipped plugin, without evals | 28,757 | 25,734 | −3,023 |
-| Evals | 31,613 | 30,294 | −1,319 |
+| Shipped plugin, without evals | 28,757 | 25,736 | −3,021 |
+| Evals | 31,613 | 30,354 | −1,259 |
 
-The program's target is 24,000 for the plugin, so 1,734 lines are still to go. The five files furthest over their size in
+The program's target is 24,000 for the plugin, so 1,736 lines are still to go. The five files furthest over their size in
 `dev-docs/research/2026-12-flow-inventory.md`:
 
 | File | Lines | Its size there |
@@ -45,6 +45,8 @@ The program's target is 24,000 for the plugin, so 1,734 lines are still to go. T
   that as the person's word, as the ship before it did, and could rewrite the contributor's pull request and call it ready to merge. Now the setting counts only when it names a remote with an address of its own. `git remote` isn't enough to ask:
   after `git fetch --filter=... <address>` it lists the bare address too.
 - **When ship can't tell whose pull request is ours,** it touches none, and says that an open one may still show an old "safe to merge".
+- **A command ship prints is safe to paste.** Git allows `;` and `$( )` in a branch's name, a contributor picks theirs, and a branch can bring its own `flow.config.json`. Names, prefixes and paths are quoted now,
+  and an eval runs each printed command with such names. The old text had the same hole in its `git rebase` and `git fetch` hints.
 - **What fails right after a new pull request opens makes it a draft,** a refused label too, and also when GitHub doesn't list it yet or opened it and answered with an error.
 - **Nothing unread counts as an answer about whose it is.** When GitHub can't say who opened a pull request, or whether a renamed repo is ours, ship stops with "can't tell".
   Taken as a no, the first would have erased the person's answers and the second would have opened a second pull request.
@@ -170,16 +172,15 @@ The new files are `run_ship_evals.py` (whole runs of `ship.py`) and `ship_with.p
 ### Follow-ups
 
 - **A pull request GitHub opened stays ready when GitHub answers with an error and doesn't list it yet, both at once.** Ship can't know it is there until it runs again. Its text says the checks are still running. Surfaces when: plugins/flow/skills/ship/lib/ship.py
-- **The `git config branch.<name>...` command ship suggests prints the branch's name without shell quotes.** Git allows `;` and `$( )` in a name, so pasting it on a contributor's branch with such a name would run what is in it. Quote it. Surfaces when: plugins/flow/skills/ship/lib/ship.py
 - **A remote with only a push address (`pushurl`, no `url`) stops ship.** It is safe, and stricter than it has to be. Surfaces when: plugins/flow/skills/ship/lib/ship.py
 - **No eval fails when `create` loses the pull request's ID,** which the project-board route needs to make a draft. Run the `just_opened` cases with `cards=True` too. Surfaces when: plugins/flow/evals/run_ship_evals.py
-- **A pull request from a fork no longer lets maintainers push to it.** Whether it should again is Ben's to decide. Recommended: yes. Send `maintainer_can_modify` for a fork, after testing one an organization owns. Surfaces when: plugins/flow/skills/ship/lib/ship.py
+- **A pull request from a fork no longer lets maintainers push to it.** The orchestrator decides in the follow-up whether it should again. Recommended: yes. Send `maintainer_can_modify` for a fork, after testing one an organization owns. Surfaces when: plugins/flow/skills/ship/lib/ship.py
 - **A branch pushed to a fork without `-u` gets "no open pull request", not "can't tell".** Name the repos the open ones come from. Surfaces when: plugins/flow/skills/ship/lib/ship.py
 - **With `GH_REPO` set, ship looks in one repo and opens in another.** `gh repo view` ignores it and `gh pr list` doesn't. Surfaces when: plugins/flow/skills/ship/lib/ship.py
 - **No eval fails when `create` loses `--hostname`,** which decides the host on a company's own GitHub. Surfaces when: plugins/flow/evals/run_ship_evals.py
 - **Tools that watch for `gh pr create` don't see ship open a pull request.** Conductor's `gh` wrapper is one. Whether it links the workspace another way isn't known. Surfaces when: plugins/flow/skills/ship/lib/ship.py
 - **Small gaps in how ship reads its text back:** a profile's own text with its end cut off passes when GitHub dropped the write, and `__safe__ to merge` or a heading with a space in front gets through below a draft. Surfaces when: plugins/flow/skills/ship/lib/ship.py
-- **On a spike, a dependency nobody vetted is refused like a leaked key,** and the refusal talks about a draft that isn't there. Whether the person may take it as it is, is Ben's to decide: it would loosen a security refusal. Recommended: yes, in their own words, and listed in the pull request. Surfaces when: plugins/flow/skills/ship/lib/manifest-triage.py
+- **On a spike, a dependency nobody vetted is refused like a leaked key,** and the refusal talks about a draft that isn't there. The orchestrator decides in the follow-up whether the person may take it as it is, because that loosens a security refusal. Recommended: yes, in their own words, and listed in the pull request. Surfaces when: plugins/flow/skills/ship/lib/manifest-triage.py
 - **A visible spike's reason for having no picture** isn't shown while GitHub's checks are running, and the hand-off drops the third of three notes. Surfaces when: plugins/flow/skills/ship/lib/pr-body.py
 - **Doctor says `[FAIL]` when `ship.py` crashes,** because Python exits 1 for that too. The old check warned. Surfaces when: plugins/flow/skills/doctor/**
 - **A review finding that quotes `needs: <verb>` is filed under the verb it quotes.** A question about spikes was filed as a security item. It errs on the strict side. Surfaces when: plugins/flow/skills/review/lib/review.py

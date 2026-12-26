@@ -30,6 +30,7 @@ import importlib.util
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -167,14 +168,15 @@ class Run:
         push settings name. Nothing else here says it: a stranger's fork can be a remote, hold this branch, and be what the branch follows."""
         # `git remote` lists a bare address too, once git keeps any setting for it.
         names, key = [n for n in git("remote").split() if git("config", f"remote.{n}.url")], f"branch.{self.branch}"
-        said = git("config", f"{key}.pushRemote")
+        # Somebody pastes what is printed here, and git allows `;` and `$( )` in a contributor's branch name.
+        said, setting = git("config", f"{key}.pushRemote"), f"git config {shlex.quote(key + '.pushRemote')}"
         if said and said not in names:          # `gh pr checkout` writes the contributor's address here, and `git push -u` leaves it
             raise CantTell(f"{key}.pushRemote doesn't name one of this clone's remotes that has a `url`, so it doesn't say whose pull request is ours. Say where "
-                           f"you push this branch: git config {key}.pushRemote <the remote>. Add a fork of yours with `git remote add` first")
+                           f"you push this branch: {setting} <the remote>. Add a fork of yours with `git remote add` first")
         remote = said or git("config", "remote.pushDefault") or (names[0] if len(names) == 1 else "origin")
         if not said and git("config", f"{key}.remote") not in ("", remote) and git("config", f"{key}.merge") == f"refs/heads/{self.branch}":
             raise CantTell(f"this branch follows one of the same name that isn't on {remote}, so whose pull request is ours isn't known. Say where "
-                           f"you push it: git config {key}.pushRemote <the remote>")
+                           f"you push it: {setting} <the remote>")
         url = git("remote", "get-url", "--push", remote) if remote in names else remote       # git takes an address there too
         at = "/".join(REVIEW.flow_profile.normalize_remote(url).split("/")[-2:])
         if not at:
@@ -199,7 +201,7 @@ class Run:
         try:
             if path.exists() and REVIEW.brought(path):
                 if new:
-                    raise No(f"the branch holds {path}, so nothing written there counts. Take it out: git rm --cached {path}")
+                    raise No(f"the branch holds {path}, so nothing written there counts. Take it out: git rm --cached {shlex.quote(str(path))}")
                 raise ValueError("the branch brought it, so it isn't this person's")
             kept = json.loads(path.read_text(encoding="utf-8"))["waivers"]
         except (OSError, ValueError, KeyError, TypeError) as exc:
@@ -377,7 +379,7 @@ def as_sent(live, text):
 def pr_input(must=True):
     path = ASK.scratch(BODY.INPUT)
     if REVIEW.brought(path):
-        raise No(f"the branch brought {path}, so nobody here wrote it. Take it out: git rm --cached {path}")
+        raise No(f"the branch brought {path}, so nobody here wrote it. Take it out: git rm --cached {shlex.quote(str(path))}")
     try:
         a = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -486,12 +488,12 @@ def cmd_start(args):
         raise CantTell(f"there is no origin/{base} to compare this branch with")
     if sh("git", "merge-base", "--is-ancestor", f"origin/{base}", "HEAD").returncode:
         raise No(f"this branch is {behind} commit(s) behind origin/{base}, so its diff would show other people's work as undone. "
-                 f"Run: git rebase origin/{base}")
+                 f"Run: git rebase {shlex.quote('origin/' + base)}")
     if git("rev-list", "--count", f"origin/{base}..HEAD") == "0" and not git("status", "--porcelain"):
         raise No(f"nothing to ship: no commits beyond origin/{base} and no changes")
     if run.branch == base:
         prefix = str(RECORD.config().get("branchPrefix") or "") + ("spike/" if run.spike else "")
-        raise No(f"this is the default branch. Run: git checkout -b '{prefix}<short-name>'")
+        raise No(f"this is the default branch. Run: git checkout -b {shlex.quote(prefix + '<short-name>')}")
     for name in (BODY.INPUT, RAN, FIX):
         ASK.scratch(name)       # clears links a cloned branch planted
     pr = run.live()
@@ -680,7 +682,7 @@ def doc_gate(run, tmp):
     trunk = default_branch()
     base = git("merge-base", f"origin/{trunk}", "HEAD")
     if not base:
-        raise No(f"doc gate — no merge base with origin/{trunk}, so what this branch adds can't be read. Run: git fetch origin {trunk} "
+        raise No(f"doc gate — no merge base with origin/{trunk}, so what this branch adds can't be read. Run: git fetch origin {shlex.quote('refs/heads/' + trunk)} "
                  "(add --unshallow in a shallow clone), then run this again")
     docs = Docs(run.branch, base, tmp)
     # No project has the default passed for the release note, so an unset slot resolves to nothing.

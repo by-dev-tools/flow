@@ -2,7 +2,7 @@
 
 Branch: conductor/p6b-warm
 Deliverable: a PR
-Next: waiting for Ben: whether to merge #211
+Next: have the quoting of printed commands read, then mark #211 ready again
 
 ## Approvals
 
@@ -26,10 +26,13 @@ Revision 6 names one known exception in each of two "Done means" lines: doctor's
 - plan revision 7: "1. Yes", Ben, 2026-12-26, passed on by the orchestrator. Item 1 was the four last changes to ship, listed under Decisions, and the orchestrator says his answer covers a real run of the new ship too.
 
 Revision 7 makes "Whatever stops ship" true without the exception revision 6 gave it, and adds the line about the real run.
+- plan revision 8: "Quote it (shlex.quote or equivalent) everywhere ship prints a command containing a branch or remote name. Add an eval", the orchestrator, 2026-12-26. The orchestrator's approval, not Ben's.
+
+Revision 8 adds the line about the commands ship prints.
 
 Ben handed plan approval to a machine check on 2026-12-22 ("Yes on all", decision 2: each phase's plan is approved by `/flow:critique-plan` and `/flow:audit-plan`; it returns to him only on a LOW call). Those checks have rows below. The decision also names `/flow:gate`. It sends anything under `sensitivePaths` to a person, as it should, and `ship/**` is one of them. Ben's yes above is that person's answer, as it was for 6a. The spec is `dev-docs/handoffs/2026-12-22-model-era-workflow-refresh.md`, Phase 6, narrowed by the orchestrator's brief of 2026-12-26. The sizes come from `dev-docs/research/2026-12-flow-inventory.md`.
 
-## Plan (revision 7)
+## Plan (revision 8)
 
 **Mode:** feature · **Surface:** non-visual
 
@@ -77,7 +80,7 @@ Goal. `/flow:ship` says what has to be true and one script does the shell, so an
 - [x] `/flow:retro` still runs only after a merge, and never at the end of ship. *Verify:* `run_skill_composition_evals.py`.
 - [x] The lessons step points at "Consolidate before you add". *Verify:* `run_ship_evals.py`.
 - [x] Every rule removed is listed with what holds it now, or why it can go. *Verify:* read the table in the history entry against the diff.
-- [x] Every eval is green by exit code here and in CI. *Verify:* `tools/eval-sweep.sh` and the PR's checks.
+- [ ] Every eval is green by exit code here and in CI. *Verify:* `tools/eval-sweep.sh` and the PR's checks.
 - [x] The PR reports the net line change for plugin and evals, the program total against 24,000, and the five largest files over their target. *Verify:* line counts against `origin/main`.
 
 - [x] Ship compares with, and opens onto, `defaultBranch` when it is set, then origin's own. *Verify:* `run_ship_evals.py`, for `start`, the doc gate and the pull request.
@@ -99,6 +102,7 @@ Goal. `/flow:ship` says what has to be true and one script does the shell, so an
 - [x] A spike isn't asked for the record's rows or a walkthrough, and the review's open items still stop it. One that changes a screen includes a picture. If none can be taken, the pull request says so in its opening lines, and that alone doesn't make it a draft. *Verify:* `run_ship_evals.py`, a visible spike.
 - [x] Text a tool adds below ours is accepted. A change inside ours, or an addition that says it is safe to merge or carries a not-ready list, a test plan, a decision or answers, is refused. *Verify:* `run_ship_evals.py`, `added_below`.
 - [x] The new ship itself opens a draft on GitHub, and the title, the text, the draft state and the label read back as sent. *Verify:* one throwaway pull request from a scratch branch, closed afterwards. Its number and what was seen are in the history entry.
+- [x] Every command ship prints holds a branch's name, a prefix or a path in one piece, so pasting it runs nothing else. *Verify:* `run_ship_evals.py`, `pasted`: names with `$(...)`, `;` and a quote in them, each command run as printed.
 
 ### Assumptions
 
@@ -161,9 +165,9 @@ Goal. `/flow:ship` says what has to be true and one script does the shell, so an
 - 2026-12-26, the real run: the ship of this branch opened #212, a draft, from a scratch branch. The title, with `$`, `&`, quotes and backticks in it, and the text came back exactly as sent, and so did the draft state. Run again as a spike, the title, the text and the `spike` label did too, and it stayed a draft. Before the push, ship refused. #212 is closed and its branch deleted. It ran on this branch after the rebase, wording fix included.
 - 2026-12-26, known when the "Whatever stops ship" box was ticked: if GitHub opens a pull request, answers with an error and doesn't list it yet, all at once, ship can't know that it is there. It stays ready until ship runs again. Its text says that the checks are still running. Two readers saw it and neither held the change for it; it is a follow-up.
 - 2026-12-26: rebased onto main after #210. Commits named above from before that are no longer on the branch.
+- 2026-12-26, the orchestrator, on the `git config` command ship suggests: "fix the unquoted branch name in the `git config branch.<name>...` suggestion now, in #211, not as a follow-up. Ben shouldn't merge a known paste-to-run-code path." Five more printed commands held a base branch, a prefix or a path, and are quoted too. The base branch comes from `flow.config.json`, which a branch can bring. The one for `git fetch` names the full ref, because a name can start with `--upload-pack=`.
+- 2026-12-26, the orchestrator, on maintainer edits and on the spike dependency: "The two "Ben's to decide" questions are not his any more: I'm deciding them in the follow-up. Take them out of the PR's decision section and leave them as follow-ups."
 
 ## Open questions
 
-- For Ben, and not for this pull request: one opened from a fork no longer lets the project's maintainers push to it, which `gh pr create` did. Should ship turn that on again? Recommended: yes. Medium confidence, because GitHub may refuse it for a fork an organization owns, and that isn't tested.
-
-- For Ben, and not for this pull request: on a spike, may the person take a dependency nobody vetted as it is? Today it is refused like a leaked key. Recommended: yes, in their own words, and listed in the pull request. Medium confidence.
+- None. The two about maintainer edits and the spike dependency are follow-ups in the history entry.
