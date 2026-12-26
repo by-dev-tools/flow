@@ -276,8 +276,8 @@ def body(a, args):
 
 def keep_out(a, whole):
     """In a clone the retro made, the PR's title and text get the same check as every push."""
-    guard = ASK.git("rev-parse", "--path-format=absolute", "--git-path", "flow-guard")
-    if guard and Path(guard).exists():
+    guard = ASK.git("config", "--local", "--get", "core.hooksPath")      # the clone's worktrees share it
+    if Path(guard).name == "flow-guard":
         said = run(sys.executable, "-I", Path(guard) / "sanitize_tokens.py", "pr", "--title", ASK.text(a.get("title"), "title"), stdin=whole)
         if said.returncode:
             raise Bad(said.stderr.strip() or "the check on names could not run")

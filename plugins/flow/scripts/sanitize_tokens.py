@@ -7,12 +7,13 @@
     pr --title T      the pull request's title, and its text on stdin, from `pr-body.py`
 
 What it looks for comes from `--repo`, the project the lesson came from: its owner, name and host, its main folder, the full
-names of the other people in its log, and the domain of the work email. Public hosts and mail providers, the person's own git
-name and flow's own name are left out, because flow's history already shows them. `--name` adds what git can't know: a product,
-a customer. `--allow` lets one ordinary word through, and only the person may decide that.
+names of the other people in its log, and the domain of the work email. Public hosts and mail providers, the person's own full
+git name and flow's own name are left out, because flow's history already shows them. `--name` adds what git can't know: a
+product, a customer. Nothing cancels one of those. `--allow` lets one ordinary word through, and only the person may decide that.
 
 It also looks for shapes: home paths, links, email addresses, design tokens. The brief may hold none. Commits and the pull
-request may hold one that flow's main already has, or a link into flow's own repo.
+request may hold one that flow's main already has, or a link into flow's own repo. A commit's author may have an address that
+flow's history already shows, or a GitHub noreply one.
 
 It reads names and shapes, not meaning. This file holds no project's name.
 
@@ -30,7 +31,7 @@ import sys
 from pathlib import Path
 
 SHAPES = [
-    ("home path", re.compile(r"(?:/Users/|/home/|~/)[^\s\"'`)]+")),
+    ("home path", re.compile(r"(?:/Users/|/home/|/root/|/workspaces?/|~/|\b[A-Za-z]:\\)[^\s\"'`)]+")),
     ("link", re.compile(r"https?://[^\s\"'`)]+")),
     ("email address", re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")),
     # At least one inner hyphen, so ordinary flags like --mode don't match.
@@ -38,7 +39,7 @@ SHAPES = [
 ]
 # Parts of a host or an email domain that name nobody. Never used on an owner, a repo or a folder: one can be called `live`.
 GENERIC = set("""git gitlab github bitbucket codeberg azure visualstudio ssh www code source scm dev corp internal local localhost
-    com net org io co uk eu de app ai gmail googlemail icloud me mac outlook hotmail live yahoo proton protonmail pm
+    com net org edu gov io co ai app gmail googlemail icloud me mac outlook hotmail live yahoo proton protonmail pm
     fastmail hey users noreply work personal""".split())
 GUARD = "flow-guard"
 
@@ -49,12 +50,12 @@ class CantCheck(Exception):
 
 def git(repo, *args, stdin=None, ok=(0,)):
     try:
-        p = subprocess.run(["git", "-C", str(repo), *args], input=stdin, capture_output=True, encoding="utf-8", errors="replace")
+        p = subprocess.run(["git", "-C", str(repo), *args], input=None if stdin is None else stdin.encode(), capture_output=True)
     except OSError as exc:
         raise CantCheck(f"git could not run: {exc}")
     if p.returncode not in ok:
-        raise CantCheck(f"git {args[0]} failed: {p.stderr.strip()[:200]}")
-    return p.stdout
+        raise CantCheck(f"git {args[0]} failed: {p.stderr.decode('utf-8', 'replace').strip()[:200]}")
+    return p.stdout.decode("utf-8", "replace")       # not text mode, which would turn a lone carriage return into a new line
 
 
 def squash(name):
@@ -77,6 +78,14 @@ def remote_parts(url):
     return host.lower().replace("com-", "com."), parts if host else parts[-1:]     # an ssh alias: github.com-acme
 
 
+def host_names(host):
+    """The parts of a host that can name someone. A two-letter ending is a country."""
+    parts = host.split(".")
+    if len(parts) > 1 and len(parts[-1]) == 2:
+        parts.pop()
+    return [p for p in parts if p.lower() not in GENERIC and not p.isdigit()]
+
+
 def flow_url():
     manifest = Path(__file__).resolve().parent.parent / ".claude-plugin/plugin.json"
     try:
@@ -88,20 +97,23 @@ def flow_url():
 def project_names(repo, flow, extra=(), allow=()):
     """Every name to keep out, or None when `repo` is flow itself and there is nothing to hide."""
     git(repo, "rev-parse", "--git-dir")
-    urls = git(repo, "config", "--get-regexp", r"^remote\..*\.url$", ok=(0, 1)).splitlines()
-    remotes = [remote_parts(u.split(" ", 1)[1]) for u in urls if " " in u]
-    if any("/".join(path).lower() == flow.lower() for _, path in remotes):
+    # `remote -v` prints where a shortened address really goes: "origin<tab>address (fetch)", then "(push)".
+    remotes = [remote_parts(ln.partition("\t")[2].rpartition(" (")[0]) for ln in git(repo, "remote", "-v").splitlines()]
+    # Every remote, on flow's own host: a private repo or fork can have flow as a second remote.
+    if remotes and all((host, "/".join(path).lower()) == ("github.com", flow.lower()) for host, path in remotes):
         return None
     common = Path(git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir").strip())
     found = [common.parent.name if common.name == ".git" else re.sub(r"\.git$", "", common.name)]
     email = git(repo, "config", "user.email", ok=(0, 1)).strip()
     for host, path in remotes + [(email.rpartition("@")[2].lower(), [])]:
-        found += path + [part for part in host.split(".") if part.lower() not in GENERIC and not part.isdigit()]
-    people = git(repo, "log", "--all", "-n", "5000", "--format=%an%n%cn").splitlines()
+        found += path + host_names(host)
+    people = git(repo, "log", "--all", "--format=%an%n%cn").splitlines()
     found += {p.strip() for p in people if " " in p.strip() and "[bot]" not in p}
     me = git(repo, "config", "user.name", ok=(0, 1)).strip()
-    known = {squash(w) for w in [me, *me.split(), *flow.split("/"), *allow]}
-    names = sorted({n for n in [*found, *extra] if squash(n) and squash(n) not in known})
+    known = {squash(w) for w in [me, *flow.split("/"), *allow]}
+    names = sorted({n for n in found if squash(n) and squash(n) not in known} | set(extra))
+    if not all(map(squash, extra)):
+        raise CantCheck("one of the names has no letter or digit in it, so there is no way to look for it")
     if not names:
         raise CantCheck("there is no name to look for, so nothing was checked. Say what the project is called with `--name`")
     return names
@@ -132,6 +144,9 @@ class Guard:
         ours = tuple(f"https://{h}/{self.flow}/".lower() for h in ("github.com", "raw.githubusercontent.com"))
         return (s + "/").lower().startswith(ours) or bool(git(".", "grep", "-lF", "-e", s, self.base, ok=(0, 1)))
 
+    def known_author(self, s):
+        return s.lower().endswith("@users.noreply.github.com") or s in git(".", "log", self.base, "--format=%ae%n%ce").splitlines()
+
     def push(self, refs):
         hits = []
         for line in refs.splitlines():
@@ -142,13 +157,15 @@ class Guard:
             commits = git(".", "rev-list", new, "--not", "--remotes") if set(new) != {"0"} else ""
             if not commits:
                 continue
-            show = ["-c", "core.quotePath=false", "log", "--no-walk", "--stdin", "--no-color", "--no-show-signature"]
+            # Said out loud, because the person's own git settings can switch each of these off.
+            show = ["-c", "core.quotePath=false", "-c", "log.showRoot=true", "-c", "i18n.logOutputEncoding=UTF-8", "log", "--no-walk", "--stdin",
+                    "--no-color", "--no-show-signature"]
             who = git(".", *show, "-s", "--format=%an <%ae>%n%cn <%ce>", stdin=commits)
-            hits += [f"a commit's author or committer: {h}" for h in look(who, self.names, lambda s: True)]
+            hits += [f"a commit's author or committer: {h}" for h in look(who, self.names, self.known_author)]
             said = git(".", *show, "-s", "--format=%B", stdin=commits)
             hits += [f"a commit message: {h}" for h in look(said, self.names, self.known)]
             added = []
-            for ln in git(".", *show, "-p", "-m", "-U0", "--no-renames", "--no-ext-diff", "--no-textconv", "--format=",
+            for ln in git(".", *show, "-p", "--diff-merges=separate", "--ignore-submodules=none", "-U0", "--no-renames", "--no-ext-diff", "--no-textconv", "--format=",
                           stdin=commits).split("\n"):
                 if ln.startswith("Binary files ") and not ln.endswith(" and /dev/null differ"):
                     hits.append(f"a file nobody can read here: {ln}")
@@ -212,8 +229,9 @@ def main(argv=None):
     if hits:
         print("[keep-out] REFUSED. This would show which project the lesson came from:", file=sys.stderr)
         print("\n".join(f"  - {h}" for h in dict.fromkeys(hits)), file=sys.stderr)
-        print("Say it without that. If a name here is an ordinary word, ask the person, and only on their yes start again with "
-              "`--allow <word>`.", file=sys.stderr)
+        print("Say it without that.", file=sys.stderr)
+        if any("the name `" in h for h in hits):
+            print("If a name here is an ordinary word, ask the person, and only on their yes start again with `--allow <word>`.", file=sys.stderr)
         return 1
     print("[keep-out] clean")
     return 0

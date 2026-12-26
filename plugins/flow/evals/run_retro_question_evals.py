@@ -131,6 +131,28 @@ def test_the_brief(w):
     check("a-name-git-cannot-know", rc == 1 and "Project Falcon" in out, out)
     rc, out = w.brief("--allow", "ledger-web", text="In ledger-web it stops, at AcmePay.\n")
     check("allow-lets-one-word-through", rc == 1 and "ledger-web" not in out and "AcmePay" in out, out)
+    rc, out = w.brief(text=clean + "at AcmePay\n")
+    check("a-name-says-how-to-let-it-through", "--allow" in out, out)
+    rc, out = w.brief(text=clean + "uses --space-inset-md\n")
+    check("a-shape-does-not", rc == 1 and "--allow" not in out, out)
+    # A name is never cancelled by the person's own, and nobody is too long ago.
+    for name, git_name, text, args in (("in-brackets-after-mine", "Sam Doe (AcmePay)", "at AcmePay", ()), ("part-of-mine", "Sam Falcon", "Falcon stops", ("--name", "Falcon"))):
+        w.git(w.work, "config", "user.name", git_name)
+        rc, out = w.brief(*args, text=text + "\n")
+        check(f"brief-refuses/a-name-{name}", rc == 1 and "REFUSED" in out, (rc, out))
+    w.git(w.work, "config", "--unset", "user.name")
+    old = w.repo(w.tmp / "long-lived", "git@github.com:acmepay/core.git")
+    w.git(old, "commit", "-q", "--allow-empty", "-m", "x", "--author", "Priya Raman <p@x.y>")
+    many = "".join(f"commit refs/heads/main\ncommitter A B <a@b.c> {1700000000 + i} +0000\ndata 1\nx\n" + ("from refs/heads/main^0\n" if not i else "") for i in range(5001))
+    rc, out = w.run(old, "git", "fast-import", "--quiet", stdin=many)
+    rc, out = w.brief(cwd=old, text="Priya Raman said so\n")
+    check("brief-refuses/a-colleague-from-long-ago", rc == 1 and "Priya Raman" in out, (rc, out))
+    # `it` ends a country's address and is in every brief. A shortened address still names the owner.
+    short = w.repo(w.tmp / "short", "gh:core.git")
+    w.git(short, "config", "url.git@github.com:acmepay/.insteadOf", "gh:")
+    w.git(short, "config", "user.email", "sam@pagolab.it")
+    rc, out = w.brief(cwd=short, text="It should flag it once.\n")
+    check("a-country-ending-is-no-name", rc == 0 and "pagolab" in out and "acmepay" in out, (rc, out))
     # A repo can be called something that also names a host or a folder.
     for name in ("live", "source", "app"):
         rc, out = w.brief(cwd=w.repo(w.tmp / name, f"git@github.com:acmepay/{name}.git"), text=f"In {name}, billing stops.\n")
@@ -170,6 +192,20 @@ def test_the_pushes(w):
     attempt("a line that starts with plus", "AcmePay", lambda: commit(w, clone, {"note.md": "one\n++ acmepay\n"}))
     attempt("a home path", "home path", lambda: commit(w, clone, {"note.md": "one\n/Users/sam/secret/x\n"}))
     attempt("a link", "link", lambda: commit(w, clone, {"note.md": "one\nhttps://intranet.example/x\n"}))
+    attempt("an address", "email address", lambda: commit(w, clone, {"note.md": "one\njo@example.com\n"}))
+    attempt("a design token", "design token", lambda: commit(w, clone, {"note.md": "one\n--space-inset-md\n"}))
+    attempt("an author's address nobody has seen", "email address", lambda: commit(w, clone, ok, email="sam@elsewhere.example"))
+    attempt("after a carriage return", "AcmePay", lambda: commit(w, clone, {"note.md": b"one\ntwo\racmepay\n"}))
+    w.git(clone, "config", "log.diffMerges", "off")
+
+    def merge():
+        w.git(clone, "checkout", "-q", "-b", "side", "origin/main")
+        commit(w, clone, {"side.md": "x\n"})
+        w.git(clone, "checkout", "-q", "-")
+        commit(w, clone, {"main.md": "x\n"})
+        w.git(clone, "merge", "-q", "--no-commit", "--no-ff", "side")
+        commit(w, clone, {"side.md": "x\nacmepay\n"})
+    attempt("inside a merge", "AcmePay", merge)
     attempt("a file nobody can read", "nobody can read", lambda: commit(w, clone, {"shot.png": b"\x89PNG\0\1\2AcmePay"}))
     attempt("named, then taken out again", "AcmePay", lambda: (commit(w, clone, {"note.md": "AcmePay\n"}), commit(w, clone, ok)))
     w.git(clone, "tag", "v1", "origin/main")
@@ -179,7 +215,7 @@ def test_the_pushes(w):
     # The same change without the name, with links and flags flow's main already has, goes through.
     w.git(clone, "checkout", "-q", "-b", "coverage-renames", "origin/main")
     known = "https://github.com/by-dev-tools/flow/blob/main/README.md"
-    commit(w, clone, {"note.md": f"one\ntwo, see {known}\n"})
+    commit(w, clone, {"note.md": f"one\ntwo, see {known}\n"}, email="7+samdoe@users.noreply.github.com")
     rc, out = w.run(clone, "git", "push", "-u", "origin", "coverage-renames")
     check("a-clean-push-goes-through", rc == 0 and "refs/heads/coverage-renames" in w.heads(), out)
     check("with-the-same-author-in-both", "Sam Doe" in w.git(w.work, "log", "--format=%an") and "Sam Doe" in w.git(clone, "log", "-1", "--format=%an"))
@@ -233,9 +269,12 @@ def test_flow_itself(w):
         own = w.repo(w.tmp / f"own{n}", url)
         rc, out = w.brief(cwd=own)
         check(f"flow-itself-has-nothing-to-hide/{n}", rc == 0 and "nothing to keep out" in out, (rc, out))
-    fork = w.repo(w.tmp / "fork", "git@github.com:AcmePay/flow.git")
-    rc, out = w.brief(cwd=fork, text="at AcmePay\n")
-    check("somebody-else's-flow-is-a-project-like-any-other", rc == 1 and "AcmePay" in out, (rc, out))
+    for name, url in (("a-private-fork", "git@github.com:AcmePay/flow.git"), ("a-project-with-flow-beside-it", "git@github.com:AcmePay/ledger.git"),
+                      ("the-same-name-on-another-host", "git@git.acmepay.com:by-dev-tools/flow.git")):
+        at = w.repo(w.tmp / name, url)
+        w.git(at, "remote", "add", "upstream", "https://github.com/by-dev-tools/flow.git")
+        rc, out = w.brief(cwd=at, text="at AcmePay\n")
+        check(f"not-flow-itself/{name}", rc == 1 and "acmepay" in out.lower(), (rc, out))
 
 
 def test_the_pull_request(tmp):
@@ -250,6 +289,7 @@ def test_the_pull_request(tmp):
     base = git("mktree", stdin="".join(f"100644 blob {git('hash-object', '-w', f).strip()}\t{f.name}\n" for f in SEED)).strip()
     kept = s.at / ".git/flow-guard"
     kept.mkdir()
+    git("config", "core.hooksPath", kept)
     (kept / "sanitize_tokens.py").write_bytes(TOOL.read_bytes())
     owner = Ship.REPO.split("github.com/")[1]
     (kept / "names.json").write_text(json.dumps({"names": ["LedgerWeb"], "flow": owner, "base": base}))
@@ -259,13 +299,16 @@ def test_the_pull_request(tmp):
     check("and-is-written", written())
     clean, named = s.detail.read_text(encoding="utf-8"), "## Summary\n\nledger web opens offline.\n"
     for name, sees, text, change in (("title", "the title", clean, {"title": "As LedgerWeb does it"}), ("text", "the text", named, {"title": title}),
-                                     ("no-title", "title", clean, {})):
+                                     ("no-title", "title", clean, {}),
+                                     ("an-address", "email address", "## Summary\n\nAsk jo@example.com.\n", {"title": title})):
         s.detail.write_text(text, encoding="utf-8")
         rc, out = s.say("body", **change)
         check(f"pull-request-refuses/{name}", rc != 0 and sees in out and not written(), (rc, out, written()))
     s.detail.write_text(clean, encoding="utf-8")
     (kept / "names.json").write_text("{")
     rc, out = s.say("body", title=title)
+    kept.rename(s.at / ".git/gone")
+    check("pull-request-refuses/the-guard-is-gone", s.say("body", title=title)[0] != 0 and not written())
     check("pull-request-fails-closed", rc != 0 and "NOT CHECKED" in out and not written(), (rc, out))
 
 
@@ -281,6 +324,8 @@ def question_faults(text):
         "a yes becomes one PR through ship": "make one short PR against flow" in flat and "Open the PR with `/flow:ship`" in flat,
         "and never merges": "Never merge it." in flat and not re.search(r"gh pr merge|(?<!Never )(?i:merge it)\b", text),
         "the brief is checked before the clone": 'checkout "$D/flow" --brief "$D/brief.md"' in block,
+        "the builder gets the brief and nothing else": "Give it the path to the brief and the clone, and nothing else from this conversation" in flat,
+        "the person sees the brief": "the PR link with the brief under it" in flat,
         "the check stays on": "Never pass `--no-verify`, and never turn the hook off" in flat,
         "only the person lets a word through": "use it only when the person says that word is fine" in flat,
     }
@@ -296,6 +341,7 @@ def consolidation_faults(docs, retro):
         "a deletion needs a yes": "needs the person's yes" in rule and "**The person approves every deletion.**" in flat,
         "the retro uses the rule": 'by the rule in `documentation` § "Consolidate before you add"' in flat,
         "the retro prunes": "Propose them in the hand-off" in flat,
+        "a deferred item is raised, not absorbed": "raise any that names a file you touched. Don't widen the change for one without a yes" in docs,
     }
     return [k for k, ok in rules.items() if not ok]
 
@@ -310,6 +356,8 @@ def test_the_words():
         ("Never merge it.", "Merge it.", "and never merges"), ("Never merge it.", "Never merge it. Run `gh pr merge`.", "and never merges"),
         ("save nothing for later", "save it for later", "no answer is a no"), ("Open the PR with `/flow:ship`", "Open the PR", "a yes becomes one PR through ship"),
         (' --brief "$D/brief.md"', "", "the brief is checked before the clone"),
+        ("nothing else from this conversation", "this conversation", "the builder gets the brief and nothing else"),
+        ("the PR link with the brief under it", "the PR link", "the person sees the brief"),
         ("Never pass `--no-verify`", "Pass `--no-verify`", "the check stays on"), ("use it only\n   when the person says", "use it when", "only the person lets a word through"),
     ):
         bad = RETRO.replace(old, new)
@@ -317,6 +365,7 @@ def test_the_words():
     for old, new, fault in (
         ("**Apply it", "**Add it", "apply, broaden, replace, and only then add"), ("Say why in the entry", "Write it", "an added rule says why"),
         ("**The person approves every deletion.**", "", "a deletion needs a yes"), ("by the rule in `documentation`", "beside `documentation`", "the retro uses the rule"),
+        ("raise any that names", "act on any that names", "a deferred item is raised, not absorbed"),
         ("Propose them in", "Delete them, then say so in", "the retro prunes"),
     ):
         check(f"consolidation-rule-can-fail/{fault}", old in DOCS + RETRO and fault in consolidation_faults(DOCS.replace(old, new), RETRO.replace(old, new)))
@@ -324,11 +373,11 @@ def test_the_words():
 
 FILES = ("skills/contribute", "skills/log-disagreement", "skills/exploration", "tools/memory", "DISAGREE.md", "lib/arg_placeholders.py",
          "scripts/harvest_lesson.py", "scripts/contribution_store.py", "scripts/log_disagreement.py")
-GONE = tuple(f.replace("scripts/", "") for f in FILES) + ("flow:contribute", "flow:log-disagreement", "flow:exploration", "lesson-manifest", "memoryHardCap",
+GONE = tuple(f.replace("scripts/", "") for f in FILES) + ("flow:contribute", "flow:log-disagreement", "flow:exploration", "lesson-manifest", "pushback will be logged", "memoryHardCap",
                                                           "flowRepoPath", "contributionsQueuePath", "lastHarvestedPath", "contributionThreshold")
 # What records the past, or what someone wrote before this. The roadmap is a backlog: a history entry's `Closes` line ends an item.
 PAST = ("dev-docs/history/", "dev-docs/feedback/", "dev-docs/plan", "dev-docs/handoffs/", "dev-docs/research/", "dev-docs/roadmap.md",
-        "dev-docs/contributions-rescue/", ".flow-lessons/", "changelog/", "CHANGELOG.md", "research/", "tools/coverage-recall/runs/",
+        "dev-docs/contributions-rescue/", ".flow-lessons/", "changelog/", "CHANGELOG.md", "research/2026-08-22-", "tools/coverage-recall/runs/",
         "tools/rule-activation/", "plugins/flow/evals/run_retro_question_evals.py")
 
 

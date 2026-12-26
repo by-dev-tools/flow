@@ -224,7 +224,7 @@ The 08-22 note's orchestrator survives with half its ledger deleted:
   them authoritatively (Requirement 3).
 - **Survives in the ledger:** model/effort per dispatch + why (feeds `usage.tsv` auditing),
   owned-paths assignment (admission control), triage `Overrides` (drains into feedback.md
-  via `/flow:contribute` — the learning loop), and the **serialization note**: `plan.md` /
+  via `/flow:retro` — the learning loop), and the **serialization note**: `plan.md` /
   `history.md` / `roadmap.md` are shared-by-construction across every flow ship, so ships
   are *serialized*, never ownership-partitioned (learned twice: dispatch #1's correction and
   the PHASE0 worker's own rebase flag).

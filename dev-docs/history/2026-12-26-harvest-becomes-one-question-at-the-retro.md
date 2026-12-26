@@ -23,6 +23,7 @@ They close because what they describe is gone, not because it was fixed.
 - **Kept:** it refuses when it finds a name, a path, a link, an address or a design token, and it never says "clean" when it couldn't look.
 - **Stronger:** it works out the names itself, from the project's remotes, folder, log and work email. Before, it read a list that harvest filled in, and
   an unreadable list was a warning that let the text pass. Now that stops everything, and so does having no name to look for.
+- **New:** a commit's author needs an address flow's history already shows, or a GitHub noreply one.
 - **New:** the clone gets a pre-push hook that reads branch names, authors, messages, file names and added lines in every new commit, so a name
   added and then removed is still caught. `pr-body.py` runs the same check on the title and text.
 - **Looser in one place:** a link, path, flag or address in a commit or the PR's text passes when flow's main already holds it. Flow's own files are full of
@@ -59,6 +60,9 @@ They close because what they describe is gone, not because it was fixed.
 - **`/simplify` found two leaks.** A repo called `live` or `source` was dropped from the list, because one filter for host names ran over every name. And the
   brief and the clone were checked by two commands that each took `--name`, so a name given to one could be missing from the other. Now the filter only
   sees hosts, and one command does both.
+- **The review found four more**, each a rule that dropped a name without saying so: flow as a second remote made a private repo count as flow itself, any
+  word of the person's git name cancelled a real name, text after a lone carriage return went unread, and people older than 5,000 commits were
+  skipped. A list of names to keep out has to say what it leaves out.
 - **Breaking the check on purpose found a missing case.** Fifteen of sixteen breaks were caught. A new empty file, whose name appears nowhere but
   the diff's header, was not tested.
 
@@ -68,6 +72,10 @@ They close because what they describe is gone, not because it was fixed.
   checked `title` along instead. Left because Phase 6b owns ship. Surfaces when: `plugins/flow/skills/ship/SKILL.md`, `plugins/flow/skills/ship/lib/pr-body.py`.
 - **`audit-coverage` and `review-brief` still work out the argument-file name in shell**, beside `lib/arg_path.py`. Left because it was so before, and nothing
   here changed it. Surfaces when: `plugins/flow/lib/arg_path.py`.
+- **Two kinds of leak the shapes don't know:** a link without `http(s)://`, and a path that starts anywhere unusual. Names inside either are still caught.
+  Surfaces when: `plugins/flow/scripts/sanitize_tokens.py`.
+- **Nobody has tried the way through a fork** (`gh repo fork --remote`, for someone who can't push to flow). The hook runs whatever the remote is, so this is about
+  the pull request getting opened, not about a leak. Surfaces when: `plugins/flow/skills/retro/SKILL.md`.
 - **Ship's Step 4a still says "Add new entries"**, and 4b still writes a memory entry per finding. Both should point at "Consolidate before you add". Left
   because Phase 6b owns the rest of ship. Surfaces when: `plugins/flow/skills/ship/SKILL.md`, `plugins/flow/skills/ship-spike/SKILL.md`.
 - **`tools/rule-activation/` still asks about four rule-skills.** Its prompts match its recorded runs, so change both when it next runs. Surfaces when:

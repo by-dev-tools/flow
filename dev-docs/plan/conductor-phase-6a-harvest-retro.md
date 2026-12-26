@@ -80,11 +80,25 @@ Goal. Flow still learns from the projects that use it, with one question at `/fl
 - Plan review: the critic (2 blockers, 2 follow-ups) and the auditor (4 assumptions) overlapped on three points. All are folded in above: the title, the person's own name and public hosts, and the retro's own calls and watermark.
 
 - One command checks the brief and makes the clone, not two (`scan`, then `guard`) as planned. With two, a name given to one could be missing from the other. `/simplify` found it.
+- "No harvest left" is read with three exceptions the eval names: the roadmap (a backlog; `Closes` lines end its items), `tools/rule-activation/` (recorded runs and
+  the prompts that made them), and the point-in-time research note of 2026-08-22.
+- The check gained rules the plan didn't list, all in the refusing direction: every remote must be flow's before a project counts as flow, and a commit
+  author's address must be one flow already shows or a noreply one.
 - Doctor's Check 1.5 went with `arg_placeholders.py`. It also read a project's own skills. The PR names it.
 - The `.flow-lessons` exception in `record.py` went too: nothing writes there now.
 - Five roadmap items close because what they describe is gone. They are named in the history entry.
 
 ## Open questions
+
+**Add six "Done means" lines the coverage reader asked for?** Recommendation: yes, high confidence. All six describe what is built, and none adds scope. The first
+three, the fifth and the sixth have checks in `run_retro_question_evals.py`; the fourth has `run_arg_safety_evals.py` and the release note.
+
+1. A home path, link, email address or design token is refused in the brief even when no project is named, and in a push or the PR unless flow already shows it.
+2. `--allow` lets through only the word given, and the retro uses it only on the person's yes.
+3. The agent that builds the PR gets only the brief and the clone, and the person sees the brief with the link.
+4. `/flow:doctor` no longer checks a project's own skills for arguments put into shell commands. Flow still checks its own.
+5. A deferred item that names a touched file is raised with the person, not built unasked.
+6. No reviewer promises that pushback is logged. And a bare retro picks up where the last one stopped only when the old file was in the default place; otherwise it looks back 7 days.
 
 **What happens to the ten lessons harvest had saved?** They are in `.flow-lessons/`, and the first three are also in `dev-docs/contributions-rescue/`.
 Nothing reads them now. Recommendation: fold four into rules that exist, drop six, then delete both folders in a small docs PR. High confidence on

@@ -63,7 +63,7 @@ A PR never edits the roadmap to say something shipped, because that is the line 
 
 ## Follow-ups that wait for a file
 
-An item that ends with `Surfaces when: <paths>` should come back when someone touches those files. Before you finish a change, list them with `grep -rn "Surfaces when:" <historyPath> <roadmapPath>` and act on any that name a file you touched. When the user's profile says history is not kept, search the folder of records.
+An item that ends with `Surfaces when: <paths>` should come back when someone touches those files. Before you finish a change, list them with `grep -rn "Surfaces when:" <historyPath> <roadmapPath>` and raise any that names a file you touched. Don't widen the change for one without a yes. When the user's profile says history is not kept, search the folder of records.
 
 ## memory entry format (failure-pattern memory)
 

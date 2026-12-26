@@ -52,4 +52,4 @@ A PR never edits the roadmap to say something shipped. Its history entry says `*
 
 ## Follow-ups that wait for a file
 
-An item that ends with `Surfaces when: <paths>` should come back when someone touches those files. Before you finish a change, list them with `grep -rn "Surfaces when:" dev-docs/history dev-docs/roadmap.md` and act on any that name a file you touched.
+An item that ends with `Surfaces when: <paths>` should come back when someone touches those files. Before you finish a change, list them with `grep -rn "Surfaces when:" dev-docs/history dev-docs/roadmap.md` and raise any that names a file you touched. Don't widen the change for one without a yes.
