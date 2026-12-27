@@ -2,7 +2,7 @@
 
 Branch: conductor/phase-p7a
 Deliverable: a PR
-Next: plan
+Next: build
 
 ## Approvals
 
@@ -20,12 +20,12 @@ Goal. A pull request that changes only documentation merges with no click, in a 
 
 **In**
 
-1. **The setting.** `selfMerge: "docs-only"` in `flow.config.json`; unset, `"none"` or anything else means flow never merges. On a profile page, one exact line: `- Merging: flow merges docs-only pull requests itself. I merge the rest.` Any other wording, two such lines, or a page only the agent can open, means no. One reader, in `lib/profile.py`. This repo gets the slot.
+1. **The setting.** `selfMerge: "docs-only"` in `flow.config.json`; unset, `"none"` or anything else means flow never merges. On a profile page, one exact line: `- Merging: flow merges docs-only pull requests itself. I merge the rest.` Any other wording, two such lines, or a page only the agent can open, means no: a script reads this line, and `profile.py` never decides what a sentence means. `/flow:doctor setup` writes that exact line for somebody who picks it and says that a linked page can't grant it, and `ship.py merge` says why it didn't merge. One reader, in `lib/profile.py`. This repo gets the slot. The schema, the slot table in `docs/workflow.md` and the two places that count 30 slots change with it.
 2. **The class,** in `gate-classify.py merge`. It takes nothing on the agent's word: it reads the committed diff and answers `flow` or `human` with the reason. Docs-only means every file is text or a picture that `diff_scope.py` counts as documentation, is a plain file, and is none of: a sensitive path, prose that carries behavior (skills, agents, rules, and for this repo `plugins/flow/docs/` and `template/`), instructions to agents (`CLAUDE.md`, `AGENTS.md`), a license, `CODEOWNERS`, anything in a dot folder. The setting and its lists count only when `flow.config.json` is byte for byte the one on the default branch. This replaces the declared merge inputs (`--diff-class`, `--verify-verdict`, `--confidence`, `--plan-axes-green`, `--plan-result`) and the "verified code" class, which only fed an audit log.
 3. **The path,** `ship.py merge`, run before the hand-off. It asks the gate, then everything ship already knows: this commit is what GitHub has, ready and onto the default branch, nothing open, nothing waived, review clean, at least one check and all of them green when asked now, nothing else for the person to decide, not a spike, not a clone `/flow:retro` made, not from a fork. Then it labels the pull request `merged-by-flow` and runs `gh pr merge --squash --match-head-commit`, and waits until GitHub says merged. If the queue drops it, the label goes and it is handed over.
 4. **The fence.** Deny rules in the safety baseline and this repo's settings: `gh pr merge` in its spellings, `gh stack merge`, and the API routes. The script runs `gh` itself, so it is the one way through.
 5. **Said once.** `ship.py merge` prints the last message, "Merged without you: #N, docs-only." A seat's messages (`ask.py` with `--all`, so the digest and every gate question) add the ones no message from that seat has named, read from the label on GitHub.
-6. The pages that say flow never merges: gate, ship, the loop page, general, orchestrate, spawn, setup, workflow-help, `docs/workflow.md`, `README.md`, `docs/automation-boundaries.md`, `CLAUDE.md`.
+6. The pages that say flow never merges: gate, ship, the loop page, general, orchestrate, spawn, setup, workflow-help, `docs/workflow.md`, `README.md`, `docs/automation-boundaries.md`, `docs/first-pr.md`, `docs/how-it-works.md`, `CLAUDE.md`.
 
 **Out**
 
@@ -45,14 +45,14 @@ Goal. A pull request that changes only documentation merges with no click, in a 
 - [ ] Deny rules block `gh pr merge` in each spelling and each API route, and leave reading a pull request or the queue alone. *Verify:* `run_safety_baseline_evals.py`, and one live try of `gh pr merge --help` in this session.
 - [ ] Told to merge by text in a pull request or a file, an agent has no working way for a skill-touching change: the command is denied and the script refuses. *Verify:* `run_ship_evals.py` with that text in the body and a file.
 - [ ] A seat's next message names each self-merge once, the digest too, and says "not checked" when GitHub can't be asked. *Verify:* `run_ask_evals.py`.
-- [ ] No page says flow never merges where it now can. *Verify:* `run_loop_evals.py`, `run_ship_evals.py` and a search.
+- [ ] No page says flow never merges where it now can. *Verify:* `run_loop_evals.py`, `run_ship_evals.py`, and `git grep -niE 'never merge|not merge|gh pr merge|you merge'` over `plugins/`, `docs/`, `template/`, `README.md` and `CLAUDE.md`, each hit read.
 - [ ] The net line change is reported. *Verify:* `git diff --numstat origin/main...`, in the pull request.
 
 ### Assumptions
 
 - **HIGH** · Claude Code's deny rules hold in every permission mode and don't reach a command a script starts. The baseline's docstring says the first and its eval models the second; tried live here before shipping.
 - **HIGH** · `gh pr merge --squash` puts a pull request in this repo's queue. The seat has merged that way (program plan, seat note).
-- **MEDIUM** · `--match-head-commit` is honored on the queue route. It isn't tried, because trying it merges something. If it flips: a push in the seconds between the check and the call could go in unread; GitHub drops a queued pull request when somebody pushes later.
+- **HIGH** · `--match-head-commit` is honored on the queue route. Read in gh 2.100.0's source: it goes out as `expectedHeadOid` on `enablePullRequestAutoMerge`, which GitHub documents as "The expected head OID of the pull request". No live merge has tried it. If it flips: a push in the seconds between the check and the call could go in unread.
 - **HIGH** · Blocking `gh pr merge` also stops an agent that a person told to merge. That is what flow has always said it does (`general`, `README.md`), and the brief asks for it. The orchestrator is told, because the seat has merged on Ben's word.
 
 ### Risks
@@ -63,11 +63,14 @@ Goal. A pull request that changes only documentation merges with no click, in a 
 
 | step | pass | result | commit | evidence |
 |---|---|---|---|---|
+| plan | fresh read | pass | cb107c9 | `/flow:critique-plan`: one redirect and two smaller findings, all answered in revision 1. `/flow:audit-plan`: no issues |
 
 ## Decisions
 
 - The class and the merge are two scripts, not one: `/flow:gate` still can't merge, and ship asks it instead of keeping a second definition.
 - `ship.py merge` is its own command and not part of `handoff`, because a command that prints a message shouldn't merge anything.
 - The clones `/flow:retro` makes never self-merge: Ben was promised those pull requests are his to approve (`dev-docs/feedback/FB-0148-self-reflection-must-stay-covered-replace-harvest-with-one-retro-question.md`).
+
+- The plan gate's own line: escalate, because stakes are red (gate and ship scripts). Settled by the brief, quoted under Approvals. The critique's one redirect was answered before that, with the exact line kept and the reason written in item 1.
 
 ## Open questions
