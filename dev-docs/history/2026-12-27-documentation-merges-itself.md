@@ -21,7 +21,7 @@ On 2026-12-27 he approved the three values, and one way to merge for every agent
   exception for this repo. `profile.py` never decides what a sentence means, and a merge can't be taken back. Cost: a page that says the same in other words gets a hand-off and a reason. `/flow:doctor setup` writes the line,
   so nobody types it.
 - **The deny rule is for everybody.** It is in this repo's settings and in the baseline `/flow:doctor` offers. The seat used to merge on Ben's word, so the script had to learn to hear it: it looks in the session's own log for a message with
-  Conductor's block naming the workspace owner, and takes only a line that is exactly `merge 12`, alone or as an answer in a list. A line in text the person pasted counts too; that is the price of hearing "2. merge 12". Cost: about 85 lines, a dependency on that block's wording, and outside Conductor the person merges from the link. A forged log gets past it.
+  Conductor's block naming the workspace owner, and takes only a line that is exactly `merge 12`, alone or as an answer in a list. A line in text the person pasted counts too; that is the price of hearing "2. merge 12". Cost: about 105 lines, a dependency on that block's wording, and outside Conductor the person merges from the link. A forged log gets past it.
 - **The person's word covers what the pull request held when they typed it.** GitHub's activity list says when the branch last moved. A commit's own date only says when it was made, and its first check when it reached GitHub on any branch.
 - **Whatever they type next takes it back,** except a message of nothing but merges. The first version had a list of words such as "wait" and "stop", and "never mind" merged. Cost: a chat in between means typing it again.
 - **Two scripts.** `/flow:gate` classifies and can't merge; `ship.py` merges and has no second definition of documentation.
@@ -54,13 +54,17 @@ name.
 
 A fifth round read everything since, the three values and the person's word included, and found six things to fix. Four of them were found by two readers or more. All were in code written that day: "never mind" didn't take a merge back, a line in
 a pasted text counted as the person's word, "pushed since" could be fooled by a commit that was already on another branch, `repo` was read from the checkout and not the default branch, `gh -R owner/repo pr merge` got past the deny rule (one
-reader ran it live, with `--help`), and a profile's exception for `my_app` was lost because `_` was taken out as markdown. The tests had passed because their cases used the words that were on the list. **Nobody has read these six fixes.**
+reader ran it live, with `--help`), and a profile's exception for `my_app` was lost because `_` was taken out as markdown. The tests had passed because their cases used the words that were on the list.
+
+The sixth and last round read those fixes and the line form, and found five things to fix, all in how the script hears the person. The text of a skill they started could pass for their word. A "wait" typed while the agent was busy, one without Conductor's
+block, Stop, and a tool call they refused didn't take a merge back. A bare "merge 12" meant the repo the agent had last moved to, not the one the chat was opened in. And a branch that brought its own settings could get past a profile that says `repo`.
+The script now goes by when a message was typed, which the log keeps, and only a plain message with the owner's block can say yes. All are fixed, and 28 parts were broken on purpose to see a test fail. **No fresh reader has seen these fixes;** the orchestrator said it would read their diff itself.
 
 **The line is what loads itself.** The orchestrator drew it: a page every session starts with is behaviour, and one somebody looks up is documentation. `CLAUDE.md`, `AGENTS.md` and `.claude/` waited already. A page that one of them imports
 (`@docs/style.md`), or that a link in `.claude/rules/` leads to, didn't, and does now. Cost: any `@` mention of a page in the repo counts, also one that is only an example.
 A page in a folder with a `SKILL.md` waits too, whatever the folder is called: it shapes what the agent does once the skill runs. A page elsewhere that a skill only names still merges, or most of this repo's documents would wait.
 
-**Size.** The plugin itself is 329 lines longer (534 added, 205 removed) and its evals 630. The plan hoped for less. The first build was 68 lines; the review rounds added about 120, the three values about 25, and merging on the person's word about 85.
+**Size.** The plugin itself is 349 lines longer (556 added, 207 removed) and its evals 679. The plan hoped for less. The first build was 68 lines; the review rounds added about 120, the three values about 25, and merging on the person's word about 105.
 
 **What isn't shown yet.** Every test runs against a stand-in for GitHub. The queue and its rules were read, and `gh`'s source was read for how it sends the commit, but no real pull request has merged this way: this one changes code, so it
 can't be the first.
@@ -80,3 +84,9 @@ can't be the first.
 - `standing()` in ship and `classify()` in the retro's `merge-status.py` both read whether something merged, and only ship knows about the queue. Surfaces when: `plugins/flow/skills/retro/lib/merge-status.py`
 - A question in the record that wraps onto a second line loses its second half, so "whether to merge this" with "or rename the guide first" below it counts as the merge. The record's format is one line. Surfaces when: `plugins/flow/skills/flow/lib/ask.py`
 - When GitHub refuses the label, nothing is merged and the command says no. No test covers it.
+- `ship.py merge 12` writes the person's words on the pull request before it asks GitHub to merge. If GitHub then refuses, the comment stays. Surfaces when: `plugins/flow/skills/ship/lib/ship.py`
+- A pull request moved to another branch and back after "merge 12" isn't noticed, only a push is. Surfaces when: `plugins/flow/skills/ship/lib/ship.py`
+- If flow asked for auto-merge and stopped before switching it off, the next run takes it for the person's and leaves it on. Surfaces when: `plugins/flow/skills/ship/lib/ship.py`
+- Where the repo merges by itself, the hand-off still words its question as asking for the merge. Surfaces when: `plugins/flow/skills/ship/lib/pr-body.py`
+- A seat that ships its own documentation can say "Merged without you" twice, once from ship and once in its next message. Surfaces when: `plugins/flow/skills/flow/lib/ask.py`
+- An example with a "Merging" line in a profile that says `repo` makes the answer `person`. Surfaces when: `plugins/flow/lib/profile.py`

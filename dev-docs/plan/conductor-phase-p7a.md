@@ -2,7 +2,7 @@
 
 Branch: conductor/phase-p7a
 Deliverable: a PR
-Next: waiting for Ben: whether to merge
+Next: waiting for the orchestrator: whether the five last fixes are right, and three small questions
 
 ## Approvals
 
@@ -93,15 +93,15 @@ Goal. A pull request that changes only documentation merges with no click, in a 
 | step | pass | result | commit | evidence |
 |---|---|---|---|---|
 | plan | fresh read | pass | cb107c9 | `/flow:critique-plan`: one redirect and two smaller findings, all answered in revision 1. `/flow:audit-plan`: no issues |
-| build | tests | pass | 5781346 | all 54 eval suites, run on this tree; `flow.config.json` has no preflightCmd |
-| review | correctness | unknown | cb541c4 | the code changed after it ran |
-| review | security | unknown | cb541c4 | the code changed after it ran |
-| review | accessibility | not needed | cb541c4 | no file with an accessibility surface changed |
-| review | design | not needed | cb541c4 | no UI/asset files in the diff: not visually significant |
-| verify | behavior | not needed | cb541c4 | platform is library, so there is nothing to run |
-| review | coverage | unknown | cb541c4 | the code changed after it ran |
-| review | plan match | unknown | cb541c4 | the code changed after it ran |
-| review | approach | unknown | cb541c4 | the code changed after it ran |
+| build | tests | pass | d058016 | all 54 eval suites, run on this tree; `flow.config.json` has no preflightCmd |
+| review | correctness | unknown | d058016 | the code changed after it ran |
+| review | security | unknown | d058016 | the code changed after it ran |
+| review | accessibility | not needed | d058016 | no file with an accessibility surface changed |
+| review | design | not needed | d058016 | no UI/asset files in the diff: not visually significant |
+| verify | behavior | not needed | d058016 | platform is library, so there is nothing to run |
+| review | coverage | unknown | d058016 | the code changed after it ran |
+| review | plan match | unknown | d058016 | the code changed after it ran |
+| review | approach | unknown | d058016 | the code changed after it ran |
 
 ## Decisions
 
@@ -126,9 +126,15 @@ Goal. A pull request that changes only documentation merges with no click, in a 
 - The fifth round (all five readers, over everything not yet read) found six things to fix, and all six are fixed with tests: ordinary words didn't take a merge back; a pasted line counted as the person's word; "pushed since" asked when a commit was first checked, not when the branch moved; `repo` was read from the checkout only; the deny rule missed `gh -R owner/repo pr merge`; and a profile's exception was lost when the repo's name had an underscore. **No reader has seen these fixes.** The orchestrator allowed one round.
 - Lines a to e of revision 6 came from that round's questions. Line f is the orchestrator's change of 2026-12-27: "Ben answers numbered lists, so "1. yes / 2. merge 12" is how he will actually say it." It reopens one thing the security reader had closed: a line that is exactly `merge 12` in text Ben pastes counts as his. The orchestrator was told.
 - A later message with a merge line and anything else ends an earlier merge: "don't merge 7" above "merge 8" mustn't leave #7 approved.
-- A sixth and last round: the orchestrator, 2026-12-27, "over the six fixes plus f", by the readers the change can touch. If it finds more, the orchestrator reads the diff of those fixes itself.
+- A sixth and last round: the orchestrator, 2026-12-27, "over the six fixes plus f", by the readers the change can touch. "If it finds more blockers, fix them with tests and send me the diff of those fixes. I'll read it myself instead of a further round."
+- That round found five things to fix, all in how the script hears the person: a skill's text could pass for their word; a "wait" typed while the agent was busy, one without Conductor's block, Stop or a refused tool call didn't take a merge back; a bare "merge 12" followed the agent's folder; and a branch's own settings got past a profile that says `repo`. All are fixed with tests. **No fresh reader has seen these fixes.**
+- `ship.py merge 12` goes by when a message was typed, not when the agent got to it, and only a plain message with the owner's block can say yes. Anything it can't place takes a merge back: asking twice costs less than a wrong merge.
 
 ## Open questions
 
-None.
+For the orchestrator, from the sixth round. None of them is Ben's yet.
+
+- Should a bare "merge 12" line count when the rest of the message says something else, such as "but wait until 6 is in" below it? Today it does, as line f says. Recommended: beside other text, count only a line with a list number.
+- The plan says a page that `CLAUDE.md` "links to" waits. The code holds imports (`@page`) and symbolic links, not markdown links. Recommended: keep the code and say "symbolic link" in the plan.
+- Three lines for "Done means", so that what is built is also asked for: once a merge is queued, taking it back is too late and flow says so with the link; `gate-classify.py merge` refuses the old arguments; and "merge owner/repo#12" is refused when `origin` is another repo. All three are built and tested.
 
