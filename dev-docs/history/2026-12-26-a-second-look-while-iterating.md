@@ -63,7 +63,7 @@ blocks storage. All three found the second.
    the key wins, where it used to lose when the other came first. Telling a reader's words from a committed line's was tried three times, and each time something could be waved through. The cost: a finding that
    only quotes those words is asked about as a key or a dependency. Two needs after one marker ("needs: dep vetting and secret rotation") count both; only the first was read before.
 
-**Size.** 1,301 lines added and 143 removed. The plugin itself is 443 longer, its evals 503, and the docs 212. The sort is a new file, and an ask now has two more things to check; nothing old could go in exchange.
+**Size.** 1,334 lines added and 143 removed. The plugin itself is 443 longer, its evals 503, and the docs 245. The sort is a new file, and an ask now has two more things to check; nothing old could go in exchange.
 
 **What the review changed.** Its first round found twelve things that had to be fixed. The ones worth remembering: the sort missed a changed picture, `display: none` turned into `block`, a
 swapped dependency and logic inside a component's file, because each had been left to a rule about something else; a second look on one branch asked for readers on another; and the first
@@ -71,7 +71,26 @@ fix for item 6 let a leaked key be waived. The second round found that the key f
 left the waiting list. The third found that a fix for the second look's own finding called everyone back, that a late report on an older commit
 answered for a newer one, and that a dependency question could still be waved through. Each has an eval now. Undoing a fix in a copy to see its eval fail also showed that a whole new block in `run_ask_evals.py` was never called.
 
+**What is open.** The fourth round was the last one agreed, and it found four things to fix and one question. The code is left as the reviewers read it. The fixes are drafted and
+tested in a copy, and the pull request shows them.
+
+- Only a finding that must be fixed counts as "what the review found". Fixing a small one, or answering a question, with new structure starts readers again.
+- What the person says while the readers read is saved as already dealt with, so code written for it can go unread until ship.
+- A network call or a write inside an arrow function, in a screen's file, sorts as a tweak.
+- So does taking a call that sends data out from under its condition.
+- The question: a prototype change to only its approach, data or failure handling starts nobody, because autoplan has an engineer read the plan. The "Done means" line says it is sorted "the same way".
+
+The middle two came from the third round's own fixes. Each narrowed the sort for one harmless case and let a real one through, the lesson `.claude/rules/general.md` already states about lists and defaults.
+
 ### Follow-ups
+
+- **Tweaks stop adding up once a second look's fix is closed,** for a reader who never read them. Surfaces when: `plugins/flow/skills/review/lib/review.py`
+- **`pick --also approach` can write a job with no files** while a second look's fix is open. Surfaces when: `plugins/flow/skills/review/lib/review.py`
+- **A question whose advice only mentions a leaked key is filed as one.** Safe, and one more thing for the person to answer. Quote marks or brackets around the verb, next to a quoted one, still go the
+  other way, as on main. Surfaces when: `plugins/flow/skills/review/lib/review.py`
+- **"Testing for free accounts only" is refused as the agent's own step** when it is the person's choice. It says so, and can be reworded. Surfaces when: `plugins/flow/skills/flow/lib/ask.py`
+- **For a finding that came back after its fix, autoplan's line still suggests "the resolution you would recommend",** which is the one that failed. Its page says to take another way. Surfaces when: `plugins/flow/skills/autoplan/lib/gate.py`
+- **`docs/workflow.md` still has the old rule for a low-confidence assumption,** and the ship page doesn't name `yours` and `only_you`. Both files are the other worker's; the sentences are with the orchestrator. Surfaces when: `plugins/flow/docs/workflow.md`, `plugins/flow/skills/ship/SKILL.md`
 
 - **The review's other readers mix up two branches of one checkout too.** A first review on a new branch can start from another branch's last read. The code it reads is right; the "what changed since" isn't.
   Older than this change; `ours()` in `review.py` would settle it. Surfaces when: `plugins/flow/skills/review/lib/review.py`

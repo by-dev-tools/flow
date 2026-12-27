@@ -2,7 +2,7 @@
 
 Branch: conductor/followups-fub
 Deliverable: a PR
-Next: finish the fourth and last review round, then ship
+Next: waiting for Ben: apply the four fixes drafted for what the last review round found, and have only them read, before the merge
 
 ## Approvals
 
@@ -50,26 +50,26 @@ Goal. When Ben changes something the reviews already read, the right perspective
 ### Done means
 
 - [ ] A tweak starts no reader; a layout, flow or visual change starts the design and UX readers; a change to approach, data or failure handling starts the staff engineer. *Verify:* `run_review_evals.py`, one case for each, through `pick --iteration` on a repo that was already reviewed.
-- [ ] Each reader's job names only the files and commits of that iteration, and the approved plan or prototype. *Verify:* `run_review_evals.py` reads the written jobs.
-- [ ] After a second look, a full `pick` calls the same change `current` for those readers, and `verdict` prints a row for each. A second look that was needed and never ran keeps the review from being clean. *Verify:* `run_review_evals.py`, both ways.
+- [x] Each reader's job names only the files and commits of that iteration, and the approved plan or prototype. *Verify:* `run_review_evals.py` reads the written jobs.
+- [x] After a second look, a full `pick` calls the same change `current` for those readers, and `verdict` prints a row for each. A second look that was needed and never ran keeps the review from being clean. *Verify:* `run_review_evals.py`, both ways.
 - [ ] Fixing what the review found starts no new reader: only a design, UX or engineering reader who found it checks the fix. The person's new words in the record do start them. *Verify:* `run_review_evals.py`, paired.
 - [ ] A prototype changed after it was shown is sorted the same way. *Verify:* `run_prototype_gate_evals.py`, a tweak and a moved button.
-- [ ] The loop page and the review page tell the agent to do this without being asked, and to keep working while the readers read. *Verify:* `run_loop_evals.py`, with the sentence taken out as the planted break.
-- [ ] An ask that isn't the person's is refused, one below high confidence that doesn't say what only they can supply is refused, and each of the seven reasons still goes through. *Verify:* `run_ask_evals.py`, paired.
-- [ ] A gate escalation held up only by confidence, or by an axis nobody declared, is sent back; the same one with what only the person can supply goes out. *Verify:* `run_gate_evals.py`, paired.
-- [ ] Every scripted ask, ship's included, still renders. *Verify:* `run_ask_evals.py`, `run_autoplan_evals.py`, `run_manifest_triage_evals.py`, `run_pr_body_evals.py`.
-- [ ] The six follow-ups are fixed or marked obsolete. *Verify:* one line each in the history entry, with an eval for each fix.
-- [ ] The cost of one second look is measured against a full review. *Verify:* token counts from live readers on one change, in the history entry.
-- [ ] A LOW assumption stops the plan until it is settled. The agent settles it only by writing down what it found. Without `only_you` autoplan stays red and asks nobody; with it, the person is asked. *Verify:* `run_autoplan_evals.py`, both ways, and `run_loop_evals.py` for the sentence, in every place that describes this gate.
-- [ ] A second look starts from the last full read: a reader who came back unfinished still had the code, another machine takes it from the full review's rows, another branch's reports count for nothing, and before any review nobody starts. When the commit it starts from isn't in this repo: if only the record names it, the whole review runs and no second look; if the saved state does, `ux` and `approach` read the whole branch. *Verify:* `run_review_evals.py`, one case for each.
-- [ ] A finding about a leaked key is filed as one when it also names a dependency, in either order, quoted or not. So is one that names both after a single `needs:`. A finding about a dependency stays one, whatever line it quotes. *Verify:* `run_review_evals.py`, paired with a dependency alone.
-- [ ] An open item with no drafted fix recommends holding the merge, or running the check when it needs another machine or another reader, or replacing the key or the dependency elsewhere. Always at high confidence. *Verify:* `run_manifest_triage_evals.py`.
-- [ ] A leaked key that `ux` or `approach` finds in a second look stays open until the person settles it, also after its line is gone. *Verify:* `run_review_evals.py`, once for each reader.
-- [ ] A reviewer's decision-required finding, or one that came back after its fix, keeps autoplan red. Without `only_you` nobody is asked: the agent chooses, writes what and why under Decisions and runs the gate again, and never tries the same fix a second time. With it, the person is asked. *Verify:* `run_autoplan_evals.py`, both ways, and `run_loop_evals.py` for the page.
-- [ ] The agent can name a reader for a tweak with `--also`, and the second look stays open until that reader has read it. *Verify:* `run_review_evals.py`.
-- [ ] A profile's own check named `ux` or `approach` is refused, and the message suggests another name. *Verify:* `run_review_evals.py`.
-- [ ] Before it hands over, the agent drafts the fix or the missing line it would recommend for what `ship.py check` lists, so the person gets only the decision. *Verify:* `run_loop_evals.py`, the sentence on the ship page.
-- [ ] The net line change is reported. *Verify:* `git diff --numstat origin/main...`.
+- [x] The loop page and the review page tell the agent to do this without being asked, and to keep working while the readers read. *Verify:* `run_loop_evals.py`, with the sentence taken out as the planted break.
+- [x] An ask that isn't the person's is refused, one below high confidence that doesn't say what only they can supply is refused, and each of the seven reasons still goes through. *Verify:* `run_ask_evals.py`, paired.
+- [x] A gate escalation held up only by confidence, or by an axis nobody declared, is sent back; the same one with what only the person can supply goes out. *Verify:* `run_gate_evals.py`, paired.
+- [x] Every scripted ask, ship's included, still renders. *Verify:* `run_ask_evals.py`, `run_autoplan_evals.py`, `run_manifest_triage_evals.py`, `run_pr_body_evals.py`.
+- [x] The six follow-ups are fixed or marked obsolete. *Verify:* one line each in the history entry, with an eval for each fix.
+- [x] The cost of one second look is measured against a full review. *Verify:* token counts from live readers on one change, in the history entry.
+- [x] A LOW assumption stops the plan until it is settled. The agent settles it only by writing down what it found. Without `only_you` autoplan stays red and asks nobody; with it, the person is asked. *Verify:* `run_autoplan_evals.py`, both ways, and `run_loop_evals.py` for the sentence, in every place that describes this gate.
+- [x] A second look starts from the last full read: a reader who came back unfinished still had the code, another machine takes it from the full review's rows, another branch's reports count for nothing, and before any review nobody starts. When the commit it starts from isn't in this repo: if only the record names it, the whole review runs and no second look; if the saved state does, `ux` and `approach` read the whole branch. *Verify:* `run_review_evals.py`, one case for each.
+- [x] A finding about a leaked key is filed as one when it also names a dependency, in either order, quoted or not. So is one that names both after a single `needs:`. A finding about a dependency stays one, whatever line it quotes. *Verify:* `run_review_evals.py`, paired with a dependency alone.
+- [x] An open item with no drafted fix recommends holding the merge, or running the check when it needs another machine or another reader, or replacing the key or the dependency elsewhere. Always at high confidence. *Verify:* `run_manifest_triage_evals.py`.
+- [x] A leaked key that `ux` or `approach` finds in a second look stays open until the person settles it, also after its line is gone. *Verify:* `run_review_evals.py`, once for each reader.
+- [x] A reviewer's decision-required finding, or one that came back after its fix, keeps autoplan red. Without `only_you` nobody is asked: the agent chooses, writes what and why under Decisions and runs the gate again, and never tries the same fix a second time. With it, the person is asked. *Verify:* `run_autoplan_evals.py`, both ways, and `run_loop_evals.py` for the page.
+- [x] The agent can name a reader for a tweak with `--also`, and the second look stays open until that reader has read it. *Verify:* `run_review_evals.py`.
+- [x] A profile's own check named `ux` or `approach` is refused, and the message suggests another name. *Verify:* `run_review_evals.py`.
+- [x] Before it hands over, the agent drafts the fix or the missing line it would recommend for what `ship.py check` lists, so the person gets only the decision. *Verify:* `run_loop_evals.py`, the sentence on the ship page.
+- [x] The net line change is reported. *Verify:* `git diff --numstat origin/main...`.
 
 ### Assumptions
 
@@ -82,6 +82,14 @@ Goal. When Ben changes something the reviews already read, the right perspective
 | step | pass | result | commit | evidence |
 |---|---|---|---|---|
 | plan | fresh read | pass | e5035e5 | `/flow:critique-plan` and `/flow:audit-plan` read it; what they found is in revision 1 |
+| build | tests | not needed | f359cbb | flow.config.json has no preflightCmd |
+| review | correctness | fail | f359cbb | a fresh reader, 12 of 12 files: 3 open |
+| review | security | pass | f359cbb | a fresh reader, 12 of 12 files: 2 smaller findings |
+| review | accessibility | not needed | f359cbb | no file with an accessibility surface changed |
+| review | design | not needed | f359cbb | no UI/asset files in the diff: not visually significant |
+| verify | behavior | not needed | f359cbb | platform is library, so there is nothing to run |
+| review | coverage | fail | f359cbb | a fresh reader, 30 of 30 files: 1 open |
+| review | plan match | fail | f359cbb | a fresh reader, 30 of 30 files: 1 open |
 
 ## Decisions
 
@@ -99,4 +107,9 @@ Goal. When Ben changes something the reviews already read, the right perspective
 - The third round found four things to fix. Two were holes in fixes from the round before, both in code that guesses: whose `needs:` a line is, and whether a report answers a request. Both now decide by a rule that can't be fooled: a leaked key or a dependency is never dropped, and a report counts only from the commit that was asked about.
 - Three readers cost 62% of a full review on a small app, so the MEDIUM assumption came out wrong there, and the thresholds stay all the same. The review grows with the branch and the second look doesn't (this branch's own first review took 545k tokens), the design read counts at ship, and raising the thresholds would only let bigger changes pass unread.
 
+- The fourth round found four blockers and one question. The orchestrator's rule was a draft that names them and no fifth round, so the code stays as it was read. The three "Done means" lines they touch stay open.
+
 ## Open questions
+
+- Apply the four drafted fixes and have only them read? Recommended: yes.
+- May a prototype change to only its approach start nobody, because autoplan has an engineer read the plan? Recommended: yes, and say so in the fifth "Done means" line.
