@@ -189,7 +189,7 @@ This is the final-pass pipeline. It will:
 
 ## Step 11 — STOP
 
-**Claude does not merge.** The user merges, unless `whoMerges` hands it to flow (documentation only) or to the repo's own process. This is the second load-bearing human gate.
+**Claude does not merge.** The user merges, unless `whoMerges` hands it to flow (what clears its bar) or to the repo's own process. This is the second load-bearing human gate.
 
 You review the PR. CI runs (your project's `.github/workflows/ci.yml` from the bootstrap overlay). When green, you click "Merge when ready" (if your repo uses merge queue) or "Squash and merge" otherwise.
 

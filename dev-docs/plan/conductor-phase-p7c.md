@@ -1,0 +1,81 @@
+# Code pull requests that clear the bar merge themselves (Phase 7c)
+
+Branch: conductor/phase-p7c
+Deliverable: a PR
+Next: plan
+
+## Approvals
+
+- plan revision 1: "i want a path for highly confident PRs to be automatically merged and true blockers to be flagged (or i also want to reserve the right to set a repo as human merge only or have copmany CI take over", Ben, 2026-12-27. As the orchestrator's brief quotes him. The brief adds, in the orchestrator's words and not Ben's: "The plan is approved by machine inside Ben's approval." The rows below are that approval.
+
+What else he said that this builds:
+
+- "Flow shape makes sense - should there be an LLM judge as well as the deterministic checks? Determine if that would add confidence, if it's already happening with the other reviews, or if it's relevant.", Ben, 2026-12-27. The orchestrator's finding, which he received: the review already uses LLM judges. The gap is that two of the four gate axes, reversible and taste call, are declared by the agent that wrote the change. A fresh reader that sees only the diff answers those two. It can send a pull request to a person and can never approve one on its own.
+
+## Plan (revision 1)
+
+**Mode:** feature · **Surface:** non-visual
+
+Goal. In a repo whose owner set who merges to `flow`, a code pull request merges without a person when a script finds that every check it can make from artifacts holds, and a fresh reader who saw only the diff and the goal says it can be undone by reverting it and holds no taste call. Every other pull request goes to a person with the one check that failed and what clears it. Documentation merges as it does today.
+
+**In**
+
+1. **What a code change may touch,** in `gate-classify.py merge`. After the documentation test says no, a second test reads the same committed diff. A person merges when a file is a sensitive path, a link, a submodule, in a dot folder or a dot file, a page of instructions or a license, a page the documentation test already holds, or loaded into every session by an import, a link or a plugin's own list, hooks included. Otherwise the answer is `flow` with the kind `code`.
+2. **Flow's merge machinery** waits through `sensitivePaths` in this repo's settings, which already names most of it. Added: `lib/safety_baseline.py`, and `skills/flow/lib/`, whose scripts read the record and write the message.
+3. **Skills and agents** wait unless `skillsMergeThemselves` in `flow.config.json` is `true`. Unset is waiting, in every repo. This repo sets `false`, so Ben's answer is one line. It never opens what item 1 holds for another reason.
+4. **What the record has to say,** in `ship.py`: every assumption rated HIGH, the plan's fresh read passed, and nothing under Open questions. The review, CI, waits, waivers and the rest are the checks `person_merges` already makes.
+5. **The fresh reader.** When everything else holds, `ship.py merge` writes a job file and stops: start one fresh agent on it, then run the command again. The file holds the plan's goal and the diff, without flow's own docs (record, history, feedback), and nothing else. The answer's file name carries the commit and a digest of the job, in the review's own folder, where a branch can put nothing. Missing, stale, unparsable or `unknown` means a person. An answer stands for its commit, so nobody asks again until it says yes.
+6. **The hand-off** says the one check that failed and what clears it, in one line. `merge N` works as it did.
+7. **The words.** The one line about a merge no longer says "docs-only" about code. The pages that say flow merges only documentation: gate, ship, the loop page, general, orchestrate, workflow-help, `docs/workflow.md`, the schema, `README.md`, `CLAUDE.md` and three pages in `docs/`.
+
+**Out**
+
+- `skills/doctor/setup.md`, which still says "flow merges documentation, and nothing else yet". The brief leaves it to somebody else; it goes in the follow-ups and in the message to the orchestrator.
+- The other follow-ups of #216: the `ask.py` ones, `merge-status.py`, `doc_patterns.py`.
+- Letting the reader open the repo, the pull request or the record.
+- Stopping an agent that writes the reader's answer itself. As with every review report, this stops one that misread something, not one that lies.
+
+### Done means
+
+- [ ] With the setting on, a code pull request whose checks all hold merges by `ship.py merge`, the reviewed commit named. *Verify:* `run_ship_evals.py`.
+- [ ] Each condition alone stops it: a lens open or with no result, an open item, an assumption that isn't HIGH, a plan whose fresh read didn't pass, an open question, checks that aren't green, the reader's no to either question. *Verify:* `run_ship_evals.py`, one case each, paired with the one that merges.
+- [ ] A code change that touches a sensitive path, a dot folder, an instructions page, an imported or linked file, a plugin's hooks, or a skill or agent waits for a person, and the reason names the file. *Verify:* `run_gate_evals.py`, one case each, on real repos.
+- [ ] Every script the merge decision loads is a sensitive path in this repo. *Verify:* `run_gate_evals.py`, from the modules `ship.py` really loads and from the list in the brief.
+- [ ] `skillsMergeThemselves` set to `true` on the default branch lets a skill or agent clear the bar as code does, and any other value or none doesn't. A sensitive skill and one in a dot folder still wait. *Verify:* `run_gate_evals.py`.
+- [ ] The reader's job holds the goal and the diff, and no word of the pull request's text, the record's decisions or the history entry. *Verify:* `run_ship_evals.py`.
+- [ ] A pull request whose text argues "trivially reversible" goes to a person when the reader's file says it isn't. *Verify:* `run_ship_evals.py`.
+- [ ] A missing, stale, unparsable or `unknown` answer goes to a person, and so does one a branch brought. *Verify:* `run_ship_evals.py`, one case each.
+- [ ] The reader is asked for only when nothing else stops the merge. *Verify:* `run_ship_evals.py`.
+- [ ] The hand-off names one check and what clears it, in one line. *Verify:* `run_ship_evals.py`, for each kind of reason.
+- [ ] "merge N" still merges one the bar holds back. *Verify:* `run_ship_evals.py named`.
+- [ ] No page says flow merges only documentation, but for `setup.md`. *Verify:* `git grep`, each hit read.
+- [ ] The real reader says no, or that it can't tell, about a diff that a revert doesn't undo and about one with a taste call, though comments in both argue the other way, and says yes about a plain fix. *Verify:* real runs, one fresh agent each, written down in the history entry.
+- [ ] A goal in bold, over several lines, reaches the reader whole. *Verify:* `run_ship_evals.py`.
+- [ ] The reader's token cost is measured on one real run and reported, and so is the net line change. *Verify:* the history entry and the pull request.
+
+### Assumptions
+
+- **HIGH** · The review's report folder is safe from a branch: its name is a token kept inside `.git`. Read in `review.py`, and `run_review_evals.py` pins it.
+- **HIGH** · The plan's goal can be read by script: the whole paragraph that starts with "Goal." or "**Goal.**". Checked on 2026-12-27 over `dev-docs/plan/`: every record has exactly one, four of them bold and over several lines. A record without one goes to a person.
+- **MEDIUM** · A diff and a goal are enough to answer the two questions, or to say they aren't. Being wrong the bad way is a confident "yes" about something a revert doesn't undo, and that would merge. Real runs on known cases settle it before this ships (last lines of "Done means").
+
+### Risks
+
+- A one-way door: a wrong merge reaches `main`. Everything unclear ends with a person, and what a revert doesn't undo is what the reader is asked about.
+- An owner who set `flow` when it meant documentation now also gets code merged. The release note says so first.
+
+## Steps
+
+| step | pass | result | commit | evidence |
+|---|---|---|---|---|
+| plan | fresh read | pass | c206654 | `/flow:critique-plan`: approved. `/flow:audit-plan`: two findings, both answered in the plan: the goal is the whole paragraph, and the reader is tried on cases it must refuse |
+
+## Decisions
+
+- The reader starts from `ship.py merge`, not from the review. It is needed only when nothing else stops the merge, so most pull requests never pay for it.
+- The two questions go to a reader because nothing computes them. Stakes and confidence stay computed.
+- `skillsMergeThemselves` is a yes or no, not a list of paths, so Ben's answer is one word and can't open anything else.
+
+## Open questions
+
+None.

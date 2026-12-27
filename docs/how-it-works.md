@@ -12,6 +12,6 @@ One loop, two gates you own: you approve the plan, you merge the PR. Everything 
 - **Run it for real** — the part most setups skip: it launches the actual app in a browser (Playwright) or simulator (Xcode/Android), drives it with real clicks through MCP, and screenshots every state — testing edge cases it generates itself, not just the happy path. If it can't confirm something works, it says "unknown" and blocks; it never guesses.
 - **Visual walkthrough** — those screenshots render into one page you open at merge, where you click a screenshot to leave a pinned note. Test results are generated from what actually ran, not hand-written.
 - **Open PR + audit its own shortcuts** — a final check confirms every "I ran this" claim has a real artifact behind it. Nothing self-certifies to green.
-- **You merge** — Claude never does, unless you let flow merge documentation. Along the way your corrections become reusable test cases and recurring mistakes graduate into automatic checks, so it sharpens every session.
+- **You merge** — Claude never does, unless you let flow merge what clears its bar. Along the way your corrections become reusable test cases and recurring mistakes graduate into automatic checks, so it sharpens every session.
 
 Net effect: state a task and get back a reviewed, security-checked, actually-run-and-screenshotted PR that documented itself — with you in the loop only where being wrong is expensive.

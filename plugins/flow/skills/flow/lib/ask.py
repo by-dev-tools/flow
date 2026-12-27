@@ -419,7 +419,7 @@ def linked(prs):
 
 
 def alone_line(prs):
-    return f"{ALONE}{linked(prs)}, docs-only."
+    return f"{ALONE}{linked(prs)}."
 
 
 def alone(args, told):

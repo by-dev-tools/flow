@@ -172,12 +172,12 @@ CASES = (
         ("an agent's page", {**DOCS, "agents/a.md": "s\n"}, _ON, "human", "agents/a.md is prose"),
         ("a document this project ships as behaviour", {**DOCS, "shipped/loop.md": "s\n"}, _ON, "human", "shipped/loop.md is prose"),
         ("a sensitive path", {**DOCS, "docs/keys/how.md": "s\n"}, _ON, "human", "docs/keys/how.md is a sensitive path"),
-        ("code", {**DOCS, "app.py": "a = 2\n"}, _ON, "human", "app.py isn't documentation"),
-        ("a script among the documents", {**DOCS, "dev-docs/check.py": "a = 2\n"}, _ON, "human", "dev-docs/check.py isn't documentation"),
-        ("a site's domain", {**DOCS, "docs/CNAME": "x.test\n"}, _ON, "human", "docs/CNAME isn't documentation"),
+        ("code", {**DOCS, "app.py": "a = 2\n"}, _ON, "flow", "code that touches nothing"),
+        ("a script among the documents", {**DOCS, "dev-docs/check.py": "a = 2\n"}, _ON, "flow", "code that touches nothing"),
+        ("a site's domain", {**DOCS, "docs/CNAME": "x.test\n"}, _ON, "human", "docs/CNAME isn't documentation, and the review doesn't read it"),
         # The line is what loads itself. What somebody has to look up is documentation, also when agents are told to look, unless it is part of a skill.
         ("what is looked up", {"dev-docs/feedback/2026-01-02-x.md": "s\n", "dev-docs/workflow.md": "s\n", "CONTRIBUTING.md": "s\n"}, _HERE, "flow", "docs-only"),
-        *((f"what loads itself, {f}", {**DOCS, f: "s\n"}, on, "human", f"{f} is") for on in (_ON, _HERE) for f in (
+        *((f"what loads itself, {f}", {**DOCS, f: "s\n"}, on, "human", f"{f} {'is' if f.endswith('.md') else 'sets up an agent'}") for on in (_ON, _HERE) for f in (
             "CLAUDE.md", "sub/dir/CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", "sub/AGENTS.md", "GEMINI.md", ".claude/CLAUDE.md", ".claude/rules/x.md",
             "sub/.claude/rules/x.md", ".claude/skills/x/SKILL.md", ".claude/agents/x.md", ".claude/settings.json", ".claude/hooks/x.sh", ".cursor/rules/x.md", ".github/copilot-instructions.md")),
         ("a license", {**DOCS, "LICENSE.md": "s\n"}, _ON, "human", "LICENSE.md is prose"),
@@ -197,6 +197,20 @@ CASES = (
         ("this repo's template", {**DOCS, "template/base/README.md": "s\n"}, _HERE, "human", "template/base/README.md is prose"),
         ("this repo's own documents", DOCS, _HERE, "flow", "docs-only"),
         ("a tool's own folder", {**DOCS, ".github/pull_request_template.md": "s\n"}, _ON, "human", ".github/pull_request_template.md is prose"),
+        # Code merges too, but not what loads itself, and not a skill until the owner says so.
+        *((f"code, {f}", {f: "s\n"}, on, "flow", "code that") for on in (_ON, _HERE) for f in ("src/agent.py", "src/agents/planner.ts", "x/tests/data.json", "tools/run.sh", "Makefile", "src/logo.png")),
+        *((f"what sets up a tool, {f}", {"app.py": "a = 2\n", f: "s\n"}, _ON, "human", f"{f} sets up an agent") for f in (
+            ".cursorrules", ".mcp.json", "sub/.eslintrc.js", ".github/dependabot.yml", "AGENTS", "CODEOWNERS", "LICENSE", "AGENTS.txt")),
+        ("a sensitive file of code", {"src/auth/login.py": "s\n"}, _ON, "human", "src/auth/login.py is a sensitive path"),
+        ("code beside a page a test reads", {"app.py": "a = 2\n", "tests/golden/a.md": "s\n"}, _ON, "human", "tests/golden/a.md is prose"),
+        ("code in a skill", {"skills/x/lib/run.py": "a = 1\n", "skills/x/SKILL.md": "s\n"}, _ON, "human", "skills/x/SKILL.md is prose"),
+        *((f"a skill where skillsMergeThemselves is {json.dumps(v)}", {"skills/x/SKILL.md": "s\n", "agents/a.md": "s\n", "skills/x/lib/run.py": "a = 1\n"}, {**_ON, "skillsMergeThemselves": v},
+           "flow" if v is True else "human", "code that" if v is True else "is prose") for v in (True, False, "true", 1, None)),
+        *((f"{f}, though skills merge themselves", {"skills/x/SKILL.md": "s\n", f: "s\n"}, {**_ON, "skillsMergeThemselves": True, "sensitivePaths": ["skills/gate/**"]}, "human", f"{f} {why}") for f, why in (
+            ("skills/gate/SKILL.md", "is a sensitive path"), (".claude/skills/y/SKILL.md", "is prose"), ("skills/x/CLAUDE.md", "is prose"), ("shipped/a.md", "is prose"), ("rules/a.md", "is prose"),
+            ("commands/a.md", "is prose"), ("skills/x/notes.rst", "is prose"))),
+        ("a page beside a skill that the review doesn't read, though skills merge themselves", {"pdf/SKILL.md": "s\n"}, {**_ON, "skillsMergeThemselves": True}, "human", "pdf/SKILL.md is prose"),
+        ("this repo's skills", {"plugins/flow/skills/retro/SKILL.md": "s\n"}, _HERE, "human", "is prose"),
         ("no setting", DOCS, {}, "human", "doesn't set whoMerges, and no profile says it"),
         ("no config at all", DOCS, None, "human", "no profile says"),
         ("a setting that says a person does", DOCS, {"whoMerges": "person"}, "human", 'sets whoMerges to "person"'),
@@ -224,7 +238,7 @@ _at = merge_repo("renamed")
 git(_at, "mv", "app.py", "docs/app.md")
 commit(_at, {}, "rename")
 _r = merges(_at)
-check("merge: code renamed to a document is still code taken out", "app.py isn't documentation" in _r["why"], str(_r))
+check("merge: code renamed to a document is still code taken out", (_r["verdict"], _r["kind"]) == ("flow", "code"), str(_r))
 _at = merge_repo("linked")
 (_at / "docs/link.md").symlink_to("../app.py")
 commit(_at, {}, "link")
@@ -236,6 +250,25 @@ git(_at, "update-index", "--chmod=+x", "docs/run.md")
 git(_at, "commit", "-qm", "x")
 _r = merges(_at)
 check("merge: a runnable file named like a document ⇒ human", "docs/run.md isn't a plain file" in _r["why"], str(_r))
+_at = merge_repo("runnable")
+commit(_at, {"run.sh": "#!/bin/sh\n"}, "script")
+git(_at, "update-index", "--chmod=+x", "run.sh")
+git(_at, "commit", "-qm", "x")
+check("merge: a script that can be run ⇒ flow, as code", (merges(_at)["verdict"], merges(_at)["kind"]) == ("flow", "code"))
+# What makes a file of code load itself, or part of a skill. A script's own import, and hooks no plugin has, don't.
+for name, there, f, verdict, why in (
+        ("an import", {"CLAUDE.md": "@package.json\n"}, "package.json", "human", "may load itself"), ("an import in a page of notes", {"CLAUDE.md": "@notes\n", "notes": "@src/a.py\n"}, "src/a.py", "human", "may load itself"),
+        ("a script's own import", {"src/b.ts": 'import a from "@/lib/a.js"\n'}, "lib/a.js", "flow", "code that"),
+        ("a plugin's hooks, which nothing lists", {"tool/.claude-plugin/plugin.json": '{"name": "t"}\n'}, "tool/hooks/end.py", "human", "through tool/.claude-plugin/plugin.json"),
+        ("a listed plugin's hooks", {".claude-plugin/marketplace.json": '{"plugins": [{"name": "t", "source": "./tool"}]}\n'}, "tool/hooks/end.py", "human", "through .claude-plugin/marketplace.json"),
+        ("hooks of nothing", {"tool/README.md": "x\n"}, "tool/hooks/end.py", "flow", "code that"),
+        ("a skill's folder", {"pdf/SKILL.md": "s\n"}, "pdf/lib/run.py", "human", "is in the folder of a skill, pdf/SKILL.md")):
+    _at = merge_repo("code-" + name.replace(" ", "-"))
+    commit(_at, there, "how it loads")
+    git(_at, "update-ref", "refs/remotes/origin/main", "HEAD")
+    commit(_at, {f: "1\n"}, "code")
+    _r = merges(_at)
+    check(f"merge: code beside {name} ⇒ {verdict}", _r["verdict"] == verdict and why in _r["why"] and (f in _r["why"] or verdict == "flow"), str(_r))
 # A page that another file loads into every session. The same page is documentation again once nothing loads it.
 for name, before, after, page, by in (
         ("an import", {"CLAUDE.md": "Read this. @docs/style.md, always.\n"}, {"CLAUDE.md": "Read docs/style.md.\n"}, "docs/style.md", "`@docs/style.md,` in another file"),
@@ -411,7 +444,12 @@ _r = merges(_at)
 check("merge: a profile page a branch can change ⇒ human", "a file in this repo" in _r["why"], str(_r))
 _p = subprocess.run([sys.executable, str(GATE_LIB), "merge", "--diff-class", "docs-only"], cwd=_at, env=_env, capture_output=True, encoding="utf-8")
 check("merge: what an agent declares is refused", _p.returncode == 2 and "--diff-class" in _p.stderr and not _p.stdout, str(_p))
-check("merge: the answer has these four fields and no others", set(_r) == {"gate", "verdict", "why", "audit_line"}, str(_r))
+check("merge: the answer has these six fields and no others", set(_r) == {"gate", "verdict", "kind", "why", "clears", "audit_line"}, str(_r))
+for name, r in zip([c[0] for c in CASES], _said):
+    if bool(r["clears"]) != (r["verdict"] == "human"):
+        check(f"merge: {name} says what clears it, and only when something has to be", False, str(r))
+_by = {c[0]: r for c, r in zip(CASES, _said)}
+check("merge: a skill is cleared by the setting too, and a sensitive path only by the person", "skillsMergeThemselves" in _by["a skill"]["clears"] and _by["a sensitive path"]["clears"] == "only your merge")
 src = GATE_LIB.read_text(encoding="utf-8")
 
 print("\n§4  never-merge — negative AND the positive it protects (general.md rule 3)")
@@ -603,6 +641,21 @@ check("doc_patterns.py classifies as a sensitive path",
       "the module deciding what the rigor fingerprint covers is low-stakes, so the diff that "
       "could narrow it back to nothing auto-approves at the plan gate")
 check("profile.py, which reads who merges, classifies as a sensitive path", sp.classify(["plugins/flow/lib/profile.py"], _sp_pats).get("sensitive") is True)
+# Whatever `ship.py merge` runs decides what reaches the default branch without a person. Asked of Python, so a new import counts too, and named here, so a lost one does.
+_ran = subprocess.run([sys.executable, "-c", f"""import importlib.util, sys
+s = importlib.util.spec_from_file_location('ship', {str(PLUGIN / 'skills/ship/lib/ship.py')!r}); m = importlib.util.module_from_spec(s); s.loader.exec_module(m)
+seen, todo = set(), [m, *sys.modules.values()]
+while todo:
+    x = todo.pop()
+    if id(x) in seen or not (getattr(x, '__file__', None) or '').startswith({str(PLUGIN)!r}): continue
+    seen.add(id(x)); print(x.__file__); todo += [v for v in vars(x).values() if type(v) is type(sys)]"""], capture_output=True, encoding="utf-8")
+_machine = {os.path.relpath(f, REPO) for f in _ran.stdout.split("\n") if f}
+_pinned = {f"plugins/flow/{f}" for f in ("skills/gate/lib/gate-classify.py", "skills/ship/lib/ship.py", "skills/ship/lib/pr-body.py", "skills/review/lib/review.py", "skills/flow/lib/record.py", "skills/flow/lib/ask.py",
+                                          "skills/verify-build/lib/diff_scope.py", "lib/profile.py", "lib/sensitive_paths.py", "lib/doc_patterns.py")}
+check("the merge's own scripts were found", _pinned <= _machine, f"{_pinned - _machine} {_ran.stderr[-300:]}")
+_open = sorted(f for f in _machine | _pinned | {"plugins/flow/lib/safety_baseline.py", "plugins/flow/skills/ship/merge-reader.md", ".claude/settings.json"}
+               if not sp.classify([f], _sp_pats)["sensitive"] and not f.startswith("."))
+check("each of them is a sensitive path, so none merges itself", not _open, str(_open))
 # PAIRED NEGATIVE: the predicate must still discriminate. Without this, a pattern matching
 # everything would satisfy the check above (general.md item 3).
 check("...and an ordinary doc path still does NOT",

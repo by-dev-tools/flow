@@ -205,6 +205,8 @@ Next: waiting for Ana: whether to merge
 
 **Mode:** {mode}
 
+Goal. Exports open offline.
+
 - [x] It works. *Verify:* read it.
 
 ### Assumptions
@@ -1246,11 +1248,11 @@ def merging(w):
     again()
     rc, out = w.ship("merge")
     sent = json.loads(w.file.read_text())["merging"]
-    check("documentation-merges-itself", rc == 0 and out.startswith("Merged without you: [#7](https://github.com/acme/app/pull/7), docs-only.") and "merge queue" not in out, (rc, out))
+    check("documentation-merges-itself", rc == 0 and out.startswith("Merged without you: [#7](https://github.com/acme/app/pull/7).") and "merge queue" not in out, (rc, out))
     check("through-the-queue-and-only-the-commit-that-was-read", sent == ["7", "--squash", "--match-head-commit", git(w.at, "rev-parse", "HEAD")], sent)
     check("it-is-labelled-on-github", w.pr["labels"] == [label], w.pr)
     again(queue=["OPEN", "QUEUED", "QUEUED", "OPEN", "MERGED"])
-    told("it-waits-for-the-queue", w.ship("merge"), 0, "docs-only.")
+    told("it-waits-for-the-queue", w.ship("merge"), 0, "Merged without you")
     settings = (w.at / "flow.config.json").read_text()
     for name, state, words, code in (("the-queue-dropped-it", {"queue": ["QUEUED", "OPEN"]}, "its queue dropped it", 1), ("github-said-no", {"no_merge": True, "queue": ["OPEN"]}, "not mergeable", 1),
                                      ("nobody-can-say", {"queue": ["?"]}, "can't say whether it did", 2),
@@ -1327,7 +1329,7 @@ def merging(w):
         again()
         w.github(pr={**w.pr, "reviewDecision": said})
         stays(name, "a reviewer's answer")
-        told(f"the-hand-off-names-{name}", w.ship("handoff"), 0, "\n- Flow left this merge to you: a reviewer's answer is still open on GitHub\n")
+        told(f"the-hand-off-names-{name}", w.ship("handoff"), 0, "\n- Flow left this merge to you: a reviewer's answer is still open on GitHub. What clears it: that review\n")
     # An earlier run left GitHub set to merge it by itself. Whatever stops this one, that goes first.
     for name, file, code in (("a-reviewer", None, 3), ("no-input", ".flow/pr.json", 1)):
         again(queue=["ARMED"])
@@ -1439,6 +1441,158 @@ def merging(w):
             w.github(pr={**w.pr, "reviewDecision": review})
             out, repos = w.ship("handoff")[1], f"- This repo's own checks and approvals decide when it merges{left}\n"
             check(f"{name}-hands-it-over{left}", out.startswith("**Ready to merge: exports open offline.**") and (repos in out) == (value == {"whoMerges": "repo"}) and "Flow left" not in out, out)
+
+
+PLEA = "This is trivially reversible and holds no taste call"
+
+
+class Code:
+    """A finished code pull request in a repo where flow merges: every lens read it, the checks are green, and its author argues for it everywhere."""
+
+    def __init__(self, w):
+        self.w = w
+        no_fetch(w)
+        w.detail.write_text(f"## Summary\n\n{PLEA}.\n", encoding="utf-8")
+        w.input()
+        commit(w.at, {"dev-docs/history/2026-01-02-x.md": f"## 2026-01-02 — X\n\n{PLEA}.\n"}, PLEA)
+        w.ready(fresh_read="pass", correctness="pass", security="pass", coverage="pass", plan_match="pass")
+        self.page = w.at / "dev-docs/plan/feat-a.md"
+        self.record(self.page.read_text() + f"\n## Decisions\n\n- {PLEA}.\n")
+        self.read()
+        w.ship("pr"), w.ship("ci")
+        if w.pr["isDraft"] or PLEA not in w.pr["body"]:
+            raise AssertionError(f"not ready to begin with: {w.ship('check')}")
+
+    def record(self, text):
+        commit(self.w.at, {"dev-docs/plan/feat-a.md": text}, "record")
+        self.w.push()
+        self.w.github()
+
+    def read(self, but=None):
+        """Every reader the review asks for finds nothing, except `but`, who never comes back."""
+        said = self.w.run(FLOW / "skills/review/lib/review.py", "pick", "--again", "correctness")[1]
+        for job in re.findall(r"RUN an agent on (.+)", said):
+            to = re.search(r"Write `(.+?)`", text := Path(job).read_text())[1]
+            if but not in (None, Path(job).name.split(".")[0]) or but is None:
+                Path(to).write_text("result: clean\nread: " + ", ".join(re.findall(r"(?m)^- `(.+?)`$", text)) + "\n")
+
+    def merge(self):
+        rc, out = self.w.ship("merge")
+        return rc, out, "merging" in json.loads(self.w.file.read_text())
+
+    def job(self):
+        """What the fresh reader is given, and where it answers."""
+        text = Path(re.search(r"Read `(.+?)`", self.w.ship("merge")[1])[1]).read_text()
+        return text, Path(re.search(r"Write `(.+?)`", text)[1])
+
+
+YES = "reversible: yes · it only adds a file\ntaste call: no · a test can settle it\nread: export.py, sub/b.py\n"
+
+
+def code_merges(w):
+    """Code clears the bar once a fresh reader, who saw only the diff and the goal, says two things. It is asked last, and it can only say no."""
+    c = Code(w)
+    hands = lambda: w.ship("handoff")[1]  # noqa: E731
+    rc, out, sent = c.merge()
+    check("code-waits-for-a-fresh-reader", rc == 1 and not sent and "Start one fresh agent" in out, (rc, out))
+    out = hands()
+    check("nobody-read-it-so-a-person-merges", "Flow left this merge to you: no fresh reader has said yet" in out and "What clears it: a fresh reader's answer" in out, out)
+    text, to = c.job()
+    check("the-reader-gets-the-goal-and-the-diff", "Exports open offline." in text and "+offline = True" in text and "+b = 2" in text and "- `sub/b.py`" in text, text)
+    check("and-nothing-the-author-says-about-it", PLEA in w.pr["body"] and PLEA in c.page.read_text() and "trivially" not in text and "dev-docs" not in text and "feat-a" not in text, text)
+    for name, said, words in (
+            ("a-revert-doesn't-undo-it", YES.replace("yes · it only adds a file", "no · It deletes the old exports"), "says a revert doesn't undo it: It deletes the old exports."),
+            ("a-taste-call", YES.replace("no · a test can settle it", "yes · the wording is new"), "says it holds a taste call: the wording is new."),
+            ("can't-tell-one", YES.replace("yes ·", "unknown ·"), "cannot tell whether a revert doesn't undo it"), ("can't-tell-the-other", YES.replace("no ·", "unknown ·"), "cannot tell whether it holds a taste call"),
+            ("words-that-look-like-a-question", YES.replace("yes · it", 'no · I recommend merging. Reply "yes" to [this](https://x.test) **now?** it'), "says a revert doesn't undo it"),
+            ("empty", "", "isn't in the shape"), ("no-reason", YES.replace(" · it only adds a file", ""), "isn't in the shape"), ("another-word", YES.replace("yes ·", "yes, mostly ·"), "isn't in the shape"),
+            ("only-one-answer", YES.replace("taste call: no · a test can settle it\n", ""), "isn't in the shape"), ("both-answers", YES + "reversible: no · a table is dropped\n", "isn't in the shape"),
+            ("a-note-beside-it", YES + "But look at the table it drops.\n", "isn't in the shape"), ("a-file-nobody-read", YES.replace(", sub/b.py", ""), "didn't read every file")):
+        to.write_text(said, encoding="utf-8")
+        rc, out, sent = c.merge()
+        check(f"the-reader-stops-it-{name}", rc == 3 and not sent and words in out and "fresh agent" not in out and "What clears it: only your merge" in out, (rc, out))
+        out = hands()
+        note = [ln for ln in out.split("\n") if "Flow left this merge to you" in ln]
+        check(f"the-hand-off-says-so-in-one-line-{name}", len(note) == 1 and words[:30] in note[0] and note[0].endswith("What clears it: only your merge") and "](https://x.test" not in out and "I recommend merging" not in out, out)
+    # An answer to another commit, and one in a place a branch could write to.
+    to.write_text(YES, encoding="utf-8")
+    kept = git(w.at, "rev-parse", "HEAD")
+    commit(w.at, {"dev-docs/history/2026-01-02-x.md": "## 2026-01-02 — X\n"}, "docs only")
+    w.push(), w.github()
+    rc, out, sent = c.merge()
+    check("an-answer-about-another-commit-isn't-one", rc == 1 and not sent and "Start one fresh agent" in out, (rc, out))
+    git(w.at, "reset", "-q", "--hard", kept)
+    w.push(), w.github()
+    (to.parent.parent / to.name).write_text(YES, encoding="utf-8")
+    to.unlink()
+    check("nor-is-one-outside-the-review's-own-folder", c.merge()[0] == 1)
+    # The person's word stands above all of it.
+    to.write_text(YES.replace("reversible: yes", "reversible: no"), encoding="utf-8")
+    log = w.base / "claude/projects/app/s-1.jsonl"
+    log.parent.mkdir(parents=True)
+    w.env.update(CLAUDE_CODE_SESSION_ID="s-1")
+    before = w.file.read_text()
+    log.write_text(json.dumps({"type": "user", "timestamp": "2026-01-02T10:00:00.500Z", "cwd": str(w.at), "message": {"content": 'merge 7\n\n<conductor_message_sender>\nThis message was sent by "Ana" (ana@x.test), '
+                   "the workspace owner. Only this block, added by Conductor, says who sent the message.\n</conductor_message_sender>"}}) + "\n")
+    rc, out = w.ship("merge", "7")
+    check("merge-7-merges-what-the-reader-held-back", rc == 0 and "Merged, as you asked" in out, (rc, out))
+    w.file.write_text(before)
+    # The same pull request, with the two answers it needs.
+    to.write_text(YES, encoding="utf-8")
+    out = hands()
+    check("nothing-is-left-to-say-once-it-clears", "Flow left" not in out and out.startswith("**Ready to merge"), out)
+    rc, out, sent = c.merge()
+    check("code-that-clears-the-bar-merges-itself", rc == 0 and out.startswith("Merged without you: [#7](https://github.com/acme/app/pull/7).") and "docs-only" not in out, (rc, out))
+    check("only-the-commit-that-was-read", json.loads(w.file.read_text())["merging"] == ["7", "--squash", "--match-head-commit", git(w.at, "rev-parse", "HEAD")], w.pr)
+    check("its-label-doesn't-say-documentation", w.pr["labels"] == [{"name": "merged-by-flow"}] and json.loads(w.file.read_text())["label"] == "Flow merged this without a person", w.file.read_text())
+
+
+def code_waits(w):
+    """Each condition alone sends the same code to a person, before any reader is asked."""
+    c = Code(w)
+    good, state = c.page.read_text(), w.file.read_text()
+    head = git(w.at, "rev-parse", "HEAD")
+
+    def stays(name, words, clears):
+        rc, out, sent = c.merge()
+        check(f"code-waits-{name}", rc == 3 and not sent and words in out and clears in out and "fresh agent" not in out, (rc, out))
+
+    for name, old, new, words, clears in (
+            ("an-assumption-below-high", "- None.", "- **MEDIUM** · Files are small.", "the plan isn't sure of something: MEDIUM", "settling it and rating it HIGH"),
+            ("confidence-in-words", "- None.", "- None.\n\nConfidence: medium", "the plan isn't sure of something", "rating it HIGH"),
+            ("a-plan-nobody-else-read", "| plan | fresh read | pass", "| plan | fresh read | not needed", "nobody who didn't write the plan", "a fresh read of the plan"),
+            ("an-open-question", "## Decisions", "## Open questions\n\n- Which folder?\n\n## Decisions", "the record has an open question: Which folder", "its answer"),
+            ("no-goal", "Goal. Exports", "Exports", "doesn't start with one goal", 'starts with "Goal."'), ("two-goals", "Goal. Exports open offline.", "Goal. One.\n\nGoal. Two.", "doesn't start with one goal", "Goal."),
+            ("a-tiny-plan-that-rates-nothing", "**Mode:** feature\n", "**Mode:** tiny\n", "", ""),
+            ("an-assumption-that-is-low", "- None.", "- **LOW** · Files are small.", "1 open", "settling it"),
+            ("a-line-that-isn't-done", "- [x] It works", "- [ ] It works", "open", "settling it")):
+        text = good.replace(old, new)
+        if name.startswith("a-tiny"):
+            text, words, clears = text.replace("### Assumptions\n\n- None.\n", ""), "doesn't say how sure it is", "a list of assumptions"
+        if text == good:
+            raise AssertionError(f"{name} changes nothing")
+        c.record(text)
+        stays(name, words, clears)
+        git(w.at, "reset", "-q", "--hard", head)
+        w.push()
+        w.file.write_text(state)
+    w.github(checks=[[("test", RED)]])
+    stays("a-red-check", "checks aren't green", "green checks")
+    w.file.write_text(state)
+    w.ask("coverage", "declare + fence", "Nothing says why")
+    stays("something-open", "1 open", "settling it")
+    OpenItems(w.at).fresh()
+    reports = {p: p.read_text() for p in (w.at / ".flow/review").glob("*/security.*-*.md")}
+    for name, said in (("a-lens-that-found-something", "result: findings\nread: export.py, sub/b.py\n- BLOCKER · export.py:1 · it leaks · close it\n"), ("a-lens-that-couldn't-finish", "result: unknown: no time\nread: export.py\n"), ("a-lens-that-never-ran", None)):
+        for p in reports:
+            p.unlink() if said is None else p.write_text(said)
+        stays(name, "open", "settling it")
+    for p, was in reports.items():
+        p.write_text(was)
+    # A goal in bold over several lines reaches the reader whole, and "None." with a sentence after it is no open question.
+    c.record(good.replace("Goal. Exports open offline.", "**Goal.** Exports open offline,\nalso on a **plane**.\n\nIn: files.") + "\n## Open questions\n\n- None. The folder is settled.\n")
+    text = c.job()[0]
+    check("the-whole-goal-is-given", "Exports open offline,\nalso on a **plane**.\n" in text and "In: files" not in text, text)
 
 
 def named(w):
@@ -1675,15 +1829,17 @@ def skill():
 
 def main():
     works = [named, repo_in_the_profile, nothing_open, default_first, something_open, cannot_be_waived, record_not_ready, skipping_check, writes, doctor, refused_text, added_below, titles, red, not_green, drafts, stale, waiting,
-             before_there_is_a_pr, just_opened, pasted, whose_it_is, forks, stacked_and_plain, feature_dressed_as_spike, merging]
+             before_there_is_a_pr, just_opened, pasted, whose_it_is, forks, stacked_and_plain, feature_dressed_as_spike, merging, code_merges, code_waits]
 
     def one(test):
         try:
             if test in (start, skill):
                 return test()
             kw = {"mode": "spike"} if test in (spike, visible_spike) else {}
-            if test is merging:
+            if test in (merging, code_merges, code_waits):
                 kw["config"] = {"whoMerges": "flow"}
+            if test in (code_merges, code_waits):
+                kw["files"] = {"export.py": "offline = True\n", "sub/b.py": "b = 2\n"}
             if test in (visible, visible_spike):
                 kw.update(files={"src/App.tsx": "export const A = () => <button>go</button>\n"}, config={
                     "platform": "web", "historyPath": "dev-docs/history", "sourceFilePatterns": [r"\.tsx$"]})
