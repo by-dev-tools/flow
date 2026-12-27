@@ -57,7 +57,7 @@ Goal. In a repo whose owner set who merges to `flow`, a code pull request merges
 
 - **HIGH** · The review's report folder is safe from a branch: its name is a token kept inside `.git`. Read in `review.py`, and `run_review_evals.py` pins it.
 - **HIGH** · The plan's goal can be read by script: the whole paragraph that starts with "Goal." or "**Goal.**". Checked on 2026-12-27 over `dev-docs/plan/`: every record has exactly one, four of them bold and over several lines. A record without one goes to a person.
-- **MEDIUM** · A diff and a goal are enough to answer the two questions, or to say they aren't. Being wrong the bad way is a confident "yes" about something a revert doesn't undo, and that would merge. Real runs on known cases settle it before this ships (last lines of "Done means").
+- **HIGH** · A diff and a goal are enough to answer the two questions, or to say they aren't. It was MEDIUM until it was tried on 2026-12-27: five fresh readers on five known cases, two of them written after the page was final, all right. Being wrong the bad way is a confident "yes" about something a revert doesn't undo.
 
 ### Risks
 
@@ -75,6 +75,9 @@ Goal. In a repo whose owner set who merges to `flow`, a code pull request merges
 - The reader starts from `ship.py merge`, not from the review. It is needed only when nothing else stops the merge, so most pull requests never pay for it.
 - The two questions go to a reader because nothing computes them. Stakes and confidence stay computed.
 - `skillsMergeThemselves` is a yes or no, not a list of paths, so Ben's answer is one word and can't open anything else.
+- `/flow:gate` on this plan: `verdict=escalate · stakes=red reversible=green confidence=red taste=green`. Stakes is red because the merge scripts change, confidence because one assumption was MEDIUM. The brief's "The plan is approved by machine inside Ben's approval" is what let the build start.
+- The reader's page asks for the list of files at its very end, after the diff, so a reader that stopped halfway can't name them all.
+- This pull request waits for Ben: it changes the merge scripts and `flow.config.json`. The real reader, tried on it, said the same twice over.
 
 ## Open questions
 

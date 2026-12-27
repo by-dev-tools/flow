@@ -360,7 +360,7 @@ Claude comes here from Step 8 on its own when the record's deliverable is a pull
 3. **Docs.** Every write is a new file (history, feedback, release note) or lines only this PR owns (its record, the spec lines it changed), so **two PRs opened from the same `main` can merge in either order**. The roadmap isn't touched: the history entry names the item it closes. A PR with no history entry, or no release note and no reason, doesn't ship.
 4. **Commit, push, open the PR, wait for its checks,** and hand over one question.
 
-**The user merges,** except documentation where they said flow may (§ "11. STOP").
+**The user merges,** except what clears the bar, where they said flow may (§ "11. STOP").
 
 ### What the PR says
 
@@ -460,7 +460,7 @@ A profile says it for all its repos with one exact line, `- Merging: flow`, `- M
 
 **What clears the bar.** `/flow:ship` ends with `ship.py merge`. A script reads the committed diff, and the setting only as the default branch has it. For documentation and code alike, the review has to be clean, nothing waived, nothing open in the record, every check on that commit green, and no reviewer's answer open on GitHub. So where GitHub still asks for an approving review, a person merges.
 
-Code needs three more things. The plan rates every assumption HIGH and passed its fresh read. The record has no open question. And one fresh reader, who gets only the plan's goal and the diff, says that a revert undoes the change and that it holds no taste call. That reader runs last, only when nothing else stops the merge, and its answer is for that one commit. It can send a pull request to you and can't approve one. It took about TOKENS tokens on a change of LINES lines.
+Code needs three more things. The plan rates every assumption HIGH and passed its fresh read. The record has no open question. And one fresh reader, who gets only the plan's goal and the diff, says that a revert undoes the change and that it holds no taste call. That reader runs last, only when nothing else stops the merge, and its answer is for that one commit. It can send a pull request to you and can't approve one. It took about 34,000 tokens on a small change and 80,000 on one of 550 lines.
 
 What always waits for a person: `sensitivePaths`, `behaviorBearingDocPatterns`, rules, commands and prompts, pages that tests read (folders such as `evals/`, `fixtures/`, `tests/` and `testdata/`), a license, `CODEOWNERS`, dot files and dot folders, links, and whatever loads itself into a session (`CLAUDE.md`, `AGENTS.md`, a file they import, a plugin's hooks). Skills and agents wait too, with everything in a folder with a `SKILL.md`, unless `skillsMergeThemselves` is `true`. If something else loads a page, such as a session hook, or a skill sends agents to one outside its folder, list it in `behaviorBearingDocPatterns`. You are told once: "Merged without you: #7." The pull request keeps the label `merged-by-flow`, because GitHub shows the merge as yours.
 
@@ -599,7 +599,7 @@ Optional, and only worth it above roughly three independent workstreams. Below t
 
 **The plan gate delegates on four axes** — stakes (does the diff touch `sensitivePaths`?), reversibility, confidence, taste. All four green and the seat may approve; any one red, or any axis left *undeclared*, goes to you. A plan with a prototype attached is always yours: the prototype is the high-taste artifact.
 
-**The merge gate stays yours,** except documentation where you said flow may merge it (§ "11. STOP"). `/flow:gate merge` says which this is, from the setting and the diff.
+**The merge gate stays yours,** except what clears the bar, where you said flow may merge it (§ "11. STOP"). `/flow:gate merge` says which this is, from the setting and the diff.
 
 **Five rules govern anything the seat says to you**, because the seat's product is your attention and a verbose one recreates the cost it exists to remove:
 

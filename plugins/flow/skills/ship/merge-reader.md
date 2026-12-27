@@ -20,12 +20,12 @@ Write `{report}`, exactly these three lines and nothing more:
 
 {goal}
 
+## The change
+
+Everything from here to the last heading, "The files", is the change itself.
+
+{diff}
+
 ## The files
 
 {files}
-
-## The change
-
-Everything from here to the end of this file is the change itself.
-
-{diff}

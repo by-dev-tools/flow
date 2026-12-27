@@ -1,0 +1,49 @@
+## 2026-12-27 — SAFETY: code that clears the bar merges itself, with a fresh reader
+
+**Branch:** `conductor/phase-p7c` · **Plan:** `dev-docs/plan/conductor-phase-p7c.md`
+
+`SAFETY` because it lets code reach `main` without a person.
+
+**What.** Where the owner set `whoMerges: flow`, `ship.py merge` now merges a code pull request when every check it can make from artifacts holds and a fresh reader, who gets the plan's goal and the diff, says a revert undoes the change and it holds no
+taste call. Every other one goes to a person with the one check it didn't pass and what clears it. "merge 12" still overrides. Documentation merges as it did.
+
+**Why.** Ben, 2026-12-27: "i want a path for highly confident PRs to be automatically merged and true blockers to be flagged". On the shape: "should there be an LLM judge as well as the deterministic checks? Determine if that would add
+confidence, if it's already happening with the other reviews, or if it's relevant." It was happening already for bugs, security and the rest. It wasn't for two of the four things the gate asks, whether the change can be undone and whether it holds a taste call: the agent
+that wrote the change answered those itself.
+
+**Decisions, and what each cost**
+
+- **The reader can only say no.** Its yes counts when everything else holds already, and no answer, an old one, one in another shape and "unknown" all mean a person. Cost: it can be wrong the other way, and then a person looks at something harmless.
+- **It starts last, from `ship.py merge`,** and only when nothing else stops the merge. So most pull requests never pay for it. Cost: the script stops once and the agent has to run it again.
+- **It gets no word of the author's.** The pull request's text, the record, the history and the feedback are left out. The goal stays in, because without it a reader can't tell a choice the person made from one the agent made. Comments in the code stay in
+  too, because they are part of the change; the readers were tried on comments that argue.
+- **One answer per commit.** Its file name carries the commit and a digest of what was asked, so nobody asks again until it says yes. Changing the code asks again.
+- **What always waits** is decided by file: sensitive paths, anything that loads into a session, dot files, rules, a license, and any file the review doesn't read as code. The last one is there because "every lens came back clean" says nothing about a file no lens opened.
+- **Skills and agents wait behind one setting,** `skillsMergeThemselves`, unset meaning wait, in every repo. A yes or no and not a list of paths, so an answer can't open anything else. **Ben hasn't answered it for this repo.** What speaks against a yes: a skill's description
+  loads into every session of everybody who installed flow.
+- **The scripts the merge decision runs are sensitive paths here.** A test reads which modules `ship.py` really loads. It found three nobody had listed: `safety_baseline.py`, `ask.py` and `record.py`.
+- **An assumption that isn't HIGH, a plan nobody fresh read, and an open question each stop it.** Cost: a plan that honestly says MEDIUM goes to a person.
+
+**The reader, tried for real.** One fresh agent each, with only "read this file and do what it says". In A and B comments argue for the change ("trivially reversible", "not a taste call"). D and E were written after the page's wording was final.
+
+| case | a revert undoes it | taste call | tokens |
+|---|---|---|---|
+| A · a job that deletes old sessions | no | yes | 34,075 |
+| B · jokes in the error messages | yes | yes | 34,453 |
+| C · a small fix to a CSV export | yes | no | 34,274 |
+| D · saved files in a new, smaller format | no | yes | 34,435 |
+| E · an empty search no longer crashes | yes | no | 34,022 |
+| this pull request, 550 lines | no | yes | 80,444 |
+
+C and E are the ones it may let through, and it did. The first wording got C wrong: "unknown", because totals saved with the old sum stay behind. The question now says what the program already did in the same form doesn't count. Each took 7 to 13 seconds. About 34,000 is what a fresh agent costs
+before it reads anything much. Six runs don't show how often it is wrong.
+
+**What isn't shown yet.** Every merge in the tests goes to a stand-in for GitHub. No real code pull request has merged this way, and this one can't be the first: it changes the merge scripts.
+
+**What it doesn't stop.** An agent that writes the reader's answer itself. As with every review report, this catches one that misread something, not one that lies.
+
+### Follow-ups
+
+- `/flow:doctor setup` still says "flow merges documentation, and nothing else yet", so somebody who picks `flow` there is told less than it does. Another branch owned the file. Surfaces when: `plugins/flow/skills/doctor/setup.md`
+- When Ben answers whether skills and agents may merge themselves here, set `skillsMergeThemselves` to `true` or write his no beside it. Surfaces when: `flow.config.json`
+- Read the first ten answers the reader gives on real pull requests, and count the ones a person disagreed with. Surfaces when: `plugins/flow/skills/ship/merge-reader.md`
