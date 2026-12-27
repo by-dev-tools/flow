@@ -68,7 +68,11 @@ Its fourth round read the version with the list of folders. Security, coverage a
 - **Setup wrote the folders for every repo a profile matches.** Now only for one.
 - **This repo's own list held `plugins/flow/scripts/**`.** The plan readers' input is made there, and so is the check that keeps private names out of public pull requests. The orchestrator took it off.
 
-Each fix has a test that fails without it: about 80 parts were broken on purpose to see that. The patterns for wordings and names will miss one again. What limits the damage is the owner's list and the fresh reader, not those patterns.
+A last read of those fixes, for bugs only, found that one of them had undone another: a question in bold under the record's own "Open questions" heading was dropped. Every line there counts now, but for "None.".
+
+Each fix has a test that fails without it: about 90 parts were broken on purpose to see that. The patterns for wordings and names will miss one again. What limits the damage is the owner's list and the fresh reader, not those patterns.
+
+**Size.** About 800 lines net: 245 in what flow ships, 350 in tests, and the rest in the record, this entry and the release note.
 
 **What isn't shown yet.** Every merge in the tests goes to a stand-in for GitHub. No real code pull request has merged this way, and this one can't be the first: it changes the merge scripts.
 

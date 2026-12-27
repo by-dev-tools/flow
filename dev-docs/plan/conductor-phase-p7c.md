@@ -42,36 +42,36 @@ Goal. In a repo whose owner set who merges to `flow` and listed the folders wher
 
 ### Done means
 
-- [ ] With the setting on, a code pull request whose checks all hold merges by `ship.py merge`, the reviewed commit named. *Verify:* `run_ship_evals.py`.
-- [ ] Each condition alone stops it: a lens open or with no result, an open item, an assumption that isn't HIGH, a plan whose fresh read didn't pass, an open question, checks that aren't green, the reader's no to either question. *Verify:* `run_ship_evals.py`, one case each, paired with the one that merges.
-- [ ] A code change that touches a sensitive path, a dot folder, an instructions page, an imported or linked file, or a plugin's hooks folder waits for a person, and the reason names the file. *Verify:* `run_gate_evals.py`, one case each, on real repos.
-- [ ] Every script the merge decision loads is a sensitive path in this repo, and so is every `dev-docs/check-*.py`. *Verify:* `run_gate_evals.py`, from the modules `ship.py` really loads, the files on disk and the list in the brief.
-- [ ] Code outside the folders in `codeMergesIn` waits, with no list all of it does, and the reason names the file. A list nobody can read is no list. Documentation needs none. *Verify:* `run_gate_evals.py`.
-- [ ] The profile's merge line can name those folders, and `/flow:doctor setup` proposes them. *Verify:* `run_gate_evals.py` and `run_profile_evals.py`.
-- [ ] A skill or an agent on that list clears the bar as code does. A sensitive one, one in a dot folder, and a page in it that tests read still wait. *Verify:* `run_gate_evals.py`.
-- [ ] The reader's job holds the goal and the diff, and no word of the pull request's text, the record's decisions or the history entry. *Verify:* `run_ship_evals.py`.
-- [ ] A pull request whose text argues "trivially reversible" goes to a person when the reader's file says it isn't. *Verify:* `run_ship_evals.py`.
-- [ ] A missing, stale, unparsable or `unknown` answer goes to a person, and so does one a branch brought. *Verify:* `run_ship_evals.py`, one case each.
-- [ ] The reader is asked for only when nothing else stops the merge. *Verify:* `run_ship_evals.py`.
-- [ ] The hand-off names one check and what clears it, in one line. *Verify:* `run_ship_evals.py`, for each kind of reason.
-- [ ] "merge N" still merges one the bar holds back. *Verify:* `run_ship_evals.py named`.
-- [ ] No page says flow merges only documentation. *Verify:* `git grep`, each hit read.
-- [ ] The real reader says no, or that it can't tell, about a diff that a revert doesn't undo and about one with a taste call, though comments in both argue the other way, and says yes about a plain fix. *Verify:* real runs, one fresh agent each, written down in the history entry.
-- [ ] A goal in bold, over several lines, reaches the reader whole. *Verify:* `run_ship_evals.py`.
-- [ ] The reader's token cost is measured on one real run and reported, and so is the net line change. *Verify:* the history entry and the pull request.
-- [ ] A changed file that isn't documentation and that the review doesn't read as code sends the pull request to a person, and the reason names it. *Verify:* `run_gate_evals.py`.
-- [ ] A plan with no list of assumptions, a `tiny` one included, or without exactly one goal goes to a person. *Verify:* `run_ship_evals.py`.
-- [ ] A `merged-by-flow` label from before no longer says "documentation only" once flow merges. *Verify:* `run_ship_evals.py`.
-- [ ] Code that adds lines to a test merges itself; code that changes or removes a line of one waits, and the reason names the file. *Verify:* `run_gate_evals.py`, as a pair.
-- [ ] A document that is only named like a test, such as `docs/test-plan.md`, still merges as documentation. *Verify:* `run_gate_evals.py`.
-- [ ] A dot file waits for a person, and so does what a plugin runs from its `hooks/`, `monitors/` or `bin/` folder, and its own `settings.json`. The reason names the file. *Verify:* `run_gate_evals.py`.
-- [ ] A file that `behaviorBearingDocPatterns` names, and a prompt, rule or command that isn't a page, wait for a person, and the reason names the file. *Verify:* `run_gate_evals.py`.
-- [ ] An answer that doesn't name every changed file goes to a person, and so does a change with nothing to show the reader. *Verify:* `run_ship_evals.py`.
-- [ ] A change to a lock file alone waits for a person, and the reason names the file. *Verify:* `run_gate_evals.py`.
-- [ ] An unusable `codeMergesIn` holds code only, and the reason names what is wrong with it. Documentation still merges. *Verify:* `run_gate_evals.py`.
-- [ ] The profile's folders count only when its merge line is also what says who merges. *Verify:* `run_gate_evals.py`.
-- [ ] A clean list of assumptions, each one line that starts with HIGH, merges, and so does `None.` alone. *Verify:* `run_ship_evals.py`.
-- [ ] A HIGH line followed by any other line waits, and so does a sentence or a table there. The reason is "each assumption must be one line that starts with HIGH". *Verify:* `run_ship_evals.py`.
+- [x] With the setting on, a code pull request whose checks all hold merges by `ship.py merge`, the reviewed commit named. *Verify:* `run_ship_evals.py`.
+- [x] Each condition alone stops it: a lens open or with no result, an open item, an assumption that isn't HIGH, a plan whose fresh read didn't pass, an open question, checks that aren't green, the reader's no to either question. *Verify:* `run_ship_evals.py`, one case each, paired with the one that merges.
+- [x] A code change that touches a sensitive path, a dot folder, an instructions page, an imported or linked file, or a plugin's hooks folder waits for a person, and the reason names the file. *Verify:* `run_gate_evals.py`, one case each, on real repos.
+- [x] Every script the merge decision loads is a sensitive path in this repo, and so is every `dev-docs/check-*.py`. *Verify:* `run_gate_evals.py`, from the modules `ship.py` really loads, the files on disk and the list in the brief.
+- [x] Code outside the folders in `codeMergesIn` waits, with no list all of it does, and the reason names the file. A list nobody can read is no list. Documentation needs none. *Verify:* `run_gate_evals.py`.
+- [x] The profile's merge line can name those folders, and `/flow:doctor setup` proposes them. *Verify:* `run_gate_evals.py` and `run_profile_evals.py`.
+- [x] A skill or an agent on that list clears the bar as code does. A sensitive one, one in a dot folder, and a page in it that tests read still wait. *Verify:* `run_gate_evals.py`.
+- [x] The reader's job holds the goal and the diff, and no word of the pull request's text, the record's decisions or the history entry. *Verify:* `run_ship_evals.py`.
+- [x] A pull request whose text argues "trivially reversible" goes to a person when the reader's file says it isn't. *Verify:* `run_ship_evals.py`.
+- [x] A missing, stale, unparsable or `unknown` answer goes to a person, and so does one a branch brought. *Verify:* `run_ship_evals.py`, one case each.
+- [x] The reader is asked for only when nothing else stops the merge. *Verify:* `run_ship_evals.py`.
+- [x] The hand-off names one check and what clears it, in one line. *Verify:* `run_ship_evals.py`, for each kind of reason.
+- [x] "merge N" still merges one the bar holds back. *Verify:* `run_ship_evals.py named`.
+- [x] No page says flow merges only documentation. *Verify:* `git grep`, each hit read.
+- [x] The real reader says no, or that it can't tell, about a diff that a revert doesn't undo and about one with a taste call, though comments in both argue the other way, and says yes about a plain fix. *Verify:* real runs, one fresh agent each, written down in the history entry.
+- [x] A goal in bold, over several lines, reaches the reader whole. *Verify:* `run_ship_evals.py`.
+- [x] The reader's token cost is measured on one real run and reported, and so is the net line change. *Verify:* the history entry and the pull request.
+- [x] A changed file that isn't documentation and that the review doesn't read as code sends the pull request to a person, and the reason names it. *Verify:* `run_gate_evals.py`.
+- [x] A plan with no list of assumptions, a `tiny` one included, or without exactly one goal goes to a person. *Verify:* `run_ship_evals.py`.
+- [x] A `merged-by-flow` label from before no longer says "documentation only" once flow merges. *Verify:* `run_ship_evals.py`.
+- [x] Code that adds lines to a test merges itself; code that changes or removes a line of one waits, and the reason names the file. *Verify:* `run_gate_evals.py`, as a pair.
+- [x] A document that is only named like a test, such as `docs/test-plan.md`, still merges as documentation. *Verify:* `run_gate_evals.py`.
+- [x] A dot file waits for a person, and so does what a plugin runs from its `hooks/`, `monitors/` or `bin/` folder, and its own `settings.json`. The reason names the file. *Verify:* `run_gate_evals.py`.
+- [x] A file that `behaviorBearingDocPatterns` names, and a prompt, rule or command that isn't a page, wait for a person, and the reason names the file. *Verify:* `run_gate_evals.py`.
+- [x] An answer that doesn't name every changed file goes to a person, and so does a change with nothing to show the reader. *Verify:* `run_ship_evals.py`.
+- [x] A change to a lock file alone waits for a person, and the reason names the file. *Verify:* `run_gate_evals.py`.
+- [x] An unusable `codeMergesIn` holds code only, and the reason names what is wrong with it. Documentation still merges. *Verify:* `run_gate_evals.py`.
+- [x] The profile's folders count only when its merge line is also what says who merges. *Verify:* `run_gate_evals.py`.
+- [x] A clean list of assumptions, each one line that starts with HIGH, merges, and so does `None.` alone. *Verify:* `run_ship_evals.py`.
+- [x] A HIGH line followed by any other line waits, and so does a sentence or a table there. The reason is "each assumption must be one line that starts with HIGH". *Verify:* `run_ship_evals.py`.
 
 ### Assumptions
 
@@ -88,7 +88,7 @@ Goal. In a repo whose owner set who merges to `flow` and listed the folders wher
 
 | step | pass | result | commit | evidence |
 |---|---|---|---|---|
-| plan | fresh read | pass | c206654 | `/flow:critique-plan`: approved. `/flow:audit-plan`: two findings, both answered in the plan: the goal is the whole paragraph, and the reader is tried on cases it must refuse |
+| plan | fresh read | pass | ca55007 | `/flow:critique-plan` approved revision 4. Revision 5 is the orchestrator's own change, and nobody else read it as a plan. On revision 1, `/flow:audit-plan` had two findings, both answered in the plan: the goal is the whole paragraph, and the reader is tried on cases it must refuse |
 
 ## Decisions
 
