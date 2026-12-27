@@ -768,6 +768,14 @@ def forks(w):
         w.github(pr=None, **state)
         rc, out = w.ship("pr")
         check(f"github-says-{name}", rc == 0 and not w.pr["isDraft"] and w.pr.get("maintainers") is lets and ("maintainers can't push to https://github.com/acme/app/pull/7" in out) == (not lets), (out, w.pr))
+    git(w.at, "remote", "add", "twin", "https://github.com/acme/app-2.git"), git(w.at, "config", "branch.feat/a.pushRemote", "twin")
+    since = len(w.calls())
+    w.github(pr=None, no_collab=True, heads=["acme:feat/a"], hub={"acme/app": head, "acme/app-2": head})
+    rc, out = w.ship("pr")
+    check("a-fork-in-the-same-organization-asks-too", rc == 0 and len(asks(since)) == 1 and "maintainers can't push to" in out, (out, asks(since)))
+    git(w.at, "config", "branch.feat/a.pushRemote", "mine")
+    w.github(pr=None, no_collab=False, shrugs=False, heads=["acme:feat/a", "me:feat/a"], hub={"me/app": head, "acme/app": head})
+    w.ship("pr")
     since = len(w.calls())
     told("one-that-is-open", w.ship("pr"), 0)
     check("isn't-asked-about-again", not asks(since), asks(since))
@@ -1146,7 +1154,7 @@ def visible_spike(w):
     told("but-what-the-review-left-open-stops-it", w.ship("pr"), 1, "unread-")
     for one in re.findall(r"^- (\w[\w-]*-[0-9a-f]{6}) ", out, re.M):
         w.ship("waive", one)
-    none = "This changes a screen, and there is no picture of it."
+    none = "This changes a screen, and there is no picture of it as it is now."
     rc, out = w.ship("pr")
     check("without-a-picture-its-opening-lines-say-so", rc == 0 and none in w.pr["body"].split("<details>")[0], (out, w.pr))
     check("and-that-alone-makes-no-draft", w.pr and not w.pr["isDraft"] and w.pr["labels"] == [{"name": "spike"}], w.pr)
@@ -1162,6 +1170,15 @@ def visible_spike(w):
     rc, out = w.ship("pr")
     top = w.pr["body"].split("<details>")[0]
     check("with-one-it-is-shown", rc == 0 and none not in w.pr["body"] and "decision.png" in top and "the new button" in top, (out, top))
+    commit(w.at, {"src/App.tsx": "export const A = () => <button>later</button>\n"}, "the screen changed")
+    w.push()
+    w.github()
+    for one in re.findall(r"^- (\w[\w-]*-[0-9a-f]{6}) ", w.ship("check")[1], re.M):
+        w.ship("waive", one)
+    w.ship("pr")
+    rc, out = w.ship("ci")
+    top, said = w.pr["body"].split("<details>")[0], w.ship("handoff")[1]
+    check("an-old-one-is-no-picture-of-this", rc == 0 and all(none in t and "decision.png" not in t for t in (top, said)), (out, top, said))
 
 
 def feature_dressed_as_spike(w):

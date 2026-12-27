@@ -59,10 +59,10 @@ Ship, on GitHub:
 - [x] `--base` takes an open pull request's number, or `default`. A branch's name, a closed pull request, or one from a fork is refused with the reason, and nothing is written: one that is ready stays ready. *Verify:* same file, `stacked_and_plain`.
 - [x] While GitHub hasn't worked out whether a pull request can merge, ship looks again. If it never says, that is "couldn't tell" and a draft. *Verify:* same file, `not_green`.
 - [x] A remote with only `pushurl` works. *Verify:* same file, `whose_it_is`.
-- [x] With `GH_REPO` set, ship opens the pull request in the repo it looked in. *Verify:* same file.
+- [x] With `GH_REPO` set, ship opens the pull request in the repo it looked in, and asks that repo whether a picture can be shown. *Verify also:* `run_pr_body_evals.py`. *Verify:* same file.
 - [x] When the only open pull requests for this branch's name come from other repos, `start`, `ci`, `handoff` and `coherent` name those repos and the setting that claims one. *Verify:* same file.
 - [x] A profile's own text that got shorter isn't taken as sent when GitHub kept the old one. `__safe__ to merge`, and a heading with up to three spaces in front, are refused below ours. *Verify:* same file, `added_below` and `stacked_and_plain`.
-- [x] On a visible change, a picture committed before the screen's code last changed doesn't count. A new one under a new name does. *Verify:* same file, `visible`.
+- [x] On a visible change, a picture committed before the screen's code last changed doesn't count. A new one under a new name does. A spike goes on without one, and its opening lines say there is no picture of the screen as it is now. *Verify:* same file, `visible`.
 
 Answers:
 

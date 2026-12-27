@@ -12,6 +12,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 from run_pr_body_evals import Ship
@@ -135,6 +136,9 @@ def test_the_brief(w):
     ordinary = "It runs /usr/bin/env, reads plugins/flow/a.md and src/a.py/b, prints 1/2 and/or $HOME/x/y, and calls /flow:ship. It fails at a.py:12/x, with key:a.md/b and 1.2:3/4.\n"
     rc, out = w.brief(text=clean + ordinary)
     check("ordinary-paths-pass", rc == 0, out)
+    start = time.monotonic()
+    rc, out = w.brief(text=clean + "a" * 60000 + "\n")
+    check("one-long-line-doesn't-stall-it", rc == 0 and time.monotonic() - start < 5, (rc, time.monotonic() - start))
     rc, out = w.brief("--name", "Project Falcon", text="The falcon project stopped.\n")
     check("a-name-git-cannot-know/other-order-is-not-it", rc == 0, out)
     rc, out = w.brief("--name", "Project Falcon", text="ProjectFalcon stopped.\n")
@@ -175,11 +179,11 @@ def test_the_brief(w):
     # A colleague can be named by other lines, away from the end, or by a name with no space in it.
     for body in ("Reviewed-by: Dana Fox <d@x.y>\n\nMore words after it.", "* fix\n  Signed-off-by: Omar Haddad", "Co-authored-by: \u738b\u5c0f\u660e <w@x.y>",
                  "Co-authored-by: Bash Tool <NoReply@tools.example>\nCo-authored-by: octo[bot] <1+octo[bot]@users.noreply.github.com>\nCo-authored-by: Lint Bot[bot] <l@x.y>\nCo-authored-by: jdoe <j@x.y>",
-                 "Co-Authored-By: Lena Moss <l@x.y>\nREVIEWED-BY: Tariq Aziz\nReviewed-by: nadia holt\nReviewed-by: \uae40 \ubbfc\uc900", "Assisted-by: Claude Code\nFixed-by: the new parser"):
+                 "Co-Authored-By: Lena Moss <l@x.y>\nREVIEWED-BY: Tariq Aziz\nReviewed-by: nadia holt\nReviewed-by: Ines Vogt <i@x.y>, Paul Reyes <p@x.y>\nReviewed-by: Mina Sato and Leo Brandt\nTested-by: Okoro, Ada\nReviewed-by: \uae40 \ubbfc\uc900", "Assisted-by: Claude Code\nFixed-by: the new parser"):
         w.git(squashed, "commit", "-q", "--allow-empty", "-m", "x\n\n" + body)
     w.git(squashed, "-c", "user.name=Kim Berg", "commit", "-q", "--allow-empty", "-m", "x", "--author", "Sam Doe <s@x.y>")
     w.git(squashed, "commit", "-q", "--allow-empty", "-m", "x", "--author", "Release Train[bot] <r@x.y>")
-    for name in ("Dana Fox", "Omar Haddad", "\u738b\u5c0f\u660e", "Kim Berg", "Lena Moss", "Tariq Aziz", "nadia holt", "\uae40 \ubbfc\uc900"):
+    for name in ("Dana Fox", "Omar Haddad", "\u738b\u5c0f\u660e", "Kim Berg", "Lena Moss", "Tariq Aziz", "nadia holt", "Ines Vogt", "Paul Reyes", "Mina Sato", "Leo Brandt", "Okoro, Ada", "\uae40 \ubbfc\uc900"):
         rc, out = w.brief(cwd=squashed, text=f"{name} said so\n")
         check(f"brief-refuses/a-colleague-called-{name}", rc == 1 and f"`{name}`" in out, (rc, out))
     rc, out = w.brief(cwd=squashed, text="Claude Code, Claude Opus 5.6, the new parser, Bash Tool, Lint Bot[bot], Release Train[bot] and jdoe said so\n")
@@ -216,7 +220,7 @@ def test_the_brief(w):
                       ("git@github.enterprise.acmepay.com:pay/core.git", {"acmepay", "pay", "core"}), ("git@git.enterprise.com:pay/core.git", {"enterprise", "pay", "core"}),
                       ("codeberg-acmepay:pay/core.git", {"acmepay", "pay", "core"}), ("acmepay-azure:pay/core.git", {"acmepay", "pay", "core"}),
                       ("visualstudio-hp:pay/core.git", {"hp", "pay", "core"}), ("hp-ghe:pay/core.git", {"hp", "pay", "core"}), ("codeberg-hp:pay/core.git", {"hp", "pay", "core"}), ("azure-hp:pay/core.git", {"hp", "pay", "core"}),
-                      ("gh-acmepay:pay/core.git", {"acmepay", "pay", "core"}), ("acmepay-github:pay/core.git", {"acmepay", "pay", "core"}), ("bitbucket.org-acmepay:pay/core.git", {"acmepay", "pay", "core"}),
+                      ("gh-acmepay:pay/core.git", {"acmepay", "pay", "core"}), ("gh_acmepay:pay/core.git", {"acmepay", "pay", "core"}), ("acmepay_github:pay/core.git", {"acmepay", "pay", "core"}), ("acmepay-github:pay/core.git", {"acmepay", "pay", "core"}), ("bitbucket.org-acmepay:pay/core.git", {"acmepay", "pay", "core"}),
                       ("git@gitlab-acmepay:pay/core.git", {"acmepay", "pay", "core"}), ("git@bitbucket-acmepay:pay/core.git", {"acmepay", "pay", "core"}), ("hp-gh:pay/core.git", {"hp", "pay", "core"})):
         at = w.repo(w.tmp / re.sub(r"\W", "", url), url)
         rc, out = w.brief(cwd=at)

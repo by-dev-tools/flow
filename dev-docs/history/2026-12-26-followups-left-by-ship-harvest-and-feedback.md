@@ -138,6 +138,10 @@ listed the four as known broken is gone. The last two close because no such call
 
 ### Follow-ups
 
+- **The overlap check in `/flow:spawn` stops at 100 open pull requests.** It says so and doesn't guess. It reads every file of each one, so a higher limit costs a call per pull
+  request. Surfaces when: plugins/flow/skills/spawn/lib/admission.py
+- **A reader who writes two needs after one marker** ("needs: dep vetting and secret rotation") still gets the first. `[w:fub]` owns that file and has been told. Surfaces
+  when: plugins/flow/skills/review/lib/review.py
 - **An old picture still passes under a profile that keeps docs outside the repo.** Ship dates a picture by its commit, and there is none there. It needs another way to
   tell. Surfaces when: plugins/flow/skills/ship/lib/ship.py
 - **The two ship libraries keep their old names.** Renaming them changes no behaviour and touches files another worker owns. Surfaces when: plugins/flow/skills/ship/lib/manifest-triage.py

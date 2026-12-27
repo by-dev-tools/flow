@@ -499,8 +499,8 @@ def render_rows(d: dict) -> list[str]:
     if libs["state"] == "installed":
         rows.append(_row(L_LIBS, "the installed copy", from_install))
     elif libs["state"] == "elsewhere":
-        rows.append(_row(L_LIBS, "UNKNOWN", "⚠️ these ran from a copy that is neither this checkout nor an install on record, so which version it is "
-                         "can't be told."))
+        rows.append(_row(L_LIBS, "UNKNOWN", "⚠️ these ran from a copy that isn't this checkout's or the one named above, so which version it is can't "
+                         "be told."))
     else:
         rows.append(_row(L_LIBS, "your working tree",
                          "⚠️ TWO VERSIONS IN ONE RUN: these ran from your working tree while the "

@@ -58,7 +58,7 @@ CI = {  # state: (words for the verdict line, what is open when nothing else say
     "ci-unknown": ("CI not confirmed", "Nobody could confirm that GitHub's checks pass"),
 }
 LEAD = "## What you need to decide"
-UNSEEN = "This changes a screen, and there is no picture of it."
+UNSEEN = "This changes a screen, and there is no picture of it as it is now."
 OWNED = re.compile(r"^ {0,3}#{1,6}\s+(What you need to decide|Test plan|Waived at ship|Flow run)\b", re.M | re.I)
 SAFE = re.compile(r"\b(?:safe|ready|fine|ok|okay|good)\s+to\s+(?:merge|ship|land)\b", re.I)
 FOLD = re.compile(r"<(?=/?(?:details|summary)\b)", re.I)
@@ -81,7 +81,7 @@ class Facts:
     def __init__(self, args, pr, ci, record, spike, items, review, answered, walked=None, fix="", unseen=False):
         """`pr` is the open pull request or None, `items` what triage says, and `review` the finished `review.py verdict`, whose every
         open item the person `answered` or not. `walked` is the commit /flow:verify-build ran, when only docs changed since, and `fix` what the agent
-        proposes for a red check. `unseen` is a spike that changes a screen and brings no picture."""
+        proposes for a red check. `unseen` is a spike that changes a screen and brings no picture, or one from before the last change."""
         self.walked, self.unseen = walked, unseen
         self.args, self.pr, self.ci, self.record, self.spike, self.triage = args, pr and pr["url"], ci, record, spike, items
         if self.pr:
@@ -302,5 +302,5 @@ def handoff(a, facts):
         left = len(told) - ASK.NOTES + 1
         told = told[:-left] + [f"{left} more to know, " + ("in the pull request" if facts.listed else "left out here and not in the pull request: ask for them")]
     # When nothing is open, this branch's `Next` line holds this same question, in whatever words it had when it was pushed.
-    return ASK.message({**one, **{k: a[k] for k in ("to", "picture") if a.get(k)}, "notes": told,
+    return ASK.message({**one, **{k: a[k] for k in ("to", "picture") if a.get(k) and not (k == "picture" and facts.unseen)}, "notes": told,
                         "more": facts.pr}, facts.args, asked_next=spike or not facts.asks, also=unlisted)

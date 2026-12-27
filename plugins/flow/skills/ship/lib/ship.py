@@ -250,6 +250,10 @@ class Run:
         print(f"⚠️ [ship] #{pr['number']} was {'edited' if opened else 'opened'} by somebody else, so the answers in its text may not be this person's", file=sys.stderr)
         return None
 
+    def outdated(self, shown):
+        """Was this picture committed before the screen's code last changed? Only a repo's own docs have a commit to tell by."""
+        return ASK.home()[0] == "repo" and self.change().newer(git("log", "-1", "--format=%H", "--", shown["file"]), "design") != []
+
     def unseen(self):
         """What a person would be missing on a visible change, or ""."""
         ch = self.change()
@@ -261,7 +265,7 @@ class Run:
         try:
             if not isinstance(shown, dict):
                 out.append("a picture to decide on, named in `picture`")
-            elif BODY.checked_picture(shown) and ASK.home()[0] == "repo" and ch.newer(git("log", "-1", "--format=%H", "--", shown["file"]), "design") != []:
+            elif BODY.checked_picture(shown) and self.outdated(shown):
                 # The same picture taken again is the same file to git, so a new name is what tells them apart.
                 out.append("a picture taken after what it shows last changed, saved under a new name")
         except (ASK.Bad, ASK.CantAsk) as exc:
@@ -311,11 +315,11 @@ class Run:
         items, *review = self.open()
         if self.spike and items["residual"]:
             raise No("a spike has no list to carry what is open. Settle it, or have the person take it as it is:\n" + listed(items))
-        ran = self.checks()
+        ran, shown = self.checks(), pr_input(must=False).get("picture")
         ci = "ci-pending" if not ran or ran["early"] and not items["residual"] else "ci-early" if ran["early"] else ran["state"]
         return BODY.Facts(self.args, self.live(), ci, self.record, self.spike, items, *review, fix=self.fix(),
                           walked=(REVIEW.behavior_buffer(self.change()) or {}).get("commit"),
-                          unseen=self.spike and self.change().visible()[0] and not pr_input(must=False).get("picture"))
+                          unseen=self.spike and self.change().visible()[0] and (not shown or bool(BODY.checked_picture(shown)) and self.outdated(shown)))
 
     # ---------------------------------------------------------------------------------------------- GitHub's checks
 
@@ -363,7 +367,7 @@ def create(run, title, out, base, draft):
         if "HTTP 4" not in why or "already exists" in why:      # anything but a plain no can mean that it is open
             run.tried = f"https://{host}/{onto}/pulls"
         raise No(f"GitHub didn't open the pull request: {why}")
-    if owner != onto.split("/")[0]:     # a call of its own, so that a no can't keep the pull request from opening. GitHub says no for some forks
+    if f"{owner}/{name}" != onto:       # a call of its own, so that a no can't keep the pull request from opening. GitHub says no for some forks
         let = sh("gh", "api", "--hostname", host, "-X", "PATCH", f"repos/{onto}/pulls/{made['number']}", "-F", "maintainer_can_modify=true", "-q", ".maintainer_can_modify")
         if let.returncode or let.stdout.strip() != "true":
             print(f"⚠️ [ship] the project's maintainers can't push to {made['html_url']}. GitHub didn't allow it: {let.stderr.strip()[:200]}", file=sys.stderr)

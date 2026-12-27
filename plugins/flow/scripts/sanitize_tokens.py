@@ -35,8 +35,8 @@ SHAPES = [
     ("home path", re.compile(r"(?:/Users/|/home/|/root/|/workspaces?/|~/|\b[A-Za-z]:\\)[^\s\"'`)]+")),
     # The system's own folders name nobody. A letter, dot or variable before the slash makes it part of something else.
     ("absolute path", re.compile(r"(?<![\w./~$})\]*?+-])/(?!(?:usr|bin|sbin|dev|etc|proc|tmp|home|root|Users|workspaces?)/)[\w.@-]+(?:/[\w.@-]+)+")),
-    ("link", re.compile(r"[a-z][a-z0-9+.-]*://[^\s\"'`)]+|(?<![\w./@-])(?://)?(?:[a-z0-9-]+\.)+(?!(?:py|sh|md|js|ts|json|html|yml|yaml|txt)[:/])[a-z]{2,}(?::\d+)?/[^\s\"'`)]+", re.I)),
-    ("email address", re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")),
+    ("link", re.compile(r"[a-z][a-z0-9+.-]{0,20}://[^\s\"'`)]+|(?<![\w./@-])(?://)?(?:[a-z0-9-]+\.)+(?!(?:py|sh|md|js|ts|json|html|yml|yaml|txt)[:/])[a-z]{2,}(?::\d+)?/[^\s\"'`)]+", re.I)),
+    ("email address", re.compile(r"[A-Za-z0-9._%+\-]{1,64}@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")),
     # At least one inner hyphen, so ordinary flags like --mode don't match.
     ("design token", re.compile(r"--[a-z][a-z0-9]*-[a-z0-9\-]+")),
 ]
@@ -90,7 +90,7 @@ def host_names(host):
     parts = whole[:-1] if country else whole
     main, own = parts[-2:-1], parts[-1] if country and parts[-1] not in ("co", "com", "org", "net") else "".join(parts[-2:-1])
     # An ssh alias for a forge: github.com-acme, github-acme, gh-acme, acme-github.
-    parts = re.sub(rf"-({FORGE})(?=\.|$)", r".\1", re.sub(rf"\b({FORGE})-", r"\1.", ".".join(parts))).split(".")
+    parts = re.sub(rf"[-_]({FORGE})(?=\.|$)", r".\1", re.sub(rf"\b({FORGE})[-_]", r"\1.", ".".join(parts))).split(".")
     named = [own] if own in ("bb", "gl", "ghe", "enterprise") and whole[-2:] != ["ghe", "com"] else []
     parts = [p for p in parts if p and p not in GENERIC and not p.isdigit()]
     return named + [p for p in parts if len(p) > 2 or p in main + parts[-1:]]
@@ -129,9 +129,10 @@ def project_names(repo, flow, extra=(), allow=()):
     people = git(repo, "log", "--all", "--format=%an%n%cn").splitlines()
     # Co-authored-by, Reviewed-by, Signed-off-by: a squashed merge keeps people only here, and not always in the last paragraph. An address
     # that starts with `noreply` is a tool's, not a colleague's.
-    helped = re.findall(r"^[ \t>*-]*[A-Za-z-]+-by:[ \t]*([^<\n]+?)[ \t]*(?:<([^>\n]*)>.*)?$", git(repo, "log", "--all", "--format=%B"), re.M | re.I)
-    # "Fixed-by: the new parser" names nobody. Anything else might, whatever its letters.
-    people += [name for name, address in helped if (address or not re.match(r"(?:the|a|an) ", name)) and not address.lower().startswith("noreply@")]
+    helped = re.findall(r"^[ \t>*-]*[A-Za-z-]+-by:[ \t]*(.+?)[ \t]*$", git(repo, "log", "--all", "--format=%B"), re.M | re.I)
+    # One line can hold several people, and "Haddad, Omar" is one. "Fixed-by: the new parser" names nobody. Anything else might, whatever its letters.
+    helped = [one for line in helped for one in (*re.findall(r"^([^<]+)(?:<([^>]*)>)?", line), *re.findall(r"([^<>,;&]+)(?:<([^>]*)>)?", re.sub(r"\s(?:and|&)\s", ",", line)))]
+    people += [name for name, address in helped if (address or not re.match(r"\s*(?:the|a) ", name)) and not address.lower().startswith("noreply@")]
     found += {p.strip() for p in people if full_name(p.strip()) and "[bot]" not in p}
     me = git(repo, "config", "user.name", ok=(0, 1)).strip()
     known = {squash(w) for w in [me, "Claude Code", *flow.split("/"), *allow]}
