@@ -261,7 +261,7 @@ def find():
 
 
 # The one wording for who merges. A script reads it, so nothing near it counts. With "in owner/repo" it is about that repo only.
-WHO_MERGES = re.compile(r"Merging(?: in ([\w-]+/[\w.-]+(?<!\.git)))?: (flow|person|repo)(?:(?<=flow), code in ([\w./-]+(?:, [\w./-]+)*))?")
+WHO_MERGES = re.compile(r"Merging(?: in ([\w-]+/[\w.-]+(?<!\.git)))?: (flow|person|repo)(?:, code in ([\w./-]+(?:, [\w./-]+)*))?")
 
 
 def who_merges(settings=None):

@@ -202,7 +202,7 @@ CASES = (
         *((f"code in this repo's list, {f}", {f: "s\n"}, _HERE, "flow", "code that") for f in ("tools/a/run.py", "plugins/flow/evals/run_x.py", "plugins/flow/scripts/x.py")),
         # Only where the owner says so. A page needs no list, and what waits for another reason waits inside one too.
         *((f"code outside the list, {f}", {"docs/guide.md": "s\n", "src/ok.py": "s\n", f: "s\n"}, {**_ON, "codeMergesIn": ["src/**"]}, "human", f"{f} isn't in a folder where code may merge itself") for f in (
-            "app.py", "lib/src/a.py", "Src/b.py", "srcs/a.py", "hooks/run.sh", "logo.svg", "x/src.py")),
+            "app.py", "lib/src/a.py", "Src/b.py", "srcs/a.py", "hooks/run.sh", "logo.svg", "x/src.py", "art/logo.png")),
         ("code and pages, with only the code on the list", {**DOCS, "src/a.py": "s\n", "src/b/c.ts": "s\n"}, {**_ON, "codeMergesIn": ["src/**"]}, "flow", "code that"),
         ("documentation where no code may", DOCS, _NONE, "flow", "docs-only"),
         *((f"code where the list is {json.dumps(v)}", {"app.py": "a = 2\n"}, {**_ON, "codeMergesIn": v}, "human", why) for v, why in (
@@ -283,6 +283,7 @@ for name, there, f, verdict, why in (
         ("a plugin's hooks, which nothing lists", {"tool/.claude-plugin/plugin.json": '{"name": "t"}\n'}, "tool/hooks/end.py", "human", "through tool/.claude-plugin/plugin.json"),
         ("a listed plugin's hooks", {".claude-plugin/marketplace.json": '{"plugins": [{"name": "t", "source": "./tool"}]}\n'}, "tool/hooks/end.py", "human", "through .claude-plugin/marketplace.json"),
         *((f"a plugin's own folder, {f}", {"tool/.claude-plugin/plugin.json": '{"name": "t"}\n'}, f"tool/{f}", "human", "through tool/.claude-plugin/plugin.json") for f in ("monitors/monitors.json", "bin/go", "settings.json")),
+        ("a page in a plugin's own folder", {"tool/.claude-plugin/plugin.json": '{"name": "t"}\n'}, "tool/hooks/README.md", "flow", "docs-only"),
         ("a component's import", {"src/main.ts": 'import C from "@/parts/Card.js"\n', "src/App.vue": 'import C from "@/parts/Card.js"\n'}, "src/parts/Card.js", "flow", "code that"),
         ("hooks of nothing", {"tool/README.md": "x\n"}, "tool/hooks/end.py", "flow", "code that"),
         ("a skill's folder", {"pdf/SKILL.md": "s\n"}, "pdf/lib/run.py", "human", "isn't in a folder where code may")):
