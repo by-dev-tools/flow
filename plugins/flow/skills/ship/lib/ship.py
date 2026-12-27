@@ -772,7 +772,7 @@ def person_merges(run, pr):
 
 def quoted(text, most):
     """": <text>", or nothing when it could pass for a question or a link: the change's author, or the change, may have written it."""
-    text = re.sub(r"[^\w\s.,;:'/-]", "", RECORD.shown(text, most)).strip(" -")
+    text = re.sub(r"[^\w\s.,;:'/-]", "", RECORD.shown(text, most)).strip(" -.")
     return f": {text}" if text and not ASK.ASKING.search(text) and not re.search(r"://|www\.", text, re.I) else ""
 
 
@@ -791,26 +791,12 @@ def under(text, name):
 RATED = re.compile(r"(?-i:(?<!\bwas )(\(|[\u2014\u2013-]\s*|\bis )\**MEDIUM\b|(?<!\bwas )\bMEDIUM\W*$)|(?<!\bwas )\*\*medium\b|\bmedium\b\W{0,3}[·:|]|^\s*([-*+|#]+|\d+[.)])\W*medium\b|\bconfidence\W{1,6}medium\b|\bmedium[- ]confidence\b", re.I)
 
 
-def unsure(plan):
-    """The first line of the plan that isn't sure: a rating of medium anywhere, but for one that says it *was*, and under a heading about assumptions whatever isn't a list item
-    that starts with HIGH, the rest of one, or "None.". "" when there is no such line, and None when nothing is rated."""
-    rated = none = False
-    for line in plan.split("\n"):
-        if RATED.search(line):
-            return line
-    for line in under(plan, "assumption"):
-        if line.lstrip().startswith("#"):
-            continue
-        if re.match(r"\s*([-*+]|\d+[.)])\s|\S", line):
-            none = re.match(r"[-*\s]*(None|Nothing is assumed)\.?\s*$", line)
-            if not none and not re.match(r"\s*([-*+]|\d+[.)])\s+\**HIGH\b", line):
-                return line
-            rated = True
-        elif none or re.match(r"\W*(low|medium)(\W*[:·|,\u2014\u2013-]| confidence)", line, re.I):
-            return line
-        if re.search(r"(?<!\bwas )\bMEDIUM\b", line):
-            return line
-    return "" if rated else None
+def assumed(plan):
+    """(what stands under a heading about assumptions, the lines there that aren't a list item with HIGH as its first word). A lone "None." is fine.
+    It names what passes, not what doesn't: there is always one more way to write a doubt."""
+    lines = under(plan, "assumption")
+    fine = r"\s*([-*+]\s+)?None\.\s*$" if len(lines) == 1 else r"(?!)"
+    return lines, [ln for ln in lines if not re.match(rf"\s*([-*+]|\d+[.)])\s+\**HIGH\**[:.,]?\**\s|{fine}", ln)]
 
 
 def open_questions(record):
@@ -838,11 +824,13 @@ def plan_doubt(run):
     """The same, for what the record says about the plan. `record.py check` already refused a LOW assumption and an unticked line."""
     parts, _ = RECORD.sections(run.record.replace("\r\n", "\n").split("\n"), [])
     plan, rows = "\n".join(parts.get("plan", [])), RECORD.rows(parts.get("steps", []), [])
-    weak = unsure(plan)
+    lines, loose = assumed(plan)
+    weak = next((ln for ln in plan.split("\n") if RATED.search(ln)), "") or next((ln for ln in lines if re.search(r"(?<!\bwas )\bMEDIUM\b", ln)), "")
     left = open_questions(run.record)
     return next(((why, clears) for stop, why, clears in (
-        (weak, f"the plan isn't sure of something{quoted(weak or '', 60)}", "settling it and rating it HIGH, as the first word"),
-        (weak is None, "the plan doesn't say how sure it is of what it rests on", "a list of assumptions, each rated HIGH"),
+        (loose, f"each assumption must be one line that starts with HIGH{quoted(loose[0], 40) if loose else ''}", "settling it and writing it so"),
+        (weak, f"the plan isn't sure of something{quoted(weak, 60)}", "settling it and saying so there"),
+        (not lines, "the plan doesn't say how sure it is of what it rests on", "a list of assumptions, each rated HIGH"),
         (rows.get(("plan", "fresh read"), ("",))[0] != "pass", "nobody who didn't write the plan read it and passed it", "a fresh read of the plan that passes"),
         (left, f"the record has an open question{quoted(left[0], 60) if left else ''}", "its answer"),
         (len(GOAL.findall(plan)) != 1, "the plan doesn't start with one goal to hold this against", "one paragraph that starts with \"Goal.\"")) if stop), None)

@@ -15,8 +15,9 @@ What else he said that this builds:
 - plan revision 2: "Yes to 1, 2 and 3. Record them as a plan revision", the orchestrator, 2026-12-27, not Ben. It adds the three lines at the end of "Done means" that name what the first review found undeclared, and the orchestrator's own rule for tests: "A change that only adds lines to eval or test files can merge itself. One that removes or changes an existing line there goes to a person, and the reason names the file." It also adds `dev-docs/check-doc-deletions.py` to the sensitive paths.
 - plan revision 3: "Lock files wait, for now.", "all of `dev-docs/check-*.py` are sensitive" and "Yes to all three lines.", the orchestrator, 2026-12-27, not Ben. It adds the last four lines of "Done means", three of them for what the second review found undeclared.
 - plan revision 4: "Yes, the list of folders." and "Fold the skills setting into it. Drop the separate "skills wait until Ben answers" switch.", the orchestrator, 2026-12-27, not Ben. Code merges itself only in folders the owner listed. Three review rounds had each found another way for a script to be run by something the search didn't read. The orchestrator allowed a fourth and last full round, and reads the fixes after it.
+- plan revision 5: "**Yes**, take `plugins/flow/scripts/**` off this repo's list.", "**Yes** to the three lines." and "Every non-blank line there must be a list item whose first word is HIGH, or the single line `None.`. Anything else goes to a person", the orchestrator, 2026-12-27, not Ben. It adds the last four lines of "Done means" and `settings.json` to the one about a plugin's folders. After it, one reader for bugs reads the fixes, and no more rounds.
 
-## Plan (revision 4)
+## Plan (revision 5)
 
 **Mode:** feature · **Surface:** non-visual
 
@@ -24,10 +25,10 @@ Goal. In a repo whose owner set who merges to `flow` and listed the folders wher
 
 **In**
 
-1. **Where code may merge itself:** the folders the owner lists in `codeMergesIn`, in `flow.config.json` or in the profile's merge line. No list is no code. Read only from the default branch or the profile. A skill or an agent is one more folder on that list; Ben's answer is whether `plugins/flow/skills/**` and `plugins/flow/agents/**` go on it, and until then they don't. This repo starts with `tools/**`, `plugins/flow/evals/**` and `plugins/flow/scripts/**`.
+1. **Where code may merge itself:** the folders the owner lists in `codeMergesIn`, in `flow.config.json` or in the profile's merge line. No list is no code. Read only from the default branch or the profile. A skill or an agent is one more folder on that list; Ben's answer is whether `plugins/flow/skills/**` and `plugins/flow/agents/**` go on it, and until then they don't. This repo starts with `tools/**` and `plugins/flow/evals/**`.
 2. **What a code change may touch in there,** in `gate-classify.py merge`. After the documentation test says no, a second test reads the same committed diff. A person merges when a file is a sensitive path, a link, a submodule, in a dot folder or a dot file, a page of instructions or a license, a page the documentation test already holds, a lock file, in the project's own list of behaviour, or loaded into every session by an import, a link or a plugin's own list or folders. So it does when a test loses or changes a line it had, because the branch's own tests are what CI runs. Otherwise the answer is `flow` with the kind `code`.
 3. **Flow's merge machinery** waits through `sensitivePaths` in this repo's settings, which already names most of it. Added: `lib/safety_baseline.py`, and `skills/flow/lib/`, whose scripts read the record and write the message. Added too: `dev-docs/check-*.py`, which CI runs from the branch's own copy.
-4. **What the record has to say,** in `ship.py`: every assumption rated HIGH, the plan's fresh read passed, and nothing under Open questions. The review, CI, waits, waivers and the rest are the checks `person_merges` already makes.
+4. **What the record has to say,** in `ship.py`: every assumption one line that starts with HIGH, the plan's fresh read passed, and nothing under Open questions. The review, CI, waits, waivers and the rest are the checks `person_merges` already makes.
 5. **The fresh reader.** When everything else holds, `ship.py merge` writes a job file and stops: start one fresh agent on it, then run the command again. The file holds the plan's goal and the diff, without flow's own docs (record, history, feedback), and nothing else. The answer's file name carries the commit and a digest of the job, in the review's own folder, where a branch can put nothing. Missing, stale, unparsable or `unknown` means a person. An answer stands for its commit, so nobody asks again until it says yes.
 6. **The hand-off** says the one check that failed and what clears it, in one line. `merge N` works as it did.
 7. **The words.** The one line about a merge no longer says "docs-only" about code. The pages that say flow merges only documentation: gate, ship, the loop page, general, orchestrate, workflow-help, `docs/workflow.md`, the schema, `README.md`, `CLAUDE.md` and three pages in `docs/`.
@@ -63,10 +64,14 @@ Goal. In a repo whose owner set who merges to `flow` and listed the folders wher
 - [ ] A `merged-by-flow` label from before no longer says "documentation only" once flow merges. *Verify:* `run_ship_evals.py`.
 - [ ] Code that adds lines to a test merges itself; code that changes or removes a line of one waits, and the reason names the file. *Verify:* `run_gate_evals.py`, as a pair.
 - [ ] A document that is only named like a test, such as `docs/test-plan.md`, still merges as documentation. *Verify:* `run_gate_evals.py`.
-- [ ] A dot file waits for a person, and so does what a plugin runs from its `hooks/`, `monitors/` or `bin/` folder. The reason names the file. *Verify:* `run_gate_evals.py`.
+- [ ] A dot file waits for a person, and so does what a plugin runs from its `hooks/`, `monitors/` or `bin/` folder, and its own `settings.json`. The reason names the file. *Verify:* `run_gate_evals.py`.
 - [ ] A file that `behaviorBearingDocPatterns` names, and a prompt, rule or command that isn't a page, wait for a person, and the reason names the file. *Verify:* `run_gate_evals.py`.
 - [ ] An answer that doesn't name every changed file goes to a person, and so does a change with nothing to show the reader. *Verify:* `run_ship_evals.py`.
 - [ ] A change to a lock file alone waits for a person, and the reason names the file. *Verify:* `run_gate_evals.py`.
+- [ ] An unusable `codeMergesIn` holds code only, and the reason names what is wrong with it. Documentation still merges. *Verify:* `run_gate_evals.py`.
+- [ ] The profile's folders count only when its merge line is also what says who merges. *Verify:* `run_gate_evals.py`.
+- [ ] A clean list of assumptions, each one line that starts with HIGH, merges, and so does `None.` alone. *Verify:* `run_ship_evals.py`.
+- [ ] A HIGH line followed by any other line waits, and so does a sentence or a table there. The reason is "each assumption must be one line that starts with HIGH". *Verify:* `run_ship_evals.py`.
 
 ### Assumptions
 
@@ -90,6 +95,7 @@ Goal. In a repo whose owner set who merges to `flow` and listed the folders wher
 - The reader starts from `ship.py merge`, not from the review. It is needed only when nothing else stops the merge, so most pull requests never pay for it.
 - The two questions go to a reader because nothing computes them. Stakes and confidence stay computed.
 - `codeMergesIn` took the place of a search for what runs by itself, and of a switch for skills. The search counted whatever it didn't recognise as safe.
+- Under Assumptions a line that starts with HIGH and rates something else MEDIUM further on still waits. The orchestrator's rule alone would let it through, and a test already held it.
 - The third review asked whether code the owner lists as behaviour may merge itself in a skill's folder. It waits: the schema says that list always does.
 - `/flow:gate` on this plan: `verdict=escalate · stakes=red reversible=green confidence=red taste=green`. Stakes is red because the merge scripts change, confidence because one assumption was MEDIUM. The brief's "The plan is approved by machine inside Ben's approval" is what let the build start.
 - The reader's page asks for the list of files at its very end, after the diff, so a reader that stopped halfway can't name them all.

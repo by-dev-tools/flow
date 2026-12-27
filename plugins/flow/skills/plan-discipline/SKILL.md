@@ -85,6 +85,8 @@ For each load-bearing assumption, declare:
 - **HIGH** · <what you're assuming, and what supports the rating>. If it flips: <what would change>
 ```
 
+One line each, and nothing else under that heading: where flow merges for the owner, a script lets only that pass. With none, write `- None.`
+
 If "If it flips" answers "the entire approach," confidence is automatically **LOW**.
 
 ### Behavior per level

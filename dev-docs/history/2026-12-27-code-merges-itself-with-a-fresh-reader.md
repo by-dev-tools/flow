@@ -23,7 +23,8 @@ that wrote the change answered those itself.
   another spelling. Now what nobody listed waits. Cost: no code merges itself until an owner writes a list, and a hook's script in a listed folder is theirs to leave out. The orchestrator approved it.
 - **Skills and agents are folders like any other.** There was a switch for them, and it is gone. **Ben hasn't said whether they go on this repo's list.** What speaks against it: a skill's description loads into every session of everybody who installed flow.
 - **The scripts the merge decision runs are sensitive paths here.** A test reads which modules `ship.py` really loads. It found three nobody had listed: `safety_baseline.py`, `ask.py` and `record.py`.
-- **An assumption that isn't HIGH, a plan nobody fresh read, and an open question each stop it.** Cost: a plan that honestly says MEDIUM goes to a person, and so does a `tiny` one, which has no list of assumptions.
+- **An assumption that isn't HIGH, a plan nobody fresh read, and an open question each stop it.** Each assumption is one line that starts with HIGH, and anything else under that heading stops the merge. Four rounds had each found one more way to write a doubt, so the orchestrator had it turned round: name what passes. Over the
+  rest of the plan flow still looks for the usual wordings, and that part is best effort. Cost: an assumption on two lines waits (4 of the 15 records here that list any would pass as written), and a plan that honestly says MEDIUM goes to a person, and so does a `tiny` one, which has no list of assumptions.
 - **A test that loses or changes a line waits; one that only gains lines merges.** CI runs the branch's own tests, so a change that weakens one is judged by the weakened one. The orchestrator chose this over leaving tests out. Cost: honest edits to old tests wait too, and a new line can still switch
   a test off. The review and the fresh reader see that line.
 
@@ -61,7 +62,13 @@ Its second round found that two of those fixes were lists of names again, and na
 Its third round found four more ways to run a script unseen, and documents that waited because a settings file mentioned them. That ended the search. It also found that an open question in bold could pass as none, that a replaced test picture merged, that `requirements/base.txt` wasn't taken for a lock file, and that a
 page tests read could merge inside a skill's folder. Those are fixed.
 
-Each fix has a test that fails without it: about 60 parts were broken on purpose to see that.
+Its fourth round read the version with the list of folders. Security, coverage and plan match found nothing that blocks. The bug reader found seven things, most of them one more wording or name that a pattern missed: an open question "for Ana", a risk rated "(MEDIUM)", `pip-lock.txt`. Two were about the new list:
+
+- **`!src/deploy/**` in the list did nothing, and said nothing.** A pattern flow can't use now makes the whole list unusable. Cost: one typo stops all code from merging itself, and the message names it. Documentation still merges.
+- **Setup wrote the folders for every repo a profile matches.** Now only for one.
+- **This repo's own list held `plugins/flow/scripts/**`.** The plan readers' input is made there, and so is the check that keeps private names out of public pull requests. The orchestrator took it off.
+
+Each fix has a test that fails without it: about 80 parts were broken on purpose to see that. The patterns for wordings and names will miss one again. What limits the damage is the owner's list and the fresh reader, not those patterns.
 
 **What isn't shown yet.** Every merge in the tests goes to a stand-in for GitHub. No real code pull request has merged this way, and this one can't be the first: it changes the merge scripts.
 

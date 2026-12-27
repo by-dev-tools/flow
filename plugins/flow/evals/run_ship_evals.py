@@ -1564,18 +1564,20 @@ def code_waits(w):
         check(f"code-waits-{name}", rc == 3 and not sent and words in out and clears in out and "fresh agent" not in out, (rc, out))
 
     for name, old, new, words, clears in (
-            ("an-assumption-below-high", "- None.", "- **MEDIUM** · Files are small.", "the plan isn't sure of something: MEDIUM", "settling it and rating it HIGH"),
-            *((f"an-assumption-{name}", "- None.", said, "the plan isn't sure of something", "rating it HIGH") for name, said in (
-                ("in-a-table", "| Medium | the API never returns null |"), ("in-prose", "We think the API never returns null."), ("with-no-rating-below-one", "- **HIGH** · Files are small.\n  - The API never returns null."),
-                ("in-small-letters-below-one", "- **HIGH** · Files are small.\n  - Medium: the API never returns null"), ("under-a-heading-below", "- **HIGH** · Files are small.\n\n#### More\n\n- high · The API is fast"),
-                ("rated-twice-without-stars", "- **HIGH** · Files are small. MEDIUM · They stay so."), ("on-the-next-line", "- **HIGH** · Files are small.\n  Medium: they stay so."),
-                ("in-other-words", "- **HIGH** · Files are small.\n  Medium confidence that they stay so."), ("below-none", "- None.\n  Except that files may be large."),
-                ("in-a-smaller-heading", "- **HIGH** · Files are small.\n\n#### Medium · The API is fast"), ("under-risks", "- None.\n\n### Risks\n\n- MEDIUM · The API is slow."),
+            ("an-assumption-below-high", "- None.", "- **MEDIUM** · Files are small.", "each assumption must be one line that starts with HIGH: MEDIUM", "settling it and writing it so"),
+            # Under Assumptions a line passes only when it is a list item that starts with HIGH, so no other wording needs a case of its own.
+            *((f"an-assumption-{name}", "- None.", said, "each assumption must be one line that starts with HIGH", "settling it and writing it so") for name, said in (
+                ("in-a-table", "| HIGH | the API never returns null |"), ("in-prose", "We think the API never returns null."), ("in-prose-that-starts-with-it", "HIGH · Files are small."), ("below-one", "- **HIGH** · Files are small.\n  - The API never returns null."),
+                ("on-two-lines", "- **HIGH** · Files are small, and\n  they stay so."), ("on-two-lines-without-an-indent", "- **HIGH** · Files are small, and\nthey stay so."), ("doubted-on-the-next-line", "- **HIGH** · Files are small.\n  not sure for big ones"), ("after-a-gap", "- **HIGH** · Files are small.\n\n  Medium-ish for big ones."),
+                ("high-ish", "- HIGH-ish · Files are small."), ("high-or-medium", "- **HIGH/MEDIUM** · Files are small."), ("high-later-on", "- Rather HIGH · Files are small."),
+                ("under-a-heading-below", "- **HIGH** · Files are small.\n\n#### Medium · The API is fast"), ("below-none", "- None.\n  Except that files may be large."), ("none-beside-one", "- None.\n- **HIGH** · Files are small."))),
+            # Best effort, over the rest of the plan and inside a line that starts with HIGH.
+            *((f"a-doubt-{name}", "- None.", said, "the plan isn't sure of something", "settling it and saying so there") for name, said in (
+                ("rated-twice-without-stars", "- **HIGH** · Files are small. MEDIUM · They stay so."), ("under-risks", "- None.\n\n### Risks\n\n- MEDIUM · The API is slow."),
                 ("in-small-letters-beside-one", "- **HIGH** · Files are small. Medium · they stay so."), ("in-bold-under-risks", "- None.\n\n### Risks\n\n- **Medium** · The API may return null."),
                 ("high-for-some", "- **HIGH** · for small files, MEDIUM for big ones."), ("rated-twice", "- **HIGH** · Files are small. **MEDIUM** · They stay so."),
                 ("in-brackets-under-risks", "- None.\n\n### Risks\n\n- The vendor API stays stable (MEDIUM) for a year."), ("after-a-dash-under-risks", "- None.\n\n### Risks\n\n- The API holds \u2014 MEDIUM, says Ana"), ("at-the-end-under-risks", "- None.\n\n### Risks\n\n- The API holds, MEDIUM."),
-                ("in-a-sentence-under-risks", "- None.\n\n### Risks\n\n- Confidence in the API is MEDIUM for now."), ("low-on-the-next-line", "- **HIGH** · Files are small.\n  Low: they stay so."),
-                ("low-in-other-words", "- **HIGH** · Files are small.\n  Low confidence for big ones."), ("before-a-comma", "- **HIGH** · Files are small.\n  Medium, they may grow."))),
+                ("in-a-sentence-under-risks", "- None.\n\n### Risks\n\n- Confidence in the API is MEDIUM for now."), ("in-words", "- None.\n\n### Risks\n\nConfidence: medium"))),
             ("a-list-with-nothing-in-it", "- None.", "", "doesn't say how sure it is", "a list of assumptions"),
             *((f"a-question-{name}", "- None.", f"- None.\n\n{said}", "the record has an open question", "its answer") for name, said in (
                 ("in-the-plan", "### Risks / open questions\n\n- Which folder do exports go in? Ana has to say."), ("in-bold", "### Risks\n\n**Open questions:** which folder?"), ("under-a-bold-label", "### Risks\n\n**Open questions**\n\n- Which folder?"),
@@ -1584,7 +1586,6 @@ def code_waits(w):
                 ("beside-a-none", "### Risks\n\n**Open question:** None. Which folder?"))),
             ("a-question-among-the-decisions", "## Decisions", "## Decisions\n\n- **Open question:** delete old exports?", "the record has an open question", "its answer"),
             ("a-question-after-none", "## Decisions", "## Open questions\n\n- None. Except which folder it goes in?\n\n## Decisions", "the record has an open question", "its answer"),
-            ("confidence-in-words", "- None.", "- None.\n\nConfidence: medium", "the plan isn't sure of something", "rating it HIGH"),
             ("a-plan-nobody-else-read", "| plan | fresh read | pass", "| plan | fresh read | not needed", "nobody who didn't write the plan", "a fresh read of the plan"),
             ("an-open-question", "## Decisions", "## Open questions\n\n- Which folder?\n\n## Decisions", "the record has an open question: Which folder", "its answer"),
             ("no-goal", "Goal. Exports", "Exports", "doesn't start with one goal", 'starts with "Goal."'), ("two-goals", "Goal. Exports open offline.", "Goal. One.\n\nGoal. Two.", "doesn't start with one goal", "Goal."),
@@ -1615,9 +1616,14 @@ def code_waits(w):
     for p, was in reports.items():
         p.write_text(was)
     # A goal in bold over several lines reaches the reader whole, and "None." with a sentence after it is no open question.
-    # So does an assumption that was unsure once and is HIGH now, over two lines.
-    c.record(good.replace("- None.", "- **HIGH** · Files are small. It was MEDIUM\n  until they were counted, and are of\n  medium size.\n\n#### Storage\n\n- **HIGH** · It is local.\n\n### Risks\n\n- It lists HIGH and MEDIUM findings.\n\n**Open questions**\n\n- None.").replace("Goal. Exports open offline.", "**Goal.** Exports open offline,\nalso on a **plane**.\n\nIn: files.") + "\n- **Open questions get their own heading.** They were easy to miss.\n\n## Open questions\n\n- None. The folder is settled.\n")
+    # So does a clean list of assumptions, one that was unsure once and is HIGH now among them. "None." alone, with and without a dash, does too.
+    c.record(good.replace("- None.", "- **HIGH** · Files are small. It was MEDIUM until they were counted, and are of medium size.\n- HIGH: It is local.\n\n1. **HIGH.** It is fast.\n\n### Risks\n\n- It lists HIGH and MEDIUM findings.\n\n**Open questions**\n\n- None.").replace("Goal. Exports open offline.", "**Goal.** Exports open offline,\nalso on a **plane**.\n\nIn: files.") + "\n- **Open questions get their own heading.** They were easy to miss.\n\n## Open questions\n\n- None. The folder is settled.\n")
     text = c.job()[0]
+    spec = importlib.util.spec_from_file_location("ship", FLOW / "skills/ship/lib/ship.py")
+    ship = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ship)
+    check("none-alone-is-an-answer", all(ship.assumed(f"### Assumptions\n\n{x}\n\n### Risks\n\n- a\n") == ([x], []) for x in ("None.", "- None.")))
+    check("none-beside-anything-is-not", all(ship.assumed(f"### Assumptions\n\n{x}\n")[1] for x in ("- None. We think.", "- None.\n- Files may be large.", "- high · Files are small.", "None")))
     check("the-whole-goal-is-given", "Exports open offline,\nalso on a **plane**.\n" in text and "In: files" not in text, text)
 
 

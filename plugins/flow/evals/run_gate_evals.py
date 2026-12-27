@@ -199,7 +199,8 @@ CASES = (
         ("this repo's own documents", DOCS, _HERE, "flow", "docs-only"),
         ("a tool's own folder", {**DOCS, ".github/pull_request_template.md": "s\n"}, _ON, "human", ".github/pull_request_template.md is prose"),
         # Code merges too, but not what loads itself, and not a skill until the owner says so.
-        *((f"code in this repo's list, {f}", {f: "s\n"}, _HERE, "flow", "code that") for f in ("tools/a/run.py", "plugins/flow/evals/run_x.py", "plugins/flow/scripts/x.py")),
+        *((f"code in this repo's list, {f}", {f: "s\n"}, _HERE, "flow", "code that") for f in ("tools/a/run.py", "plugins/flow/evals/run_x.py")),
+        ("a script flow's own checks run", {"plugins/flow/scripts/x.py": "s\n"}, _HERE, "human", "plugins/flow/scripts/x.py isn't in a folder where code may merge itself"),
         # Only where the owner says so. A page needs no list, and what waits for another reason waits inside one too.
         *((f"code outside the list, {f}", {"docs/guide.md": "s\n", "src/ok.py": "s\n", f: "s\n"}, {**_ON, "codeMergesIn": ["src/**"]}, "human", f"{f} isn't in a folder where code may merge itself") for f in (
             "app.py", "lib/src/a.py", "Src/b.py", "srcs/a.py", "hooks/run.sh", "logo.svg", "x/src.py", "art/logo.png")),

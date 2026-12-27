@@ -460,7 +460,7 @@ A profile says it for all its repos with one exact line, `- Merging: flow`, `- M
 
 **What clears the bar.** `/flow:ship` ends with `ship.py merge`. A script reads the committed diff, and the setting only as the default branch has it. For documentation and code alike, the review has to be clean, nothing waived, nothing open in the record, every check on that commit green, and no reviewer's answer open on GitHub. So where GitHub still asks for an approving review, a person merges.
 
-Code needs three more things. The plan lists its assumptions, rates every one HIGH and passed its fresh read. A `tiny` plan has no such list, so for now it waits for you. The record has no open question. And one fresh reader, who gets only the plan's goal and the diff, says that a revert undoes the change and that it holds no taste call. That reader runs last, only when nothing else stops the merge, and its answer is for that one commit. It can send a pull request to you and can't approve one. It took about 34,000 tokens on a small change and 80,000 on one of 550 lines.
+Code needs three more things. The plan lists its assumptions, each on one line that starts with HIGH, or says "None.", and it passed its fresh read. A `tiny` plan has no such list, so for now it waits for you. The record has no open question. Outside that list a script finds a doubt or a question only by how people usually write one, so that part is best effort: the plan's fresh read is what to rely on. And one fresh reader, who gets only the plan's goal and the diff, says that a revert undoes the change and that it holds no taste call. That reader runs last, only when nothing else stops the merge, and its answer is for that one commit. It can send a pull request to you and can't approve one. It took about 34,000 tokens on a small change and 80,000 on one of 550 lines.
 
 **Code merges itself only in the folders you list,** with `"codeMergesIn": ["src/**"]` in `flow.config.json`, or in a profile's merge line: `- Merging: flow, code in src, lib`. No list means no code does. A new folder, a skill or an agent waits until you add it. Leave out any folder with something that runs by itself, such as a hook's script or a deploy: a script can't find all of those for you.
 
@@ -515,6 +515,8 @@ In the plan, for each load-bearing assumption:
 ```
 - **HIGH** · <what you're assuming, and what supports the rating>. If it flips: <what would change>
 ```
+
+Keep each on one line: with `whoMerges: flow`, one that runs on to a second line waits for you.
 
 If "If it flips" answers "the entire approach," confidence is automatically LOW.
 
