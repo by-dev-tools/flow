@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
 """Keep the project a lesson came from out of the public pull request it becomes (`/flow:retro` § 7).
 
-    checkout DIR --brief FILE [--repo DIR] [--name N]... [--allow W]...    check the brief, then clone flow into DIR with a
-                                                                            guard on every push
+    where [--repo DIR]     may a lesson from this project go to flow in public? `PR` (exit 0), or `PAGE` or `ASK` (exit 1)
+    checkout DIR --brief FILE [--repo DIR] [--name N]... [--allow W]... [--upstream WORDS]
+                           asks that again, checks the brief, then clones flow into DIR with a guard on every push
     push              the guard: git's pre-push hook in that clone
     pr --title T      the pull request's title, and its text on stdin, from `pr-body.py`
+
+A project with a profile keeps its lessons on the profile's page, so `checkout` refuses there, and wherever it can't tell. `--upstream` is
+the way past that: the page's own line that allows it, or what the person said.
 
 What it looks for comes from `--repo`, the project the lesson came from: its owner, name and host, its main folder, the full
 names of the other people in its log, and the domain of the work email. Public hosts and mail providers, the person's own full
@@ -23,7 +27,9 @@ Exit 0 = clean. 1 = something has to come out. 2 = it could not check, which is 
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -109,14 +115,44 @@ def flow_url():
         raise CantCheck(f"flow's own address could not be read from {manifest}: {exc}")
 
 
-def project_names(repo, flow, extra=(), allow=()):
-    """Every name to keep out, or None when `repo` is flow itself and there is nothing to hide."""
+def where(repo, flow):
+    """("PR" | "PAGE" | "ASK", why). A profile that matches counts even beside a repo's own config: the config says how flow works there,
+    not that its lessons are public."""
+    if flow_itself(remotes_of(repo), flow):
+        return "PR", "this is flow itself"
+    spec = importlib.util.spec_from_file_location("flow_profile", str(Path(__file__).resolve().parent.parent / "lib/profile.py"))
+    prof, here = importlib.util.module_from_spec(spec), os.getcwd()
+    spec.loader.exec_module(prof)
+    os.chdir(repo)              # it reads the repo it is run in
+    try:
+        state, found, remote = prof.find()
+        pages = [p for p in prof.pointers_saved() if p.match and prof.matches(p.match, prof.origin())]
+    finally:
+        os.chdir(here)
+    if len(pages) == 1:
+        rule = pages[0].fields.get("commit")
+        return "PAGE", f"profile {pages[0].name} covers this project: {pages[0].where}." + (f" Its commit rule: {rule}" if rule else "")
+    if pages:
+        return "ASK", "more than one profile covers this project: " + ", ".join(p.where for p in pages)
+    return ("PR", "this repo keeps flow's settings itself, and no profile covers it") if state == "config" else ("ASK", str(found))
+
+
+def remotes_of(repo):
     git(repo, "rev-parse", "--git-dir")
     # `remote -v` prints where a shortened address really goes: "origin<tab>address (fetch)", then "(push)".
-    remotes = [remote_parts(ln.partition("\t")[2].rpartition(" (")[0]) for ln in git(repo, "remote", "-v").splitlines()]
+    return [remote_parts(ln.partition("\t")[2].rpartition(" (")[0]) for ln in git(repo, "remote", "-v").splitlines()]
+
+
+def flow_itself(remotes, flow):
     # Every remote, on flow's own host: a private repo or fork can have flow as a second remote.
     github = re.compile(r"(?:ssh\.|www\.)?github\.com(?:-[^.]*)?")
-    if remotes and all(github.fullmatch(host) and "/".join(path).lower() == flow.lower() for host, path in remotes):
+    return bool(remotes) and all(github.fullmatch(host) and "/".join(path).lower() == flow.lower() for host, path in remotes)
+
+
+def project_names(repo, flow, extra=(), allow=()):
+    """Every name to keep out, or None when `repo` is flow itself and there is nothing to hide."""
+    remotes = remotes_of(repo)
+    if flow_itself(remotes, flow):
         return None
     # The person's git settings can rewrite an address, and the one they wrote can be the one with the name in it.
     written = git(repo, "config", "-z", "--get-regexp", r"^remote\..*\.(url|pushurl)$", ok=(0, 1)).split("\0")
@@ -233,13 +269,16 @@ def main(argv=None):
     p.add_argument("--repo", default=".", help="the project the lesson came from")
     p.add_argument("--name", action="append", default=[], help="a product, customer or person git can't know about")
     p.add_argument("--allow", action="append", default=[], help="an ordinary word the person let through")
+    p.add_argument("--upstream", metavar="WORDS", help="the profile page's line that lets lessons go to flow, or what the person said")
     p.add_argument("--url", help="where flow is, when it isn't where plugin.json says")
+    p = sub.add_parser("where")
+    p.add_argument("--repo", default=".", help="the project the lesson came from")
     sub.add_parser("push")
     p = sub.add_parser("pr")
     p.add_argument("--title", required=True)
     args = ap.parse_args(argv)
     if not args.cmd:
-        ap.error("pick one of: checkout, push, pr")
+        ap.error("pick one of: where, checkout, push, pr")
     try:
         if args.cmd == "push":
             hits = Guard().push(sys.stdin.read())
@@ -250,6 +289,16 @@ def main(argv=None):
         else:
             url = flow_url()
             flow = "/".join(remote_parts(url)[1])
+            place, why = where(args.repo, flow)
+            if args.cmd == "where":
+                print(f"{place} {why}")
+                return 0 if place == "PR" else 1
+            if place != "PR" and not (args.upstream or "").strip():
+                print(f"[keep-out] STAYS HERE: {why}\nWrite the lesson on the profile's page. To send it to flow all the same, pass `--upstream` with "
+                      "the page's line that allows it, or what the person said.", file=sys.stderr)
+                return 1
+            if place != "PR":
+                print(f'Going to flow in public because of these words: "{args.upstream.strip()}"')
             names = project_names(args.repo, flow, args.name, args.allow)
             if names is None:
                 print("This project is flow itself, so there is nothing to keep out. Work on a branch here.")
@@ -259,7 +308,7 @@ def main(argv=None):
                 checkout(args.dir, args.url or url, flow, names)
                 print(f"flow is in {args.dir}. Every push from it is checked for: {', '.join(names)}")
                 return 0
-    except (CantCheck, OSError, ValueError) as exc:
+    except (CantCheck, OSError, ValueError, ImportError) as exc:
         print(f"⚠️ [keep-out] NOT CHECKED, so nothing goes out: {exc}", file=sys.stderr)
         return 2
     if hits:

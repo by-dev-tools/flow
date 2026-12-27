@@ -414,7 +414,19 @@ must take**, not steps that ran.
 Then the detail block — **one line per PR** where the answer differs by PR (merge status, branch
 outcome), **one line** where the step ran once for the group (the feedback synthesis, the git
 state), each reflecting what ACTUALLY happened this run. List what §3 proposes to prune, if
-anything. **Do not merge anything.** End with §7's question.
+anything. **Do not merge anything.**
+
+**Say what the second looks cost.** Run this and put what it prints in the detail block: one line while it is only a count, and from
+the tenth look on, the rate, the tokens and where they come from.
+
+```sh
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/review/lib/review.py" looks
+```
+
+If it says they weren't counted, pass the records in the way it says, or report "not counted", never "none". When it recommends cutting
+back, that is §7's recommendation, unless they already said to keep it.
+
+End with §7's question.
 
 ## 7. The question about flow itself: once per run
 
@@ -426,8 +438,34 @@ If the session showed something, such as a check that stopped the wrong thing or
 person overruled, add the strongest one as your recommendation, so that "yes" is enough. No answer
 is a no: don't ask again, and save nothing for later.
 
-**On a yes, make one short PR against flow.** Flow is public and this project may not be, so
-nothing in that PR may show where the lesson came from.
+**On a yes, find out where the lesson may go:**
+
+```sh
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/sanitize_tokens.py" where
+```
+
+- **`PR`:** make the pull request below.
+- **`PAGE`:** the lesson stays on the profile's page, below, and there is no PR. The exception is a page that says lessons go to flow,
+  or whose `commit:` rule lets flow into the repo: then make the PR, with `--upstream "<that line>"` on the `checkout` command. In doubt,
+  it stays.
+- **`ASK`:** flow can't tell whose project this is. Give the reason and ask whether to set up a profile (`/flow:doctor setup`) or
+  send this lesson to flow in public.
+
+### On the profile's page
+
+Open the page. Put the lesson under one heading, `## Adjustments`, by the rule in `documentation` § "Consolidate before you add":
+sharpen a line that is there before you add one. A line is a bullet that says what flow should do differently here, and at which step.
+The page is private, so it can name things.
+
+A line there can't fix a bug in flow's own code. Write that as `- Known issue: <what goes wrong>. Until it's fixed: <the workaround>.`
+
+Read the page back and show the person the line. If you can't edit the page, give them the line to paste and say it isn't saved.
+**When they say to send one to flow,** now or at a later retro, make the PR, with `--upstream "<what they said>"`.
+
+### A pull request against flow
+
+**Make one short PR against flow.** Flow is public and this project may not be, so nothing in that PR may show where the lesson
+came from.
 
 1. **Write a brief for a stranger**: what flow does now, what it should do, and why, with an
    invented example if one helps. No name, path, link, code or quote from this project.

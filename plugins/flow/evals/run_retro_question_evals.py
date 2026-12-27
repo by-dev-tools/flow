@@ -47,7 +47,7 @@ class World:
         self.tmp = Path(tmp)
         (self.tmp / "other-hooks").mkdir()
         self.env = {**os.environ, "HOME": str(self.tmp), "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": str(self.tmp / "gitconfig"),
-                    "TMPDIR": str(self.tmp)}
+                    "TMPDIR": str(self.tmp), "CLAUDE_CONFIG_DIR": str(self.tmp / "claude")}
         for k in [k for k in self.env if k.startswith(("GIT_AUTHOR", "GIT_COMMITTER"))] + ["GIT_DIR"]:
             self.env.pop(k, None)
         # A hooks folder set for every repo must not switch the guard off.
@@ -82,7 +82,14 @@ class World:
         self.git(at, "commit", "-q", "--allow-empty", "-m", "start")
         if remote:
             self.git(at, "remote", "add", "origin", remote)
+        (at / "flow.config.json").write_text("{}")          # keeps flow's settings itself, so its lessons may go to flow
         return at
+
+    def profile(self, name, match, commit="code and tests only, and no mention of flow"):
+        f = self.tmp / f"claude/skills/flow-profile-{name}/SKILL.md"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(f"---\nname: flow-profile-{name}\n---\nformat: 1\nmatch: {match}\ndocs: none\ncommit: {commit}\n")
+        return f
 
     def brief(self, *args, text="fine\n", cwd=None, env=None):
         """Check a brief and clone flow, into a new folder each time. (exit code, output), and no clone after a no."""
@@ -95,7 +102,7 @@ class World:
 
     def retro(self, brief):
         """The block the retro prints, as printed, with the brief filled in and flow found on disk."""
-        block = re.search(r"```sh\n(.*?)```", section(RETRO, "## 7."), re.S).group(1)
+        block = next(b for b in re.findall(r"```sh\n(.*?)```", section(RETRO, "## 7."), re.S) if CHECKOUT in b)
         block = re.sub(r"(?m)^ {3}", "", block)
         assert CHECKOUT in block and "<the brief>" in block, block
         block = block.replace("<the brief>", brief).replace("${CLAUDE_PLUGIN_ROOT}", str(FLOW)).replace(CHECKOUT, f'{CHECKOUT} --url "{self.remote}"')
@@ -386,6 +393,46 @@ def test_flow_itself(w):
         check(f"not-flow-itself/{name}", rc == 1 and "acmepay" in out.lower(), (rc, out))
 
 
+def test_where_a_lesson_goes(w):
+    """The question the retro asks first, as it prints it, and the clone that asks it again."""
+    first = re.search(r"```sh\n(.*?)```", section(RETRO, "## 7."), re.S).group(1).replace("${CLAUDE_PLUGIN_ROOT}", str(FLOW))
+
+    def says(at, word, *sees, ok=()):
+        rc, out = w.run(at, "bash", "-c", first)
+        check(f"where/{at.name}/{word}", out.startswith(word + " ") and (rc == 0) == (word == "PR") and all(s in out for s in sees), (rc, out))
+        rc, out = w.brief(*ok, cwd=at)
+        want = word == "PR" or ok
+        check(f"clone/{at.name}/{word}/{bool(ok)}", (rc == 0) == bool(want) and ("STAYS HERE" in out) != bool(want) and all(s in out for s in ok[1:]), (rc, out))
+
+    home = w.repo(w.tmp / "home", "git@github.com:samdoe/garden.git")
+    says(home, "PR", "keeps flow's settings itself")
+    bare = w.repo(w.tmp / "bare", "git@github.com:acmepay/bare.git")
+    (bare / "flow.config.json").unlink()
+    says(bare, "ASK", "no flow.config.json")                                        # nobody said whose it is
+    says(w.work, "PR")
+    page = w.profile("acme", "github.com/acmepay/*")
+    says(bare, "PAGE", str(page), "Its commit rule: code and tests only")            # at work
+    says(w.work, "PAGE", str(page))                                                  # and a config beside the profile changes nothing
+    says(home, "PR")
+    says(bare, "PAGE", ok=("--upstream", "yes, send that one to flow"))
+    rc, out = w.brief("--upstream", " ", cwd=bare)
+    check("clone/empty-words-are-no-words", rc == 1 and "STAYS HERE" in out, (rc, out))
+    rc, out = w.brief("--upstream", "send it", cwd=bare, text="Seen at AcmePay.\n")
+    check("clone/their-words-don't-switch-the-leak-check-off", rc == 1 and "REFUSED" in out and "acmepay" in out, (rc, out))
+    w.repo(w.tmp / "ours", "git@github.com:by-dev-tools/flow.git")
+    w.profile("mine", "github.com/by-dev-tools/*")
+    says(w.tmp / "ours", "PR", "flow itself")
+    w.profile("other", "github.com/acmepay/b*")
+    says(bare, "ASK", "more than one profile")
+    lone = w.tmp / "lone"                                                            # a flow without its lookup can't tell, which is a no
+    (lone / "scripts").mkdir(parents=True)
+    (lone / ".claude-plugin").mkdir()
+    (lone / "scripts/sanitize_tokens.py").write_bytes(TOOL.read_bytes())
+    (lone / ".claude-plugin/plugin.json").write_bytes((FLOW / ".claude-plugin/plugin.json").read_bytes())
+    rc, out = w.run(home, sys.executable, lone / "scripts/sanitize_tokens.py", "where")
+    check("where/no-lookup-is-no-yes", rc == 2 and "NOT CHECKED" in out, (rc, out))
+
+
 def test_the_pull_request(tmp):
     """`pr-body.py`, in a clone with the guard."""
     s = Ship(tmp)
@@ -433,7 +480,7 @@ def question_faults(text):
         "at the end of the hand-off": "End with §7's question" in " ".join(six.split()) and "as the last line of the hand-off" in flat,
         "once": "Ask it once, for the whole group, never per PR" in flat and not re.search(r"for (each|every) PR", flat),
         "no answer is a no": "No answer is a no: don't ask again, and save nothing for later" in flat,
-        "a yes becomes one PR through ship": "make one short PR against flow" in flat and "Open the PR with `/flow:ship`" in flat,
+        "a yes becomes one PR through ship": "**Make one short PR against flow.**" in flat and "Open the PR with `/flow:ship`" in flat,
         "with the title that was checked": 'which sends `gh` the title it checked' in flat,
         "and never merges": "Never merge it." in flat and not re.search(r"gh pr merge|(?<!Never )(?i:merge it)\b", text),
         "the brief is checked before the clone": 'checkout "$D/flow" --brief "$D/brief.md"' in block,
@@ -441,6 +488,15 @@ def question_faults(text):
         "the person sees the brief": "the PR link with the brief under it" in flat,
         "the check stays on": "Never pass `--no-verify`, and never turn the hook off" in flat,
         "only the person lets a word through": "use it only when the person says that word is fine" in flat,
+        "where it goes comes first": -1 < seven.find('sanitize_tokens.py" where') < seven.find("### On the profile's page") < seven.find("### A pull request against flow"),
+        "at work it stays on the page": "the lesson stays on the profile's page, below, and there is no PR" in flat and "In doubt, it stays." in flat,
+        "flow asks when it can't tell": "flow can't tell whose project this is. Give the reason and ask" in flat,
+        "one heading, by the rule": 'under one heading, `## Adjustments`, by the rule in `documentation` § "Consolidate before you add"' in flat
+                                    and "sharpen a line that is there before you add one" in flat and "`## Adjustments` on a profile's page" in DOCS,
+        "a bug is a known issue with a way round it": "- Known issue: <what goes wrong>. Until it's fixed: <the workaround>." in flat,
+        "a line that wasn't saved is said": "give them the line to paste and say it isn't saved" in flat,
+        "they can send it later": "now or at a later retro, make the PR, with `--upstream" in flat and "then make the PR, with `--upstream \"<that line>\"`" in flat,
+        "the second looks are counted": 'review.py" looks' in six and "put what it prints in the detail block" in six and 'report "not counted", never "none"' in " ".join(six.split()),
     }
     return [k for k, ok in rules.items() if not ok]
 
@@ -473,6 +529,11 @@ def test_the_words():
         ("nothing else from this conversation", "this conversation", "the builder gets the brief and nothing else"),
         ("the title it checked", "a title", "with the title that was checked"),
         ("the PR link with the brief under it", "the PR link", "the person sees the brief"),
+        ('sanitize_tokens.py" where', 'sanitize_tokens.py" pr', "where it goes comes first"), ("and there is no PR", "beside a PR", "at work it stays on the page"),
+        ("Give the reason and ask", "Pick", "flow asks when it can't tell"), ("under one heading, `## Adjustments`", "at the end", "one heading, by the rule"),
+        ("sharpen a line that is there before you add one", "add a line", "one heading, by the rule"), ("Until it's fixed: <the workaround>.", "", "a bug is a known issue with a way round it"),
+        ("and say it isn't saved", "", "a line that wasn't saved is said"), ("now or at a later retro", "now", "they can send it later"),
+        ('review.py" looks', 'review.py" tests', "the second looks are counted"), ("put what it prints in the detail block", "read it", "the second looks are counted"),
         ("Never pass `--no-verify`", "Pass `--no-verify`", "the check stays on"), ("use it only\n   when the person says", "use it when", "only the person lets a word through"),
     ):
         bad = RETRO.replace(old, new)
@@ -528,7 +589,7 @@ def test_nothing_is_left():
 
 
 def main():
-    for test in (test_the_brief, test_the_pushes, test_fails_closed, test_flow_itself):
+    for test in (test_the_brief, test_the_pushes, test_fails_closed, test_flow_itself, test_where_a_lesson_goes):
         with tempfile.TemporaryDirectory() as tmp:
             test(World(tmp))
     with tempfile.TemporaryDirectory() as tmp:

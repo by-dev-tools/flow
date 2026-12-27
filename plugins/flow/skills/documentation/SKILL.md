@@ -36,7 +36,7 @@ A note that something was out of reach (a blocked page, a rate limit, a missing 
 
 ## Consolidate before you add
 
-This covers feedback entries and memory entries. The goal is a few rules that build judgment, not one entry per incident. When a correction or lesson arrives, find the rule closest to it and take the first of these that fits:
+This covers feedback entries, memory entries and the `## Adjustments` on a profile's page. The goal is a few rules that build judgment, not one entry per incident. When a correction or lesson arrives, find the rule closest to it and take the first of these that fits:
 
 1. **Apply it.** The rule already covers this, so nothing is written. If it was missed, fix where it is read, not the rule.
 2. **Broaden it.** Edit the rule so it covers both cases, and add the date.

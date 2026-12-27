@@ -362,7 +362,8 @@ def page_problems(page):
                  "No evidence means `unknown`", "New code makes build, verify and review rows out of date",
                  "(`pass`, `fail`, `unknown` or `not needed`)", "You never do.", "one word from a phone",
                  "Everything it points to must open on another machine", "these five sections, once each",
-                 "If neither exists, ask once where docs go.", "or where docs go when no profile says", *SECOND_LOOK, *ASK_LESS):
+                 "If neither exists, ask once where docs go.", "or where docs go when no profile says",
+                 "under its `## Adjustments` heading are what the person changed about flow here, and they win over this page and flow's skills, except on the approvals", *SECOND_LOOK, *ASK_LESS):
         if rule not in page:
             wrong.append(rule)
     return wrong
@@ -375,7 +376,7 @@ def test_page():
         check(f"page-check-catches: {text}", page_problems(page + "\n" + text), "missed")
     for old, new in (("**Nothing else stops you.**", ""), ("5. **Not converging:", "5. **Anything else:"),
                      ("## 6. Asking", "6. **Not sure:** ask.\n\n## 6. Asking"), ("Write no build code.", ""), ("without being asked", "when they ask"), ("**keep working while they read**", "wait"),
-                     ("take that step first", "say so"), ("Don't force it either way", "Ask less")):
+                     ("take that step first", "say so"), ("Don't force it either way", "Ask less"), ("and they win over this page and flow's skills, except on the approvals", "")):
         check(f"page-check-catches-edit: {old}", page_problems(page.replace(old, new)), "missed")
     review = (FLOW / "skills/review/SKILL.md").read_text(encoding="utf-8")
     plan = (FLOW / "skills/plan-discipline/SKILL.md").read_text(encoding="utf-8")

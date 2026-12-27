@@ -57,7 +57,7 @@ Each runs as a Claude Code subagent. Full prompts: [`auditor.md`](plugins/flow/a
 
 ## The feedback loop
 
-When a reviewer is wrong, say so in plain language — "finding 2 is a false positive, the spec rule doesn't apply here." If the fix belongs in flow and not in your project, `/flow:retro` asks one question after you merge: "Anything about flow itself that should change?" A yes becomes one short pull request to flow, with every push checked so nothing names your project.
+When a reviewer is wrong, say so in plain language — "finding 2 is a false positive, the spec rule doesn't apply here." If the fix belongs in flow and not in your project, `/flow:retro` asks one question after you merge: "Anything about flow itself that should change?" A yes becomes one short pull request to flow, with every push checked so nothing names your project. If the project has a profile, the lesson stays on that page and flow follows it from there.
 
 Three layers compound across sessions: user corrections shape *what* gets built, agent memory shapes *how*, and patterns that recur graduate into mechanical preflight checks. Each promotion takes work off the next session's plate. A new lesson first sharpens a rule that already exists. The retro proposes what to prune, and nothing is promoted or deleted without your yes.
 

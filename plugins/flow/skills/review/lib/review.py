@@ -4,6 +4,7 @@
     review.py pick     decide every lens from the diff, the config and the record, and write a job for each one to run
                        `--iteration`: only who has to read what changed after the last review
     review.py tests    run `preflightCmd` and write down what happened
+    review.py looks    what the second looks in this repo's records cost, and how often they found something
     review.py verdict  one answer for the whole stage: 0 nothing open, 3 something open. Any other exit
                        means it could not tell, a crash included
 
@@ -723,6 +724,12 @@ def lens_text(lens, how):
     return text if lens != "design" else text.rstrip() + "\n\nWhatever that asks for, do this as well.\n\n" + f.read_text(encoding="utf-8")
 
 
+def adjustments(prof):
+    """What the person changed about flow for this repo: the lines under `## Adjustments` on the profile's page."""
+    said = re.search(r"(?ims)^(#+)[ \t]*Adjustments\b[^\n]*\n(.*?)(?=^#{1,6}[ \t]|\Z)", prof.text or "")
+    return [one_line(ln.strip(), 400) for ln in said.group(2).splitlines() if ln.strip()] if said else []
+
+
 def write_job(ch, lens, stage, docs, page):
     """Everything one reader needs, in a file, so the prompt that starts it is one line and can't drift."""
     told = ch.told(lens, stage)
@@ -763,6 +770,12 @@ def write_job(ch, lens, stage, docs, page):
         text += ["The project's own rules: " + ", ".join(f"`{d}`" for d in docs) + ". Quote the rule when you use one."]
     if page:
         text += [f"This repo's profile, `{page}`, may point at design references and review guidelines. Use those that fit."]
+        prof = flow_profile.find()[1]
+        changed = adjustments(prof) or [ln for ln in stage["adjust"] if ln != "none"]
+        if changed:
+            text += ["", "The person changed how flow works here. Where one of these fits, it wins over the questions below:", ""] + changed
+        elif prof.text is None and not stage["adjust"]:
+            text += ["Nobody read out what is under `## Adjustments` on that page. Open it: where a line there fits, it wins over the questions below."]
     if earlier is not None:
         text += ["", "This is a second read, of what changed since the last one. That one found:", ""]
         text += [f"- {s} · {w} · {t}" for s, w, t in earlier.found if not settled(stage, earlier, (s, w, t))] or ["- nothing"]
@@ -792,8 +805,8 @@ def named(values, what):
 
 def page_says(prof):
     """The page's own lines that sound like a check, for an agent that read it too quickly."""
-    return [one_line(ln, 200) for ln in (prof.text or "").splitlines()
-            if re.search(r"\b(review|pass|passes|lens|lenses|check|checks)\b", ln, re.I)]
+    return list(dict.fromkeys([one_line(ln, 200) for ln in (prof.text or "").splitlines()
+                               if re.search(r"\b(review|pass|passes|lens|lenses|check|checks)\b", ln, re.I)] + adjustments(prof)))
 
 
 def nothing_added(stage):
@@ -811,6 +824,11 @@ def ask_profile(args, stage):
     page = prof.where if state == "profile" else None
     if args.extra or args.drop or args.no_extra:
         stage.update(extra=named(args.extra, "--extra"), drop=named(args.drop, "--drop"), asked=True)
+    if args.adjustment:
+        stage["adjust"] = [one_line(ln, 400) for ln in args.adjustment]
+    if page and prof.text is None and stage.get("asked") and not stage["adjust"]:
+        print(f"⚠️ flow can't open {page}, so nobody has said whether it has lines under `## Adjustments`. Run this again with "
+              "--adjustment \"<line>\" for each, or --adjustment none")
     if stage["drop"] and not page:
         raise CantTell("why a lens is dropped: only a profile can drop one, and none applies here")
     for name, quote in stage["drop"].items():
@@ -825,7 +843,7 @@ def ask_profile(args, stage):
     if page and not stage.get("asked"):
         raise CantTell("which lenses the profile wants. Read " + page + ", then run this again with --extra \"name: what to "
                        "check and the link to it\" for each pass it adds or replaces, --drop \"name: the line that says so\" "
-                       "for one it removes, or --no-extra" + "".join("\n  the page says: " + ln for ln in page_says(prof)))
+                       "for one it removes, or --no-extra" + (", and --adjustment \"<line>\" for each line under its `## Adjustments` (or none)" if prof.text is None else "") + "".join("\n  the page says: " + ln for ln in page_says(prof)))
     return page
 
 
@@ -847,7 +865,7 @@ def save_stage(stage):
 
 def start_stage(args):
     """What `pick` was told, now or in an earlier call on this branch."""
-    blank = {"extra": {}, "drop": {}, "also": [], "asked": False, "keys": [], "read": {}, "jobs": [], "named": {}, "fixes": {}, "words": {}}
+    blank = {"extra": {}, "drop": {}, "also": [], "asked": False, "keys": [], "read": {}, "jobs": [], "named": {}, "fixes": {}, "words": {}, "adjust": [], "tokens": {}}
     try:
         saved = json.loads(branch_file(STAGE).read_text(encoding="utf-8"))
         stage = {k: type(v)(saved.get(k, v)) for k, v in blank.items()}
@@ -939,6 +957,84 @@ def cmd_tests(_):
     return code
 
 
+# ------------------------------------------------------------------------------------------------ what a second look costs
+
+ENOUGH, RARELY = 10, 0.2        # how many looks before a rate says anything, and the rate below which they aren't worth what they cost
+READ = re.compile(r"\b(design|ux|approach) (?:found (\d+)|(did not finish)) \((?:([\d,]+) tokens|tokens not reported)\)")
+LOOK = re.compile(r"^\s*[-*] (Second look|Fix check) at `?([0-9a-f]{7,40})`?: (.+)$", re.M)
+
+
+def look_line(ch, stage):
+    """One line about the newest second look, or None. The same look gives the same line however often it is asked for."""
+    newest = [(lens, ours(ch, lens, stage)) for lens in SECOND if looked(ch, lens, stage)]
+    newest = [(lens, every) for lens, every in newest if every[0].end == max((e for _, e in newest), key=lambda e: e[0].path.stat().st_mtime)[0].end]
+    if not newest:
+        return None
+    said, fix = [], True
+    for lens, every in newest:
+        r, tokens = every[0], stage["tokens"].get(every[0].path.name)
+        n = sum(f[0] in ("BLOCKER", "QUESTION") for f in r.found)
+        said.append(f"{lens} {'did not finish' if r.problem and not n else f'found {n}'} ({f'{tokens:,} tokens' if tokens else 'tokens not reported'})")
+        fix = fix and any(e.end == r.start and any(f[0] in ("BLOCKER", "QUESTION") for f in e.found) and
+                          stage["words"].get(e.path.name) == stage["words"].get(r.path.name) for e in every[1:])     # they asked for nothing new
+    return f"- {'Fix check' if fix else 'Second look'} at `{newest[0][1][0].end}`: {'; '.join(said)}."
+
+
+def keep_tokens(ch, stage, given):
+    for one in given or []:
+        m = re.fullmatch(r"(\w+)=(\d[\d,]*(?:\.\d+)?)([km]?)", one.strip().lower())
+        every = ours(ch, m.group(1), stage) if m and m.group(1) in SECOND else []
+        if not every:
+            raise CantTell(f"what --tokens {one!r} means. Write it as design=77k, for a reader of this second look that has reported")
+        stage["tokens"][every[0].path.name] = round(float(m.group(2).replace(",", "")) * {"": 1, "k": 1e3, "m": 1e6}[m.group(3)])
+
+
+def merged_records(args):
+    """The text of each finished record: those on the default branch, or all in the profile's docs folder. None when only an agent can."""
+    if args.record:
+        return [Path(f).read_text(encoding="utf-8") for f in args.record]
+    why = RECORD.follow_profile(args)
+    if why:
+        print(f"⚠️ [review] second looks not counted: {why} Or save each record's text to a file and pass --record <file> for each.")
+        return None
+    if args.docs_dir:
+        return [p.read_text(encoding="utf-8", errors="replace") for p in sorted((Path(args.docs_dir) / "plan").glob("*.md"))]
+    base = git("symbolic-ref", "refs/remotes/origin/HEAD") or "refs/remotes/origin/main"
+    names = RECORD.git("ls-tree", "-r", "-z", "--name-only", base, "--", RECORD.record_dir(RECORD.config()))
+    if names is None:
+        raise CantTell(f"which records are finished: git can't read {base}")
+    return list(RECORD.read_blobs([f"{base}:{f}" for f in names.split("\0") if f.endswith(".md")]).values())
+
+
+def cmd_looks(args):
+    records = merged_records(args)
+    if records is None:
+        return 2
+    looks, hits, spent, uncounted, by = 0, 0, 0, 0, {lens: [0, 0] for lens in SECOND}
+    for text in records:
+        for kind, _, said in {m.group(2): m.groups() for m in LOOK.finditer(text)}.values():      # a corrected line replaces the first
+            read = READ.findall(said)
+            spent += sum(int(t.replace(",", "")) for *_, t in read if t)
+            uncounted += sum(not t for *_, t in read)
+            done = [(lens, int(n)) for lens, n, _, _ in read if n]
+            if kind == "Fix check" or not done:
+                continue
+            looks, hits = looks + 1, hits + any(n for _, n in done)
+            for lens, n in done:
+                by[lens] = [by[lens][0] + 1, by[lens][1] + bool(n)]
+    if looks < ENOUGH:
+        print(f"[review] {looks} second look(s) in this repo's records. The hit rate comes at {ENOUGH}.")
+        return 0
+    print(f"[review] {hits} of {looks} second looks found something to fix or ask ({hits / looks:.0%}). They took {spent:,} tokens, about {spent // looks:,} each" +
+          (f", without {uncounted} read(s) nobody had a count for" if uncounted else "") + ".")
+    print("  By reader: " + "; ".join(f"{lens} {n} of {of}" for lens, (of, n) in by.items() if of) + ".")
+    print("  Where this comes from: the lines the review wrote into the feature records. Whether a reader found something is what it reported, before anyone "
+          "checked it. The tokens are what the agent's host showed for each reader, typed in by the agent. Fix checks count as cost, not as looks.")
+    print("  Recommendation: " + ("cut the second look back to the screen readers, design and ux." if hits / looks < RARELY else "keep it as it is.") +
+          f" {looks} looks is a small sample.")
+    return 0
+
+
 # ------------------------------------------------------------------------------------------------ verdict
 
 def answer(ch, lens, stage, second=False):
@@ -1023,6 +1119,7 @@ def cmd_verdict(args):
     stage = start_stage(args)
     keep_keys(ch, stage)
     stage["keys"] = [k if k.before is not None else k._replace(before=dict(quotes(ch))) for k in stage["keys"]]
+    keep_tokens(ch, stage, args.tokens)
     save_stage(stage)
     judged = judge(ch, stage, args.iteration)
     every = [(lens, f) for lens, _, _, found in judged for f in found]
@@ -1061,6 +1158,11 @@ def cmd_verdict(args):
         read = ours(ch, lens, stage)[:1] if args.iteration else []
         cells = (STEP.get(lens, "review"), lens, result, read[0].end[:len(head)] if read else head, evidence)
         print("| " + " | ".join(c.replace("|", "\\|") for c in cells) + " |")
+    look = args.iteration and look_line(ch, stage)
+    if look:
+        print("\nKeep this line under Decisions, in place of one for the same commit:\n" + look)
+        if "not reported" in look:
+            print("If your host showed how many tokens a reader took, run this again with --tokens <reader>=<count>.")
     if args.list:
         Path(args.list).write_text(json.dumps(list(entries(judged))), encoding="utf-8")
     return 0 if state == "clean" else 3
@@ -1077,6 +1179,7 @@ def main(argv=None):
     p.add_argument("--extra", action="append", help='a lens the profile adds or replaces: "name: what to check, and a link"')
     p.add_argument("--drop", action="append", help='a lens the profile removes: "name: the line on its page that says so"')
     p.add_argument("--no-extra", action="store_true", help="the profile was read, and changes no lens")
+    p.add_argument("--adjustment", action="append", help="a line under the profile page's `## Adjustments`, when only you can open that page")
     p.add_argument("--also", action="append", help="run this lens whatever the diff says")
     p.add_argument("--again", action="append", help="read this lens from the start again, such as after the person answered")
     p.add_argument("--replaced", nargs="+", metavar=("WORDS", "PLACE"), help="what the person said, quoted in the record since "
@@ -1085,10 +1188,15 @@ def main(argv=None):
     sub.add_parser("tests").set_defaults(fn=cmd_tests)
     v = sub.add_parser("verdict", parents=[where])
     v.add_argument("--list", help="also write what is open to this file, as JSON, for ship.py")
+    v.add_argument("--tokens", nargs="+", metavar="READER=COUNT", help="with --iteration: what your host says each reader took, such as design=77k")
     v.set_defaults(fn=cmd_verdict)
+    n = sub.add_parser("looks")
+    n.add_argument("--record", action="append", help="a file holding a feature record's text, when flow can't open the records")
+    n.add_argument("--docs-dir", help="the profile's docs folder for this repo, when flow can't look it up")
+    n.set_defaults(fn=cmd_looks)
     args = ap.parse_args(argv)
     if not args.cmd:
-        ap.error("pick one of: pick, tests, verdict")
+        ap.error("pick one of: pick, tests, verdict, looks")
     try:
         os.chdir(str(RECORD.root()))
         return args.fn(args)
