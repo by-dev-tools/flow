@@ -2,7 +2,7 @@
 
 Branch: conductor/phase-p7b
 Deliverable: a PR
-Next: plan pass, then build
+Next: build
 
 ## Approvals
 
@@ -20,31 +20,35 @@ Goal. A lesson about flow learned at work improves flow there and stays there. A
 
 **In**
 
-1. **Where a yes goes.** `/flow:retro` § 7 runs `profile.py find` before anything else. A repo with its own `flow.config.json`, and flow itself, keep today's route: a leak-checked PR. Under a profile the lesson goes on the profile page and no PR is made, unless the page says lessons go to flow or its `commit:` rule lets flow into the repo. When neither exists, or two profiles match, flow doesn't know whose project it is, so it asks.
-2. **A script holds that line.** `sanitize_tokens.py checkout`, the only way to a clone, refuses under a profile or when it can't tell, unless `--upstream "<words>"` carries the page's line that allows it or what the person said. It prints those words back.
+1. **Where a yes goes.** `/flow:retro` § 7 runs `sanitize_tokens.py where` before anything else. Flow itself, and a repo with its own `flow.config.json` that no profile matches, keep today's route: a leak-checked PR. When a profile matches, also beside a config, the lesson goes on the profile page and no PR is made, unless the page says lessons go to flow or its `commit:` rule lets flow into the repo. When neither exists, or two profiles match, flow doesn't know whose project it is, so it asks.
+2. **A script holds that line.** `sanitize_tokens.py checkout`, the only way to a clone, asks the same question and refuses under a profile or when it can't tell, unless `--upstream "<words>"` carries the page's line that allows it or what the person said. It prints those words back.
 3. **What goes on the page.** One heading, `## Adjustments`, by the rule in `documentation` § "Consolidate before you add": sharpen an adjustment that exists before adding one. Something the page can't change, such as a bug in flow's code, is a line that starts `Known issue:` with its workaround. The person can send one upstream later. A page the agent can't edit gets the line handed over to paste, and the retro says it isn't saved.
-4. **Flow reads it.** The loop page says adjustments win over flow's own pages, except on the approvals. `review.py` shows them when it asks about the profile, and puts them in every reader's job. Ship reads the whole page first and lets it win, so it needs nothing. Setup gets one sentence, if the orchestrator allows it.
-5. **The second look counts itself.** `review.py verdict --iteration` prints one line for the look: each reader, what it found to fix or ask, and its tokens. A read that only checks the fix for a reader's own finding is a "Fix check": its tokens count, and it isn't a new look. `--tokens design=77k` passes in what the host reported; without it the line says "tokens not reported". The agent keeps the line in the record.
-6. **The retro reports.** `review.py looks` adds the lines up. Under ten looks it says how many there are. From ten on it gives the hit rate and the cost, and recommends screen-only when fewer than two in ten found something. It says where the numbers come from and what they don't show.
+4. **Flow reads it.** The loop page says adjustments win over flow's own pages, except on the approvals. `review.py` shows them when it asks about the profile, and puts them in every reader's job. When the page is a link, only the agent can read it, so the agent passes each line in with `--adjustment`; without that, `pick` says they weren't read and each job tells its reader to open the page for them. Ship reads the whole page first and lets it win, so it needs nothing. `skills/doctor/setup.md` § 3 gets one sentence: keep them, and quote one that answers a question.
+5. **The second look counts itself.** `review.py verdict --iteration` prints one line for the look: each reader, what it found to fix or ask, and its tokens. A read that only checks the fix for a reader's own finding is a "Fix check": its tokens count, and it isn't a new look. `--tokens design=77k` passes in what the host reported; without it the line says "tokens not reported". The agent keeps the line in the record, under Decisions: reader names, token counts and the number found, nothing else.
+6. **The retro reports.** `/flow:retro` § 6 runs `review.py looks` and puts what it prints in the hand-off. It adds the lines up from this repo's records: those on the default branch, or in the profile's docs folder. The count is per repo. Records on a page are passed in as files with `--record`; without them it says "not counted", never "none". Under ten looks it says how many there are. From ten on it gives the hit rate and the cost, and recommends screen-only when fewer than two in ten found something. It says where the numbers come from and what they don't show.
 
 **Out**
 
 - Building the screen-only version. Ben decides that after the numbers.
-- `skills/gate/`, `skills/ship/`, `skills/doctor/`, `lib/profile.py`, `lib/safety_baseline.py`: `[w:p7a]`'s. One sentence in `skills/doctor/setup.md` waits for the orchestrator's yes.
+- `skills/gate/`, `skills/ship/`, `skills/doctor/`, `lib/profile.py`, `lib/safety_baseline.py`: `[w:p7a]`'s. The one sentence in `skills/doctor/setup.md` is allowed.
 - Reading token counts out of a host's own transcripts. That works on one host only.
 
 ### Done means
 
 - [ ] At work (a profile whose `commit:` rule keeps flow out), no clone is made and the script names the page. With the person's words or the page's own line in `--upstream`, it clones as today. *Verify:* `run_retro_question_evals.py`, paired.
-- [ ] At home (flow itself, or a repo with `flow.config.json`), the PR route is as it was. *Verify:* `run_retro_question_evals.py`, both kinds.
+- [ ] At home (flow itself, or a repo with `flow.config.json` and no matching profile), the PR route is as it was. *Verify:* `run_retro_question_evals.py`, both kinds.
+- [ ] A repo with a config that a work profile also matches is treated as work. *Verify:* `run_retro_question_evals.py`, paired with the same repo without the profile.
 - [ ] When flow can't tell whose project it is (no profile and no config, two profiles, or a lookup that fails), nothing is cloned and it says why. *Verify:* `run_retro_question_evals.py`, one case for each.
 - [ ] The retro's page writes the lesson under `## Adjustments` by the consolidate rule, writes a bug as a known issue with its workaround, and says when a line couldn't be saved. *Verify:* `run_retro_question_evals.py`, each sentence taken out as the planted break.
-- [ ] An adjustment reaches every reader's job, and is listed when the review asks about the profile, also when it holds none of the words the review looks for. Without the heading, the job says nothing about it. *Verify:* `run_review_evals.py`, paired.
+- [ ] An adjustment reaches every reader's job, and is listed when the review asks about the profile, also when it holds none of the words the review looks for. Without the heading, the job says nothing about it. For a linked page, the lines passed in reach the job, and without them `pick` and the job both say they weren't read. *Verify:* `run_review_evals.py`, paired.
 - [ ] One adjustment changes what flow does. *Verify:* one live reader on the same change with and without it, in the history entry.
+- [ ] Setup keeps the adjustments, and a page that has them checks the same as one without. *Verify:* `run_profile_evals.py`, the sentence and the check.
 - [ ] The loop page tells any agent to follow the adjustments, except on the approvals. *Verify:* `run_loop_evals.py`.
 - [ ] A second look prints one line with its readers, what each found and its tokens; a count nobody passed in says so; running the verdict again prints the same line; a tweak prints none. *Verify:* `run_review_evals.py`.
 - [ ] A read that only checks a fix isn't counted as a look, and its tokens still count. *Verify:* `run_review_evals.py`.
 - [ ] Under ten looks the count is all that's said. From ten on, one in ten recommends screen-only and two in ten doesn't. *Verify:* `run_review_evals.py`, at 9 and 10 looks and on both sides of the line.
+- [ ] The retro runs the count and puts it in its hand-off. *Verify:* `run_retro_question_evals.py`, with the call taken out as the planted break.
+- [ ] Records the script can't read are reported as not counted, and the same records passed in are counted. *Verify:* `run_review_evals.py`, paired.
 - [ ] The report says where the numbers come from and how exact they are. *Verify:* `run_review_evals.py` for the sentence; the claim itself is measured against a reader's own transcript, in the history entry.
 - [ ] The net line change is reported. *Verify:* `git diff --numstat origin/main...`.
 
@@ -53,17 +57,21 @@ Goal. A lesson about flow learned at work improves flow there and stays there. A
 - **HIGH** · `profile.py find` tells the three cases apart: it prints CONFIG, PROFILE or ASK and exits 0 or 3. Read in the code.
 - **HIGH** · Ship needs no change to follow the adjustments: its page says the profile page wins over every step and is read first.
 - **MEDIUM** · The token count a host shows for a reader is close enough to compare runs. Measured before shipping. If it flips: the report says what the number leaves out.
-- **MEDIUM** · Runs add up in the feature record, because `.flow/` and a cloud machine's home folder don't outlast a workspace. Asked of the orchestrator on 2026-12-27. If it flips: the same line goes to a file under `~/.claude/plugins/data/flow/`.
+- **HIGH** · Runs add up in the feature record, because `.flow/` and a cloud machine's home folder don't outlast a workspace, and merged records stay on the default branch. The orchestrator agreed (below).
 
 ## Steps
 
 | step | pass | result | commit | evidence |
 |---|---|---|---|---|
+| plan | fresh read | pass | 3fc6c23 | `/flow:critique-plan` and `/flow:audit-plan` read it; all seven findings are settled in this revision |
 
 ## Decisions
 
 - The clone step refuses, not only the page's text, because this is what keeps a work lesson out of a public repo and an agent can skip a sentence.
 - With no profile and no config, today's route would open a public PR. Now it asks. That is stricter than the brief's "at home" and "at work", which leave this case open.
+- The brief put the measurement "outside the repo, next to the review's own reports". A branch gets one to three second looks and that folder goes with the workspace, so it would never reach ten. The orchestrator's answer, not Ben's, 2026-12-27: "1: record. 'Outside the repo' was my wording, meant for work repos." "Keep the line to reader names, token counts and the number found". Cost: the count is per repo, and the agent has to copy the line.
+- The sentence in `skills/doctor/setup.md`: "yes, add that sentence to setup.md section 3", the orchestrator's answer, not Ben's, 2026-12-27.
+- A profile that matches wins over a repo's config for this one question. `profile.py find` lets the config win, which is right for how flow works in the repo and wrong for what may leave it.
 - "Rarely" is fewer than two looks in ten. Ten looks is a small sample, so the report gives the counts beside the rate.
 
 ## Open questions
