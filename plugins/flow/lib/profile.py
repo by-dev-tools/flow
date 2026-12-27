@@ -261,15 +261,16 @@ def find():
 
 
 # The one wording for who merges. A script reads it, so nothing near it counts. With "in owner/repo" it is about that repo only.
-WHO_MERGES = re.compile(r"Merging(?: in ([\w./-]+))?: (flow|person|repo)")
+WHO_MERGES = re.compile(r"Merging(?: in ([\w-]+/[\w.-]+(?<!\.git)))?: (flow|person|repo)")
 
 
-def who_merges():
-    """(who merges here, the words that say so or don't): `flow` what clears its bar, `person` everything, or `repo`, its own process. Every doubt is `person`."""
+def who_merges(settings=None):
+    """(who merges here, the words that say so or don't): `flow` what clears its bar, `person` everything, or `repo`, its own process. Every doubt is `person`.
+    `settings` is the text of another copy of flow.config.json to go by."""
     state, value, remote = find()
-    if state == "config":
+    if settings is not None or state == "config":
         try:
-            said = json.loads(read_text(value) or "").get("whoMerges")
+            said = json.loads((read_text(value) if settings is None else settings) or "").get("whoMerges")
         except (ValueError, AttributeError):
             return "person", "flow.config.json can't be read"
         if said is not None:
@@ -286,9 +287,11 @@ def who_merges():
     if in_repo(value.where):
         return "person", "the profile's page is a file in this repo, so a branch could change what it says"
     # A comment or an example isn't said.
+    says = lambda lines: [(i, squash(re.sub(r"[*`]", "", ln))) for i, ln in enumerate(lines) if squash(re.sub(r"[*_`]", "", ln)).lower().startswith("merging")]  # noqa: E731
     page = re.sub(r"(?ms)<!--.*?(-->|\Z)|^[ \t]*(```|~~~).*?(^[ \t]*\2|\Z)", "", value.text).splitlines()
-    lines = [(i, squash(re.sub(r"[*_`]", "", ln))) for i, ln in enumerate(page)]
-    lines = [(i, ln, WHO_MERGES.fullmatch(ln)) for i, ln in lines if ln.lower().startswith("merging")]
+    lines = [(i, ln, WHO_MERGES.fullmatch(ln)) for i, ln in says(page)]
+    if len(lines) != len(says(value.text.splitlines())):        # it may be the exception for this repo, lost behind a mark nobody closed
+        return "person", "the profile has a \"Merging\" line in a comment or an example"
     here = [x for x in lines if x[2] and (x[2][1] or "").lower() == remote.split("/", 1)[-1].lower()] or [x for x in lines if x[2] and not x[2][1]]
     said = "the profile says \"%s\"" % " / ".join(ln for _, ln, _ in lines)[:200] if lines else "the profile has no \"Merging:\" line"
     if len(here) != 1 or not all(m for _, _, m in lines):       # one line nobody can read may be the exception for this repo

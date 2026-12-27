@@ -32,7 +32,8 @@ DENY = (
     "Bash(git push +*)", "Bash(git push * +*)",
     "Bash(git reset --hard *)", "Bash(git reset * --hard)", "Bash(git reset * --hard *)",
     # Merging. `ship.py merge` is the one way through, and it reads the diff first.
-    "Bash(gh pr merge *)", "Bash(gh pr -* merge)", "Bash(gh pr -* merge *)", "Bash(gh stack merge *)", "Bash(gh api *pulls/*/merge*)",
+    "Bash(gh pr merge *)", "Bash(gh pr -* merge)", "Bash(gh pr -* merge *)", "Bash(gh -* pr merge*)",
+    "Bash(gh stack merge *)", "Bash(gh -* stack merge*)", "Bash(gh api *pulls/*/merge*)", "Bash(gh api *repos/*/merges*)", "Bash(gh api *mergeBranch*)",
     "Bash(gh api *mergePullRequest*)", "Bash(gh api *enqueuePullRequest*)", "Bash(gh api *enablePullRequestAutoMerge*)",
     # Secrets. A bare file name matches at any depth. `.env.example` and `.env.test` stay readable.
     "Read(.env)", "Read(.env.local)", "Read(.env.*.local)",

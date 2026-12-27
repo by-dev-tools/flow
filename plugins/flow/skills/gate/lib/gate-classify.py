@@ -235,13 +235,15 @@ def loaded(files, base):
         # `-a`, because a repo can mark any file as binary, and then its imports aren't seen.
         said = subprocess.run(["git", "grep", "-ahoE", r"@(\\ |[^[:space:]])+", ref], capture_output=True, encoding="utf-8", errors="replace")
         tree = git("ls-tree", "-r", "-z", ref)
-        kept = [f.split("\t", 1) for f in (tree or "").split("\0") if f.startswith("120000 ") or f.endswith(".claude-plugin/plugin.json")]
+        kept = [f.split("\t", 1) for f in (tree or "").split("\0") if f.startswith("120000 ") or f.endswith((".claude-plugin/plugin.json", ".claude-plugin/marketplace.json"))]
         texts = {at: git("show", f"{ref}:{at}") for _, at in kept}
         if said.returncode not in (0, 1) or said.stderr or tree is None or None in texts.values():      # 1 is nothing found, also when a file couldn't be read
             return {f: LOADS + "something git couldn't read" for f in files}
-        # (why, where): a link, a plugin's own list of its agents and commands, which starts at the plugin's folder, and the folder a skill is in.
+        # (why, where): a link; a plugin's own list of its agents and commands, which starts at the plugin's folder, or a marketplace's, which starts at
+        # each plugin's `source`; and the folder a skill is in.
         leads = [(f"{LOADS}the link {at}", os.path.join(os.path.dirname(at), texts[at])) for what, at in kept if what.startswith("120000 ")]
-        leads += [(LOADS + at, os.path.join(os.path.dirname(at), "..", to)) for what, at in kept if not what.startswith("120000 ") for to in re.findall(r'"(\./[^"]+)"', texts[at])]
+        leads += [(LOADS + at, os.path.join(os.path.dirname(at), "..", start, to)) for what, at in kept if not what.startswith("120000 ")
+                  for start in ["", *re.findall(r'"source"\s*:\s*"([^"]*)"', texts[at])] for to in re.findall(r'"(\./[^"]+)"', re.sub(r'"source"\s*:\s*"[^"]*"', "", texts[at]))]
         leads += [(f"is in the folder of a skill, {at}", os.path.dirname(at)) for at in (f.split("\t", 1)[-1] for f in tree.split("\0")) if os.path.basename(at).lower() == "skill.md"]
         named = {t.replace("\\ ", " ") for t in said.stdout.splitlines()}
         for f in files:

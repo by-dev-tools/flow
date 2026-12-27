@@ -193,6 +193,7 @@ CASES = (
         ("an output style", {**DOCS, "output-styles/terse.md": "s\n"}, _ON, "human", "output-styles/terse.md is prose"),
         ("what a test reads", {**DOCS, "evals/fixtures/a.md": "s\n"}, _ON, "human", "evals/fixtures/a.md is prose"),
         ("this repo's shipped guide", {**DOCS, "plugins/flow/docs/workflow.md": "s\n"}, _HERE, "human", "plugins/flow/docs/workflow.md is prose"),
+        ("this repo's measured prompts", {**DOCS, "tools/coverage-recall/runs/README.md": "s\n"}, _HERE, "human", "tools/coverage-recall/runs/README.md is prose"),
         ("this repo's template", {**DOCS, "template/base/README.md": "s\n"}, _HERE, "human", "template/base/README.md is prose"),
         ("this repo's own documents", DOCS, _HERE, "flow", "docs-only"),
         ("a tool's own folder", {**DOCS, ".github/pull_request_template.md": "s\n"}, _ON, "human", ".github/pull_request_template.md is prose"),
@@ -240,6 +241,7 @@ for name, before, after, page, by in (
         ("an import", {"CLAUDE.md": "Read this. @docs/style.md, always.\n"}, {"CLAUDE.md": "Read docs/style.md.\n"}, "docs/style.md", "`@docs/style.md,` in another file"),
         ("a plugin's own list", {"tool/.claude-plugin/plugin.json": '{"name": "t", "agents": ["./bots/r.md"], "commands": "./cmds/"}\n'}, {"tool/.claude-plugin/plugin.json": '{"name": "t"}\n'}, "tool/bots/r.md", "tool/.claude-plugin/plugin.json"),
         ("a folder on a plugin's own list", {"tool/.claude-plugin/plugin.json": '{"name": "t", "commands": "./cmds/"}\n'}, {"tool/.claude-plugin/plugin.json": '{"name": "t"}\n'}, "tool/cmds/go.md", "tool/.claude-plugin/plugin.json"),
+        ("a marketplace's list", {".claude-plugin/marketplace.json": '{"plugins": [{"name": "t", "source": "./tool", "agents": ["./bots/r.md"]}]}\n'}, {".claude-plugin/marketplace.json": '{"plugins": [{"name": "t", "source": "./tool"}]}\n'}, "tool/bots/r.md", ".claude-plugin/marketplace.json"),
         ("an import in a text file git calls binary", {"CLAUDE.md": "@docs/all.txt\n", "docs/all.txt": "@./style.md\n", ".gitattributes": "*.txt binary\n"}, {"docs/all.txt": "none\n"}, "docs/style.md", "`@./style.md`"),
         ("an import git calls binary", {"CLAUDE.md": "@docs/style.md\n", ".gitattributes": "*.md -diff\n"}, {"CLAUDE.md": "none\n"}, "docs/style.md", "`@docs/style.md`"),
         ("an import of an import", {"AGENTS.md": "@docs/all.md\n", "docs/all.md": "@./style.md\n"}, {"docs/all.md": "none\n"}, "docs/style.md", "`@./style.md`"),
@@ -380,10 +382,19 @@ for name, line, verdict in (
         ("two lines", YES + "\n- Merging: flow never merges.", "human"), ("two values", YES + "\n- Merging: person", "human"),
         ("this repo as the exception", YES + "\n- Merging in Acme/app: person", "human"), ("only this repo", "- Merging: person\n- Merging in acme/app: flow", "flow"), ("this repo, and nothing about the rest", "- Merging in acme/app: flow", "flow"),
         ("another repo as the exception", YES + "\n- Merging in acme/other: person", "flow"), ("only another repo", "- Merging in acme/other: flow", "human"), ("an exception nobody can read", YES + "\n- Merging, except in acme/app, where I do", "human"),
-        ("an exception with a condition", YES + "\n- Merging in acme/other: person on Fridays", "human"), ("this repo twice", YES + "\n- Merging in acme/app: flow\n- Merging in acme/app: person", "human"), ("the line twice", YES + "\n" + YES, "human")):
+        ("an exception with a condition", YES + "\n- Merging in acme/other: person on Fridays", "human"), ("this repo as github.com/acme/app", YES + "\n- Merging in github.com/acme/app: person", "human"), ("this repo as app", YES + "\n- Merging in app: person", "human"), ("this repo as acme/app.git", YES + "\n- Merging in acme/app.git: person", "human"),
+        ("this repo in underscores", YES + "\n- __Merging in acme/app: person__", "human"), ("an exception behind a comment nobody closed", YES + "\n- We use `<!--` marks\n- Merging in acme/app: person", "human"),
+        ("an exception in an example", YES + "\n\n```\n- Merging in acme/app: person\n```", "human"), ("this repo twice", YES + "\n- Merging in acme/app: flow\n- Merging in acme/app: person", "human"), ("the line twice", YES + "\n" + YES, "human")):
     _skill.write_text(f"---\nname: flow-profile-acme\n---\nformat: 1\nmatch: github.com/acme/*\ndocs: none\ncommit: code\n{line}\n", encoding="utf-8")
     _r = merges(_at)
     check(f"merge: a profile with {name} ⇒ {verdict}", _r["verdict"] == verdict, str(_r))
+_own = merge_repo("under_score", None)
+git(_own, "remote", "set-url", "origin", "https://github.com/acme/my_app.git")
+commit(_own, DOCS, "docs")
+for line, verdict in (("- Merging in acme/my_app: person", "human"), ("- Merging in acme/myapp: person", "flow")):
+    _skill.write_text(f"---\nname: flow-profile-acme\n---\nformat: 1\nmatch: github.com/acme/*\ndocs: none\ncommit: code\n{YES}\n{line}\n", encoding="utf-8")
+    _r = merges(_own)
+    check(f"merge: acme/my_app under {line!r} ⇒ {verdict}", _r["verdict"] == verdict, str(_r))
 # The profile says it for a repo that has settings and doesn't say it there. What the repo says wins, also when nobody can read it.
 for n, (cfg, line, verdict) in enumerate(((None, YES, "flow"), ("person", YES, "human"), ("flow", "- Merging: person", "flow"), ("docs", YES, "human"), (None, "- Merging: person", "human"))):
     _own = merge_repo(f"both-{n}", {"whoMerges": cfg} if cfg else {"platform": "web"})
@@ -588,6 +599,7 @@ check("doc_patterns.py classifies as a sensitive path",
       sp.classify(["plugins/flow/lib/doc_patterns.py"], _sp_pats).get("sensitive") is True,
       "the module deciding what the rigor fingerprint covers is low-stakes, so the diff that "
       "could narrow it back to nothing auto-approves at the plan gate")
+check("profile.py, which reads who merges, classifies as a sensitive path", sp.classify(["plugins/flow/lib/profile.py"], _sp_pats).get("sensitive") is True)
 # PAIRED NEGATIVE: the predicate must still discriminate. Without this, a pattern matching
 # everything would satisfy the check above (general.md item 3).
 check("...and an ordinary doc path still does NOT",

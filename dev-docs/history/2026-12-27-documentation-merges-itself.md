@@ -21,8 +21,9 @@ On 2026-12-27 he approved the three values, and one way to merge for every agent
   exception for this repo. `profile.py` never decides what a sentence means, and a merge can't be taken back. Cost: a page that says the same in other words gets a hand-off and a reason. `/flow:doctor setup` writes the line,
   so nobody types it.
 - **The deny rule is for everybody.** It is in this repo's settings and in the baseline `/flow:doctor` offers. The seat used to merge on Ben's word, so the script had to learn to hear it: it looks in the session's own log for a message with
-  Conductor's block naming the workspace owner, and reads nothing but a plain "merge" and the number. Cost: about 85 lines, a dependency on that block's wording, and outside Conductor the person merges from the link. A forged log gets past it.
-- **The person's word covers what the pull request held when they typed it.** GitHub's first check on the newest commit says when it was pushed, because a commit's own date only says when it was made.
+  Conductor's block naming the workspace owner, and takes only a message that is nothing but "merge" and the number. Cost: about 85 lines, a dependency on that block's wording, and outside Conductor the person merges from the link. A forged log gets past it.
+- **The person's word covers what the pull request held when they typed it.** GitHub's activity list says when the branch last moved. A commit's own date only says when it was made, and its first check when it reached GitHub on any branch.
+- **Whatever they type next takes it back,** except another merge. The first version had a list of words such as "wait" and "stop", and "never mind" merged. Cost: a chat in between means typing it again.
 - **Two scripts.** `/flow:gate` classifies and can't merge; `ship.py` merges and has no second definition of documentation.
 - **A label says who merged.** The 2026-08 design wanted a second GitHub identity first, because every merge shows as the person whose login it is. The label `merged-by-flow` does that job without an account to look after. Cost: anybody with
   write access can add or remove it.
@@ -49,13 +50,17 @@ request's merge. And this branch's own tests were red, because an older test cou
 
 The fourth and last round, by correctness and security only, found nothing that had to be fixed. It found that three of the third round's fixes had no test that failed without them, though this entry said they all did. They have one now, and so does each
 small thing it found: an imported page with a non-ASCII name on a machine set to ASCII, imports in any file git calls binary, the merge line inside a comment or an example, and pages that a plugin's manifest names in a folder of another
-name. **Nobody has read those last changes.** They only send more to a person, except two in `ship.py` about when the label comes off.
+name.
+
+A fifth round read everything since, the three values and the person's word included, and found six things to fix. Four of them were found by two readers or more. All were in code written that day: "never mind" didn't take a merge back, a line in
+a pasted text counted as the person's word, "pushed since" could be fooled by a commit that was already on another branch, `repo` was read from the checkout and not the default branch, `gh -R owner/repo pr merge` got past the deny rule (one
+reader ran it live, with `--help`), and a profile's exception for `my_app` was lost because `_` was taken out as markdown. The tests had passed because their cases used the words that were on the list. **Nobody has read these six fixes.**
 
 **The line is what loads itself.** The orchestrator drew it: a page every session starts with is behaviour, and one somebody looks up is documentation. `CLAUDE.md`, `AGENTS.md` and `.claude/` waited already. A page that one of them imports
 (`@docs/style.md`), or that a link in `.claude/rules/` leads to, didn't, and does now. Cost: any `@` mention of a page in the repo counts, also one that is only an example.
 A page in a folder with a `SKILL.md` waits too, whatever the folder is called: it shapes what the agent does once the skill runs. A page elsewhere that a skill only names still merges, or most of this repo's documents would wait.
 
-**Size.** The plugin itself is 301 lines longer (506 added, 205 removed) and its evals 575. The plan hoped for less. The first build was 68 lines; the review rounds added about 120, the three values about 25, and merging on the person's word about 85.
+**Size.** The plugin itself is 329 lines longer (534 added, 205 removed) and its evals 630. The plan hoped for less. The first build was 68 lines; the review rounds added about 120, the three values about 25, and merging on the person's word about 85.
 
 **What isn't shown yet.** Every test runs against a stand-in for GitHub. The queue and its rules were read, and `gh`'s source was read for how it sends the commit, but no real pull request has merged this way: this one changes code, so it
 can't be the first.
@@ -64,14 +69,14 @@ can't be the first.
 
 ### Follow-ups
 
+- When the owner turns the setting off while a pull request is queued, `ship.py merge` and `ship.py handoff` point at each other after it merged. Surfaces when: `plugins/flow/skills/ship/lib/ship.py`
+- The message that asks for a merge offers only the link. It could also say "or type merge 12" where Conductor marks who sent a message. Surfaces when: `plugins/flow/skills/flow/lib/ask.py`
 - The setup recordings (`live-*.json`) were made before the three merge lines. Someone should run the four again. Surfaces when: `plugins/flow/skills/doctor/setup.md`
 - `flow` merges documentation only. Code pull requests, with a reader who is independent of the author, are the next pull request. Surfaces when: `plugins/flow/skills/gate/lib/gate-classify.py`
-- Agents and commands that only `marketplace.json` names, not the plugin's own manifest, aren't recognised. Surfaces when: `plugins/flow/skills/gate/lib/gate-classify.py`
-
 - The review finds its base as `origin/main`, so a tag of that name can mislead it, and its file list leaves out an ignored submodule. The merge gate refuses both, but a person reading a review of such a branch isn't warned. It waits because
   another branch owns the review's files. Surfaces when: `plugins/flow/skills/review/lib/review.py`
 - `CLAUDE.md` and `AGENTS.md` belong in `doc_patterns.py`, and `CODEOWNERS` in `sensitive_paths.py`, not in the merge gate only. Both would widen the review and the plan gate for every project. Surfaces when: `plugins/flow/lib/doc_patterns.py`, `plugins/flow/lib/sensitive_paths.py`
-- An orchestrator's seat reads `selfMerge` from its own checkout. On a branch from before the setting it says nothing about self-merges. Surfaces when: `plugins/flow/skills/flow/lib/ask.py`
+- An orchestrator's seat reads `whoMerges` from its own checkout. On a branch from before the setting it says nothing about self-merges. Surfaces when: `plugins/flow/skills/flow/lib/ask.py`
 - `standing()` in ship and `classify()` in the retro's `merge-status.py` both read whether something merged, and only ship knows about the queue. Surfaces when: `plugins/flow/skills/retro/lib/merge-status.py`
 - A question in the record that wraps onto a second line loses its second half, so "whether to merge this" with "or rename the guide first" below it counts as the merge. The record's format is one line. Surfaces when: `plugins/flow/skills/flow/lib/ask.py`
 - When GitHub refuses the label, nothing is merged and the command says no. No test covers it.

@@ -4,7 +4,7 @@
   in `flow.config.json`, or pick it in `/flow:doctor setup`. The rest comes to you with the reason. `person`, the default, leaves every merge to you, and `repo` leaves it to the repo's own checks and approvals.
 - **A script decides what counts, from the change itself.** Skills and the pages in their folders, agents and rules, `CLAUDE.md` and pages it imports, licenses, sensitive paths and dot folders wait for you, markdown or not. A branch can't turn the
   setting on for itself, and nothing written in a pull request or a file changes the answer.
-- **Type "merge 12" and flow merges #12,** whatever it changes, if its checks are green and nothing was pushed since. This works in Conductor, which marks who sent each message.
+- **Type "merge 12", and nothing else in that message, and flow merges #12,** whatever it changes, if it is ready and green and nothing was pushed since. This works in Conductor, which marks who sent each message.
 - **You're told once:** "Merged without you: #7, docs-only." The pull request keeps the label `merged-by-flow`, because GitHub shows every merge as yours.
 
 **Breaking changes:**

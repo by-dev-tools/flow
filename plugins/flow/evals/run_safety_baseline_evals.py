@@ -81,7 +81,11 @@ BLOCKED = {
     "Bash(gh pr merge *)": "cd app && gh pr merge 7 --squash",
     "Bash(gh pr -* merge)": "gh pr -R acme/app merge",
     "Bash(gh pr -* merge *)": "gh pr -R acme/app merge 7",
+    "Bash(gh -* pr merge*)": "gh -R acme/app pr merge 7",
     "Bash(gh stack merge *)": "gh stack merge",
+    "Bash(gh -* stack merge*)": "gh -R acme/app stack merge",
+    "Bash(gh api *repos/*/merges*)": "gh api -X POST repos/acme/app/merges -f base=main -f head=x",
+    "Bash(gh api *mergeBranch*)": "gh api graphql -f query='mutation{mergeBranch(input:{base:\"main\"}){clientMutationId}}'",
     "Bash(gh api *pulls/*/merge*)": "gh api -X PUT repos/acme/app/pulls/7/merge",
     "Bash(gh api *mergePullRequest*)": "gh api graphql -f query='mutation{mergePullRequest(input:{pullRequestId:\"x\"}){clientMutationId}}'",
     "Bash(gh api *enqueuePullRequest*)": "gh api graphql -f query='mutation{enqueuePullRequest(input:{pullRequestId:\"x\"}){clientMutationId}}'",
@@ -93,7 +97,7 @@ BLOCKED = {
 ALLOWED = [("Bash", c) for c in (
     "git push", "git push -u origin my-force-branch", "git push --force-with-lease origin x",
     "git push origin x --force-with-lease", "git push --follow-tags", "git reset --soft HEAD~1",
-    "git reset HEAD a.py", "git commit -m 'deny git push --force'", "gh pr view 7 --json mergeStateStatus", "gh pr list --state merged", "gh pr checks 7", "gh pr create --title 'merge it'",
+    "git reset HEAD a.py", "git commit -m 'deny git push --force'", "gh pr view 7 --json mergeStateStatus", "gh pr list --state merged", "gh pr checks 7", "gh -R acme/app pr view 7", "gh --repo acme/app pr list", "gh pr create --title 'merge it'",
     "gh api repos/acme/app/pulls/7", "gh api graphql -f query='{repository(owner:\"a\",name:\"b\"){mergeQueue{entries{totalCount}}}}'", "python3 ship.py merge", "python3 ship.py merge 7", "git merge origin/main",
     "git add -f x && git push",
 )] + [("Read", f) for f in (".env.example", ".env.test", "env.py", "src/environment.ts")]
@@ -106,6 +110,8 @@ def test_every_rule_blocks_its_case():
     for rule, arg in BLOCKED.items():
         call = (rule.split("(")[0], arg)
         check(hits(base.DENY, call) == [rule], f"{rule}, and only it, must block {arg!r}", hits(base.DENY, call))
+    for cmd in ("gh --repo=acme/app pr merge 7 --squash", "gh --repo acme/app pr merge", "gh pr merge"):
+        check(hits(base.DENY, ("Bash", cmd)) != [], f"{cmd!r} must be blocked")
     for call in ALLOWED:
         check(hits(repo, call) == [], f"{call} must stay allowed", hits(repo, call))
 
