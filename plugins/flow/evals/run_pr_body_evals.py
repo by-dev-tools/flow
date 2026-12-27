@@ -115,7 +115,8 @@ def ready(w):
     check("handoff-to-another-chat", rc == 0 and out.startswith("[w:x] DONE\n"), out)
     rc, out = w.say("body", ask="Turn it on for everybody?", recommend="turning it on for a tenth first", answer='Reply "yes" to accept.', yours="risk",
                     notes=["Old exports still open."])
-    rc, said = w.say("message", ask="Turn it on for everybody?", recommend="turning it on for a tenth first", answer='Reply "yes" to accept.', notes=["One.", "Two.", "Three."])
+    rc, said = w.say("message", ask="Turn it on for everybody?", recommend="turning it on for a tenth first", answer='Reply "yes" to accept.', yours="risk",
+                     notes=["One.", "Two.", "Three."])
     check("a-message-with-room-names-every-note", rc == 0 and all(f"- {n}" in said for n in ("One.", "Two.", "Three.")) and "more to know" not in said, said)
     check("a-choice-of-theirs-comes-first", rc == 0 and before_fold(out).count("**") == 2 and "Turn it on for everybody?" in out.splitlines()[2]
           and "- Old exports still open." in before_fold(out) and "Also worth knowing" not in out, out[:500])

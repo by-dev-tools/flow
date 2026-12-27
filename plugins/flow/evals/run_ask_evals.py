@@ -161,8 +161,9 @@ def sites():
         check(f"site-{name}", not drift(page, name in SITES), drift(page, name in SITES))
     asked = [ln for ln in re.sub(r"<high, medium or low>", "high", pages["flow"]).splitlines() if "I recommend" in ln]
     check("the-loop-page-shows-the-shape", len(asked) >= 2, asked)
-    for name in ("prototype", "spawn"):     # writing it straight to `.flow/` follows a link somebody committed there
-        check(f"{name}-asks-where-to-write", 'ask.py" path ask.json' in pages[name] and ".flow/ask.json" not in pages[name], name)
+    for name in ("prototype", "spawn"):     # the file is cleared of a link somebody committed there before anything is written to it
+        before, found, after = pages[name].partition('ask.py" path ask.json')
+        check(f"{name}-asks-where-to-write", found and ".flow/ask.json" not in before and "with the Write tool" in after, name)
     good = 'Run `skills/flow/lib/ask.py render`.\n> ' + WANT + "\n"
     check("a-page-that-keeps-it", drift(good) == [], drift(good))
     for name, bad in (("no-script", "Ask them.\n"), ("no-confidence", good + "I recommend merging, because it works.\n"),
