@@ -2,7 +2,7 @@
 
 Branch: conductor/followups-fua
 Deliverable: a PR
-Next: review
+Next: waiting for Ben: merge the pull request
 
 ## Approvals
 
@@ -116,6 +116,14 @@ Skills and docs:
 | plan | fresh read | pass | d005a32 | two readers who didn't write it, in the rows below; they read revision 1. Item 11 came later, as the orchestrator's instruction |
 | plan | plan critic | pass | d005a32 | `/flow:critique-plan`: approved (revision 1) |
 | plan | auditor | pass | d005a32 | `/flow:audit-plan`: 1 unverified assumption, 1 recall; both folded in (revision 1) |
+| build | tests | not needed | 529b0fe | flow.config.json has no preflightCmd. All 49 eval files run on this commit, green by exit code |
+| verify | behavior | not needed | 529b0fe | platform is library, so there is nothing to run |
+| review | correctness | pass | 529b0fe | 4 rounds; the last: a fresh reader, 7 of 7 files: 7 smaller findings |
+| review | security | pass | 529b0fe | 4 rounds; the last: a fresh reader, 7 of 7 files: 1 smaller finding |
+| review | coverage | pass | 529b0fe | 4 rounds; the last: a fresh reader, 36 of 36 files: nothing found |
+| review | plan match | pass | 529b0fe | 4 rounds; the last: a fresh reader, 36 of 36 files: 2 smaller findings |
+| review | accessibility | not needed | 529b0fe | no file with an accessibility surface changed |
+| review | design | not needed | 529b0fe | no UI/asset files in the diff: not visually significant |
 
 ## Decisions
 
