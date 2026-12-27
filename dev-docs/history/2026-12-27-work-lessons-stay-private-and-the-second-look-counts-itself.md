@@ -1,0 +1,37 @@
+## 2026-12-27 — SAFETY: work lessons stay on the profile page, and the second look counts itself
+
+**Branch:** `conductor/phase-p7b` · **Plan:** `dev-docs/plan/conductor-phase-p7b.md`
+
+`SAFETY` because it changes what may leave a work repo.
+
+**What.** A yes to the retro's question about flow no longer means a public pull request everywhere. Under a profile the lesson is written on the profile's page, under `## Adjustments`, and flow follows it from
+there. Each second look leaves one line in the feature record with its readers, tokens and finds, and the retro adds them up.
+
+**Why.** Ben, 2026-12-26: "I don't expect to contribute back to flow from my work profile, at least not regularly. Is there a pathway for Devin/whatever client is using flow to accept and document feedback so
+that its own flow improves without contributing to the repo directly?" On the second look he answered "1. Yes" to keeping it as built and measuring it over about ten runs.
+
+**Decisions, and what each cost**
+
+- **The clone refuses, not only the page's text.** `sanitize_tokens.py where` says `PR`, `PAGE` or `ASK`, and `checkout` asks it again. The way past is `--upstream` with the page's line that allows it or the
+  person's words, which it prints back. Cost: nothing checks that those words were really said.
+- **A profile that matches wins here, even beside a repo's own config.** `profile.py find` lets the config win, which is right for how flow works in the repo and wrong for what may leave it. The plan's audit found this.
+- **No profile and no config means asking.** Before, that opened a public pull request. Cost: one more question for someone who never set flow up.
+- **The script doesn't judge a `commit:` rule.** Any matching profile stops the clone, and the agent reads whether the page allows more. Guessing what prose means could leak.
+- **A page that is a link** can only be opened by the agent, so it passes the lines in with `--adjustment`. Until it does, `pick` and every job say that nobody read them.
+- **The count lives in the feature record,** not beside the review's reports as the brief said: that folder goes with the workspace, and a branch has one to three second looks, so it would never reach ten. The
+  orchestrator agreed. Cost: the count is per repo, and the agent has to copy the line.
+- **Checking a reader's own fix isn't a look.** Counting it would push the rate down with reads that are expected to find nothing. Its tokens still count.
+- **"Rarely" is fewer than two in ten.** With ten looks that is a rough line, so the report gives the counts and calls the sample small. It recommends; Ben decides.
+
+**One adjustment, on and off.** The same change (a delete button, `IconButton` with no label) went to two fresh accessibility readers. One job carried the line "Don't report a missing label on it", because the
+build adds one. Without the line the reader's first finding was a blocker for the missing name. With it, that was gone, and the reader said it had left it out because of the profile. Both raised the same two questions
+about focus and undo. One run each.
+
+**What the token number is.** For those two readers Claude Code showed 36,605 and 37,081. Their transcripts show that is the size of the last call. All four calls of each add up to 136,630 and 137,194, and 98,439 and
+105,111 of that was re-read from the cache. So the number compares one look with another and isn't a bill. The same holds for the 56k, 130k and 186k in `2026-12-26-a-second-look-while-iterating.md`.
+Other hosts may count another way.
+
+### Follow-ups
+
+- **An adjustment added while a branch is under review reaches only the readers started after it.** Reports that stand aren't read again for it. Surfaces when: `plugins/flow/skills/review/lib/review.py`
+- **Nothing enforces "screen only" yet.** If the rate comes out low and Ben says yes, that is a small change to `SECOND` in `review.py`. Surfaces when: `plugins/flow/skills/review/lib/review.py`

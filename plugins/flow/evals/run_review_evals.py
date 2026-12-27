@@ -1771,7 +1771,7 @@ def what_it_costs():
         check("one-in-ten-says-cut-back", "1 of 10 second looks" in r.out and "(10%)" in r.out and "screen readers, design and ux" in r.out and
               "ux 1 of 10" in r.out and "design 0 of 1" in r.out, r.out)
         check("a-fix-check-costs-and-isn't-a-look", f"{77000 + 53120 + 1500 + 40000 + 90000:,} tokens" in r.out, r.out)
-        check("it-says-where-the-numbers-come-from", "before anyone checked it" in r.out and "what the agent's host showed" in r.out and "small sample" in r.out, r.out)
+        check("it-says-where-the-numbers-come-from", "before anyone checked it" in r.out and "what the agent's host showed" in r.out and "small sample" in r.out and "not as a bill" in r.out, r.out)
         looks(whole_look, fix, hit[0], *clean[1:9])
         check("two-in-ten-doesn't", "2 of 10" in r.out and "keep it as it is" in r.out and "cut the second look" not in r.out, r.out)
         looks(whole_look, fix, clean[0] + "\n" + hit[0], *clean[1:9])

@@ -56,7 +56,7 @@ Goal. A lesson about flow learned at work improves flow there and stays there. A
 
 - **HIGH** · `profile.py find` tells the three cases apart: it prints CONFIG, PROFILE or ASK and exits 0 or 3. Read in the code.
 - **HIGH** · Ship needs no change to follow the adjustments: its page says the profile page wins over every step and is read first.
-- **MEDIUM** · The token count a host shows for a reader is close enough to compare runs. Measured before shipping. If it flips: the report says what the number leaves out.
+- **HIGH** · The token count a host shows is good enough to compare looks, and isn't what was billed. Measured on two readers: Claude Code showed 36,605 and 37,081, which is exactly each one's last call; all four calls of each add up to 136,630 and 137,194, of which 98,439 and 105,111 were re-read from the cache. It was MEDIUM until then, so the report now says what the number leaves out.
 - **HIGH** · Runs add up in the feature record, because `.flow/` and a cloud machine's home folder don't outlast a workspace, and merged records stay on the default branch. The orchestrator agreed (below).
 
 ## Steps

@@ -1,11 +1,11 @@
 ### FB-0148: Keep a working path from "this went wrong" to a change in flow, as light as possible
 
 **Holds:** FB-0059, FB-0101
-**Date:** 2026-06-25 to 2026-12-22 · **Source:** user direction · See `2026-12-26-lessons-consolidate-instead-of-piling-up.md` for what to do when a lesson arrives.
+**Date:** 2026-06-25 to 2026-12-26 · **Source:** user direction · See `2026-12-26-lessons-consolidate-instead-of-piling-up.md` for what to do when a lesson arrives.
 
 **Rule.** Flow keeps self-reflection; a heavy, idle mechanism is replaced by a lighter one, not removed.
 - **Within a project:** feedback entries, `/flow:retro`'s merge-gate review, native memory.
-- **Across projects:** `/flow:retro` asks "anything about flow itself that should change?"; a yes opens one short PR against flow, project-agnostic, company details removed, for Ben to approve. No queue, scoring or flush.
+- **Across projects:** `/flow:retro` asks "anything about flow itself that should change?"; a yes opens one short PR against flow, project-agnostic, company details removed, for Ben to approve. No queue, scoring or flush. **From a work project nothing leaves by default:** the lesson goes on the profile page, under `## Adjustments`, and flow follows it there. A bug in flow is a known issue with a workaround until the person chooses to send it.
 - If even that goes unused, find out why.
 
 **Surviving rules from the harvest it replaced**
@@ -14,7 +14,7 @@
 - **Changing who reads a shared store changes who it leaks to:** re-derive its scope. Never `git add -f` into a consumer's repo; neutralize marker vocabulary in text flowing into marked regions; constrain the author before parsing content from arbitrary refs (an export path and an ingestion path were each fine; together anyone's PR body could become an edit to a public plugin).
 - Never put unbounded content in a PR body (65,536-char cap).
 
-**The user said** (FB-0148): *"Is there something to take its place? I just want to make sure that the [workflow] can recognize opportunities to make itself better as it works — self reflection is important. If that way isn't working, we can find a better way if not otherwise covered."* (FB-0059) asked for learning from corrections, errors, feedback and *taste/decision-making*, automatically.
+**The user said** (FB-0148): *"Is there something to take its place? I just want to make sure that the [workflow] can recognize opportunities to make itself better as it works — self reflection is important. If that way isn't working, we can find a better way if not otherwise covered."* (FB-0059) asked for learning from corrections, errors, feedback and *taste/decision-making*, automatically. (2026-12-26) *"I don't expect to contribute back to flow from my work profile, at least not regularly. Is there a pathway for Devin/whatever client is using flow to accept and document feedback so that its own flow improves without contributing to the repo directly?"*
 
 **Incidents**
 - FB-0148: harvest had produced five PRs ever.

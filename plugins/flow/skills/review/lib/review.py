@@ -1029,7 +1029,8 @@ def cmd_looks(args):
           (f", without {uncounted} read(s) nobody had a count for" if uncounted else "") + ".")
     print("  By reader: " + "; ".join(f"{lens} {n} of {of}" for lens, (of, n) in by.items() if of) + ".")
     print("  Where this comes from: the lines the review wrote into the feature records. Whether a reader found something is what it reported, before anyone "
-          "checked it. The tokens are what the agent's host showed for each reader, typed in by the agent. Fix checks count as cost, not as looks.")
+          "checked it. The tokens are what the agent's host showed for each reader, typed in by the agent. In Claude Code that is how much the reader held at the end, "
+          "not all it used: every step re-reads it, mostly from a cache, so use it to compare looks, not as a bill. Fix checks count as cost, not as looks.")
     print("  Recommendation: " + ("cut the second look back to the screen readers, design and ux." if hits / looks < RARELY else "keep it as it is.") +
           f" {looks} looks is a small sample.")
     return 0
