@@ -46,7 +46,8 @@ look is now marked when its reader is started.
   if that page allows it.
 - Some reads the ordinary review starts are written down as second looks, which pushes the hit rate the wrong way.
 
-The pull request opens as a draft that names them. The fixes are written and tested in a copy, and not applied.
+The pull request opened as a draft that named them. The orchestrator then had both fixes applied, and read by correctness and security only. Any remote in doubt now means asking, whatever another profile covers, and a second
+look is marked only when `pick --iteration` starts it. Coverage and plan match did not read this last change; the orchestrator took on checking the two plan lines it added.
 
 **Size.** 744 lines added and 39 removed before the write-up of this round: the plugin 308 and 26, its evals 282 and 8, docs 154 and 5. More than hoped. Most of the plugin's part is telling whose project a repo is, and the count.
 

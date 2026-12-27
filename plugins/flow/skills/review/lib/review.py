@@ -751,7 +751,7 @@ def lens_text(lens, how):
     return text if lens != "design" else text.rstrip() + "\n\nWhatever that asks for, do this as well.\n\n" + f.read_text(encoding="utf-8")
 
 
-def write_job(ch, lens, stage, docs, page):
+def write_job(ch, lens, stage, docs, page, look=False):
     """Everything one reader needs, in a file, so the prompt that starts it is one line and can't drift."""
     told = ch.told(lens, stage)
     every = [r for r in (ours(ch, lens, stage) if lens in SECOND else reports(ch, lens)) if r.told == told]
@@ -771,7 +771,7 @@ def write_job(ch, lens, stage, docs, page):
     stage["words"].setdefault(report.name, said_so_far(ch))     # what the person says from here on isn't in what this reader gets
     stage["jobs"] = sorted({*stage["jobs"], report.name})
     stage["tokens"].pop(report.name, None)      # the count of a read that is being done again
-    if second or lens in LATER:
+    if look:
         stage["looks"] = sorted({*stage["looks"], report.name})
     if lens in stage["named"]:          # it reads this commit now, and a report about an older one can still come in
         stage["named"][lens] = ch.head
@@ -947,7 +947,7 @@ def cmd_pick(args):
             say = "current"
         else:
             say = {"verify-build": "RUN /flow:verify-build", "tests": "RUN review.py tests"}.get(who) or \
-                f"RUN an agent on {write_job(ch, lens, stage, docs, page)}" + (f"\n{'':17}because {one_line(why)}" if lens in LATER or args.iteration else "")
+                f"RUN an agent on {write_job(ch, lens, stage, docs, page, args.iteration)}" + (f"\n{'':17}because {one_line(why)}" if lens in LATER or args.iteration else "")
         print(f"  {lens:<14} {say}")
     save_stage(stage)
     if args.replaced:

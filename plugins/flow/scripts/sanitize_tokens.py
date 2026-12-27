@@ -140,13 +140,15 @@ def profiles_of(repo):
         found, saved, urls = prof.find(), prof.pointers_saved(), remotes_of(".") + written(".")
     finally:
         os.chdir(here)
-    says = [(p, {fits(prof, p.match, u) for u in urls}) for p in saved if p.match]
-    pages, near = [p for p, said in says if "yes" in said], [p.where for p, said in says if said >= {"maybe"} and "yes" not in said]
+    says = {u: {p: fits(prof, p.match, u) for p in saved if p.match} for u in urls}
+    pages = [p for p in saved if any(said.get(p) == "yes" for said in says.values())]
+    sure = {tuple(remote_parts(u)[1]) for u, said in says.items() if "yes" in said.values()}         # the same repo, spelled another way
+    near = sorted({p.where for u, said in says.items() if tuple(remote_parts(u)[1]) not in sure for p, fit in said.items() if fit == "maybe"})
     lost = [p.where for p in saved if not p.match]
     why = "more than one profile covers this project: " + ", ".join(p.where for p in pages) if len(pages) > 1 else \
+        "the owner and name of one of this repo's remotes fit a profile, and its host doesn't: " + ", ".join(near) if near else \
         None if pages else \
         "no `match:` line can be read in " + ", ".join(lost) if lost else \
-        "this repo's owner and name fit a profile, and its host doesn't: " + ", ".join(near) if near else \
         "this repo has no remote with a host, so no profile can be matched to it" if saved and not any(remote_parts(u)[0] for u in urls) else None
     return found, pages, why
 

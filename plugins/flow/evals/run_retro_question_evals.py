@@ -446,6 +446,22 @@ def test_where_a_lesson_goes(w):
             (at / "flow.config.json").unlink()
             says(at, "PAGE", str(mine))
         mine.unlink()
+    # A profile that surely covers one remote says nothing about another one that may be work.
+    theirs = w.profile("lumen", "github.com/lumen/*")
+    at = w.repo(w.tmp / "public-until-work", "git@github.com:samdoe/app.git")
+    says(at, "PR")                                                  # nobody's page covers it, so it may go out
+    w.git(at, "remote", "add", "upstream", "work:lumen/app.git")
+    says(at, "ASK", str(theirs))                                    # one remote in doubt, and it may not
+    mine = w.profile("sam", "github.com/samdoe/*")
+    at = w.repo(w.tmp / "two-remotes", "git@github.com:samdoe/app.git")
+    says(at, "PAGE", str(mine))
+    w.git(at, "remote", "add", "upstream", "work:lumen/app.git")
+    says(at, "ASK", str(theirs))
+    w.git(at, "config", "url.git@github.com:lumen/.insteadOf", "work:lumen/")
+    w.git(at, "remote", "remove", "origin")
+    says(at, "PAGE", str(theirs))                                   # the same repo, spelled two ways, is no doubt
+    mine.unlink()
+    theirs.unlink()
     away = w.repo(w.tmp / "away")
     says(away, "ASK", "no remote with a host")
     pointer = w.tmp / "claude/skills/flow-profile-moved/SKILL.md"
