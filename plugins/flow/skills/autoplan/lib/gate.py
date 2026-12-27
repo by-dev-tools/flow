@@ -248,7 +248,7 @@ def _read_json(path: Path, what: str):
         return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise SecurityRefusal("%s could not be read as JSON (%s): %s. → Check the file exists and parses "
-            "(`python3 -m json.tool <path>`); the producer may have written a partial file."
+            "(`python3 -I -m json.tool <path>`); the producer may have written a partial file."
             % (what, path, exc))
 
 

@@ -146,11 +146,9 @@ esac
 # that made an unresolvable base read as "no committed changes". `lib/diff_scope.py` shares
 # `file_patterns.resolve()` with the reviewer that audits this skip, uses `{base}...HEAD`, and
 # fails CLOSED: anything it cannot determine is `undetermined`, never docs-only.
-if [ -n "${CLAUDE_PLUGIN_ROOT:-}" ] && [ -f "${CLAUDE_PLUGIN_ROOT}/skills/verify-build/lib/diff_scope.py" ]; then
-  DS="${CLAUDE_PLUGIN_ROOT}/skills/verify-build/lib/diff_scope.py"
-elif [ -f "plugins/flow/skills/verify-build/lib/diff_scope.py" ]; then
-  DS="plugins/flow/skills/verify-build/lib/diff_scope.py"
-else
+# Claude Code fills in the plugin's folder where these commands name it. There is no such variable in the shell, so test the file.
+DS="${CLAUDE_PLUGIN_ROOT}/skills/verify-build/lib/diff_scope.py"
+if [ ! -f "$DS" ]; then      # never a copy under the repo being verified: that would run a file its author wrote
   DS=""
   echo "⚠️ [verify-build] diff_scope.py not reachable — the docs-only check did NOT run, so a docs-only diff may take the toolchain path and file a blocker nothing can clear. Docs-only status is UNCHECKED, not clean. Reinstall the flow plugin." >&2
 fi
@@ -188,14 +186,8 @@ fi
 # so skip the interpreter spawn entirely rather than starting python to be told the
 # table has no entry.
 if [ -n "$PLATFORM" ]; then
-  # Resolve the helper the way every other flow skill does (plugin root first, in-repo
-  # second) — `\$0` is the shell here, not this file, so a \$0-relative path would
-  # silently miss and the check would never fire (FB-0010 silent-skip).
-  if [ -n "${CLAUDE_PLUGIN_ROOT:-}" ] && [ -f "${CLAUDE_PLUGIN_ROOT}/skills/verify-build/lib/toolchain.py" ]; then
-    TC="${CLAUDE_PLUGIN_ROOT}/skills/verify-build/lib/toolchain.py"
-  elif [ -f "plugins/flow/skills/verify-build/lib/toolchain.py" ]; then
-    TC="plugins/flow/skills/verify-build/lib/toolchain.py"
-  else
+  TC="${CLAUDE_PLUGIN_ROOT}/skills/verify-build/lib/toolchain.py"
+  if [ ! -f "$TC" ]; then
     TC=""
     echo "⚠️ [verify-build] toolchain.py helper not reachable — the toolchain-absent skip check did NOT run. On a machine without this platform's toolchain the launch below will fail and judge to Unknown." >&2
   fi
@@ -301,7 +293,8 @@ Every mode applies the same evidence + Unknown discipline (Unknown ⇒ ESCALATE 
 Compute the visual-significance verdict **once, here**, via the shared helper — then stamp it into the findings buffer metadata at Step 8 so every downstream step (`/flow:review`'s design lens, `/flow:ship`'s picture check) reads ONE authoritative value instead of re-deriving it (FB-0010 fan-out defense). This is the SAME helper `/flow:ship` falls back to when there is no buffer to read.
 
 ```sh
-if [ -n "${CLAUDE_PLUGIN_ROOT:-}" ]; then VS="${CLAUDE_PLUGIN_ROOT}/skills/verify-build/lib/visual-significance.py"; else VS="plugins/flow/skills/verify-build/lib/visual-significance.py"; fi
+VS="${CLAUDE_PLUGIN_ROOT}/skills/verify-build/lib/visual-significance.py"
+[ -f "$VS" ] || { echo "⚠️ BLOCKER: visual-significance.py not reachable, so whether this change is visible was NOT checked. Reinstall the flow plugin." >&2; exit 1; }
 # Add --flag-significant --flag-reason "<why>" ONLY if you (the agent) judge the change
 # visually significant beyond what the file-pattern heuristic catches (e.g. a canvas/WebGL
 # render path with no .css/.tsx edit). The helper records the flag + reason as evidence.

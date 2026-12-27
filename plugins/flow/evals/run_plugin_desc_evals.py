@@ -563,64 +563,53 @@ def main() -> int:
           "doctor's [READY] contract must print the unchecked count inline — keeping "
           "[UNCHECKED] out of the arithmetic without surfacing it loses the signal entirely")
 
-    # ---- SECURITY: no shipped skill may resolve a plugin lib cwd-relatively ----
-    # A `${CLAUDE_PLUGIN_ROOT:-.}` fallback shipped in doctor Check 3.2 and was arbitrary
-    # code execution: these are Bash-tool blocks, where CLAUDE_PLUGIN_ROOT is UNSET, so `.`
-    # was taken on essentially every run and doctor's cwd is the CONSUMER's project root.
-    # Any repo carrying `lib/rule_skills.py` got it executed with the user's privileges,
-    # stderr discarded, and a payload printing the expected roster left a clean `[PASS]`.
-    # Found by /flow:security-review with a working proof of concept.
-    #
-    # The rule: an unresolvable plugin lib is `[WARN] … UNCHECKED, not clean`, never a cwd
-    # guess. Asserted over every shipped SKILL.md so the class cannot return through a
-    # different skill.
-    # Scoped to EXECUTABLE lines inside ```sh fences, never a bare substring — the same
-    # discipline ci-wired uses below ("CI enumerates, doesn't glob; a mention in a comment is
-    # not wiring"). The first draft of this check was a whole-file substring match and
-    # therefore flagged its own remediation comment in doctor, which documents the forbidden
-    # string in order to explain it: a detector that fires on the fix teaches authors to
-    # delete the explanation.
-    # The default must be NON-EMPTY and cwd-relative to be dangerous. `${CLAUDE_PLUGIN_ROOT:-}`
-    # (empty default, then an explicit `[ -n ]` guard) is the CORRECT idiom and is used at 27
-    # sites — the first version of this regex made the default optional and flagged all of
-    # them, which the negative half of the control pair caught immediately.
-    BAD_FALLBACK = re.compile(r"\$\{CLAUDE_PLUGIN_ROOT:-\.[^}]*\}")
-    cwd_fallbacks = []
-    for sk in sorted(SKILLS_DIR.glob("*/SKILL.md")):
-        in_sh = False
-        for n, line in enumerate(sk.read_text(encoding="utf-8").splitlines(), 1):
-            stripped = line.strip()
-            if stripped.startswith("```"):
-                in_sh = stripped.startswith("```sh")
-                continue
-            if not in_sh or stripped.startswith("#") or not stripped:
-                continue
-            if BAD_FALLBACK.search(line):
-                cwd_fallbacks.append(f"{sk.parent.name}:{n}")
-    check("no-dot-cwd-plugin-lib-fallback", not cwd_fallbacks,
-          "a shipped skill resolves a plugin lib via a `.`-rooted CWD default: "
-          + "; ".join(cwd_fallbacks) +
-          " — CLAUDE_PLUGIN_ROOT is unset in Bash-tool blocks, so this executes the "
-          "CONSUMER's repo. Guard with [ -n ... ] && [ -f ... ] and WARN when unresolvable")
-    # SCOPE, stated so a PASS is not read as full coverage: this covers the `:-.` tier only.
-    # The `${CLAUDE_PLUGIN_ROOT:-plugins/flow}` tier survives at ~14 sites in 5 shipped skills
-    # (including doctor itself, 190 lines below the line this PR fixed). Narrower blast radius
-    # — it needs the consumer repo to carry `plugins/flow/lib/...` — and it is queued at
-    # roadmap § "One shared resolver for plugin libs". Named here because a detector whose
-    # name is broader than its pattern is this repo's own item-3 shape (found by
-    # /flow:staff-review's delta re-review).
-    check("dot-cwd-detector-scope-is-documented",
-          bool(BAD_FALLBACK.search('x="${CLAUDE_PLUGIN_ROOT:-.}/lib/f.py"'))
-          and not BAD_FALLBACK.search('x="${CLAUDE_PLUGIN_ROOT:-plugins/flow}/lib/f.py"'),
-          "this check covers the `:-.` tier only; if it now also matches the "
-          "`:-plugins/flow` tier, widen the name and message and retire the roadmap item")
-    # POSITIVE control: the forbidden string is what this check actually looks for, so prove
-    # the detector fires on it rather than trusting an empty result (item 4).
-    check("cwd-fallback-detector-fires",
-          bool(BAD_FALLBACK.search('x=$(python3 "${CLAUDE_PLUGIN_ROOT:-.}/lib/f.py")'))
-          and bool(BAD_FALLBACK.search('cd "${CLAUDE_PLUGIN_ROOT:-}"')) is False,
-          "the cwd-fallback detector must match the `:-.` form and must NOT match the safe "
-          "`:-` empty-default form — otherwise it either misses the bug or flags the fix")
+    # ---- SECURITY: flow's scripts run from the plugin's folder and nowhere else ----
+    # Claude Code writes that folder into a skill's text where it says exactly `${CLAUDE_PLUGIN_ROOT}`. Any other spelling
+    # reaches the Bash tool, where no such variable exists: a default is then ALWAYS taken, a guard is ALWAYS false. So
+    # `${CLAUDE_PLUGIN_ROOT:-plugins/flow}` never found flow in anybody's project, and ran whatever that project kept there.
+    # A check for a plugin.json that says "flow" doesn't help, because the project can bring that too.
+    WRONG = re.compile(r"\$\{CLAUDE_PLUGIN_ROOT[^}]|(?<!\\)\$CLAUDE_PLUGIN_ROOT|(?<![\w}/.-])(?:\./)?plugins/flow/(?:skills|lib|scripts|hooks)/[\w./-]+\.(?:py|sh)")
+    RIGHT = re.compile(r"\$\{CLAUDE_PLUGIN_ROOT\}/([\w./-]+\.(?:py|sh))\b")
+    for bad in ("${CLAUDE_PLUGIN_ROOT:-plugins/flow}/lib/f.py", "${CLAUDE_PLUGIN_ROOT:-.}/lib/f.py", '[ -n "${CLAUDE_PLUGIN_ROOT:-}" ]', "${CLAUDE_PLUGIN_ROOT-x}/f.py",
+                "$CLAUDE_PLUGIN_ROOT/lib/f.py", "R=plugins/flow/lib/f.sh", 'python3 "plugins/flow/lib/f.py"', "sh ./plugins/flow/lib/f.sh"):
+        check(f"plugin-root-search-finds: {bad}", bool(WRONG.search(bad)))
+    for good in ('python3 "${CLAUDE_PLUGIN_ROOT}/lib/f.py"', "see plugins/flow/docs/workflow.md", "/home/x/plugins/flow/lib/f.py"):
+        check(f"plugin-root-search-leaves: {good}", not WRONG.search(good))
+    pages = {p: p.read_text(encoding="utf-8") for d in ("skills", "agents", "docs") for p in sorted((PLUGIN_ROOT / d).rglob("*.md"))}
+    name = lambda p: str(p.relative_to(PLUGIN_ROOT))  # noqa: E731
+    code = lambda p, text: "\n".join(ln for ln in text.splitlines() if not ln.lstrip().startswith("#"))  # noqa: E731
+    wrong = [f"{name(p)}: {m.group(0)}" for p, text in pages.items() for m in WRONG.finditer(code(p, text))]
+    check("flow-scripts-run-only-from-the-plugin", len(pages) > 25 and not wrong, "; ".join(wrong))
+    # The same for a snippet: `python3 -c` and `-m` look for modules in the folder they run in first, so a repo's own `json.py` would run.
+    LOOSE = re.compile(r"\bpython3?(?![^\n|;&]*\s-I\s)(?:\s+-(?![cm]\b)[A-Za-z]\w*(?:[ ]+\w+)?)*\s+(?:-[A-Za-z]*[cm]\b|-(?=\s|$)|<<)|\|\s*python3?\s*(?:$|[|)])", re.M)
+    for bad in ("x | python3 -c 'import json'", "python3 -m json.tool f", "python3 -u -c 'x'", "python3 - <<'EOF'", "python3 <<'EOF'", "x | python3", "python3 -X utf8 -c 'x'", "python3 -Xutf8 -c 'x'", "$(x | python3)", "x | python3 | jq ."):
+        check(f"loose-python-search-finds: {bad}", bool(LOOSE.search(bad)))
+    for good in ("x | python3 -I -c 'import json'", "python3 -I -m json.tool f", "python3 -I <<'EOF'", "x | python3 f.py", "(python3 missing, or old)", 'python3 "${CLAUDE_PLUGIN_ROOT}/lib/f.py" -c x'):
+        check(f"loose-python-search-leaves: {good}", not LOOSE.search(good))
+    told = {**pages, **{p: p.read_text(encoding="utf-8") for d in ("skills", "lib", "scripts") for g in ("*.py", "*.sh") for p in sorted((PLUGIN_ROOT / d).rglob(g))}}
+    loose = [f"{name(p)}: {m.group(0)}" for p, text in told.items() for m in LOOSE.finditer(code(p, text))]
+    check("no-snippet-picks-up-a-repo's-own-modules", len(told) > len(pages) and not loose, "; ".join(loose))
+    # The other half: they are still called that way, and each one is there. Pinned, because a page that lost its calls would
+    # otherwise just leave the search.
+    calls = {p.parent.name: set(RIGHT.findall(text)) for p, text in pages.items() if p.name == "SKILL.md"}
+    gone = [f"{s}: {c}" for s, found in calls.items() for c in found if not (PLUGIN_ROOT / c).is_file()]
+    check("every-script-a-skill-calls-exists", not gone, "; ".join(gone))
+    pinned = {
+        "gate": {"skills/gate/lib/gate-classify.py", "lib/dispatch_backend.py"},
+        "spawn": {"lib/dispatch_backend.py", "skills/spawn/lib/admission.py", "lib/sensitive_paths.py", "skills/flow/lib/ask.py"},
+        "handoff": {"skills/handoff/lib/brief-check.py", "lib/dispatch_backend.py", "skills/retro/lib/merge-status.py"},
+        "orchestrate": {"lib/dispatch_backend.py", "lib/resolve-doc-slot.sh", "lib/sensitive_paths.py", "skills/gate/lib/gate-classify.py", "skills/flow/lib/ask.py", "skills/flow/lib/record.py"},
+        "retro": {"skills/retro/lib/merge-status.py", "scripts/sanitize_tokens.py"},
+        "doctor": {"lib/profile.py", "lib/resolve-doc-slot.sh", "lib/rule_skills.py", "lib/dispatch_backend.py", "skills/ship/lib/ship.py"},
+        "verify-build": {f"skills/verify-build/lib/{n}.py" for n in ("diff_scope", "toolchain", "visual-significance", "extract-criteria", "render-report")},
+        "prototype": {"skills/prototype/lib/prototype-gate.py", "skills/flow/lib/ask.py"},
+        "audit-plan": {"scripts/extract_session.py"}, "audit-completion": {"scripts/extract_session.py"},
+        "critique-plan": {"skills/critique-plan/lib/walk-pin-lint.py", "scripts/extract_session.py"},
+        "audit-coverage": {f"skills/audit-coverage/lib/{n}.py" for n in ("change-inventory", "evidence-budget")},
+        "review": {"skills/review/lib/review.py"}, "ship": {"skills/ship/lib/ship.py"},
+    }
+    lost = {s: sorted(want - calls.get(s, set())) for s, want in pinned.items() if want - calls.get(s, set())}
+    check("each-skill-still-calls-its-scripts", not lost, str(lost))
 
     # ---- CI wiring (the orphaned-eval guard) ----
     # Scoped to an executable `- run:` line, NOT a bare substring: ci.yml's own

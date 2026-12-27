@@ -18,9 +18,9 @@ So the scratch root is `<repo-root>/.flow` (already the schema's documented
 project-local convention for `verifyFindingsPath` / `verifyReportPath`).
 
 SCOPE: this module owns STAMPING only, not scratch-path resolution. Resolution lives
-in shell, duplicated at each site, because `CLAUDE_PLUGIN_ROOT` is unset in Bash-tool
-fenced blocks and a helper is therefore unreachable there -- the same justified
-duplication as the FB-0008 base-resolution idiom. A parallel Python implementation
+in shell, duplicated at each site. It was written when no fenced block was thought to
+reach a helper; `${CLAUDE_PLUGIN_ROOT}/...` does, so one helper could replace the copies.
+Until one does, a parallel Python implementation
 would be both unreached and, worse, a tempting test target that passes while the
 shipped shell path goes unexercised. The shell idiom is pinned instead, by extracting
 and EXECUTING it in `evals/run_scratch_isolation_evals.py`.

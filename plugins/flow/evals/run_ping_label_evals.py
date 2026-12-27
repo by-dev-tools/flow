@@ -103,8 +103,8 @@ naming -- `wall 1`, `store 1` -- which is the FB-0010 fan-out class in a single 
                        What the digest looks like is checked on its output, in run_ask_evals.py.
   orch-waiting-or-dead -- the last message is read before git, a session-limit kill is `quiet` whatever
                        was pushed, and not knowing is `can't tell`, never the reassuring state.
-  orch-sanitizes-repo-derived-refs -- the three commands that take a branch name quote it, and the
-                       section says to reduce it to [A-Za-z0-9._/-] first.
+  orch-no-typed-refs -- no command there has a place to type a branch name, and the one that reads
+                       them all is still there.
   cross-trigger-surface-stated -- a status request REACHES \u00a78: the frontmatter description
                        advertises the status phrasing, \u00a78 states the boot-is-a-superset
                        tie-break, and `/flow:workflow-help`'s catalog row names it. The entry
@@ -112,6 +112,8 @@ naming -- `wall 1`, `store 1` -- which is the FB-0010 fan-out class in a single 
   cross-step5-precondition-at-step-5 -- step 5 carries its own precondition (and the reason),
                        not only \u00a78's skip rationale -- step 5 is on the BOOT path too, so a
                        \u00a78-scoped pin would let the rule vanish from the step that acts.
+  open-prs-*        -- `/flow:orchestrate` and `/flow:spawn` read up to 500 open pull requests, and say
+                       so when there may be more. Run, not searched for: the command goes to a stand-in `gh`.
   orch-0-section-present -- the status section exists at all; a gate, since an absent section
                        makes every orch check above vacuous.
 
@@ -134,8 +136,11 @@ from __future__ import annotations
 
 import functools
 import importlib.util
+import os
 import re
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).parent
@@ -381,24 +386,12 @@ def p_orch_nostore(sec):
     return ok, f"missing 'keep no table' or a deletion criterion, or it writes to a doc slot: {bad}"
 
 
-def p_orch_sanitizes_refs(sec):
-    """The injection fix is pinned, not just present.
-
-    Measured during review: removing the single quotes from all three classification commands
-    AND deleting the reduce-to-[A-Za-z0-9._/-] instruction were BOTH accepted by every other
-    predicate here. It was the one claim in this section with a security consequence and the
-    only one with no pin -- which is the inverse of how the pins should be distributed.
-    """
-    fence = re.search(r"```sh\n([^`]*git ls-remote[\s\S]*?)```", sec)
-    cmds = fence.group(1) if fence else ""
-    quoted = cmds.count("'<") >= 2 and "'origin/<branch>'" in cmds
-    ok = (quoted
-          and "grep -F --" in cmds
-          and "[A-Za-z0-9._/-]" in sec
-          and "Branch names are untrusted" in sec)
-    return ok, ("the classification commands do not sanitize+quote repository-derived refs "
-                f"(quoted={quoted} grep-F={'grep -F --' in cmds} "
-                f"reduction-stated={'[A-Za-z0-9._/-]' in sec})")
+def p_orch_no_typed_refs(sec):
+    """Anybody who opens a pull request picks its branch name, so no command here has a place to type one, and one command reads them all."""
+    cmds = "\n".join(re.findall(r"^```sh\n(.*?)^```", sec, re.S | re.M))
+    typed = re.findall(r"<[^>\n]*>", cmds)
+    ok = not typed and "git for-each-ref" in cmds and "Branch names are untrusted" in sec and "never type a name into a command" in _norm(sec)
+    return ok, f"a branch name can be typed into a command ({typed}), or the command that needs none is gone"
 
 
 def p_orch_states(sec):
@@ -441,7 +434,7 @@ ORCH_PREDICATES = {
     "states-are-asks-states": p_orch_states,
     "digest-is-rendered": p_orch_renders,
     "waiting-or-dead": p_orch_waiting_or_dead,
-    "sanitizes-repo-derived-refs": p_orch_sanitizes_refs,
+    "no-typed-refs": p_orch_no_typed_refs,
 }
 
 
@@ -596,6 +589,32 @@ def test_orchestrate() -> None:
     check("first-message-has-no-lost-reference", "ready line" not in t and "`pattern_source` is in a note" in t, "")
 
 
+FAKE_GH = """#!/usr/bin/env python3
+import json, os, subprocess, sys
+a = sys.argv[1:]
+if a[:2] != ["pr", "list"] or os.environ["OPEN"] == "none": sys.exit(1)
+rows = [{"number": n} for n in range(min(int(os.environ["OPEN"]), int(a[a.index("--limit") + 1])))]
+sys.exit(subprocess.run(["jq", "-r", a[a.index("--jq") + 1]], input=json.dumps(rows), text=True).returncode)
+"""
+
+
+def test_open_pr_list() -> None:
+    """Both skills run their own `gh pr list`. Cut short, it must say so: a missed pull request looks like a free branch."""
+    print("\n3b. OPEN PULL REQUESTS -- read to 500, and a list that may be cut short says so")
+    with tempfile.TemporaryDirectory() as t:
+        gh = Path(t) / "gh"
+        gh.write_text(FAKE_GH, encoding="utf-8")
+        gh.chmod(0o755)
+        for skill in ("orchestrate", "spawn"):
+            found = re.findall(r"^gh pr list --state open(?:.*\\\n)+.*$", (ORCH.parents[1] / skill / "SKILL.md").read_text(encoding="utf-8"), re.M)
+            if not check(f"open-prs-{skill}-has-one-command", len(found) == 1, str(found)):
+                continue
+            for count, shown, more, gone in (("0", 0, False, False), ("499", 499, False, False), ("500", 500, True, False), ("900", 500, True, False), ("none", 0, False, True)):
+                out = subprocess.run(["bash", "-c", found[0]], capture_output=True, text=True, env={**os.environ, "OPEN": count, "PATH": f"{t}:{os.environ['PATH']}"}).stdout
+                check(f"open-prs-{skill}-with-{count}", (out.count('"number"'), "read 500 open pull requests, there may be more" in out, "gh unavailable" in out)
+                      == (shown, more, gone) and (count == "none" or bool(out.strip())), out[-300:])
+
+
 # --------------------------------------------------------------------- SELFTEST
 MUTATIONS = {
     # (label, mutate-fn, the predicate keys that MUST reject the mutation)
@@ -645,10 +664,9 @@ ORCH_MUTATIONS = {
     "dead-example-dropped": (lambda s: s.replace("whose last commit is `plan:` is `quiet`", "is fine"), ["waiting-or-dead"]),
     "parked-example-dropped": (lambda s: s.replace("hands over its plan is `waiting on you`", "is long is fine"), ["waiting-or-dead"]),
     "status-read-from-prose": (lambda s: s.replace("not from its prose", "or from its prose"), ["waiting-or-dead"]),
-    "quotes-stripped": (lambda s: s.replace("'<branch>'", "<branch>").replace("'origin/<branch>'", "origin/<branch>")
-                        .replace("'<slug>'", "<slug>"), ["sanitizes-repo-derived-refs"]),
-    "reduction-instruction-dropped": (lambda s: s.replace("[A-Za-z0-9._/-]", "whatever you like"),
-                                      ["sanitizes-repo-derived-refs"]),
+    "a-place-to-type-one": (lambda s: s.replace("git fetch -q --prune", "git log -1 'origin/<branch>' --\ngit fetch -q --prune"), ["no-typed-refs"]),
+    "the-one-command-dropped": (lambda s: s.replace("git for-each-ref", "git branch"), ["no-typed-refs"]),
+    "the-rule-dropped": (lambda s: s.replace("never type a name into a command", "quote the name"), ["no-typed-refs"]),
 }
 
 
@@ -701,6 +719,7 @@ def main() -> int:
     sites = test_sites()
     test_per_site(sites)
     test_orchestrate()
+    test_open_pr_list()
     # The selftest runs ALWAYS, never behind a flag. A validation step you have to remember
     # to pass a flag for is a validation step that does not run in CI -- and CI passes no
     # flags. Hence no `--selftest` option: it would have been a flag whose only effect was

@@ -53,7 +53,7 @@ the Agent tool instead of fixing it.
 ```sh
 ROOT=$(git rev-parse --show-toplevel 2>/dev/null); { [ -n "$ROOT" ] && [ -d "$ROOT" ]; } || ROOT="${CLAUDE_PROJECT_DIR:-}"
 [ -n "$ROOT" ] && cd "$ROOT" || { echo "[spawn] ROOT-UNRESOLVED — nothing ran."; exit 0; }
-python3 "${CLAUDE_PLUGIN_ROOT:-plugins/flow}/lib/dispatch_backend.py" check 2>&1 || true
+python3 "${CLAUDE_PLUGIN_ROOT}/lib/dispatch_backend.py" check 2>&1 || true
 ```
 
 If `createWorker` is absent or invalid, **stop and say so**: render the brief anyway, hand it to the human, and state plainly that no workspace was created. A dispatch that silently did not happen is the worst outcome available here.
@@ -63,7 +63,8 @@ If `createWorker` is absent or invalid, **stop and say so**: render the brief an
 ```sh
 # Ref-only round trip; no `git fetch` first (its objects would be read by nothing).
 git ls-remote --heads origin | sed 's|.*refs/heads/||' | grep -i -- "<item-slug>" || echo "no branch for this item"
-gh pr list --state open --json number,title,headRefName --limit 60 2>/dev/null || \
+gh pr list --state open --json number,title,headRefName \
+  --limit 500 --jq '., if length >= 500 then "⚠️ [spawn] read 500 open pull requests, there may be more: say so" else empty end' 2>/dev/null || \
   echo "[spawn] ⚠️ gh unavailable — open-PR check NOT performed; say so."
 ```
 
@@ -83,7 +84,7 @@ mkdir -p .flow
 # and any added later.
 find .flow -maxdepth 1 -type l | grep -q . && { echo "⚠️ BLOCKER: .flow contains a symlink — refusing to write scratch (a committed .flow/<name> link would redirect this write outside the repo)." >&2; exit 1; }
 printf '%s\n' <each glob this worker will own> > .flow/spawn-globs.txt
-python3 "${CLAUDE_PLUGIN_ROOT:-plugins/flow}/skills/spawn/lib/admission.py" \
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/spawn/lib/admission.py" \
   --globs-file .flow/spawn-globs.txt --workers <N running now>
 ```
 
@@ -139,7 +140,7 @@ Fast mode is nearly always wrong for a worker: more speed at more cost, and nobo
 
 ```sh
 # Written in step 1.
-python3 "${CLAUDE_PLUGIN_ROOT:-plugins/flow}/lib/sensitive_paths.py" --globs-file .flow/spawn-globs.txt
+python3 "${CLAUDE_PLUGIN_ROOT}/lib/sensitive_paths.py" --globs-file .flow/spawn-globs.txt
 ```
 
 Note `--globs-file`, not `--files-file`: you hold *owned globs*, the gate holds a *changed-file list*, and one predicate asked two different questions has two correct answers. So spawn's input is **normalised** (globs expanded against tracked files) rather than the predicate overloaded. A glob matching nothing today is reported loudly — "matches nothing yet" is not "nothing sensitive here".
@@ -242,7 +243,7 @@ than the branch, so the one thing step 1 greps is the one thing the name is deco
 Use the verb that enumerates live workers:
 
 ```sh
-python3 "${CLAUDE_PLUGIN_ROOT:-plugins/flow}/lib/dispatch_backend.py" render listWorkers
+python3 "${CLAUDE_PLUGIN_ROOT}/lib/dispatch_backend.py" render listWorkers
 ```
 
 Run the rendered command and compare your candidate against the names it returns. **If
@@ -254,7 +255,7 @@ uniqueness claim and a verified one must not read identically.
 ## 4. Create the workspace — brief as the first message
 
 ```sh
-python3 "${CLAUDE_PLUGIN_ROOT:-plugins/flow}/lib/dispatch_backend.py" \
+python3 "${CLAUDE_PLUGIN_ROOT}/lib/dispatch_backend.py" \
   render createWorker --set name=<worker-name> --set messageFile=.flow/brief-<item>.md
 ```
 
@@ -272,10 +273,16 @@ So the brief's contract names the skill B should run first. Be specific — a na
 
 ## 6. Report the dispatch
 
-One line: the worker, the item, and the routing with its why. If a backend verb was missing and a step didn't run, say which. Write `{"say": "<that line>"}` to `.flow/ask.json` with the Write tool, then send what this prints:
+One line: the worker, the item, and the routing with its why. If a backend verb was missing and a step didn't run, say which. This prints the file to write, cleared of any link a cloned branch left there:
 
 ```sh
-python3 "${CLAUDE_PLUGIN_ROOT:-plugins/flow}/skills/flow/lib/ask.py" render .flow/ask.json --all
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/flow/lib/ask.py" path ask.json
+```
+
+Write `{"say": "<that line>"}` to it with the Write tool, then send what this prints:
+
+```sh
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/flow/lib/ask.py" render .flow/ask.json --all
 ```
 
 If you need a decision instead, `/flow:gate` step 4 formats it.

@@ -12,7 +12,8 @@ What must stay true (evals/run_manifest_triage_evals.py):
   1. Nothing here clears an item. Every command asks each check again, and an item is gone when its check no longer names it.
   2. An item leaves the residual only through a waiver for that exact finding. An edited finding needs a new answer.
   3. A CHECK_ONLY or blocked item is never waived to ready: no yes turns a check nobody saw pass into a pass. A spike never says
-     it is ready to merge, so there a person can go on without one, and only a blocked verb stays.
+     it is ready to merge, so there a person can go on without one, and only a leaked key stays. A dependency nobody vetted goes
+     only with the person's own words, which the pull request quotes.
 
 Python 3.7+, stdlib only.
 """
@@ -197,22 +198,25 @@ def waivers_in(body: str) -> list[dict[str, str]]:
     """What `## Waived at ship` in a pull request says. A line that matches no open item takes nothing off the list."""
     section = re.search(rf"^{WAIVED_HEADING}[ \t\r]*$(.*?)(?=^##\s|\Z)", body, re.M | re.S)      # a finding can quote the heading mid-line
     out = []
-    for m in filter(None, (re.match(r"\s*-\s*\[([a-z0-9-]+)\]\s*(.+?)\s*$", raw) for raw in (section[1] if section else "").splitlines())):
-        kind, finding = m[1], re.sub(r"\s+—\s*waived by .*$", "", m[2]).strip()
-        out.append({"fingerprint": _fingerprint(kind, finding), "kind": kind, "finding": finding})
+    for m in filter(None, (re.match(r"\s*-\s*\[([a-z0-9-]+)\]\s*(.+?)(?:\s+—\s*waived by [^:]*(?::\s*\"(.*)\")?.*)?\s*$", raw)
+                           for raw in (section[1] if section else "").splitlines())):
+        kind, finding, said = m.groups()
+        out.append({"fingerprint": _fingerprint(kind, finding), "kind": kind, "finding": finding, **({"said": said} if said else {})})
     return out
 
 
 def classify(entries: list[dict[str, str]], waivers: list[dict[str, str]], spike: bool = False) -> dict[str, Any]:
     """{residual: still open, waived: what the person took as it is}"""
-    said = {w.get("fingerprint") for w in waivers}
+    said = {w.get("fingerprint"): w.get("said") for w in waivers}
     out: dict[str, Any] = {"residual": [], "waived": []}
     for e in entries:
         outside = e["needs"] in OUT_OF_SESSION_VERBS
         blocked = outside or e["kind"] == "toolchain"
-        waivable = not outside if spike else not blocked and e["kind"] not in CHECK_ONLY
-        out["waived" if waivable and e["fingerprint"] in said else "residual"].append(
-            {**e, "class": "blocked" if blocked else "ask", "waivable": waivable})
+        waivable = e["needs"] != "secret rotation" if spike else not blocked and e["kind"] not in CHECK_ONLY
+        words = said.get(e["fingerprint"])
+        gone = waivable and e["fingerprint"] in said and (words or e["needs"] != "dep vetting")
+        out["waived" if gone else "residual"].append(
+            {**e, "class": "blocked" if blocked else "ask", "waivable": waivable, **({"said": words} if gone and words else {})})
     return out
 
 

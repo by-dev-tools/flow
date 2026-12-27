@@ -519,7 +519,7 @@ if [ -n "$FILES" ]; then
   INV=$(printf '%s\n' "$FILES" | python3 "${CLAUDE_PLUGIN_ROOT}/skills/audit-coverage/lib/change-inventory.py" --base "origin/$BASE" --plan "$PLANDOC" 2>/dev/null)
   case "$INV" in
     "[audit-coverage]"*) printf '%s\n' "$INV" ;;
-    *) echo "[audit-coverage] WEAKENED · INVENTORY-UNAVAILABLE — change-inventory.py did not produce a recognisable inventory (python3 missing, CLAUDE_PLUGIN_ROOT unset, or the engine failed). Stage 1 has no hunk checklist, so a clean result below is WEAKER than a normal one, not equal to it. This is NOT a skip." ;;
+    *) echo "[audit-coverage] WEAKENED · INVENTORY-UNAVAILABLE — change-inventory.py did not produce a recognisable inventory (python3 missing, the plugin's folder not found, or the engine failed). Stage 1 has no hunk checklist, so a clean result below is WEAKER than a normal one, not equal to it. This is NOT a skip." ;;
   esac
   # Iterate one path per line via while-read (NOT "git diff -- $FILES"): an unquoted
   # newline-joined var does NOT word-split under zsh, so the multi-path form silently
@@ -530,12 +530,7 @@ if [ -n "$FILES" ]; then
   # two files entirely invisible, chosen by filename. The budgeter water-fills instead -- every
   # file gets its full size if it fits its fair share, the remainder is redistributed, and each
   # cut file is named -- and is byte-identical to the old output when the total is under the cap.
-  # House GATED idiom (8+ call sites; see lib/resolve-doc-slot.sh's SECURITY header). The
-  # cwd-relative tier is reached only after confirming the cwd really is a flow checkout --
-  # an ungated relative path would run whatever plugins/flow/... happens to sit under the
-  # cwd this fork inherited.
-  EB=""; [ -n "${CLAUDE_PLUGIN_ROOT:-}" ] && EB="${CLAUDE_PLUGIN_ROOT}/skills/audit-coverage/lib/evidence-budget.py"
-  [ -f "$EB" ] || { [ -f plugins/flow/.claude-plugin/plugin.json ] && grep -q '"name": *"flow"' plugins/flow/.claude-plugin/plugin.json 2>/dev/null && EB=plugins/flow/skills/audit-coverage/lib/evidence-budget.py; }
+  EB="${CLAUDE_PLUGIN_ROOT}/skills/audit-coverage/lib/evidence-budget.py"
   # RUN THE BUDGETER BEFORE THE DELIMITER, then HOIST its weakenings above it. This block's own
   # rule is that only a control line ABOVE the delimiter is the skill speaking; everything below
   # is untrusted data under review. The budgeter runs after the delimiter had already been

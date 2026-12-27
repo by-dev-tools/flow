@@ -1,15 +1,10 @@
 #!/usr/bin/env python3
 """Report which copy of flow actually ran this pipeline.
 
-A `/flow:*` skill invoked from the flow checkout does NOT run the working tree (FB-0107).
-The measured rule, and the reason this prints four rows instead of one:
-
-    Everything CLAUDE CODE resolves comes from the INSTALLED tree.
-    Everything the BASH TOOL resolves comes from the WORKING TREE.
-
-`CLAUDE_PLUGIN_ROOT` is unset in Bash-tool calls and set in `!`-preprocessor blocks, so one run
-draws skill prose, agent prompts and `!`-block scripts from the installed tree, and fenced-block
-helper scripts from the checkout. One "plugin version" line would imply the second half never ran.
+A `/flow:*` skill invoked from the flow checkout does NOT run the working tree (FB-0107): Claude Code
+loads skills, agent prompts and `!`-blocks from the INSTALLED tree, and writes that tree's folder into
+every `${CLAUDE_PLUGIN_ROOT}` in them. So flow's own scripts come from there too, unless somebody runs
+the checkout's copy by hand. The helper row says which copy this script itself is, and doesn't guess.
 
 Flow declares no version number, so a copy is identified by its COMMIT and compared by CONTENT.
 Content, because Claude Code's marketplace clone is shallow (one commit), so its history cannot
@@ -29,8 +24,7 @@ Reports; never gates. Exit 0 always: a traceback would fail a ship over a proven
 every unreadable input becomes a row that says what could not be read. "Could not tell" is None in
 the JSON and never reads as a match.
 
-Deletion criterion (FB-0088): remove when `claude plugin update` applies without a restart AND
-`CLAUDE_PLUGIN_ROOT` resolves the same way in the Bash tool and in `!`-blocks.
+Deletion criterion (FB-0088): remove when `claude plugin update` applies without a restart.
 """
 
 from __future__ import annotations
@@ -45,7 +39,6 @@ import sys
 from functools import lru_cache
 from pathlib import Path
 
-PROBE_LIB = "skills/ship/lib/manifest-triage.py"
 CHECKOUT_PLUGIN = "plugins/flow"
 # Not plugin content: Claude Code's own markers in an installed tree, and Python's caches.
 NOT_CONTENT = {".in_use", ".orphaned_at", "__pycache__", ".DS_Store"}
@@ -266,14 +259,11 @@ def read_branch(root: Path, ran_sha: str | None) -> dict:
 # ------------------------------------------------------------- executor arms
 
 
-def resolve_libs(plugin_root: str | None, root: Path) -> dict:
-    """Run the same two-arm ladder every fenced-block helper call uses, and say which arm fires.
-    One probe file: a call site with no fallback is not covered by it."""
-    if plugin_root and (Path(plugin_root) / PROBE_LIB).is_file():
-        return {"state": "installed"}
-    if (root / CHECKOUT_PLUGIN / PROBE_LIB).is_file():
-        return {"state": "checkout"}
-    return {"state": "unresolved"}
+def which_libs(root: Path, ran_tree: Path | None) -> dict:
+    """The copy this script is part of. Ship runs it beside the others, so it answers for them. It can be a third one, as with `--plugin-dir`."""
+    mine = Path(__file__).resolve().parents[3]
+    return {"state": "checkout" if mine == (root / CHECKOUT_PLUGIN).resolve() else
+            "installed" if ran_tree and mine == ran_tree.resolve() else "elsewhere"}
 
 
 def _names(d: Path, suffix: str) -> set[str] | None:
@@ -329,7 +319,7 @@ def _differ(a: str | None, b: str | None) -> bool | None:
     return None if a is None or b is None else a != b
 
 
-def collect(home: Path, root: Path, plugin_root: str | None) -> dict:
+def collect(home: Path, root: Path) -> dict:
     installed = read_installed(home, root)
     marketplace = read_marketplace(home)
     cached = cached_versions(home, installed)
@@ -366,7 +356,7 @@ def collect(home: Path, root: Path, plugin_root: str | None) -> dict:
         "restart_pending": restart_pending,
         "marketplace_head": marketplace,
         "branch": branch,
-        "libs": resolve_libs(plugin_root, root),
+        "libs": which_libs(root, ran_tree),
         "surface_drift": surface_drift(ran_tree, installed.get("state"), root),
         "report_drift": (_differ(ran_id, content_id(root / CHECKOUT_PLUGIN, root))
                          if branch["state"] != "not_flow_checkout" else None),
@@ -504,25 +494,22 @@ def render_rows(d: dict) -> list[str]:
         rows.append(_row(L_MARKET, mkt["version"], note))
 
     installed = inst["state"] == "ok"
+    from_install = ("⚠️ these came from the older installed copy, so any such script this branch changed "
+                    "would not have run here." if stale else "✓ same copy as the skill instructions")
     if libs["state"] == "installed":
-        rows.append(_row(L_LIBS, "the installed copy", "✓ same copy as the skill instructions"))
-    elif libs["state"] == "checkout":
+        rows.append(_row(L_LIBS, "the installed copy", from_install))
+    elif libs["state"] == "elsewhere":
+        rows.append(_row(L_LIBS, "UNKNOWN", "⚠️ these ran from a copy that isn't this checkout's or the one named above, so which version it is can't "
+                         "be told."))
+    else:
         rows.append(_row(L_LIBS, "your working tree",
                          "⚠️ TWO VERSIONS IN ONE RUN: these ran from your working tree while the "
                          "skill instructions above came from the older installed copy."
                          if installed and stale else "✓ ran from your working tree"))
-    else:
-        rows.append(_row(L_LIBS, "NOT FOUND",
-                         "⚠️ the helper script this check looks for was in neither the installed "
-                         "copy nor this checkout, so helper calls in this run may not have "
-                         "resolved."))
 
     # `!`-blocks are expanded by Claude Code, so they always come from the installed copy.
     if installed:
-        rows.append(_row(L_PRE, "the installed copy",
-                         "⚠️ these came from the older installed copy, so any such script this "
-                         "branch changed would not have run here."
-                         if stale else "✓ same copy as the skill instructions"))
+        rows.append(_row(L_PRE, "the installed copy", from_install))
     else:
         rows.append(_row(L_PRE, "UNKNOWN",
                          f"⚠️ could not be determined: {_why(inst['state'])}."))
@@ -594,7 +581,7 @@ def main(argv: list[str] | None = None) -> int:
 
     home = Path(a.home) if a.home else Path(os.environ.get("HOME", "~")).expanduser()
     root = Path(a.root or _git(Path.cwd(), "rev-parse", "--show-toplevel") or Path.cwd())
-    data = collect(home, root, os.environ.get("CLAUDE_PLUGIN_ROOT") or None)
+    data = collect(home, root)
     print(json.dumps(data, indent=2, sort_keys=True) if a.json else render(data))
     return 0
 

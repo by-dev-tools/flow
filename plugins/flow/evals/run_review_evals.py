@@ -923,6 +923,23 @@ def shipped():
     check("and-a-bare-or-missing-name-would-show", len(wrong_agents(["agent: auditor\n", "agent: flow:nobody\n"])[1]) == 2)
 
 
+def key_beside_a_dependency():
+    with Repo({PY: "a = 2\n"}, SPARE) as r:
+        r.read_all()
+        for n, (text, verb) in enumerate((
+                                          # A key beside a dependency, in either order and quoted or not, is a key. A dependency alone isn't one.
+                                          ("the line says needs: dep vetting and the key needs: secret rotation", "secret rotation"),
+                                          ("the key needs: secret rotation and the line says needs: dep vetting", "secret rotation"),
+                                          ("it quotes `needs: dep vetting` and needs: secret rotation", "secret rotation"),
+                                          ("`needs: secret rotation` is what it quotes, needs: dep vetting", "secret rotation"),
+                                          ("a package nobody knows needs: dep vetting", "dep vetting"))):
+            r.report("correctness", f"result: findings\nread: {PY}\n- QUESTION · {PY}:1 · {text} · yes\n")
+            r.verdict("--list", str(r.dir / "o.json"))
+            got = [e[1] for e in json.loads((r.dir / "o.json").read_text(encoding="utf-8"))]
+            check(f"a-quoted-need-is-not-its-own-{n}", got == [verb], (got, r.out))
+            next(r.box.glob("stage-*")).unlink()
+
+
 # ------------------------------------------------------------------------------------------------ the old skip audit
 
 def replay():
@@ -1270,7 +1287,7 @@ def main():
     if len(sys.argv) > 1:
         what, case, where = sys.argv[1:4]
         return capture(case, where, sys.argv[4]) if what == "--capture" else setup(case, where)
-    parts = (routing, jobs, file_names, hidden_file, planted_reports, believing, design, carrying, aging, leaked_key, the_tests, profile_lenses, replay, shipped, live)
+    parts = (routing, jobs, file_names, hidden_file, planted_reports, believing, design, carrying, aging, leaked_key, key_beside_a_dependency, the_tests, profile_lenses, replay, shipped, live)
     with ThreadPoolExecutor(max_workers=min(len(parts), os.cpu_count() or 1)) as pool:
         for part in [pool.submit(p) for p in parts]:
             part.result()

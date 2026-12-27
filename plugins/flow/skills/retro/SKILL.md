@@ -95,7 +95,7 @@ number); an empty one selects the default group from the per-repo watermark. Wri
 as bare digits — the helper exists so that a stray token fails here, not inside `gh`.
 
 ```sh
-if [ -n "${CLAUDE_PLUGIN_ROOT:-}" ]; then H="${CLAUDE_PLUGIN_ROOT}/skills/retro/lib/merge-status.py"; else H="plugins/flow/skills/retro/lib/merge-status.py"; fi
+H="${CLAUDE_PLUGIN_ROOT}/skills/retro/lib/merge-status.py"
 [ -f "$H" ] || { echo "⚠️ BLOCKER: retro helper not found at $H — reinstall the flow plugin." >&2; exit 1; }
 ARGS=''    # the PR numbers typed or passed, bare digits, e.g. ARGS="151 153 154"; leave EMPTY when none were given
 DEFAULT_BRANCH=$(git symbolic-ref refs/remotes/origin/HEAD 2>/dev/null | sed 's@^refs/remotes/origin/@@')
@@ -141,7 +141,7 @@ named, left out of every later step, and reported in the verdict. Only if *nothi
 merged does the run stop.
 
 ```sh
-if [ -n "${CLAUDE_PLUGIN_ROOT:-}" ]; then H="${CLAUDE_PLUGIN_ROOT}/skills/retro/lib/merge-status.py"; else H="plugins/flow/skills/retro/lib/merge-status.py"; fi
+H="${CLAUDE_PLUGIN_ROOT}/skills/retro/lib/merge-status.py"
 [ -f "$H" ] || { echo "⚠️ BLOCKER: retro helper not found at $H — reinstall the flow plugin." >&2; exit 1; }
 NUMS='<the group from §1b, space-separated>'
 CAP=$(jq -r '.postMergeWaitSeconds // 150' flow.config.json 2>/dev/null); [ -z "$CAP" ] && CAP=150
@@ -256,7 +256,7 @@ landed — see workflow.md § "Stacked PRs"). Deleting the head would retarget o
 the block leaves it and names the dependent.
 
 ```sh
-if [ -n "${CLAUDE_PLUGIN_ROOT:-}" ]; then H="${CLAUDE_PLUGIN_ROOT}/skills/retro/lib/merge-status.py"; else H="plugins/flow/skills/retro/lib/merge-status.py"; fi
+H="${CLAUDE_PLUGIN_ROOT}/skills/retro/lib/merge-status.py"
 [ -f "$H" ] || { echo "⚠️ BLOCKER: retro helper not found at $H — reinstall the flow plugin." >&2; exit 1; }
 NUMS='<MERGED from §2, space-separated>'
 DEFAULT_BRANCH=$(git symbolic-ref refs/remotes/origin/HEAD 2>/dev/null | sed 's@^refs/remotes/origin/@@')
@@ -354,6 +354,8 @@ Note this often runs inside a **linked git worktree** — if the default branch 
 the primary worktree, a `current` verdict cannot be acted on and takes the "left in place" path
 (which is why §5's verdict must reflect what was actually deleted, not assume it).
 
+**Take it off their list.** A record in this repo leaves the "Waiting on you" list when its branch merges. One in a profile's docs folder doesn't, because nobody merges that. So when `record.py path` (`${CLAUDE_PLUGIN_ROOT}/skills/flow/lib/record.py`) names a file outside this repo, run `record.py list`, and in the record of each branch in `MERGED` set the `Next:` line to `Next: merged in #<number>` and delete its `Waiting:` lines that are done.
+
 ## 5. Archive-safety verdict — the answer to "safe to archive?"
 
 The verdict covers **every PR in the group**, including the ones §2 left out. **Do NOT print a
@@ -364,7 +366,7 @@ printed seconds earlier. Assemble it from three inputs:
 1. **Git state (deterministic, from the helper)** — any uncommitted / unpushed / stray-untracked
    work archiving *this worktree* would lose. It names each reason and never deletes anything:
    ```sh
-   if [ -n "${CLAUDE_PLUGIN_ROOT:-}" ]; then H="${CLAUDE_PLUGIN_ROOT}/skills/retro/lib/merge-status.py"; else H="plugins/flow/skills/retro/lib/merge-status.py"; fi
+   H="${CLAUDE_PLUGIN_ROOT}/skills/retro/lib/merge-status.py"
    [ -f "$H" ] || { echo "⚠️ BLOCKER: retro helper not found at $H — reinstall the flow plugin." >&2; exit 1; }
    python3 "$H" archive-check    # prints `safe` (exit 0) or `not-safe: <reason(s)>` (exit 1)
    ```
@@ -391,7 +393,7 @@ idempotent re-pick. An explicit-list run never moves it: a hand-picked subset sa
 the PRs it skipped. Skip this block otherwise.
 
 ```sh
-if [ -n "${CLAUDE_PLUGIN_ROOT:-}" ]; then H="${CLAUDE_PLUGIN_ROOT}/skills/retro/lib/merge-status.py"; else H="plugins/flow/skills/retro/lib/merge-status.py"; fi
+H="${CLAUDE_PLUGIN_ROOT}/skills/retro/lib/merge-status.py"
 NUMS='<MERGED from §2, space-separated>'
 REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner 2>/dev/null)
 WM="$HOME/.claude/plugins/data/flow/last_retro.json"

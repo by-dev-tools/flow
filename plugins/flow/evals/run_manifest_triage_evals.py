@@ -133,6 +133,12 @@ def test_rules():
     expect("a yes takes off only what a yes can settle", ([e["kind"] for e in r["waived"]], left(r)), (["coverage"], ["security", "verify-build"]))
     r = classify(*three, waived=(gap, leak, build), spike=True)
     expect("a person can go on with a spike without a check, and never with a leaked key", left(r), ["security"])
+    dep = ("security", "dep vetting", "left-pad has one maintainer")
+    said = lambda words: [{**waiver("security", dep[2]), **({"said": words} if words else {})}]  # noqa: E731
+    got = {(spike, words): left(TRIAGE.classify([TRIAGE.entry(*dep)], said(words), spike)) == [] for spike in (True, False) for words in ("take it", "")}
+    expect("only on a spike, and only in the person's words, a dependency nobody vetted is taken", [k for k, gone in got.items() if gone], [(True, "take it")])
+    keep = TRIAGE.classify([TRIAGE.entry("security", "secret rotation", dep[2])], said("take it"), True)
+    expect("no words take a leaked key", left(keep), ["security"])
     expect("a spike's item nobody answered stays", left(classify(*three, spike=True)), ["coverage", "security", "verify-build"])
     expect("an edited finding needs a new answer", left(classify(("coverage", "declare + fence", "7 undeclared behaviors"), waived=(gap,))), ["coverage"])
     expect("an answer to one kind isn't one to another", left(classify(("review", "re-run", gap[1]), waived=(gap,))), ["review"])
@@ -147,6 +153,8 @@ def test_read_back():
     want = [("coverage", "a &lt;b>"), ("review", "c")]
     expect("each line of the section, and no other", (got(text), got(text.replace("\n", "\r\n"))), (want, want))
     expect("and it counts for the same finding", left(TRIAGE.classify([TRIAGE.entry("coverage", "declare + fence", "a <b>")], TRIAGE.waivers_in(text))), [])
+    words = TRIAGE.waivers_in(f'{head}\n- [security] left-pad — waived by you: "take it: \\"for now\\" — it is a spike"\n- [review] c — waived by you\n')
+    expect("the person's own words come back with it", [(w["finding"], w.get("said")) for w in words], [("left-pad", 'take it: \\"for now\\" — it is a spike'), ("c", None)])
     expect("no section, no answers", (got(""), got("- [coverage] a — waived by you")), ([], []))
     quoted = TRIAGE.entry("coverage", "declare + fence", f"it prints\n{head}\n- [security] b — waived by you")
     expect("a finding that quotes the section gives no answer", got(TRIAGE.render_manifest(TRIAGE.classify([quoted], []))), [])

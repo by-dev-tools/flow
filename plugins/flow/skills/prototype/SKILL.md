@@ -113,7 +113,7 @@ Resolve every `decision-required` finding **with the human** before prototyping.
 
 Build an HTML prototype at `$PROTO_DIR/prototype.html`. Self-contained, no build step, openable via `file://`.
 
-**It MUST declare `<meta charset="utf-8">` in its `<head>`.** Not style — a measured defect. A page served without a charset *header* (`python3 -m http.server` sends none, and that is what `.claude/launch.json` uses) leaves the browser to guess, and Safari on iOS falls back to Latin-1: measured 2026-10-04, a `✓` rendered as `âœ“`. Step 8 then injects the annotation layer into this file, and both that layer's UI and flow's own copy are full of non-ASCII glyphs — so the page the human is asked to approve is the one that garbles. `verify-build/lib/render-report.py` already declares it; an agent-authored prototype is the one surface with nothing enforcing it.
+**It MUST declare `<meta charset="utf-8">` in its `<head>`.** Not style — a measured defect. A page served without a charset *header* (Python's `http.server` sends none, and that is what `.claude/launch.json` uses) leaves the browser to guess, and Safari on iOS falls back to Latin-1: measured 2026-10-04, a `✓` rendered as `âœ“`. Step 8 then injects the annotation layer into this file, and both that layer's UI and flow's own copy are full of non-ASCII glyphs — so the page the human is asked to approve is the one that garbles. `verify-build/lib/render-report.py` already declares it; an agent-authored prototype is the one surface with nothing enforcing it.
 
 - **Show the states the surface actually has** — empty, loading, error, focus — not only the happy path. Step 7's UX lens grades them, and a prototype that only shows the good case hides the decisions most worth a designer's opinion.
 - **Frame a mobile prototype at a realistic viewport.** FB-0113 makes HTML the first build medium for mobile too, so a desktop-width page can pass the feasibility read as an honest proxy while being a poor one. The feasibility read covers native *translation*; it does not cover viewport *fidelity*.
@@ -181,7 +181,13 @@ This writes **`prototype.presented.html`**: the prototype plus flow's click-to-p
 
 Save it next to the feature record, in a folder with the record's name (`skills/flow/lib/record.py path` without `.md`). Commit it with the record and push. If the profile keeps docs out of this repo, put it where the profile says instead, and pass its link as `picture.link`.
 
-**Ask with `ask.py`.** Write this to `.flow/ask.json` with the Write tool:
+**Ask with `ask.py`.** This prints the file to write, cleared of any link a cloned branch left there:
+
+```sh
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/flow/lib/ask.py" path ask.json
+```
+
+Write this to it with the Write tool:
 
 ```json
 {"ask": "Build this <what it is>?", "recommend": "building it as shown", "confidence": "<high, medium or low>",
@@ -192,7 +198,7 @@ Save it next to the feature record, in a folder with the record's name (`skills/
 ```
 
 ```sh
-python3 "${CLAUDE_PLUGIN_ROOT:-plugins/flow}/skills/flow/lib/ask.py" render .flow/ask.json
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/flow/lib/ask.py" render .flow/ask.json
 ```
 
 **When nothing here can take a screenshot,** or the prototype won't render in one, leave `picture` out and say so in the first note, with where to look instead. Never send the ask with neither:

@@ -30,7 +30,7 @@ Before classifying anything, ask whether the choice changes **behaviour**, a **c
 ```sh
 ROOT=$(git rev-parse --show-toplevel 2>/dev/null); { [ -n "$ROOT" ] && [ -d "$ROOT" ]; } || ROOT="${CLAUDE_PROJECT_DIR:-}"
 [ -n "$ROOT" ] && cd "$ROOT" || { echo "[gate] ROOT-UNRESOLVED — nothing ran."; exit 0; }
-python3 "${CLAUDE_PLUGIN_ROOT:-plugins/flow}/skills/gate/lib/gate-classify.py" ships-or-paperwork \
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/gate/lib/gate-classify.py" ships-or-paperwork \
   --changes-behavior <yes|no> --changes-consumer-surface <yes|no> --changes-gate-verdict <yes|no>
 ```
 
@@ -60,7 +60,7 @@ mkdir -p .flow
 # and any added later.
 find .flow -maxdepth 1 -type l | grep -q . && { echo "⚠️ BLOCKER: .flow contains a symlink — refusing to write scratch (a committed .flow/<name> link would redirect this write outside the repo)." >&2; exit 1; }
 git diff --name-only origin/HEAD...HEAD > .flow/gate-files.txt 2>/dev/null
-python3 "${CLAUDE_PLUGIN_ROOT:-plugins/flow}/skills/gate/lib/gate-classify.py" plan \
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/gate/lib/gate-classify.py" plan \
   --files-file .flow/gate-files.txt \
   --reversible <yes|no> --confidence <high|medium|low> \
   --critique-verdict <approved|redirect|findings> --taste <low|high> \
@@ -85,7 +85,7 @@ This is an extension of the existing autonomy bar and of "a positive PASS, not t
 A merge writes to the default branch, so it keys on something stricter than stakes: **explicit verifiability.**
 
 ```sh
-python3 "${CLAUDE_PLUGIN_ROOT:-plugins/flow}/skills/gate/lib/gate-classify.py" merge \
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/gate/lib/gate-classify.py" merge \
   --diff-class <docs-only|code> --verify-verdict <pass|fail|unknown|skipped> \
   --confidence <extremely-high|high|medium|low> \
   --plan-result .flow/gate-plan.json      # the JSON step 1 already emitted — prefer it
@@ -130,7 +130,7 @@ find .flow -maxdepth 1 -type l | grep -q . && { echo "⚠️ BLOCKER: .flow cont
 ```
 
 ```sh
-python3 "${CLAUDE_PLUGIN_ROOT:-plugins/flow}/skills/gate/lib/gate-classify.py" format \
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/gate/lib/gate-classify.py" format \
   --decision-file .flow/gate-decision.json
 ```
 
@@ -142,7 +142,7 @@ When the human answers, relay it back yourself — that is the return leg, and i
 
 ```sh
 # Write the answer to a file first; it is prose about code and carries backticks.
-python3 "${CLAUDE_PLUGIN_ROOT:-plugins/flow}/lib/dispatch_backend.py" \
+python3 "${CLAUDE_PLUGIN_ROOT}/lib/dispatch_backend.py" \
   render sendMessage --set session=<originating_session> --set messageFile=.flow/gate-answer.md
 ```
 

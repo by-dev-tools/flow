@@ -32,6 +32,8 @@ Entries that modify error handling, persistence, fallback behavior, or sanitizat
 
 When any narrative entry (history, roadmap, plan) records that an alternative was rejected — "we did not do X because Y", "chose A over B because…" — Y must be a *measured* result, or the entry must state plainly that X is unevaluated and name the cheap experiment that would settle it. An unverified prediction may not, on its own, carry a rejection: a future reader inherits "X is closed" as settled fact and never re-opens it. A hedge word ("plausibly", "likely", "probably") does not discharge this — it flags the claim as exactly the unmeasured kind that must not close an alternative by itself.
 
+A note that something was out of reach (a blocked page, a rate limit, a missing tool) needs a date to check it again. The limit is usually temporary; the weaker claims written around it stay. Test the access again before trusting the workaround.
+
 ## Consolidate before you add
 
 This covers feedback entries and memory entries. The goal is a few rules that build judgment, not one entry per incident. When a correction or lesson arrives, find the rule closest to it and take the first of these that fits:

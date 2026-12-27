@@ -230,6 +230,23 @@ def test_lint() -> None:
               f"expected both {accepts!r} and {acts!r} in the skill body")
 
 
+def test_no_branch_name_is_typed() -> None:
+    """Anyone who opens a pull request picks its branch name, and git allows `;` and `$(...)` in one. So no page asks for one in a command."""
+    print("\n2b. BRANCH NAMES -- no command on a shipped page has a place to type one")
+    typed = re.compile(r"(?:\b(?:git|gh|grep|python3|ship\.py)\b|--base|--head|origin/)[^`\n]*?<(?:slug|(?!default-)[^<>\n]*branch[^<>\n]*)>(?!\.md)")
+    code = lambda text: re.findall(r"^```.*?^```", text, re.S | re.M) + re.findall(r"`[^`\n]+`", text)  # noqa: E731
+    find = lambda text: [ln.strip() for part in code(text) for ln in part.splitlines() if typed.search(ln)]  # noqa: E731
+    for old in ("gh pr list --head '<branch>' --json number", "git log -1 'origin/<branch>' --", "git ls-remote --heads origin | grep -F -- '<slug>'",
+                "gh stack link <branch-or-pr> …", "--base <that branch>", "--base <parent layer's branch>"):
+        check(f"the search finds {old[:34]!r}", len(find(f"Run `{old}` now")) == len(find(f"```sh\n{old}\n```")) == 1)
+    pages = {p: p.read_text(encoding="utf-8") for p in [*sorted(SKILLS.glob("*/*.md")), *sorted((HERE.parent / "docs").glob("*.md"))]}
+    hits = [f"{p.parent.name}/{p.name}: {ln}" for p, text in pages.items() for ln in find(text)]
+    check("no page has one", len(pages) > 15 and not hits, "\n          ".join(hits))
+    text = lambda name: pages[SKILLS / name / "SKILL.md"]  # noqa: E731
+    check("and what they were for is still there", "--base <its number>" in text("ship") and "git for-each-ref" in text("orchestrate")
+          and "gh stack link <pr-number>" in pages[HERE.parent / "docs/workflow.md"])
+
+
 # ============================================================ 3. THE LIVE ARTEFACTS
 def test_live_blocks(tmp: Path) -> None:
     print("\n3. LIVE BLOCKS -- render every shipped `!`-span with payloads; canary must stay absent")
@@ -525,6 +542,7 @@ def main() -> int:
                   "Every later result would be unfalsifiable, so they were not run.")
             return 1
         test_lint()
+        test_no_branch_name_is_typed()
         test_live_blocks(tmp)
         test_prose_channel_safe()
         test_idiom_documented()
