@@ -78,7 +78,7 @@ them whether to. Quote what they said under Decisions in the record, make the ch
 python3 "${CLAUDE_PLUGIN_ROOT}/skills/review/lib/review.py" pick --iteration
 ```
 
-It measures the change since the last read. A tweak starts nobody. Neither does a fix for something a reader found, but when it was `design`, `ux`
+It measures the change since the last read. A tweak starts nobody. Neither does a fix for something a reader found, unless the person has said more since the readers started, but when it was `design`, `ux`
 or `approach` that found it, that one checks the fix. New layout, flow or looks
 start `design` and `ux`; a new approach, data or failure handling starts `approach`. If you can see that a "tweak" changes more than it
 looks, name the reader with `--also`.

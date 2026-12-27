@@ -121,7 +121,12 @@ class Repo:
     def head(self):
         return git(self.at, "rev-parse", "HEAD")
 
-    def report(self, lens, body=None, start="base"):
+    def asked(self, lens):
+        """Where this lens's job says to write its report."""
+        job = (self.box / f"{lens.replace(' ', '-')}.job.md").read_text(encoding="utf-8")
+        return self.box / re.search(r"[\w-]+\.\w+-\w+\.\w+\.md(?=`)", job).group()
+
+    def report(self, lens, body=None, start="base", to=None):
         """Do what a reader does: write the report the job names."""
         read = git(self.at, "diff", "--name-only", "refs/remotes/origin/main", "HEAD").split("\n")
         body = body or f"result: clean\nread: {', '.join(read)}\n"
@@ -133,6 +138,7 @@ class Repo:
         job = self.box / f"{key}.job.md"
         told = re.search(rf"{key}\.\w+-\w+\.(\w+)\.md`", job.read_text(encoding="utf-8")) if job.is_file() else None
         path = self.box / f"{key}.{start}-{self.head()[:12]}.{told.group(1) if told else 'aaaaaaaa'}.md"
+        path = to or path
         path.write_text(body, encoding="utf-8")
         return path
 
@@ -950,10 +956,12 @@ TILES = "".join(f".t{n} {{ margin: {n}px }}\n" for n in range(9))
 ROOM = {"index.html": "<h1>Tasks</h1>\n<ul><li>One</li></ul>\n<p>Hello</p>\n<button>Add</button>\n", CSS: TILES, PY: "def total(a):\n    return sum(a)\n",
         "db/schema.sql": "create table t (a int);\n", "app.tsx": "export function App() {\n  return <p>Hi</p>\n}\n",
         "api.py": "import requests\n\n\ndef send(a):\n    return requests.post('https://api.test', json=a)\n",
-        "asks.py": "import requests\n\n\ndef send(a, consent):\n    if consent:\n        return requests.post('https://api.test', json=a)\n",
+        "asks.py": "import requests\n\n\ndef send(a, consent):\n    if consent:\n        print(a)\n        requests.post('https://api.test', json=a)\n",
+        "guard.py": "import requests\n\n\ndef send(a, consent):\n    if not consent:\n        return\n    requests.post('https://api.test', json=a)\n",
         "package.json": '{\n  "version": "1.0.0",\n  "dependencies": {\n    "left-pad": "1.0.0"\n  }\n}\n',
         "nav.css": "#nav a { display: none }\n.g { grid-template-columns: 1fr 1fr; grid-gap: 8px }\n.p { display: block }\n", "logo.svg": '<svg><path d="M1 1"/></svg>\n'}
 PAGE, NAV, DEPS, APP = ROOM["index.html"], ROOM["nav.css"], ROOM["package.json"], ROOM["app.tsx"]
+POST, GUARD = "    requests.post('https://api.test', json=a)\n", "    if not consent:\n        return\n"
 # what the person's feedback changed -> who has to read it
 CHANGES = {
     "words": ({"index.html": PAGE.replace("Hello", "Welcome")}, ""), "a-value": ({CSS: TILES.replace("margin: 3px", "margin: 4px")}, ""),
@@ -977,11 +985,15 @@ CHANGES = {
     "two-menus-that-swap": ({"nav.css": NAV.replace("none", "x").replace("block", "none").replace("x }", "block }", 1)}, "design ux"),
     "its-own-description": ({"package.json": DEPS.replace('"version"', '"description": "A list",\n  "version"')}, ""),
     "another-address": ({"api.py": ROOM["api.py"].replace("api.test", "other.test")}, "approach"),
-    "a-call-moved-in": ({"api.py": ROOM["api.py"].replace("    return", "        return")}, ""),
+    "a-call-moved-in": ({"api.py": ROOM["api.py"].replace("    return", "        return")}, "approach"),
     "a-call-in-an-arrow": ({"app.tsx": 'const load = () => fetch("/api/items");\n' + APP}, "approach"),
     "a-write-in-an-arrow": ({"app.tsx": 'const keep = (t) => localStorage.setItem("t", t);\n' + APP}, "approach"),
-    "a-send-without-its-condition": ({"asks.py": ROOM["asks.py"].replace("    if consent:\n        return", "    return")}, "approach"),
-    "words-about-a-fetch": ({"index.html": PAGE.replace("Hello", "Hello, fetch (weekly)")}, ""),
+    "a-send-without-its-condition": ({"asks.py": ROOM["asks.py"].replace("    if consent:\n        print(a)\n    ", "    print(a)\n")}, "approach"),
+    "a-send-moved-out-of-its-condition": ({"asks.py": ROOM["asks.py"].replace("    " + POST, POST)}, "approach"),
+    "a-send-moved-above-its-guard": ({"guard.py": ROOM["guard.py"].replace(GUARD + POST, POST + GUARD)}, "approach"),
+    "a-call-on-a-line-of-markup": ({"index.html": PAGE + "<script>fetch('/track')</script>\n"}, "approach"),
+    "a-call-in-an-attribute": ({"index.html": PAGE + "  @click=\"n > 0 && fetch('/x')\"\n"}, "approach"),
+    "words-about-a-fetch": ({"index.html": PAGE.replace("Hello", "Hello, fetch (weekly)")}, "approach"),
     "styles-in-a-component": ({"app.tsx": APP + "const look = {\n" + "".join(f"  padding{n}: {n},\n" for n in range(24)) + "}\n"}, "design ux"),
     "a-new-binary": ({"lib/parse.wasm": "\0asm"}, "approach"),
     "both": ({"index.html": PAGE + "<nav>Home</nav>\n", "src/store.py": "x = 1\n"}, "design ux approach")}
@@ -1067,20 +1079,68 @@ def second_look():
         check("without-their-words-only-the-finder", "approach" not in ran(r.pick("--iteration")), r.out)
         r.says('- Sam: "and keep it when saving fails"')
         check("with-them-the-engineer-too", "approach" in ran(r.pick("--iteration")), r.out)
-    for early in (False, True):     # what they say while the readers read is new, too
+    BAD, SMALL = (f"result: findings\nread: index.html\n- {k} · index.html:5 · no label · add one\n" for k in ("BLOCKER", "NIT"))
+    form = {"index.html": PAGE + "<nav>Home</nav>\n<form>\n<input>\n</form>\n"}
+    saves = {"src/store.py": "try:\n    x = 1\nexcept ValueError:\n    x = 2\n"}
+    # What they say while the readers read is new to each reader who was started before it, whoever is started after it.
+    for early, picks in ((False, 0), (True, 0), (True, 1), (True, 2)):
         with reviewed() as r:
-            base = r.head()
             commit(r.at, CHANGES["both"][0], "feedback")
             r.pick("--iteration")
+            asked = {n: r.asked(n) for n in ("design", "approach", "ux")}
             if early:
                 r.says('- Sam: "and keep it when saving fails"')
-            for n in ("design", "approach"):
-                r.report(n, start=base[:12])
-            r.report("ux", "result: findings\nread: index.html\n- BLOCKER · index.html:5 · no label · add one\n", start=base[:12])
+            for _ in range(picks):              # somebody picks again before the reports are in
+                r.pick(*(["--iteration"] if picks == 1 else []))
+            for n in asked:
+                r.report(n, BAD if n == "ux" else None, to=asked[n])
             r.verdict("--iteration")
-            commit(r.at, {"index.html": (r.at / "index.html").read_text() + "<form>\n<input>\n</form>\n",
-                          "src/store.py": "try:\n    x = 1\nexcept ValueError:\n    x = 2\n"}, "the fix, and what they asked for")
-            check(f"words-while-they-read-{early}", ran(r.pick("--iteration")) == (["approach", "design", "ux"] if early else ["ux"]), r.out)
+            commit(r.at, {**form, **saves}, "the fix, and what they asked for")
+            check(f"words-while-they-read-{early}-{picks}", ran(r.pick("--iteration")) == (["approach", "design", "ux"] if early else ["ux"])
+                  and r.pick()["approach"].startswith("RUN") == early, r.out)
+    with reviewed() as r:           # the fix comes first, its reader hears them and finds something small, then the code they asked for comes
+        commit(r.at, CHANGES["both"][0], "feedback")
+        r.pick("--iteration")
+        asked = {n: r.asked(n) for n in ("design", "approach", "ux")}
+        r.says('- Sam: "and keep it when saving fails"')
+        for n in asked:
+            r.report(n, BAD if n == "ux" else None, to=asked[n])
+        r.verdict("--iteration")
+        commit(r.at, form, "the fix")
+        for n in ran(r.pick("--iteration")):
+            r.report(n, SMALL if n == "ux" else None, to=r.asked(n))
+        r.verdict("--iteration")
+        commit(r.at, saves, "what they asked for")
+        check("a-later-reader-doesn't-hear-for-another", "approach" in ran(r.pick("--iteration")) and r.pick()["approach"].startswith("RUN"), r.out)
+    with reviewed() as r:           # nobody called for the engineer yet, so it hasn't heard them either
+        commit(r.at, CHANGES["layout"][0], "feedback")
+        r.says('- Sam: "tiles in a grid, and keep it when saving fails"')
+        for n in ran(r.pick("--iteration")):
+            r.report(n, BAD.replace("index.html", CSS) if n == "ux" else None, to=r.asked(n))
+        r.verdict("--iteration")
+        commit(r.at, saves, "the rest of what they asked for")
+        check("a-reader-without-a-report-hasn't-heard-them", "approach" in ran(r.pick("--iteration")), r.out)
+    with reviewed() as r:           # and what it hasn't read keeps adding up, also once somebody else's finding is fixed
+        more = lambda k: {PY: (r.at / PY).read_text() + "".join(f"{k}{n} = total([{n}])\n" for n in range(15))}
+        commit(r.at, {**CHANGES["layout"][0], **more("a")}, "feedback")
+        r.says('- Sam: "tiles in a grid, and the totals"')
+        for body in (BAD.replace("index.html", CSS), None):
+            for n in ran(r.pick("--iteration")):
+                r.report(n, body if n == "ux" else None, to=r.asked(n))
+            r.verdict("--iteration")
+            commit(r.at, {CSS: (r.at / CSS).read_text().replace("margin: 2px", "margin: 3px")} if body else more("b"), "the fix, then more")
+        check("tweaks-it-hasn't-read-keep-adding-up", ran(r.pick("--iteration")) == ["approach"], r.out)
+    for early in (False, True):     # the same while the whole review reads
+        with Repo(ROOM, BOTH) as r:
+            r.read_all()
+            asked = r.asked("correctness")
+            if early:
+                r.says('- Sam: "and keep it when saving fails"')
+                r.pick()
+            r.report("correctness", f"result: findings\nread: {PY}\n- BLOCKER · {PY}:1 · leaks · stop\n", to=asked)
+            r.verdict()
+            commit(r.at, saves, "the fix, and what they asked for")
+            check(f"words-while-the-review-reads-{early}", ran(r.pick("--iteration")) == (["approach"] if early else []), r.out)
     for where, finds in (("the-review", "correctness"), ("a-second-look", "ux")):       # fixing something small, or a question, is a fix
         for kind in ("NIT", "QUESTION"):
             with (Repo(ROOM, BOTH) if finds == "correctness" else reviewed()) as r:

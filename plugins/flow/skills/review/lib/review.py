@@ -388,7 +388,7 @@ def unread(ch, lens, stage):
         return "asked for", last.end if last else at
     fixes = stage["read"] and stage["read"]["fixing"] and stage["read"]["said"] == said_so_far(ch)
     fixed = stage["fixes"] if lens in stage["fixes"].get("done", []) else {}      # it had its say before a second look asked for them
-    if fixed and fixed["open"] and fixed["said"] == said_so_far(ch):
+    if fixed and fixed["open"] and heard(ch, lens, stage) == said_so_far(ch):
         return None, fixed["at"]
     points = ([last.end] if last else []) + ([at] if at else []) + ([fixed["at"]] if fixed and not fixed["open"] else [])
     for point in points:
@@ -401,6 +401,12 @@ def unread(ch, lens, stage):
 
 def said_so_far(ch):
     return digest(*sorted(f"{words} {n}" for words, n in quotes(ch).items()))
+
+
+def heard(ch, lens, stage):
+    """What the person had said when this reader's own last report was started. One with none since the review knows what the review knew."""
+    last = next((r for r in ours(ch, lens, stage) if not r.problem), None) if looked(ch, lens, stage) else None
+    return stage["words"].get(last.path.name) if last else stage["read"].get("said")
 
 
 def looked(ch, lens, stage):
@@ -734,8 +740,7 @@ def write_job(ch, lens, stage, docs, page):
         start, earlier, files = "base", None, sorted(ch.subject(lens))
     second = lens in SECOND and bool(unread(ch, lens, stage)[0])
     report = new_report(lens, start, ch.head, told)
-    if report.name not in stage["jobs"]:        # what the person says from here on isn't in what this reader gets
-        stage["heard"] = said_so_far(ch)
+    stage["words"].setdefault(report.name, said_so_far(ch))     # what the person says from here on isn't in what this reader gets
     stage["jobs"] = sorted({*stage["jobs"], report.name})
     if lens in stage["named"]:          # it reads this commit now, and a report about an older one can still come in
         stage["named"][lens] = ch.head
@@ -842,7 +847,7 @@ def save_stage(stage):
 
 def start_stage(args):
     """What `pick` was told, now or in an earlier call on this branch."""
-    blank = {"extra": {}, "drop": {}, "also": [], "asked": False, "keys": [], "read": {}, "jobs": [], "named": {}, "fixes": {}, "heard": ""}
+    blank = {"extra": {}, "drop": {}, "also": [], "asked": False, "keys": [], "read": {}, "jobs": [], "named": {}, "fixes": {}, "words": {}}
     try:
         saved = json.loads(branch_file(STAGE).read_text(encoding="utf-8"))
         stage = {k: type(v)(saved.get(k, v)) for k, v in blank.items()}
@@ -1024,14 +1029,16 @@ def cmd_verdict(args):
     pick = lambda s: [(lens, f) for lens, f in every if f[0] == s]  # noqa: E731
     fix, ask, nits, later = map(pick, ("BLOCKER", "QUESTION", "NIT", "FOLLOW-UP"))
     missing = [j for j in judged if j[1] == "unknown"]
-    found, heard = bool(fix or ask or nits), stage["heard"] or said_so_far(ch)
+    found = bool(fix or ask or nits)
     # A reader who came back without finishing still had this code. One who never came back, or read older code, did not.
     readers = {j[0] for j in missing if j[0] not in MAKERS and not any(ch.newer(r.end, j[0]) == [] for r in ours(ch, j[0], stage)[:1])}
     if not args.iteration and not readers and any(j[1] in ("pass", "fail") for j in judged):       # everything here has been read
-        stage["read"], stage["fixes"] = {"at": ch.head, "fixing": found, "said": heard}, {}
+        # Words that came after any of these readers was started are new, whoever else was started after them.
+        told = {stage["words"].get(r.path.name) for j in judged if j[1] in ("pass", "fail") and j[0] not in MAKERS for r in ours(ch, j[0], stage)[:1]}
+        stage["read"], stage["fixes"] = {"at": ch.head, "fixing": found, "said": told.pop() if len(told) == 1 else None}, {}
         save_stage(stage)
     if args.iteration and (found or stage["fixes"].get("open")):
-        stage["fixes"] = {"at": ch.head, "open": found, "said": heard, "done": [j[0] for j in judged if j[1] != "unknown"]}
+        stage["fixes"] = {"at": ch.head, "open": found, "done": [j[0] for j in judged if j[1] != "unknown" and heard(ch, j[0], stage) == said_so_far(ch)]}
         save_stage(stage)
     state = "clean" if not (fix or ask or missing) else ", ".join(filter(None, [
         f"{len(fix)} to fix" if fix else "", f"{len(ask)} to ask" if ask else "",

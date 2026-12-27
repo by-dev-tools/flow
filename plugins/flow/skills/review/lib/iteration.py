@@ -142,9 +142,9 @@ def perspectives(diff, is_screen, is_prose=lambda f: False):
             if NEEDS.search(f) and any(not (f.endswith(".json") and OURS.match(ln)) for _, ln in old + new):
                 ask("approach", f"{f} changes what this depends on")
         said = (lambda ln: ln if logic(ln, f) else re.sub(r"(?<!=)>[^<>{}]+(?=<|$)", ">", ln)) if ui else str       # without the text people read
-        moved = sorted(ln.strip() for _, ln in old) == sorted(ln.strip() for _, ln in new)      # nothing but in or out
         hit = None if is_prose(f) else next((ln for ln in removed + added if FAILS.search(said(ln))), None)
-        sent = None if is_prose(f) else next((ln for _, ln in new + old if not moved and SENDS.search(said(ln))), None)     # a new address too
+        # Any line that sends or stores counts, also one that only moved or only reads like a call: leaving those out hid real ones twice.
+        sent = None if is_prose(f) else next((ln for _, ln in new + old if SENDS.search(ln)), None)
         if sent:
             ask("approach", f"{f} changes what is stored or sent: `{one([sent])}`")
         if hit:

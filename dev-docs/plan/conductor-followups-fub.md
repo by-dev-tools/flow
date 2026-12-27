@@ -2,7 +2,7 @@
 
 Branch: conductor/followups-fub
 Deliverable: a PR
-Next: waiting for Ben: how to settle the last three findings, by taking out two exemptions and keeping the person's words for each report, or another way
+Next: finish the last read, by correctness only
 
 ## Approvals
 
@@ -14,6 +14,7 @@ Next: waiting for Ben: how to settle the last three findings, by taking out two 
 - plan revision 4: "Yes to both: a fourth round on only what changed since round three, and plan revision 4", the orchestrator, 2026-12-27. The orchestrator's approval, not Ben's. "if the fourth round finds a blocker, open the PR as a draft that names it. No fifth round."
 - the fixes of the fourth round: "Apply the drafted fixes for all four blockers, with the eight checks. Then run one read, on only those fixes", the orchestrator, 2026-12-27. The orchestrator's approval, not Ben's. "If it finds anything, leave the PR as a draft naming it and stop."
 - plan revision 5: "Yes, that's what my last message says, including the plan wording that a prototype change to only its approach starts nobody, because autoplan's engineer reads it.", the orchestrator, 2026-12-27. The orchestrator's approval, not Ben's. "Two readers, correctness and security, on the fixes only."
+- the last change: "take out the two round-three exemptions, don't patch them. When in doubt, a change gets read." and "the person's words count as heard by a reader only when that reader's own report was started after them. Never record them per branch.", the orchestrator, 2026-12-27. The orchestrator's approval, not Ben's. "Run correctness only, on just the changes." and "If correctness is clean, leave #213 as a draft that says coverage and plan match didn't re-read this last change".
 
 Revision 2 adds the four "Done means" lines before the last one and rewords the fourth and the eighth, because the review's coverage reader found behavior no line named.
 
@@ -112,8 +113,6 @@ Goal. When Ben changes something the reviews already read, the right perspective
 - Three readers cost 62% of a full review on a small app, so the MEDIUM assumption came out wrong there, and the thresholds stay all the same. The review grows with the branch and the second look doesn't (this branch's own first review took 545k tokens), the design read counts at ship, and raising the thresholds would only let bigger changes pass unread.
 
 - The fourth round found four blockers and one question. The orchestrator's rule was a draft that names them and no fifth round, so the pull request opened that way. The orchestrator then allowed the drafted fixes and one read of only those.
-- The read of the four fixes found three of them half done, so work stopped, as agreed. Coverage and plan match did not start.
+- The read of the four fixes found three of them half done, so work stopped, as agreed. Coverage and plan match did not start. The orchestrator then approved one last change: the two exemptions go, and each report keeps the words its reader was started with.
 
 ## Open questions
-
-- Take out the two exemptions the third round added to the sort, and keep the person's words for each report, then have all four readers read it? Recommended: yes.
