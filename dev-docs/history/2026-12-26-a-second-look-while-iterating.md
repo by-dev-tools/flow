@@ -63,7 +63,7 @@ blocks storage. All three found the second.
    the key wins, where it used to lose when the other came first. Telling a reader's words from a committed line's was tried three times, and each time something could be waved through. The cost: a finding that
    only quotes those words is asked about as a key or a dependency. Two needs after one marker ("needs: dep vetting and secret rotation") count both; only the first was read before.
 
-**Size.** 1,378 lines added and 143 removed. The plugin itself is 446 longer, its evals 542, and the docs 247. The sort is a new file, and an ask now has two more things to check; nothing old could go in exchange.
+**Size.** 1,391 lines added and 143 removed. The plugin itself is 446 longer, its evals 542, and the docs 260. The sort is a new file, and an ask now has two more things to check; nothing old could go in exchange.
 
 **What the review changed.** Its first round found twelve things that had to be fixed. The ones worth remembering: the sort missed a changed picture, `display: none` turned into `block`, a
 swapped dependency and logic inside a component's file, because each had been left to a rule about something else; a second look on one branch asked for readers on another; and the first
@@ -82,7 +82,18 @@ then applied, with an eval each, and read once more on their own.
 
 The last three of the four came from the third round's own fixes. Two of those narrowed the sort for one harmless case and let a real one through, and their evals tried only the harmless case.
 
+**What is open.** That last read, of the four fixes only, found three of them half done. Work stopped there, as agreed; the code is as it was read. Coverage and plan match have not read it.
+
+- The person's words, said while the readers read, can still be missed: the script keeps one value for the whole branch, so starting any reader again marks them as heard by all of them.
+- A call that sends data, moved out of its condition, still sorts as a tweak when the condition itself stays.
+- A network call on a line of markup, such as a one-line `<script>`, still sorts as a tweak.
+
+**The lesson.** The last two came back in two rounds running, because each fix covered the case that was reported. Both come from two exemptions the third round added, for a line that was only indented and for words that look
+like a call. The commit before them (0ffef4b) caught every case found since. So the recommendation is to take both exemptions out, at the cost of an engineering read for a re-indented call, and to keep the person's words for each report. That is not built or tried yet.
+
 ### Follow-ups
+
+- **One small finding in a second look keeps "a fix is open" on** until the person says something new, so a later change the agent makes without quoting them starts nobody. Surfaces when: `plugins/flow/skills/review/lib/review.py`
 
 - **Tweaks stop adding up once a second look's fix is closed,** for a reader who never read them. Surfaces when: `plugins/flow/skills/review/lib/review.py`
 - **`pick --also approach` can write a job with no files** while a second look's fix is open. Surfaces when: `plugins/flow/skills/review/lib/review.py`
