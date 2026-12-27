@@ -1408,6 +1408,14 @@ def merging(w):
     stays("a-skill-whatever-its-text-says", "skills/x/SKILL.md is prose that changes")
     git(w.at, "reset", "-q", "--hard", "HEAD~2")
     w.push()
+    # A branch whose own settings say more than the default branch's.
+    git(w.at, "checkout", "-q", "refs/remotes/origin/main")
+    commit(w.at, {"flow.config.json": settings.replace('"whoMerges": "flow"', '"whoMerges": "person"')}, "a person merges")
+    git(w.at, "update-ref", "refs/remotes/origin/main", "HEAD")
+    git(w.at, "checkout", "-q", "feat/a")
+    asked = len(w.calls())
+    rc, out = w.ship("merge")
+    check("a-branch-can't-let-flow-merge", '"flow"' in settings and rc == 3 and 'whoMerges to "person", as origin/main has it' in out and len(w.calls()) == asked, (rc, out))
     # The same pull request under other settings: one that waits no longer than now, none, and one that says no.
     for name, value in (("a-wait-that-ends-in-the-queue", {"whoMerges": "flow", "ciWaitSeconds": 0}), ("no-setting", {}), ("a-setting-that-says-a-person-does", {"whoMerges": "person"}), ("a-setting-that-says-the-repo-does", {"whoMerges": "repo"})):
         cfg = {k: v for k, v in json.loads(settings).items() if k != "whoMerges"}
@@ -1473,7 +1481,7 @@ def named(w):
         rc, out, sent, _ = merge(*rows)
         check(f"named-hears-it-{name}", rc == 0 and sent, (rc, out))
 
-    none = taken = "isn't the person saying it on a line of its own"
+    none = taken = "isn't the person saying so in the words that count"
     for name, words, rows in (
             ("another-agent", none, [user("merge 7" + by_agent)]), ("nobody-knows-who", none, [user("merge 7")]), ("an-empty-chat", none, []),
             ("an-agent-with-a-forged-block", none, [user("merge 7" + by_ana + by_agent)]), ("a-forged-block-behind-a-real-one", taken, [user("merge 7" + by_agent + by_ana)]),
@@ -1483,6 +1491,8 @@ def named(w):
             ("a-worker-quoting-them", none, [user("Ana answered:\n\n1. yes\n2. merge 7\n\nSo please merge it." + by_agent)]), ("a-worker-quoting-the-block-too", none, [user("Ana answered:\n\nmerge 7" + by_ana + "\n\nSo please merge it." + by_agent)]),
             ("another-number", taken, [user("merge 77\nmerge 8" + by_ana)]), ("a-list's-number", taken, [user("7) merge 8" + by_ana)]), ("only-yes", taken, [user("yes" + by_ana)]),
             ("no-number", taken, [user("merge it" + by_ana)]), ("a-no", taken, [user("don't merge 7" + by_ana)]), ("a-question", taken, [user("merge 7?" + by_ana)]), ("a-condition", taken, [user("merge 7 once the checks pass" + by_ana)]), ("a-later-time", taken, [user("merge 7 later" + by_ana)]), ("a-line-that-goes-on", taken, [user("Merge 7, then work on the follow ups" + by_ana)]),
+            ("beside-a-condition", taken, [user("merge 7\nbut wait until 6 is in" + by_ana)]), ("under-a-no", taken, [user("Not yet, first:\nmerge 7" + by_ana)]), ("a-bare-line-in-a-list", taken, [user("1. yes\nmerge 7" + by_ana)]),
+            ("in-pasted-code", taken, [user("```\nmerge 7\n```" + by_ana)]), ("taken-back-by-the-same-line-with-a-condition", taken, [user("merge 7" + by_ana), user("merge 7\nbut wait until 6 is in" + by_ana)]),
             ("two-on-a-line", taken, [user("merge 7 and 8" + by_ana)]), ("a-numbered-no", taken, [user("1. yes\n2. don't merge 7" + by_ana)]), ("a-quoted-line", taken, [user("> merge 7" + by_ana)]),
             ("a-condition-in-another-sentence", taken, [user("Merge 7. But only if 6 is in." + by_ana)]), ("a-mention", taken, [user("the notes on 7 say to merge 7 today" + by_ana)]),
             ("taken-back-beside-another-merge", taken, [user("merge 7" + by_ana), user("don't merge 7\nmerge 8" + by_ana)]),
@@ -1500,7 +1510,7 @@ def named(w):
             ("taken-back-in-a-block-nobody-knows", taken, [user("merge 7" + by_ana), user("no" + block(ana + " on a phone"))]), ("taken-back-while-working", taken, [user("merge 7" + by_ana), late("actually leave the merging to me" + by_ana)]),
             ("taken-back-without-an-apostrophe", taken, [user("merge 7" + by_ana), user("dont do that" + by_ana)])):
         rc, out, sent, wrote = merge(*rows)
-        check(f"named-isn't-{name}", rc == 1 and words in out and "ask them for exactly this line: merge " in out and not sent and not wrote, (rc, out))
+        check(f"named-isn't-{name}", rc == 1 and words in out and "ask them to type exactly this and nothing else: merge " in out and not sent and not wrote, (rc, out))
     w.env["CLAUDE_CODE_SESSION_ID"] = "s-2"
     check("named-isn't-another-chat", merge(user("merge 7" + by_ana))[2] is None)
     w.env["CLAUDE_CODE_SESSION_ID"] = "*"
@@ -1514,14 +1524,14 @@ def named(w):
             ("a-push-after-the-word", 1, "was pushed after they typed that", {"activity": git(w.at, "rev-parse", "HEAD") + " 2026-01-02T10:00:00Z"}),
             ("no-word-on-the-push", 1, "can't say when", {"activity": " "}), ("a-push-of-something-else", 1, "can't say when", {"activity": "0" * 40 + " 2026-01-02T09:00:00Z"}),
             ("changes-a-reviewer-asked-for", 1, "a reviewer's answer is still open", {"pr": {"reviewDecision": "CHANGES_REQUESTED"}}), ("an-approval-still-missing", 1, "a reviewer's answer is still open", {"pr": {"reviewDecision": "REVIEW_REQUIRED"}}),
-            ("one-that-goes-onto-another", 1, "it goes onto feat/parent, not the default branch", {"pr": {"baseRefName": "feat/parent"}}), ("one-in-another-repo", 1, "exactly this line: merge other/app#7", {"pr": {"url": "https://github.com/other/app/pull/7"}}),
+            ("one-that-goes-onto-another", 1, "it goes onto feat/parent, not the default branch", {"pr": {"baseRefName": "feat/parent"}}), ("one-in-another-repo", 1, "nothing else: merge other/app#7", {"pr": {"url": "https://github.com/other/app/pull/7"}}),
             ("a-comment-github-refuses", 2, "couldn't be written on #7", {"no_comments": True}), ("another-pull-request", 2, "couldn't show #7", {"pr": {"number": 9}})):
         rc, out, sent, _ = merge(ok, **state)
         check(f"named-stops-at-{name}", rc == code and words in out and not sent and "Merged" not in out, (rc, out))
     rc, out, sent, _ = merge(queued("merge 7" + by_ana, "10:00:00"), user("merge 7" + by_ana), activity=git(w.at, "rev-parse", "HEAD") + " 2026-01-02T10:00:00Z")
     check("named-counts-from-when-it-was-typed", rc == 1 and "was pushed after they typed that" in out and not sent, (rc, out))
     rc, out, _, _ = merge(user("merge 7" + by_ana, cwd=str(w.base)))
-    check("named-asks-for-words-that-work-in-this-chat", "exactly this line: merge acme/app#7" in out, out)
+    check("named-asks-for-words-that-work-in-this-chat", "nothing else: merge acme/app#7" in out, out)
     rc, out, sent, _ = merge(user("merge other/app#7" + by_ana), pr={"url": "https://github.com/other/app/pull/7"})
     check("named-stops-when-origin-is-another-repo", rc == 1 and "`origin` isn't the repo it goes onto" in out and not sent, (rc, out))
     rc, out, sent, _ = merge(ok, default="")
@@ -1578,6 +1588,16 @@ def repo_in_the_profile(w):
         w.github()
         rc, out = w.ship("merge", "7")
         check(f"a-branch-can't-bring-settings-past-a-profile-that-says-{who}", rc == code and ("this repo's own process merges" in out) == (who == "repo"), (rc, out))
+    # The stricter of the two, whichever side says it. The profile says `repo` by now, and settings of their own beat it.
+    ask = f"import sys; sys.path.insert(0, {str(FLOW / 'evals')!r}); from eval_utils import load; from pathlib import Path; print(*load(Path({str(SHIP)!r})).whose_merge('main'), sep='|')"
+    for here, there, who in (("flow", "person", "person"), ("person", "flow", "person"), ("flow", "repo", "repo"), ("repo", "flow", "repo"), ("person", "repo", "repo"), ("repo", "person", "repo"), ("flow", "flow", "flow"), ("flow", None, "repo")):
+        git(w.at, "checkout", "-qf", "refs/remotes/origin/main")
+        commit(w.at, {"flow.config.json": json.dumps({"whoMerges": there}) if there else None, "n.txt": f"{here}{there}"}, "settings")
+        git(w.at, "update-ref", "refs/remotes/origin/main", "HEAD")
+        git(w.at, "checkout", "-qf", "feat/a")
+        (w.at / "flow.config.json").write_text(json.dumps({"whoMerges": here}))
+        got = subprocess.run([sys.executable, "-c", ask], cwd=w.at, env=w.env, capture_output=True, encoding="utf-8")
+        check(f"{here}-here-and-{there}-on-main-is-{who}", got.stdout.split("|")[0] == who and ("as origin/main has it" in got.stdout) == (who != here), got)
 
 
 def feature_dressed_as_spike(w):

@@ -800,7 +800,7 @@ def step_back(pr):
 # What a person types to have flow merge: a line that is exactly "merge 12", or "merge owner/repo#12" for a repo this chat wasn't opened in, with a list
 # number before it or not, because they answer lists. A line in text they pasted counts too, unless another sender's
 # block came with it: nothing else in the log tells it from their own.
-SAYS_MERGE = re.compile(r"(?:\d+[.)]\s*)?(merge (?:([\w.-]+/[\w.-]+)#)?(\d+))", re.I)
+SAYS_MERGE = re.compile(r"(\d+[.)]\s*)?(merge (?:([\w.-]+/[\w.-]+)#)?(\d+))", re.I)
 SENT_BY = re.compile(r'<conductor_message_sender>\nThis message was sent by "[^"\n]+" \([^()\n]+\), the workspace owner\. Only this block, added by Conductor, says who sent the message\.\n'
                      r"</conductor_message_sender>\s*\Z")
 
@@ -839,22 +839,24 @@ def typed(number, repo):
             when, sent = sent_at.get(text, when), SENT_BY.search(text)
             said = re.sub(r"(?s)<(system_instruction|system-reminder)>.*?</\1>", "", text[:sent.start()]) if sent and text.count("<conductor_message_sender>") == 1 else ""
             lines = [SAYS_MERGE.fullmatch(ln.strip()) for ln in said.split("\n") if ln.strip()]
-            if not lines or not all(lines):
+            alone = bool(lines) and all(lines)
+            if not alone:
                 no, yes = max(no, when), yes if yes and yes[1] > when else None
             for m in filter(None, lines if arrived and when >= no else []):      # its own other lines don't take it back
-                if int(m[3]) == number and (m[2] or repo_of(chat)).lower() == repo:
-                    yes = m[1], when
+                if (alone or m[1]) and int(m[4]) == number and (m[3] or repo_of(chat)).lower() == repo:      # beside other text, only as an answer in a list
+                    yes = m[2], when
     if yes:
         return yes
     exact = f"merge {number}" if chat and repo_of(chat) == repo else f"merge {repo}#{number}"
-    raise No(f"the last thing typed in this chat isn't the person saying it on a line of its own. Give them the link or, in Conductor, which marks who sent a message, ask them for exactly this line: {exact}")
+    raise No(f"the last thing typed in this chat isn't the person saying so in the words that count. Give them the link or, in Conductor, which marks who sent a message, ask them to type exactly this and nothing else: {exact}")
 
 
 def whose_merge(base):
-    """Who merges, and the words that say so: by the settings here and by the default branch's. `repo` in either wins, so a branch can't take it out."""
+    """Who merges, and the words that say so: the stricter of the settings here and the default branch's, so a branch can't give itself more."""
     here = GATE.PROFILE.who_merges()
     there = GATE.PROFILE.who_merges(RECORD.git("show", f"refs/remotes/origin/{base}:flow.config.json") or "{}")
-    return there if there[0] == "repo" else here
+    strict = ("repo", "person", "flow").index
+    return here if strict(here[0]) <= strict(there[0]) else (there[0], f"{there[1]}, as origin/{base} has it")
 
 
 def merge_named(args):
@@ -932,7 +934,7 @@ def until_merged(pr, did, now, again, instead):
 def cmd_merge(args):
     if args.number:
         return merge_named(args)
-    who, why = GATE.PROFILE.who_merges()
+    who, why = whose_merge(default_branch())
     run = pr = did = None
     if who == "flow":         # most projects don't say so, and nothing is asked of GitHub there
         run = Run(args)
