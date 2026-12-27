@@ -810,33 +810,51 @@ def repo_of(folder):
 
 
 def typed(number, repo):
-    """(the words, when) the person typed in this chat to merge this one. Whatever they type after it takes it back, except a message of nothing but merges.
-    Only Conductor's block at the end says who sent a message: another agent's names itself, and one without it can be anybody's. It stops an agent
-    that misread something, not one that writes to its own log."""
-    me, last, found = os.environ.get("CLAUDE_CODE_SESSION_ID", ""), None, False
+    """(the words, when) the person typed in this chat to merge this one. Whatever comes after it takes it back, except another agent's message or one of
+    nothing but merges. Only Conductor's block at the end says who sent a message, so one without it can't say yes, and can still be a no. It stops an
+    agent that misread something, not one that writes to its own log."""
+    me, yes, no, sent_at, chat = os.environ.get("CLAUDE_CODE_SESSION_ID", ""), None, "", {}, None
     logs = list((GATE.PROFILE.config_dir() / "projects").glob(f"*/{me}.jsonl")) if re.fullmatch(r"[\w-]+", me) else []
-    for line in logs[0].read_text(encoding="utf-8", errors="replace").splitlines() if len(logs) == 1 else []:
+    for line in logs[0].read_text(encoding="utf-8", errors="replace").split("\n") if len(logs) == 1 else []:
         with contextlib.suppress(ValueError, AttributeError, KeyError, TypeError):       # a row of another shape is no message
             row = json.loads(line)
-            late = row["type"] == "attachment" and row["attachment"].get("type") == "queued_command"       # sent while the agent was working
-            text = row["attachment"]["prompt"] if late else row["message"]["content"] if row["type"] == "user" and not row.get("isCompactSummary") else ""
-            if isinstance(text, list):      # with a picture; what a tool returned is a list too, and has no text of its own
-                text = "\n".join(part["text"] for part in text if part["type"] == "text")
-            block = text.rpartition("<conductor_message_sender>")[2] if "<conductor_message_sender>" in text else ""
-            if not block or "another agent chat on behalf of" in block:
+            chat = chat or row.get("cwd")       # where it was opened; later rows follow the agent's `cd`
+            kind, when, arrived = row["type"], row["timestamp"], True
+            if kind == "queue-operation" and row["operation"] == "enqueue":         # typed now, and seen by the agent when it has time
+                text, arrived = row["content"], False
+                if isinstance(text, str):
+                    sent_at[text] = when
+            elif kind == "attachment" and row["attachment"].get("type") == "queued_command":
+                text = row["attachment"]["prompt"]
+            elif kind == "user" and not any(row.get(k) for k in ("isMeta", "isCompactSummary", "sourceToolUseID")):       # those hold a skill's text or a summary
+                text = row["message"]["content"]
+            else:
                 continue
-            found, sent = True, SENT_BY.search(text)        # a block nobody knows could be theirs, so it takes back and never says yes
+            if isinstance(text, list):      # a tool's result, Stop, or a message with a picture. None of them says yes
+                if any(part["type"] == "tool_result" for part in text) and "The user doesn't want to " not in str(text):
+                    continue
+                text, arrived = "\n".join(part.get("text", "") for part in text), False
+            if text.lstrip().startswith("<task-notification>") or "another agent chat on behalf of" in text.rpartition("<conductor_message_sender>")[2]:
+                continue
+            when, sent = sent_at.get(text, when), SENT_BY.search(text)
             said = re.sub(r"(?s)<(system_instruction|system-reminder)>.*?</\1>", "", text[:sent.start()]) if sent and text.count("<conductor_message_sender>") == 1 else ""
-            lines = [SAYS_MERGE.fullmatch(ln.strip()) for ln in said.splitlines() if ln.strip()]
+            lines = [SAYS_MERGE.fullmatch(ln.strip()) for ln in said.split("\n") if ln.strip()]
             if not lines or not all(lines):
-                last = None
-            for m in filter(None, lines):
-                if int(m[3]) == number and (m[2] or repo_of(row["cwd"])).lower() == repo:
-                    last = m[1], row["timestamp"]
-    if last:
-        return last
-    raise No(f"the last thing the person typed in this chat has no line that is exactly \"merge {number}\", or this chat was opened in another repo" if found else
-             "nothing in this chat is known to be typed by the person. Only Conductor marks who sent a message")
+                no, yes = max(no, when), yes if yes and yes[1] > when else None
+            for m in filter(None, lines if arrived and when >= no else []):      # its own other lines don't take it back
+                if int(m[3]) == number and (m[2] or repo_of(chat)).lower() == repo:
+                    yes = m[1], when
+    if yes:
+        return yes
+    exact = f"merge {number}" if chat and repo_of(chat) == repo else f"merge {repo}#{number}"
+    raise No(f"the last thing typed in this chat isn't the person saying it on a line of its own. Give them the link or, in Conductor, which marks who sent a message, ask them for exactly this line: {exact}")
+
+
+def whose_merge(base):
+    """Who merges, and the words that say so: by the settings here and by the default branch's. `repo` in either wins, so a branch can't take it out."""
+    here = GATE.PROFILE.who_merges()
+    there = GATE.PROFILE.who_merges(RECORD.git("show", f"refs/remotes/origin/{base}:flow.config.json") or "{}")
+    return there if there[0] == "repo" else here
 
 
 def merge_named(args):
@@ -851,10 +869,11 @@ def merge_named(args):
     except (ValueError, KeyError):
         raise CantTell(f"GitHub couldn't show #{n}: {shown.stderr.strip()[:300]}")
     base = sh("gh", "repo", "view", f"{host}/{repo}", "--json", "defaultBranchRef", "-q", ".defaultBranchRef.name").stdout.strip()
-    for settings in (None, RECORD.git("show", f"refs/remotes/origin/{base}:flow.config.json")):        # as it is here, and as the default branch has it
-        who, said = GATE.PROFILE.who_merges(settings)
-        if who == "repo":
-            raise No(f"{said}, so this repo's own process merges, and flow doesn't")
+    if not base:
+        raise CantTell("GitHub can't say which branch is the default one, so who merges here isn't known")
+    who, said = whose_merge(base)
+    if who == "repo":
+        raise No(f"{said}, so this repo's own process merges, and flow doesn't")
     did, now = None, standing(pr)
     if now == "unknown":
         raise CantTell(f"GitHub can't say how #{n} stands, so nothing was sent")
@@ -864,8 +883,7 @@ def merge_named(args):
     try:
         words, when = typed(n, repo)
     except No as exc:
-        raise No(f"{exc}. " + (f"Give them the link, or ask them to type this on a line of its own: merge {n}" if now == "open" else
-                               f"But GitHub is already set to merge #{n}. Only the person can stop that, at {pr['url']}. Tell them"))
+        raise No(str(exc) if now == "open" else f"#{n} is on its way: GitHub is already set to merge it, and only the person can stop that, at {pr['url']}. Tell them")
     if now == "armed":
         raise No(f"#{n} has auto-merge on, so GitHub merges it once its checks and approvals are in. Nothing was changed. Tell the person")
     if now == "open":
@@ -882,7 +900,7 @@ def merge_named(args):
             (COHERE.contradiction(pr["body"], pr["isDraft"]), "its text says it isn't ready"),
             (seen != "some" or told["kind"], f"GitHub's checks aren't green: {told['reason']}"),
             (len(moved) != 2 or moved[0] != pr["headRefOid"], "GitHub can't say when its newest commit was pushed"),
-            (moved[1:] and moved[1][:19] >= when[:19], f"something was pushed after they typed that. Say what changed, and ask them to type it again: merge {n}")) if stop), "")
+            (moved[1:] and moved[1][:19] >= when[:19], f"something was pushed after they typed that. Say what changed, and ask them to type it again: {words}")) if stop), "")
         if why:
             raise No(f"#{n} isn't merged, though the person said so: {why}")
         noted = sh("gh", "api", "--hostname", host, f"repos/{repo}/issues/{n}/comments", "-f", f"body=Flow merges this because the person it works for typed \"{words}\" in chat.")
@@ -970,7 +988,7 @@ def cmd_handoff(args):
     facts = run.facts()
     if pr["headRefOid"] != run.head or pr["isDraft"] != facts.draft:
         raise No(f"#{pr['number']} doesn't show how things are now, so the message would contradict it. Run `ship.py pr`, then `ship.py ci`")
-    who, why = GATE.PROFILE.who_merges()[0], ""
+    who, why = whose_merge(default_branch())[0], ""
     if who == "flow" and not pr["isDraft"]:
         why = person_merges(run, pr)
         why = why and f"Flow left this merge to you: {why}"

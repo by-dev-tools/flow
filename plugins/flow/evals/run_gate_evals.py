@@ -409,6 +409,9 @@ _skill.write_text("---\nname: flow-profile-acme\n---\nmatch: github.com/acme/*\n
 commit(_at, {"docs/profile.md": "format: 1\ndocs: none\ncommit: code\n" + YES + "\n"}, "profile")
 _r = merges(_at)
 check("merge: a profile page a branch can change ⇒ human", "a file in this repo" in _r["why"], str(_r))
+_p = subprocess.run([sys.executable, str(GATE_LIB), "merge", "--diff-class", "docs-only"], cwd=_at, env=_env, capture_output=True, encoding="utf-8")
+check("merge: what an agent declares is refused", _p.returncode == 2 and "--diff-class" in _p.stderr and not _p.stdout, str(_p))
+check("merge: the answer has these four fields and no others", set(_r) == {"gate", "verdict", "why", "audit_line"}, str(_r))
 src = GATE_LIB.read_text(encoding="utf-8")
 
 print("\n§4  never-merge — negative AND the positive it protects (general.md rule 3)")
