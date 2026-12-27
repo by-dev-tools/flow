@@ -48,7 +48,7 @@ name. **Nobody has read those last changes.** They only send more to a person, e
 **The line is what loads itself.** The orchestrator drew it: a page every session starts with is behaviour, and one somebody looks up is documentation. `CLAUDE.md`, `AGENTS.md` and `.claude/` waited already. A page that one of them imports
 (`@docs/style.md`), or that a link in `.claude/rules/` leads to, didn't, and does now. Cost: any `@` mention of a page in the repo counts, also one that is only an example.
 
-**Size.** The plugin itself is 175 lines longer (370 added, 195 removed) and its evals 433. The plan hoped for less. The first build was 68; the rest is what the review rounds found missing.
+**Size.** The plugin itself is 184 lines longer (379 added, 195 removed) and its evals 463. The plan hoped for less. The first build was 68; the rest is what the review rounds found missing.
 
 **What isn't shown yet.** Every test runs against a stand-in for GitHub. The queue and its rules were read, and `gh`'s source was read for how it sends the commit, but no real pull request has merged this way: this one changes code, so it
 can't be the first.
