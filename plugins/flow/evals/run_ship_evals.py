@@ -1286,15 +1286,19 @@ def merging(w):
     git(w.at, "reset", "-q", "--hard", "HEAD~2")
     w.push()
     # No setting, or one that says no: the same pull request is handed over.
-    for name, value in (("no-setting", None), ("a-setting-that-says-no", "none")):
+    for name, value in (("a-wait-that-ends-in-the-queue", {"selfMerge": "docs-only", "ciWaitSeconds": 0}), ("no-setting", {}), ("a-setting-that-says-no", {"selfMerge": "none"})):
         cfg = {k: v for k, v in json.loads(settings).items() if k != "selfMerge"}
         git(w.at, "checkout", "-q", "refs/remotes/origin/main")
-        commit(w.at, {"flow.config.json": json.dumps({**cfg, **({"selfMerge": value} if value else {})})}, name)
+        commit(w.at, {"flow.config.json": json.dumps({**cfg, **value})}, name)
         git(w.at, "update-ref", "refs/remotes/origin/main", "HEAD")
         git(w.at, "checkout", "-q", "feat/a")
         git(w.at, "rebase", "-q", "refs/remotes/origin/main")
         w.ready()
-        again()
+        again(queue=["QUEUED"])
+        if "ciWaitSeconds" in value:
+            rc, out = w.ship("merge")
+            check(f"{name}-isn't-called-merged", rc == 0 and "is in the merge queue, docs-only." in out and "Merged without you" not in out and w.pr["labels"] == [label], (rc, out))
+            continue
         stays(name, "selfMerge")
         check(f"{name}-hands-it-over", w.ship("handoff")[1].startswith("**Ready to merge: exports open offline.**"))
 
