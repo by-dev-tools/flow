@@ -1573,7 +1573,7 @@ def code_waits(w):
                 ("in-a-smaller-heading", "- **HIGH** · Files are small.\n\n#### Medium · The API is fast"), ("under-risks", "- None.\n\n### Risks\n\n- MEDIUM · The API is slow."),
                 ("in-small-letters-beside-one", "- **HIGH** · Files are small. Medium · they stay so."), ("in-bold-under-risks", "- None.\n\n### Risks\n\n- **Medium** · The API may return null."),
                 ("high-for-some", "- **HIGH** · for small files, MEDIUM for big ones."), ("rated-twice", "- **HIGH** · Files are small. **MEDIUM** · They stay so."),
-                ("in-brackets-under-risks", "- None.\n\n### Risks\n\n- The vendor API stays stable (MEDIUM)."), ("after-a-dash-under-risks", "- None.\n\n### Risks\n\n- The API holds \u2014 MEDIUM, says Ana"), ("at-the-end-under-risks", "- None.\n\n### Risks\n\n- The API holds, MEDIUM."),
+                ("in-brackets-under-risks", "- None.\n\n### Risks\n\n- The vendor API stays stable (MEDIUM) for a year."), ("after-a-dash-under-risks", "- None.\n\n### Risks\n\n- The API holds \u2014 MEDIUM, says Ana"), ("at-the-end-under-risks", "- None.\n\n### Risks\n\n- The API holds, MEDIUM."),
                 ("in-a-sentence-under-risks", "- None.\n\n### Risks\n\n- Confidence in the API is MEDIUM for now."), ("low-on-the-next-line", "- **HIGH** · Files are small.\n  Low: they stay so."),
                 ("low-in-other-words", "- **HIGH** · Files are small.\n  Low confidence for big ones."), ("before-a-comma", "- **HIGH** · Files are small.\n  Medium, they may grow."))),
             ("a-list-with-nothing-in-it", "- None.", "", "doesn't say how sure it is", "a list of assumptions"),
