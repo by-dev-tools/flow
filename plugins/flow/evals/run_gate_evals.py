@@ -207,7 +207,8 @@ CASES = (
         ("documentation where no code may", DOCS, _NONE, "flow", "docs-only"),
         *((f"code where the list is {json.dumps(v)}", {"app.py": "a = 2\n"}, {**_ON, "codeMergesIn": v}, "human", why) for v, why in (
             (None, "app.py isn't in a folder"), ([], "app.py isn't in a folder"), ("**", "codeMergesIn isn't a list"), (True, "codeMergesIn isn't a list"), (["**", 1], "codeMergesIn isn't a list"), ([""], "codeMergesIn isn't a list"),
-            (["*a*a*a*a*a*a*a*a*a*a*b"], "can't be used"))),
+            (["*a*a*a*a*a*a*a*a*a*a*b"], "in codeMergesIn is a pattern flow cannot use"), (["**", "!deploy/**"], "app.py changes code, and `!deploy/**` in codeMergesIn is a pattern flow cannot use"), (["{app,b}.py", "**"], "in codeMergesIn is a pattern"))),
+        *((f"documentation where the list is {json.dumps(v)}", DOCS, {**_ON, "codeMergesIn": v}, "flow", "docs-only") for v in ("**", ["**", "!deploy/**"], ["*a*a*a*a*a*a*a*a*a*a*b"])),
         *((f"code, {f}", {f: "s\n"}, _ON, "flow", "code that") for f in ("src/agent.py", "src/agents/planner.ts", "x/tests/data.json", "tools/run.sh", "Makefile", "src/logo.png")),
         *((f"what sets up a tool, {f}", {"app.py": "a = 2\n", f: "s\n"}, _ON, "human", f"{f} sets up an agent") for f in (
             ".cursorrules", ".mcp.json", "sub/.eslintrc.js", ".github/dependabot.yml", "AGENTS", "CODEOWNERS", "LICENSE", "AGENTS.txt")),
@@ -225,10 +226,13 @@ CASES = (
             ("skills/gate/SKILL.md", "is a sensitive path"), (".claude/skills/y/SKILL.md", "is prose"), ("skills/x/CLAUDE.md", "is prose"), ("shipped/a.md", "is prose"), ("rules/a.md", "is prose"),
             ("commands/a.md", "is prose"), ("skills/x/notes.rst", "is prose"),
             ("skills/x/tests/a.md", "is prose"), ("skills/x/evals/golden.md", "is prose"), ("skills/x/rules/a.md", "is prose"), ("skills/x/prompts/a.txt", "is prose"))),
+        *((f"what the project lists in a folder of that name and isn't a page, {f}", {f: "s\n"}, {**_ON, "behaviorBearingDocPatterns": "^src/(agents|skills)/"}, "human", f"{f} is prose") for f in ("src/agents/planner.json", "src/skills/p.txt")),
+        ("a skill's page only the person clears, beside one the list does", {"skills/a/SKILL.md": "s\n", "skills/x/notes.rst": "s\n"}, {**_ON, "codeMergesIn": ["src/**"]}, "human", "skills/x/notes.rst is prose"),
         ("a skill's script the project lists, though skills merge themselves", {"skills/x/SKILL.md": "s\n", "src/agents/planner.py": "s\n"}, {**_ON, "behaviorBearingDocPatterns": "^src/agents/"}, "human", "src/agents/planner.py is prose"),
         *((f"a lock file alone, {f}", {f: "s\n"}, _ON, "human", f"{f} is a lock file") for f in (
             "yarn.lock", "app/package-lock.json", "pnpm-lock.yaml", "uv.lock", "bun.lockb", "gradle.lockfile", "go.sum", "Package.resolved", "npm-shrinkwrap.json", "requirements-dev.txt",
-            "requirements/base.txt", "constraints.txt", "pylock.toml", "gems.locked", "Cartfile.resolved", "go.work.sum")),
+            "requirements/base.txt", "constraints.txt", "pylock.toml", "gems.locked", "Cartfile.resolved", "go.work.sum",
+            "tools/pip-lock.txt", "conda.lock.txt", "deps.lock.edn", "package-lock.json5", "dev-requirements.txt", "test-requirements.txt")),
         ("what only sounds like one", {"src/lock.py": "s\n", "src/block-list.ts": "s\n", "src/file-lock.ts": "s\n", "docs/row-lock.md": "s\n"}, _ON, "flow", "code that"),
         ("a page beside a skill that the review doesn't read, though skills merge themselves", {"pdf/SKILL.md": "s\n"}, _ON, "human", "pdf/SKILL.md is prose"),
         ("this repo's skills", {"plugins/flow/skills/retro/SKILL.md": "s\n"}, _HERE, "human", "is prose"),
@@ -286,6 +290,8 @@ for name, there, f, verdict, why in (
         ("a page in a plugin's own folder", {"tool/.claude-plugin/plugin.json": '{"name": "t"}\n'}, "tool/hooks/README.md", "flow", "docs-only"),
         ("a component's import", {"src/main.ts": 'import C from "@/parts/Card.js"\n', "src/App.vue": 'import C from "@/parts/Card.js"\n'}, "src/parts/Card.js", "flow", "code that"),
         ("hooks of nothing", {"tool/README.md": "x\n"}, "tool/hooks/end.py", "flow", "code that"),
+        *((f"a plugin's own folder in other letters, {f}", {"tool/.claude-plugin/plugin.json": '{"name": "t"}\n'}, f, "human", "through tool/.claude-plugin/plugin.json") for f in ("Tool/hooks/hooks.json", "tool/Hooks/end.py")),
+        ("a page beside one, its folder listed", {"pdf/SKILL.md": "s\n"}, "pdf/reference.md", "human", "the folder of a skill, pdf/SKILL.md"),
         ("a skill's folder", {"pdf/SKILL.md": "s\n"}, "pdf/lib/run.py", "human", "isn't in a folder where code may")):
     _at = merge_repo("code-" + name.replace(" ", "-"), {**_ON, "codeMergesIn": ["src/**"]} if "skill" in name else _ON)
     commit(_at, there, "how it loads")
@@ -473,6 +479,12 @@ for line, verdict in ((YES, "human"), (YES + ", code in src", "flow"), (YES + ",
     _skill.write_text(f"---\nname: flow-profile-acme\n---\nformat: 1\nmatch: github.com/acme/*\ndocs: none\ncommit: code\n{line}\n", encoding="utf-8")
     _r = merges(_code)
     check(f"merge: code under {line!r} ⇒ {verdict}", _r["verdict"] == verdict, str(_r))
+# The profile's folders count only where its line is also what says who merges.
+_own = merge_repo("profile-half", {"whoMerges": "flow"})
+commit(_own, {"src/a.py": "a = 1\n"}, "code")
+_skill.write_text(f"---\nname: flow-profile-acme\n---\nformat: 1\nmatch: github.com/acme/*\ndocs: none\ncommit: code\n{YES}, code in src\n", encoding="utf-8")
+_r = merges(_own)
+check("merge: folders in a profile, where the repo's settings say who merges ⇒ human", _r["verdict"] == "human" and "src/a.py isn't in a folder" in _r["why"], str(_r))
 _own = merge_repo("under_score", None)
 git(_own, "remote", "set-url", "origin", "https://github.com/acme/my_app.git")
 commit(_own, DOCS, "docs")

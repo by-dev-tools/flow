@@ -233,7 +233,7 @@ SHIPPED = re.compile(r"(^|/)(skills|agents)/|(^|/)SKILL\.md$", re.I)
 SOURCE = re.compile(diff_scope.DEFAULT_SOURCE_PATTERN)
 IMPORTS = re.compile(f"{diff_scope.DEFAULT_SOURCE_PATTERN}|{DEFAULT_UI_PATTERN}")
 DATA = re.compile(r"\.(json|toml|ya?ml)$", re.I)      # the review reads these as code, and a prompt or an agent can be written in one
-LOCKS = re.compile(r"(^|/)([^/]*[-.](lock(b|file)?|locked|resolved)(\.(json|ya?ml|toml|hcl))?|pylock[^/]*\.toml|npm-shrinkwrap\.json|go(\.work)?\.sum|(requirements|constraints)([^/]*|/.*)\.txt)$", re.I)
+LOCKS = re.compile(r"(^|/)([^/]*[-.](lock(b|file)?|locked|resolved)(\.[^/]+)?|pylock[^/]*\.toml|npm-shrinkwrap\.json|go(\.work)?\.sum|([^/]*requirements|constraints)([^/]*|/.*)\.txt)$", re.I)
 TEXT = re.compile(r"\.(md|markdown|rst|adoc)$", re.I)
 READS_AS_DOCS = re.compile(TEXT.pattern + r"|\.(png|jpe?g|gif|webp)$", re.I)
 
@@ -281,7 +281,7 @@ def loaded(files, base, free=()):
                 if to in (".", f.lower()) or f.lower().startswith(to + "/"):
                     out[f] = why
             for top, why in plugs.items():
-                if not READS_AS_DOCS.search(f) and re.match(r"(hooks|monitors|bin)/|settings\.json$", os.path.relpath(f, top), re.I):
+                if not READS_AS_DOCS.search(f) and re.match(r"(hooks|monitors|bin)/|settings\.json$", os.path.relpath(f.lower(), top.lower())):
                     out[f] = why
             for t, in_code in named:
                 if not (in_code and IMPORTS.search(f)) and re.search(r"[@/]" + re.escape(os.path.basename(f)) + r"(?![\w-])", t, re.I):
@@ -327,8 +327,9 @@ def what_merges():
     held = sensitive_paths.classify(sorted(low), [p.lower() for p in patterns])
     may, said = PROFILE.code_merges_in()
     listed = sensitive_paths.classify(sorted(files), may)
-    more = more + ([said] if said else []) + ([listed["reason"]] if "reason" in listed else [])
-    listed = {m["path"] for m in listed["matches"]}
+    odd = [p for p in may if sensitive_paths.is_unreadable_glob(p)] or [p["pattern"] for p in listed.get("unsafe_patterns", ())]
+    unlisted, clears = (f"changes code, and {said or f'`{odd[0]}` in codeMergesIn is a pattern flow cannot use'}", "fixing that list") if said or odd else ("isn't in a folder where code may merge itself", LIST)
+    listed = set() if said or odd else {m["path"] for m in listed["matches"]}
     broken = scope["warnings"] + warned + more + ([held["reason"]] if "reason" in held else [])
     if broken:
         return "code", f"a list in flow.config.json can't be used: {broken[0]}", "fixing that list"
@@ -339,18 +340,18 @@ def what_merges():
     skill = {f for f in text - kept if SHIPPED.search(f)}
     prose = "is prose an agent or a tool follows"
     for why, clears, some in (("is a sensitive path", YOURS, [low.get(m["path"], m["path"]) for m in held["matches"]]),
-                              (prose, LIST, skill - listed),
                               (prose, YOURS, skill - code),
-                              (prose, YOURS, page & kept | {f for f in set(files) - kept if f not in skill and (f in agents or f in page and WAITS.search(f)) or f in text and (HOLDS if f in page else PROMPTS).search(f)}),
+                              (prose, clears, skill - listed),
+                              (prose, YOURS, page & kept | {f for f in set(files) - kept if f in agents and f not in skill & page or f in page - skill and WAITS.search(f) or f in text and (HOLDS if f in page else PROMPTS).search(f)}),
                               ("sets up an agent or a tool, or says who may use or approve this", YOURS, kept - page),
                               ("isn't documentation, and the review doesn't read it as code", YOURS, set(files) - page - code),
-                              ("is a lock file, and nobody read what the new versions bring", YOURS, {f for f in files if LOCKS.search(f)}),
+                              ("is a lock file, and nobody read what the new versions bring", YOURS, {f for f in set(files) - page if LOCKS.search(f) and (DATA.search(f) or not SOURCE.search(f))}),
                               ("is named like a test, and this changes or removes lines it had", YOURS, cut),
-                              ("isn't in a folder where code may merge itself", LIST, (set(files) - page | set(scope["matched"])) - listed)):
+                              (unlisted, clears, (set(files) - page | set(scope["matched"])) - listed)):
         if some:
             return "code", f"{min(some)} {why}", clears
-    f, why = next(iter(loaded(files, at, listed).items()), ("", ""))
-    return "code" if code else "docs", f"{f} {why}".strip(), LIST if why.startswith(A_SKILL) else YOURS
+    f, why = next(iter(loaded(files, at, listed & code).items()), ("", ""))
+    return "code" if code else "docs", f"{f} {why}".strip(), LIST if why.startswith(A_SKILL) and f in code else YOURS
 
 
 def classify_merge():

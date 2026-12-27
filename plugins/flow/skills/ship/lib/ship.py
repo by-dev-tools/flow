@@ -788,7 +788,7 @@ def under(text, name):
     return out
 
 
-RATED = re.compile(r"(?<!\bwas )\*\*medium\b|\bmedium\b\W{0,3}[·:|]|^\s*([-*+|#]+|\d+[.)])\W*medium\b|\bconfidence\W{1,6}medium\b|\bmedium[- ]confidence\b", re.I)
+RATED = re.compile(r"(?-i:(?<!\bwas )(\(|[\u2014\u2013-]\s*|\bis )\**MEDIUM\b|(?<!\bwas )\bMEDIUM\W*$)|(?<!\bwas )\*\*medium\b|\bmedium\b\W{0,3}[·:|]|^\s*([-*+|#]+|\d+[.)])\W*medium\b|\bconfidence\W{1,6}medium\b|\bmedium[- ]confidence\b", re.I)
 
 
 def unsure(plan):
@@ -806,11 +806,23 @@ def unsure(plan):
             if not none and not re.match(r"\s*([-*+]|\d+[.)])\s+\**HIGH\b", line):
                 return line
             rated = True
-        elif none:
+        elif none or re.match(r"\W*(low|medium)(\W*[:·|,\u2014\u2013-]| confidence)", line, re.I):
             return line
         if re.search(r"(?<!\bwas )\bMEDIUM\b", line):
             return line
     return "" if rated else None
+
+
+def open_questions(record):
+    """What stands under a heading about open questions, and in or after a bold label for one, but for "None."."""
+    label = re.compile(r"[-*\s]*\*\*([^*]*open question[^*:?]*)([:?]?)([^*]*)\*\*\s*(:?)(.*)", re.I)
+    lines = [ln for ln in record.split("\n") if ln.strip()] + [""]
+    asked = [ln for ln in under(record, "open question") if not label.match(ln)]
+    for line, after in zip(lines, lines[1:]):
+        m = label.match(line)
+        if m and (m[2] or m[4] or re.search(r"open questions?\W*$", m[1], re.I)):
+            asked.append(f"{m[3]}{m[5]}".strip() or after or line)
+    return [ln for ln in asked if not re.match(r"[-*\s]*None(\.[^?]*)?$", ln)]
 
 
 def left_note(why, clears):
@@ -827,9 +839,7 @@ def plan_doubt(run):
     parts, _ = RECORD.sections(run.record.replace("\r\n", "\n").split("\n"), [])
     plan, rows = "\n".join(parts.get("plan", [])), RECORD.rows(parts.get("steps", []), [])
     weak = unsure(plan)
-    asked = under(run.record, "open question")
-    asked += re.findall(r"(?im)^[-* \t]*\*\*[^*\n]*open questions?[:.]?\*\*[:.\s]*(.+)", "\n".join([plan, *asked]))       # a label in bold, and what comes after it
-    left = [ln for ln in asked if not re.match(r"([-*\s]*\*\*[^*]*open questions?[:.]?\*\*)?[-*:.\s]*(None(\.[^?]*)?)?$", ln, re.I)]
+    left = open_questions(run.record)
     return next(((why, clears) for stop, why, clears in (
         (weak, f"the plan isn't sure of something{quoted(weak or '', 60)}", "settling it and rating it HIGH, as the first word"),
         (weak is None, "the plan doesn't say how sure it is of what it rests on", "a list of assumptions, each rated HIGH"),
