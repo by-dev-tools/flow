@@ -2,7 +2,7 @@
 
 Branch: conductor/phase-p7b
 Deliverable: a PR
-Next: correctness and security read revision 5, then the draft goes back to Ben
+Next: waiting for Ben: merge https://github.com/by-dev-tools/flow/pull/215 as it is, though the coverage, plan match and approach checks didn't read its last change
 
 ## Approvals
 
@@ -85,14 +85,15 @@ Goal. A lesson about flow learned at work improves flow there and stays there. A
 | step | pass | result | commit | evidence |
 |---|---|---|---|---|
 | plan | fresh read | pass | 3fc6c23 | `/flow:critique-plan` and `/flow:audit-plan` read it; all seven findings are settled in this revision |
-| build | tests | not needed | 11aaac2 | flow.config.json has no preflightCmd; all 49 eval suites pass |
-| review | correctness | fail | 11aaac2 | a fresh reader, 4 of 4 files: 2 open |
-| review | security | pass | 11aaac2 | a fresh reader, 4 of 4 files: 2 smaller findings |
-| review | accessibility | not needed | 11aaac2 | no file with an accessibility surface changed |
-| review | design | not needed | 11aaac2 | no UI/asset files in the diff: not visually significant |
-| verify | behavior | not needed | 11aaac2 | platform is library, so there is nothing to run |
-| review | coverage | unknown | 11aaac2 | what it checks against (the plan, or the project's instructions) changed after it ran |
-| review | plan match | unknown | 11aaac2 | what it checks against (the plan, or the project's instructions) changed after it ran |
+| build | tests | not needed | a5a98b1 | flow.config.json has no preflightCmd; all 49 eval suites pass |
+| review | correctness | pass | a5a98b1 | a fresh reader, 5 of 5 files: 9 smaller findings |
+| review | security | pass | a5a98b1 | a fresh reader, 5 of 5 files: nothing found |
+| review | accessibility | not needed | a5a98b1 | no file with an accessibility surface changed |
+| review | design | not needed | a5a98b1 | no UI/asset files in the diff: not visually significant |
+| verify | behavior | not needed | a5a98b1 | platform is library, so there is nothing to run |
+| review | coverage | unknown | a5a98b1 | what it checks against (the plan, or the project's instructions) changed after it ran |
+| review | plan match | unknown | a5a98b1 | what it checks against (the plan, or the project's instructions) changed after it ran |
+| review | approach | unknown | a5a98b1 | it never ran |
 
 ## Decisions
 

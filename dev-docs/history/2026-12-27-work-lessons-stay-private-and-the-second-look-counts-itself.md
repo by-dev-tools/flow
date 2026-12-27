@@ -61,12 +61,22 @@ other way round (two cases), `/scm/` in the address, an SSH alias with a dot, an
 no longer looks for signs of work. It looks for proof that a page covers every remote, and asks without it. Each of the five has a test, and so has an address no list here has held (`codecommit::`), alone and beside a remote that a page surely
 covers. The readers' page follows the same doubt, so both problems above are closed too.
 
-**Size.** 838 lines added and 41 removed: the plugin 312 and 28, its evals 329 and 8, docs 197 and 5. More than hoped. Most of the plugin's part is telling whose project a repo is, and the count.
+**The fifth read,** by correctness and security only, found nothing that blocks. Coverage, plan match and the read for approach did not read this change; the orchestrator took on checking the plan lines.
+
+**Size.** 910 lines added and 48 removed: the plugin 324 and 30, its evals 372 and 13, docs 214 and 5. More than hoped. Most of the plugin's part is telling whose project a repo is, and the count.
 
 **Adding or changing an adjustment makes every reader read again,** because it is part of what they check against. That is right for a rule, and it costs a review if someone edits the page mid-branch.
 
 ### Follow-ups
 
+- **`ASK` can offer a way that leads nowhere.** The reason may name no page, or only one that can't be opened. And setup tells a repo with its own config to stop, so "set up a profile first" fails there. Surfaces when:
+  `plugins/flow/skills/retro/SKILL.md`, `plugins/flow/skills/doctor/setup.md`
+- **A linked page's lines passed in with `--adjustments` stay in the jobs** when a second remote later puts the page in doubt, while `pick` says no line reaches the readers. Passing them again is refused with the wrong reason. Surfaces when:
+  `plugins/flow/skills/review/lib/review.py`
+- **A second `url` that git ignores isn't looked at.** When a remote has a `pushurl` too, `git remote -v` leaves the second `url` out. With flow's address in the other two, `where` says `PR`. Very unusual, and older than this change.
+  Surfaces when: `plugins/flow/scripts/sanitize_tokens.py`
+- **No test covers one profile that surely fits one remote and only may fit another** (`work:samdoe/app.git` beside `github.com/samdoe/app`). The code asks there today. And when git rewrites the only remote's address, the reason speaks of
+  an "other remote" that doesn't exist. Surfaces when: `plugins/flow/scripts/sanitize_tokens.py`
 - **When a repo has its own config and its address is spelled in a way its profile doesn't recognize,** the readers don't get that page's adjustments and nobody says so. The retro does ask there. Surfaces when:
   `plugins/flow/scripts/sanitize_tokens.py`
 - **A token count can land on the wrong read** when the fix for a second look's finding is read through a plain `pick`: the older count is replaced and nothing says so. The hit rate stays right, the cost doesn't. Surfaces when:
