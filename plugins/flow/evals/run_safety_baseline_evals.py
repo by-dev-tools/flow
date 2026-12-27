@@ -78,6 +78,14 @@ BLOCKED = {
     "Bash(git reset --hard *)": "git reset --hard origin/main",
     "Bash(git reset * --hard)": "git reset HEAD~1 --hard",
     "Bash(git reset * --hard *)": "git reset -q --hard HEAD~1",
+    "Bash(gh pr merge *)": "cd app && gh pr merge 7 --squash",
+    "Bash(gh pr -* merge)": "gh pr -R acme/app merge",
+    "Bash(gh pr -* merge *)": "gh pr -R acme/app merge 7",
+    "Bash(gh stack merge *)": "gh stack merge",
+    "Bash(gh api *pulls/*/merge*)": "gh api -X PUT repos/acme/app/pulls/7/merge",
+    "Bash(gh api *mergePullRequest*)": "gh api graphql -f query='mutation{mergePullRequest(input:{pullRequestId:\"x\"}){clientMutationId}}'",
+    "Bash(gh api *enqueuePullRequest*)": "gh api graphql -f query='mutation{enqueuePullRequest(input:{pullRequestId:\"x\"}){clientMutationId}}'",
+    "Bash(gh api *enablePullRequestAutoMerge*)": "gh api graphql -f query='mutation{enablePullRequestAutoMerge(input:{pullRequestId:\"x\"}){clientMutationId}}'",
     "Read(.env)": "app/.env", "Read(.env.local)": ".env.local", "Read(.env.*.local)": ".env.test.local",
     "Read(.env.development)": ".env.development", "Read(.env.staging)": ".env.staging",
     "Read(.env.production)": ".env.production",
@@ -85,7 +93,9 @@ BLOCKED = {
 ALLOWED = [("Bash", c) for c in (
     "git push", "git push -u origin my-force-branch", "git push --force-with-lease origin x",
     "git push origin x --force-with-lease", "git push --follow-tags", "git reset --soft HEAD~1",
-    "git reset HEAD a.py", "git commit -m 'deny git push --force'", "git add -f x && git push",
+    "git reset HEAD a.py", "git commit -m 'deny git push --force'", "gh pr view 7 --json mergeStateStatus", "gh pr list --state merged", "gh pr checks 7", "gh pr create --title 'merge it'",
+    "gh api repos/acme/app/pulls/7", "gh api graphql -f query='{repository(owner:\"a\",name:\"b\"){mergeQueue{entries{totalCount}}}}'", "python3 ship.py merge", "python3 ship.py merge 7", "git merge origin/main",
+    "git add -f x && git push",
 )] + [("Read", f) for f in (".env.example", ".env.test", "env.py", "src/environment.ts")]
 
 

@@ -4,10 +4,12 @@
 
 `SAFETY` because it is the first thing in flow that writes to `main` without a person.
 
-**What.** `ship.py merge` merges a pull request that changes only documentation, in a repo whose owner turned that on. Everything else is handed over as before.
+**What.** One setting per repo says who merges. With `whoMerges: flow`, `ship.py merge` merges a pull request that changes only documentation and hands over the rest with the reason. `person` hands over everything, and `repo` leaves it to the repo's own
+checks, queue and approvals. No agent can type `gh pr merge` any more. When the person types "merge 12", the same script merges #12, whatever it changes.
 
 **Why.** Ben approved it for documentation on 2026-12-22, and said on 2026-12-24 that who merges is a profile setting: at home flow merges low-risk pull requests itself, "with the judgment to do it confidently", and at work it may
 never. With no setting, flow doesn't merge.
+On 2026-12-27 he approved the three values, and one way to merge for every agent, the orchestrator included: "Flow shape makes sense". He asked that flow's own review run whoever merges, as "more of a baseline", so it does.
 
 **Decisions, and what each cost**
 
@@ -15,8 +17,12 @@ never. With no setting, flow doesn't merge.
   nothing an agent reads in a pull request or a file can change the answer. The "verified code" class went with it: it fed a log nobody read.
 - **The setting counts only as the default branch has it.** `flow.config.json` must be byte for byte the default branch's copy, so a branch can't switch the setting on or shorten the list of sensitive paths. Cost: any pull request that
   touches that file waits for a person.
-- **A profile says it in one exact line.** `profile.py` never decides what a sentence means, and a merge can't be taken back. Cost: a page that says the same in other words gets a hand-off and a reason. `/flow:doctor setup` writes the line,
+- **A profile says it in one exact line,** `- Merging: flow`, and `- Merging in owner/repo: person` for an exception. A repo's own `flow.config.json` beats both. A merge line nobody can read makes the answer `person`, because it may be the
+  exception for this repo. `profile.py` never decides what a sentence means, and a merge can't be taken back. Cost: a page that says the same in other words gets a hand-off and a reason. `/flow:doctor setup` writes the line,
   so nobody types it.
+- **The deny rule is for everybody.** It is in this repo's settings and in the baseline `/flow:doctor` offers. The seat used to merge on Ben's word, so the script had to learn to hear it: it looks in the session's own log for a message with
+  Conductor's block naming the workspace owner, and reads nothing but a plain "merge" and the number. Cost: about 85 lines, a dependency on that block's wording, and outside Conductor the person merges from the link. A forged log gets past it.
+- **The person's word covers what the pull request held when they typed it.** GitHub's first check on the newest commit says when it was pushed, because a commit's own date only says when it was made.
 - **Two scripts.** `/flow:gate` classifies and can't merge; `ship.py` merges and has no second definition of documentation.
 - **A label says who merged.** The 2026-08 design wanted a second GitHub identity first, because every merge shows as the person whose login it is. The label `merged-by-flow` does that job without an account to look after. Cost: anybody with
   write access can add or remove it.
@@ -49,7 +55,7 @@ name. **Nobody has read those last changes.** They only send more to a person, e
 (`@docs/style.md`), or that a link in `.claude/rules/` leads to, didn't, and does now. Cost: any `@` mention of a page in the repo counts, also one that is only an example.
 A page in a folder with a `SKILL.md` waits too, whatever the folder is called: it shapes what the agent does once the skill runs. A page elsewhere that a skill only names still merges, or most of this repo's documents would wait.
 
-**Size.** The plugin itself is 187 lines longer (382 added, 195 removed) and its evals 466. The plan hoped for less. The first build was 68; the rest is what the review rounds found missing.
+**Size.** The plugin itself is 301 lines longer (506 added, 205 removed) and its evals 575. The plan hoped for less. The first build was 68 lines; the review rounds added about 120, the three values about 25, and merging on the person's word about 85.
 
 **What isn't shown yet.** Every test runs against a stand-in for GitHub. The queue and its rules were read, and `gh`'s source was read for how it sends the commit, but no real pull request has merged this way: this one changes code, so it
 can't be the first.
@@ -58,6 +64,8 @@ can't be the first.
 
 ### Follow-ups
 
+- The setup recordings (`live-*.json`) were made before the three merge lines. Someone should run the four again. Surfaces when: `plugins/flow/skills/doctor/setup.md`
+- `flow` merges documentation only. Code pull requests, with a reader who is independent of the author, are the next pull request. Surfaces when: `plugins/flow/skills/gate/lib/gate-classify.py`
 - Agents and commands that only `marketplace.json` names, not the plugin's own manifest, aren't recognised. Surfaces when: `plugins/flow/skills/gate/lib/gate-classify.py`
 
 - The review finds its base as `origin/main`, so a tag of that name can mislead it, and its file list leaves out an ignored submodule. The merge gate refuses both, but a person reading a review of such a branch isn't warned. It waits because

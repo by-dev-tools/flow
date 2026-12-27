@@ -448,9 +448,17 @@ The temptation is to update the history doc as soon as a decision is made. **Res
 
 ## 11. STOP
 
-The user merges. `gh pr merge` is not a Claude action.
+`gh pr merge` is not a Claude action, whoever merges. One setting says who does, `whoMerges` in `flow.config.json`. Flow reviews the same way for all three; only the last step differs:
 
-**One exception, off until the owner turns it on: documentation.** With `"selfMerge": "docs-only"` in `flow.config.json`, `/flow:ship` ends with `ship.py merge`. A script reads the committed diff, and the setting only as the default branch has it. It merges when every file is documentation, the review is clean, nothing was waived, every check on that commit is green, and no reviewer's answer is open on GitHub. So where GitHub still asks for an approving review, a person merges. Skills, agents, rules, commands and prompts, what tests read (folders such as `evals/`, `fixtures/`, `tests/` and `testdata/`), `behaviorBearingDocPatterns`, `sensitivePaths`, a license, `CODEOWNERS`, anything in a dot folder, and whatever loads itself into a session (`CLAUDE.md`, `AGENTS.md`, and a page they import), and every page in a folder with a `SKILL.md` wait for a person, markdown or not. If something else loads a page, such as a session hook, or a skill sends agents to one outside its folder, list it in `behaviorBearingDocPatterns`. A profile kept in a file outside the repo says the same with one exact line: `- Merging: flow merges docs-only pull requests itself. I merge the rest.` You are told once: "Merged without you: #7, docs-only." The pull request keeps the label `merged-by-flow`, because GitHub shows the merge as yours.
+- **`person`**, also when nothing is set: you merge every pull request.
+- **`repo`:** the repo's own process merges, such as company checks, a merge queue or required approvals. Flow opens the pull request, says what is left, and stops.
+- **`flow`:** flow merges what clears its bar, which today is documentation only. The rest comes to you with the check it didn't pass.
+
+A profile says it for all its repos with one exact line, `- Merging: flow`, `- Merging: person` or `- Merging: repo`, and for one of them with `- Merging in owner/repo: person`. A repo's own `flow.config.json` wins over both. The profile has to be a file outside the repo. Any other wording means `person`.
+
+**Or you say so.** Type "merge 12" and flow's script merges #12, whatever it changes, if it isn't a draft, its checks are green and nothing was pushed since you typed it. It writes your words on the pull request. This needs a chat that marks who sent each message, which today is Conductor. Anywhere else, use the link. With `repo`, flow doesn't merge even then.
+
+**What clears the bar.** `/flow:ship` ends with `ship.py merge`. A script reads the committed diff, and the setting only as the default branch has it. It merges when every file is documentation, the review is clean, nothing was waived, every check on that commit is green, and no reviewer's answer is open on GitHub. So where GitHub still asks for an approving review, a person merges. Skills, agents, rules, commands and prompts, what tests read (folders such as `evals/`, `fixtures/`, `tests/` and `testdata/`), `behaviorBearingDocPatterns`, `sensitivePaths`, a license, `CODEOWNERS`, anything in a dot folder, and whatever loads itself into a session (`CLAUDE.md`, `AGENTS.md`, and a page they import), and every page in a folder with a `SKILL.md` wait for a person, markdown or not. If something else loads a page, such as a session hook, or a skill sends agents to one outside its folder, list it in `behaviorBearingDocPatterns`. You are told once: "Merged without you: #7, docs-only." The pull request keeps the label `merged-by-flow`, because GitHub shows the merge as yours.
 
 **After you merge, run `/flow:retro [<PR#> …]`,** or ask for a retro in words. With no numbers it takes every PR merged since the last one. It confirms each merge (a queued PR is "not yet", not a failure), saves what your merge comments taught, deletes the merged branches it safely can, and says whether the workspace is safe to archive.
 
@@ -653,7 +661,7 @@ Listed in loop order. **Invocation:** HUMAN (you type it; carries `disable-model
 | `feedbackPath` | `core-docs/feedback.md` (schema default) — **a directory is preferred**: `core-docs/feedback/` (consumers) / `dev-docs/feedback/` (flow's own repo), one file per entry | clarify, `/flow:ship` step 4 |
 | `changelogPath` | `CHANGELOG.md` (schema default) — **a directory is preferred**: `changelog/`, one file per release note | `/flow:ship` step 5 |
 | `ciWaitSeconds` | `600` | `/flow:ship` step 7: how long it waits for GitHub's checks. `0` doesn't wait for them to finish; ship still gives GitHub a moment to show them. Running out of time is not a pass |
-| `selfMerge` | `none` | `/flow:ship` step 8: `docs-only` lets it merge a pull request that changes only documentation (§ "11. STOP"). Anything else means a person merges |
+| `whoMerges` | the profile's `Merging:` line, else `person` | `/flow:ship` step 8: `flow` merges what changes only documentation, `person` leaves every merge to you, `repo` leaves it to the repo's own process (§ "11. STOP") |
 | `referenceGlob` | `core-docs/*.md` | `/flow:critique-plan` preprocessor |
 | `verifyEnabled` | `true` | `/flow:verify-build` skip-path (project-wide opt-out) |
 | `verifyFindingsPath` | `.flow/verify-findings.json` | written by `/flow:verify-build`, read by `/flow:review` and `/flow:ship` |

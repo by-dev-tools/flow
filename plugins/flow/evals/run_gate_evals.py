@@ -145,7 +145,7 @@ check("carve-out is named in the result", bool(r["carve_out"]) and "prototype" i
 check("carve-out reaches the audit line", "prototype" in r["audit_line"])
 
 print("\n§3  merge gate — the owner's setting and the committed diff decide, and nothing is declared")
-_ON = {"selfMerge": "docs-only", "sensitivePaths": ["docs/keys/**"], "behaviorBearingDocPatterns": "^shipped/"}
+_ON = {"whoMerges": "flow", "sensitivePaths": ["docs/keys/**"], "behaviorBearingDocPatterns": "^shipped/"}
 _HERE = json.loads((PLUGIN.parents[1] / "flow.config.json").read_text(encoding="utf-8"))
 _env = {**os.environ, "CLAUDE_CONFIG_DIR": str(Path(_TMP) / "claude"), "GIT_CONFIG_GLOBAL": os.devnull}
 
@@ -196,11 +196,12 @@ CASES = (
         ("this repo's template", {**DOCS, "template/base/README.md": "s\n"}, _HERE, "human", "template/base/README.md is prose"),
         ("this repo's own documents", DOCS, _HERE, "flow", "docs-only"),
         ("a tool's own folder", {**DOCS, ".github/pull_request_template.md": "s\n"}, _ON, "human", ".github/pull_request_template.md is prose"),
-        ("no setting", DOCS, {}, "human", "doesn't set selfMerge"),
+        ("no setting", DOCS, {}, "human", "doesn't set whoMerges, and no profile says it"),
         ("no config at all", DOCS, None, "human", "no profile says"),
-        ("a setting that says no", DOCS, {"selfMerge": "none"}, "human", 'sets selfMerge to "none"'),
-        ("a setting nobody defined", DOCS, {"selfMerge": "docs"}, "human", 'sets selfMerge to "docs"'),
-        ("a setting of another type", DOCS, {"selfMerge": True}, "human", "sets selfMerge to true"),
+        ("a setting that says a person does", DOCS, {"whoMerges": "person"}, "human", 'sets whoMerges to "person"'),
+        ("a setting that says the repo does", DOCS, {"whoMerges": "repo"}, "human", 'sets whoMerges to "repo"'),
+        ("a setting nobody defined", DOCS, {"whoMerges": "Flow"}, "human", 'sets whoMerges to "Flow"'),
+        ("a setting of another type", DOCS, {"whoMerges": True}, "human", "sets whoMerges to true"),
         ("a list that can't be used", DOCS, {**_ON, "sensitivePaths": "docs/**"}, "human", "can't be used"),
         ("a pattern too costly to try", DOCS, {**_ON, "sensitivePaths": ["*a*a*a*a*a*a*a*a*a*a*b"]}, "human", "can't be used"),
         ("nothing changed", {}, _ON, "human", "git shows no change"))
@@ -361,24 +362,35 @@ _skill = Path(_TMP) / "claude/skills/flow-profile-acme/SKILL.md"
 _skill.parent.mkdir(parents=True)
 _at = merge_repo("profile", None)
 commit(_at, DOCS, "docs")
-YES = "- Merging: flow merges docs-only pull requests itself. I merge the rest."
+YES = "- Merging: flow"
 for name, line, verdict in (
         ("the line", YES, "flow"), ("the line in bold", YES.replace("Merging:", "**Merging:**"), "flow"),
         ("flow's default", next(d for i, _, d in G.PROFILE.CHECKLIST if i == "merge"), "human"),
+        ("flow's default until 2026-12-27", "- Merging: flow never merges. It hands me the ready PR and says who it expects to merge it.", "human"),
         ("another system", "- Merging is done by the Acme merge queue once a code owner approves; flow never merges.", "human"),
-        ("no line", "", "human"), ("other words", "- Merging: flow merges docs-only pull requests.", "human"),
+        ("no line", "", "human"), ("other words", "- Merging: flow merges docs-only pull requests.", "human"), ("a person", "- Merging: person", "human"), ("the repo", "- Merging: repo", "human"),
         ("the line and more under it", YES + "\nExcept in acme/app, where I merge everything.", "human"), ("the line and an indented condition", YES + "\n  - not on Fridays", "human"),
         ("the line and bold words under it", YES + "\n**Except in acme/app**, where I merge everything.", "human"), ("the line and an indented paragraph", YES + "\n\n  Except in acme/app.", "human"),
-        ("the line in part bold and more under it", YES.replace("I merge the rest", "**I merge the rest**") + "\nExcept in acme/app.", "human"), ("the line with a gap in it and more under it", YES.replace("the rest", "the  rest") + "\nExcept in acme/app.", "human"),
+        ("the line in part bold and more under it", YES.replace("flow", "**flow**") + "\nExcept in acme/app.", "human"), ("the line with a gap in it and more under it", YES.replace(" flow", "  flow") + "\nExcept in acme/app.", "human"),
         ("the line in a comment", "<!--\n" + YES + "\n\n-->", "human"), ("the line in an example", "```\n" + YES + "\n\n```", "human"),
         ("the line after a comment", "<!-- x -->\n" + YES, "flow"), ("the line and a heading", YES + "\n\n## Docs", "flow"),
         ("the line and another after it", YES + "\n- Hand-off: a message", "flow"),
         ("the line with a condition", YES + " Ask me first on Fridays.", "human"),
-        ("the line, denied", YES.replace("flow merges", "I don't want that flow merges"), "human"),
-        ("two lines", YES + "\n- Merging: flow never merges.", "human"), ("the line twice", YES + "\n" + YES, "human")):
+        ("the line, denied", YES.replace("flow", "not flow"), "human"),
+        ("two lines", YES + "\n- Merging: flow never merges.", "human"), ("two values", YES + "\n- Merging: person", "human"),
+        ("this repo as the exception", YES + "\n- Merging in Acme/app: person", "human"), ("only this repo", "- Merging: person\n- Merging in acme/app: flow", "flow"), ("this repo, and nothing about the rest", "- Merging in acme/app: flow", "flow"),
+        ("another repo as the exception", YES + "\n- Merging in acme/other: person", "flow"), ("only another repo", "- Merging in acme/other: flow", "human"), ("an exception nobody can read", YES + "\n- Merging, except in acme/app, where I do", "human"),
+        ("an exception with a condition", YES + "\n- Merging in acme/other: person on Fridays", "human"), ("this repo twice", YES + "\n- Merging in acme/app: flow\n- Merging in acme/app: person", "human"), ("the line twice", YES + "\n" + YES, "human")):
     _skill.write_text(f"---\nname: flow-profile-acme\n---\nformat: 1\nmatch: github.com/acme/*\ndocs: none\ncommit: code\n{line}\n", encoding="utf-8")
     _r = merges(_at)
     check(f"merge: a profile with {name} ⇒ {verdict}", _r["verdict"] == verdict, str(_r))
+# The profile says it for a repo that has settings and doesn't say it there. What the repo says wins, also when nobody can read it.
+for n, (cfg, line, verdict) in enumerate(((None, YES, "flow"), ("person", YES, "human"), ("flow", "- Merging: person", "flow"), ("docs", YES, "human"), (None, "- Merging: person", "human"))):
+    _own = merge_repo(f"both-{n}", {"whoMerges": cfg} if cfg else {"platform": "web"})
+    commit(_own, DOCS, "docs")
+    _skill.write_text(f"---\nname: flow-profile-acme\n---\nformat: 1\nmatch: github.com/acme/*\ndocs: none\ncommit: code\n{line}\n", encoding="utf-8")
+    _r = merges(_own)
+    check(f"merge: settings that say {cfg} under a profile with {line!r} ⇒ {verdict}", _r["verdict"] == verdict, str(_r))
 _skill.write_text("---\nname: flow-profile-acme\n---\nmatch: github.com/acme/*\npage: https://x.test/p\n" + YES + "\n", encoding="utf-8")
 _r = merges(_at)
 check("merge: a profile on a page only the agent can open ⇒ human", "can't open" in _r["why"], str(_r))

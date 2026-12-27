@@ -478,7 +478,7 @@ def main() -> int:
         # 34 -> 36 with dispatchBackend + sensitivePaths (the orchestrator suite).
         # 35 since the preview, capture, chat-image and visual-history slots went.
         # 30 since lesson harvest and the memory-corpus check went.
-        # 31 with selfMerge.
+        # 31 with whoMerges.
         check("schema-slot-count-31", len(props) == 31, f"slot count = {len(props)} (want 31)")
         # And no shipped surface may contradict it. Deliberately WRAP-TOLERANT: the
         # literal is matched across newlines, because the survivor that slipped this

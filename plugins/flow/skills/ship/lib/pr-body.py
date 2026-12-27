@@ -293,7 +293,7 @@ def keep_out(title, whole):
             raise Bad(said.stderr.strip() or "the check on names could not run")
 
 
-def handoff(a, facts):
+def handoff(a, facts, who_merges=()):
     spike = facts.spike
     one, *rest = decisions(a, facts, chat=True)
     # What the PR doesn't list has to be named here, or nobody ever sees it.
@@ -303,7 +303,7 @@ def handoff(a, facts):
     else:
         own = ((["The pull request stays a draft until this is settled"] if facts.draft else [])
                + ([f"{len(rest)} more after this one, " + ("listed in the pull request" if facts.listed else "in the list below")] if rest else []))
-    told = ([UNSEEN] if facts.unseen else []) + own + notes(a)
+    told = ([UNSEEN] if facts.unseen else []) + own + list(who_merges) + notes(a)
     if len(told) > ASK.NOTES:
         left = len(told) - ASK.NOTES + 1
         told = told[:-left] + [f"{left} more to know, " + ("in the pull request" if facts.listed else "left out here and not in the pull request: ask for them")]

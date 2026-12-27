@@ -425,7 +425,7 @@ def alone_line(prs):
 def alone(args, told):
     """(a line naming what flow merged without the person and no message from here has said, all it knows of now). Only a seat's messages carry it:
     the session that merged has said its own. `told` is what earlier messages knew of. A new seat has no such notes (None) and starts two days back."""
-    if not args.all or not profile_lookup().self_merge()[0]:
+    if not args.all or profile_lookup().who_merges()[0] != "flow":
         return [], told
     try:
         p = subprocess.run(["gh", "pr", "list", "--state", "merged", "--label", SELF_MERGED, "--limit", "100", "--json", "number,url,mergedAt"],

@@ -224,7 +224,7 @@ do not touch: <globs>          # omit this line entirely when no sibling holds a
   a skill added by an unmerged PR is not registered at all. If it does not resolve, ping me
   immediately with "SKILL-ABSENT <name>"; do NOT improvise a substitute and do NOT proceed
   silently. Then: run <the named skill>.
-- Never create workspaces or sessions. Never merge by hand: `/flow:ship` merges what the owner lets it.
+- Never create workspaces or sessions. Never merge by hand: only flow's script merges.
 ```
 
 **Pick `<worker-short-name>` yourself, and check it against `listWorkers` — not against step 1.**

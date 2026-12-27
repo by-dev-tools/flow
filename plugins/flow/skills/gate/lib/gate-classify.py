@@ -298,8 +298,8 @@ def why_not_docs():
 
 def classify_merge():
     """Who merges this branch: `flow` only when the owner's setting allows it and the change is documentation only."""
-    may, said = PROFILE.self_merge()
-    waits = why_not_docs() if may else said
+    who, said = PROFILE.who_merges()
+    waits = why_not_docs() if who == "flow" else said
     result = {"gate": "merge", "verdict": "human" if waits else "flow", "why": waits or "docs-only, and " + said}
     result["audit_line"] = render_audit_line(result)
     return result

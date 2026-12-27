@@ -100,8 +100,8 @@ Already run. Copy these lines into the report as they are:
 !`python3 "${CLAUDE_PLUGIN_ROOT}/lib/safety_baseline.py" check 2>/dev/null || echo "[WARN] safety baseline UNCHECKED, not clean: it could not run. Fix: install python3, or reinstall the flow plugin."`
 
 If rules are missing, finish the report and its verdict first, then ask once, with the settings path from the line above: "Add flow's own safety rules
-(`lib/safety_baseline.py`) to your global settings, `<path>`? They block force-pushing, `git reset --hard` and reading `.env` files, **even if
-you ask**, and in auto mode weakening tests to make them pass. They affect every project on this machine, not only this repo. Deleting
+(`lib/safety_baseline.py`) to your global settings, `<path>`? They block force-pushing, `gh pr merge` (flow's script merges once you type "merge" and the number, in Conductor),
+`git reset --hard` and reading `.env` files, **even if you ask**, and in auto mode weakening tests to make them pass. They affect every project on this machine, not only this repo. Deleting
 the lines from that file undoes it. I suggest yes." **Only on a yes**, run the `apply` command above and show the line it prints. Never write these rules into a repo's settings.
 
 ### Section 2: project config

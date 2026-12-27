@@ -97,7 +97,7 @@ Each step is a list of passes. The profile can add, replace or remove one; other
 | build | `tests` | every "Done means" line is implemented on a branch, and the repo's tests pass | |
 | verify | `behavior` | each "Done means" line was exercised | `/flow:verify-build` |
 | review | `correctness`, `security`, `accessibility`, `design`, `coverage`, `plan match` | each was read with fresh eyes; findings are fixed or listed. `design`: what people see matches the approved design. `coverage`: nothing was built that no "Done means" line names. | `/flow:review`, then `/flow:ship` |
-| merge | the person | you ask, and they merge. You never do it yourself: where they let flow merge documentation, `ship.py merge` does. | `/flow:ship` |
+| merge | the person, or whoever `whoMerges` names | you ask, and they merge. You never do it yourself: `ship.py merge` does, for documentation where they let it, or when they typed "merge" and the number. | `/flow:ship` |
 
 **Every pass leaves one row:** the result (`pass`, `fail`, `unknown` or `not needed`), the commit it covers, and the evidence.
 

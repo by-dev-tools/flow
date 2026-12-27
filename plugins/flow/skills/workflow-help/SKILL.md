@@ -60,7 +60,7 @@ Flow is a managed-autonomy loop: the agent does the work it can do well; you sta
 10. /flow:ship       /flow:review on whatever it hasn't read yet →
                      synthesize feedback → update docs → commit → push →
                      open PR
-11. STOP             the user merges; Claude never does
+11. STOP             whoMerges: the user, the repo, or flow's script for docs; Claude never does it by hand
 ```
 
 **Two load-bearing human gates** (non-negotiable): the **pre-execution gate** (step 2) and Merge (step 11). The pre-execution gate is **plan approval**, or **prototype approval** when `/flow:prototype` routes a UI change down the prototype-first path — exactly one of the two, never both and never neither. A third automatic gate fires on LOW-confidence assumptions in the plan: the agent settles each one with work and writes down what it found, or asks when only the person can settle it.

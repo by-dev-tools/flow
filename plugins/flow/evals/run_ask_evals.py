@@ -485,7 +485,7 @@ def merged_without_you(w):
     ask = lambda *more: w.run(ASK_PY, "digest", *more, data={"items": []})[1]  # noqa: E731
     lists((7, back(minutes=5)))
     check("a-repo-that-didn't-ask-for-it-hears-nothing", "Merged without you" not in ask("--all"))
-    commit(w.at, {"flow.config.json": '{"selfMerge": "docs-only"}\n'}, "settings")
+    commit(w.at, {"flow.config.json": '{"whoMerges": "flow"}\n'}, "settings")
     check("only-a-seat-says-it", "Merged without you" not in ask())
     out = ask("--all")
     check("the-digest-names-it", out.endswith(f"Merged without you: [#7]({w.REPO}/pull/7), docs-only.") and ASK.problems(out) == [], out)
