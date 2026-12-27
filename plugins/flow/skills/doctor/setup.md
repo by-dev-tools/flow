@@ -67,9 +67,11 @@ After a change, check again and show only that. To keep fewer docs, add a line u
 `keep: plans and history` or `keep: plans and feedback`. If they want none, say what the script says that costs, and suggest
 `keep: plans`.
 
-**Who merges** is one of three lines. Write theirs for them, exactly so, because a script reads it: `- Merging: person` (they merge every
-PR), `- Merging: flow` (flow merges documentation, and nothing else yet), or `- Merging: repo` (the repo's own checks, queue or
-approvals). When one repo differs, add `- Merging in <owner/repo>: <person, flow or repo>`. It works from a page kept in a file outside
+**Who merges** is one line. Write theirs for them, exactly so, because a script reads it: `- Merging: person` (they merge every
+PR), `- Merging: flow` (flow merges documentation), `- Merging: flow, code in src, lib` (code in those folders too, once it clears flow's bar), or `- Merging: repo` (the repo's own checks, queue or
+approvals). When one repo differs, add `- Merging in <owner/repo>: <person, flow or repo>`.
+Never ask them for folders. If they want code merged too, propose the repo's source folders from `git ls-files`, without one that
+holds what runs by itself or can't be undone: hooks, CI, deploys, migrations, sign-in, skills. Show the list in the summary. It works from a page kept in a file outside
 the repo. On a page behind a link, tell them flow hands over every PR.
 
 ## 5. Save, and prove it

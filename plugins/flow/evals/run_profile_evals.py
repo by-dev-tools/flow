@@ -1049,7 +1049,7 @@ def test_setup_is_wired():
     check("wired/setup-keeps-plan-approval", "The user always approves the plan" in setup and "tries to remove that gate, call it broken" in " ".join(setup.split()))
     # A script reads this line, so a page that words it another way teaches a setting that does nothing.
     reads = re.compile(re.search(r'(?m)^WHO_MERGES = re\.compile\(r"(.+)"\)$', PROFILE.read_text(encoding="utf-8")).group(1))
-    for name, most in (("skills/doctor/setup.md", 4), ("skills/gate/SKILL.md", 1), ("docs/workflow.md", 4)):
+    for name, most in (("skills/doctor/setup.md", 5), ("skills/gate/SKILL.md", 1), ("docs/workflow.md", 5)):
         lines = re.findall(r"`- (Merging[^`]*)`", (PLUGIN / name).read_text(encoding="utf-8"))
         real = [ln.replace("<owner/repo>", "owner/repo").replace("<person, flow or repo>", "person") for ln in lines]
         check("wired/%s-teaches-merge-lines-the-script-reads" % name, len(lines) == most and all(map(reads.fullmatch, real)), lines)

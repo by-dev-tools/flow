@@ -788,20 +788,27 @@ def under(text, name):
     return out
 
 
+RATED = re.compile(r"(?<!\bwas )\*\*medium\b|\bmedium\b\W{0,3}[·:|]|^\s*([-*+|#]+|\d+[.)])\W*medium\b|\bconfidence\W{1,6}medium\b|\bmedium[- ]confidence\b", re.I)
+
+
 def unsure(plan):
-    """The first line of the plan that isn't sure: a rating of MEDIUM anywhere, but for one that says it *was*, and under a heading about assumptions whatever isn't a list item
+    """The first line of the plan that isn't sure: a rating of medium anywhere, but for one that says it *was*, and under a heading about assumptions whatever isn't a list item
     that starts with HIGH, the rest of one, or "None.". "" when there is no such line, and None when nothing is rated."""
     rated = none = False
     for line in plan.split("\n"):
-        if re.search(r"(?<!\bwas )(?<!\bwas \*\*)\bMEDIUM\b|\b[Cc]onfidence\W{1,6}(?i:medium)\b|\b[Mm]edium[- ]confidence\b", line):
+        if RATED.search(line):
             return line
     for line in under(plan, "assumption"):
+        if line.lstrip().startswith("#"):
+            continue
         if re.match(r"\s*([-*+]|\d+[.)])\s|\S", line):
             none = re.match(r"[-*\s]*(None|Nothing is assumed)\.?\s*$", line)
             if not none and not re.match(r"\s*([-*+]|\d+[.)])\s+\**HIGH\b", line):
                 return line
             rated = True
-        elif none or re.match(r"\W*(medium|low)\b", line, re.I):
+        elif none:
+            return line
+        if re.search(r"(?<!\bwas )\bMEDIUM\b", line):
             return line
     return "" if rated else None
 
@@ -820,8 +827,9 @@ def plan_doubt(run):
     parts, _ = RECORD.sections(run.record.replace("\r\n", "\n").split("\n"), [])
     plan, rows = "\n".join(parts.get("plan", [])), RECORD.rows(parts.get("steps", []), [])
     weak = unsure(plan)
-    asked = under(run.record, "open question") + re.findall(r"(?im)^[-* \t]*\*\*[^*\n]*open question[^*\n]*\*\*.*$", run.record)
-    left = [ln for ln in asked if not re.match(r"(.*\*\*)?[-*\s]*None(\.[^?]*)?$", ln)]
+    asked = under(run.record, "open question")
+    asked += re.findall(r"(?im)^[-* \t]*\*\*[^*\n]*open questions?[:.]?\*\*[:.\s]*(.+)", "\n".join([plan, *asked]))       # a label in bold, and what comes after it
+    left = [ln for ln in asked if not re.match(r"([-*\s]*\*\*[^*]*open questions?[:.]?\*\*)?[-*:.\s]*(None(\.[^?]*)?)?$", ln, re.I)]
     return next(((why, clears) for stop, why, clears in (
         (weak, f"the plan isn't sure of something{quoted(weak or '', 60)}", "settling it and rating it HIGH, as the first word"),
         (weak is None, "the plan doesn't say how sure it is of what it rests on", "a list of assumptions, each rated HIGH"),

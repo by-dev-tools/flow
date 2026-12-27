@@ -91,7 +91,7 @@ It takes no input, so nothing you or a file says changes the answer. It reads wh
 
 **Reversible and taste come from the fresh reader here, never from you.** It gets the plan's goal and the diff, and not the pull request, the record or a word of yours. It can send the pull request to a person. It can't approve one: everything else has to hold first. The only way around the bar is `ship.py merge <number>`, once the person typed "merge <number>".
 
-The owner says so with `"whoMerges": "flow"` in `flow.config.json`, or with this exact line in a profile kept in a file outside the repo: `- Merging: flow`. Without either, the answer is always `human`.
+The owner says so with `"whoMerges": "flow"` in `flow.config.json`, or with this exact line in a profile kept in a file outside the repo: `- Merging: flow`. Without either, the answer is always `human`. Code needs a list of folders on top (`codeMergesIn`).
 
 ## 3. Log the classification
 

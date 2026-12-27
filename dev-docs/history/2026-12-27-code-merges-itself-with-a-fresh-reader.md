@@ -4,7 +4,7 @@
 
 `SAFETY` because it lets code reach `main` without a person.
 
-**What.** Where the owner set `whoMerges: flow`, `ship.py merge` now merges a code pull request when every check it can make from artifacts holds and a fresh reader, who gets the plan's goal and the diff, says a revert undoes the change and it holds no
+**What.** Where the owner set `whoMerges: flow` and listed folders in `codeMergesIn`, `ship.py merge` now merges a code pull request in those folders when every check it can make from artifacts holds and a fresh reader, who gets the plan's goal and the diff, says a revert undoes the change and it holds no
 taste call. Every other one goes to a person with the one check it didn't pass and what clears it. "merge 12" still overrides. Documentation merges as it did.
 
 **Why.** Ben, 2026-12-27: "i want a path for highly confident PRs to be automatically merged and true blockers to be flagged". On the shape: "should there be an LLM judge as well as the deterministic checks? Determine if that would add
@@ -19,8 +19,9 @@ that wrote the change answered those itself.
   too, because they are part of the change; the readers were tried on comments that argue.
 - **One answer per commit.** Its file name carries the commit and a digest of what was asked, so nobody asks again until it says yes. Changing the code asks again.
 - **What always waits** is decided by file: sensitive paths, anything that loads into a session, dot files, rules, a license, and any file the review doesn't read as code. The last one is there because "every lens came back clean" says nothing about a file no lens opened.
-- **Skills and agents wait behind one setting,** `skillsMergeThemselves`, unset meaning wait, in every repo. A yes or no and not a list of paths, so an answer can't open anything else. **Ben hasn't answered it for this repo.** What speaks against a yes: a skill's description
-  loads into every session of everybody who installed flow.
+- **Code merges itself only in folders the owner listed.** The first three versions let code merge anywhere and looked for the files that something runs by itself: hooks, servers, monitors. Whatever the search didn't recognise counted as safe, and three review rounds each found
+  another spelling. Now what nobody listed waits. Cost: no code merges itself until an owner writes a list, and a hook's script in a listed folder is theirs to leave out. The orchestrator approved it.
+- **Skills and agents are folders like any other.** There was a switch for them, and it is gone. **Ben hasn't said whether they go on this repo's list.** What speaks against it: a skill's description loads into every session of everybody who installed flow.
 - **The scripts the merge decision runs are sensitive paths here.** A test reads which modules `ship.py` really loads. It found three nobody had listed: `safety_baseline.py`, `ask.py` and `record.py`.
 - **An assumption that isn't HIGH, a plan nobody fresh read, and an open question each stop it.** Cost: a plan that honestly says MEDIUM goes to a person, and so does a `tiny` one, which has no list of assumptions.
 - **A test that loses or changes a line waits; one that only gains lines merges.** CI runs the branch's own tests, so a change that weakens one is judged by the weakened one. The orchestrator chose this over leaving tests out. Cost: honest edits to old tests wait too, and a new line can still switch
@@ -51,13 +52,16 @@ before it reads anything much. Six runs don't show how often it is wrong.
 Its second round found that two of those fixes were lists of names again, and names were missing from both.
 
 - **Tests were known by a list of patterns,** and `shop/tests.py`, `src/tests.rs` and `FooSpec.scala` weren't on it. Now any name or folder with a word that starts or ends in "test" counts, and a few others. Cost: a script called `fastest.py` waits when a line of it changes.
-- **Hooks were looked for in JSON only.** A skill's or an agent's page can hold them, and so can another tool's settings. Now whatever sits in a dot folder, but for an editor's and CI's, is read for the names of scripts. Cost: any mention there counts. A name that a script puts together isn't seen.
+- **Hooks were looked for in JSON only.** A skill's or an agent's page can hold them, and so can another tool's settings.
 - **Ordinary documents waited,** because `docs/test-plan.md` was taken for a test.
 - **The hand-off cut off the one check it is for** when the file's path was long. The path loses its first folders now.
 - **An open question written in the plan didn't stop a merge,** and flow's own plan rules told authors to write it there. Both are changed.
 - **The guide said lock files wait, and they didn't.** They do now: a version bump can bring in a release nobody read, and the reviewers see only the diff.
 
-Each fix has a test that fails without it: about 50 parts were broken on purpose to see that.
+Its third round found four more ways to run a script unseen, and documents that waited because a settings file mentioned them. That ended the search. It also found that an open question in bold could pass as none, that a replaced test picture merged, that `requirements/base.txt` wasn't taken for a lock file, and that a
+page tests read could merge inside a skill's folder. Those are fixed.
+
+Each fix has a test that fails without it: about 60 parts were broken on purpose to see that.
 
 **What isn't shown yet.** Every merge in the tests goes to a stand-in for GitHub. No real code pull request has merged this way, and this one can't be the first: it changes the merge scripts.
 
@@ -68,6 +72,5 @@ Each fix has a test that fails without it: about 50 parts were broken on purpose
 - Lock-file bumps could merge themselves once a check reads what changed in the dependency. Until then they wait. Surfaces when: `plugins/flow/skills/gate/lib/gate-classify.py`
 - The record's row for the plan's fresh read doesn't say which revision was read, so a plan revised after it still counts as read. Surfaces when: `plugins/flow/skills/flow/lib/record.py`
 - A `tiny` plan could carry one line that says how sure it is, so that tiny fixes can merge themselves. Today they all wait. Surfaces when: `plugins/flow/skills/plan-discipline/SKILL.md`, `plugins/flow/skills/ship/lib/ship.py`
-- `/flow:doctor setup` still says "flow merges documentation, and nothing else yet", so somebody who picks `flow` there is told less than it does. Another branch owned the file. Surfaces when: `plugins/flow/skills/doctor/setup.md`
-- When Ben answers whether skills and agents may merge themselves here, set `skillsMergeThemselves` to `true` or write his no beside it. Surfaces when: `flow.config.json`
+- When Ben answers whether skills and agents may merge themselves here, add `plugins/flow/skills/**` and `plugins/flow/agents/**` to `codeMergesIn`, or write his no beside it. Surfaces when: `flow.config.json`
 - Read the first ten answers the reader gives on real pull requests, and count the ones a person disagreed with. Surfaces when: `plugins/flow/skills/ship/merge-reader.md`

@@ -1571,10 +1571,12 @@ def code_waits(w):
                 ("rated-twice-without-stars", "- **HIGH** · Files are small. MEDIUM · They stay so."), ("on-the-next-line", "- **HIGH** · Files are small.\n  Medium: they stay so."),
                 ("in-other-words", "- **HIGH** · Files are small.\n  Medium confidence that they stay so."), ("below-none", "- None.\n  Except that files may be large."),
                 ("in-a-smaller-heading", "- **HIGH** · Files are small.\n\n#### Medium · The API is fast"), ("under-risks", "- None.\n\n### Risks\n\n- MEDIUM · The API is slow."),
-                ("rated-twice", "- **HIGH** · Files are small. **MEDIUM** · They stay so."))),
+                ("in-small-letters-beside-one", "- **HIGH** · Files are small. Medium · they stay so."), ("in-bold-under-risks", "- None.\n\n### Risks\n\n- **Medium** · The API may return null."),
+                ("high-for-some", "- **HIGH** · for small files, MEDIUM for big ones."), ("rated-twice", "- **HIGH** · Files are small. **MEDIUM** · They stay so."))),
             ("a-list-with-nothing-in-it", "- None.", "", "doesn't say how sure it is", "a list of assumptions"),
             *((f"a-question-{name}", "- None.", f"- None.\n\n{said}", "the record has an open question", "its answer") for name, said in (
-                ("in-the-plan", "### Risks / open questions\n\n- Which folder do exports go in? Ana has to say."), ("in-bold", "### Risks\n\n**Open questions:** which folder?"), ("under-a-smaller-heading", "### Open questions\n\n#### Which folder?"))),
+                ("in-the-plan", "### Risks / open questions\n\n- Which folder do exports go in? Ana has to say."), ("in-bold", "### Risks\n\n**Open questions:** which folder?"), ("under-a-bold-label", "### Risks\n\n**Open questions**\n\n- Which folder?"),
+                ("answered-with-none", "### Open questions\n\n- **Which folder do exports go in?** None. Ana has to say."), ("under-a-smaller-heading", "### Open questions\n\n#### Which folder?"))),
             ("a-question-after-none", "## Decisions", "## Open questions\n\n- None. Except which folder it goes in?\n\n## Decisions", "the record has an open question", "its answer"),
             ("confidence-in-words", "- None.", "- None.\n\nConfidence: medium", "the plan isn't sure of something", "rating it HIGH"),
             ("a-plan-nobody-else-read", "| plan | fresh read | pass", "| plan | fresh read | not needed", "nobody who didn't write the plan", "a fresh read of the plan"),
@@ -1608,7 +1610,7 @@ def code_waits(w):
         p.write_text(was)
     # A goal in bold over several lines reaches the reader whole, and "None." with a sentence after it is no open question.
     # So does an assumption that was unsure once and is HIGH now, over two lines.
-    c.record(good.replace("- None.", "- **HIGH** · Files are small. It was MEDIUM\n  until they were counted.").replace("Goal. Exports open offline.", "**Goal.** Exports open offline,\nalso on a **plane**.\n\nIn: files.") + "\n**Open questions:** None.\n\n## Open questions\n\n- None. The folder is settled.\n")
+    c.record(good.replace("- None.", "- **HIGH** · Files are small. It was MEDIUM\n  until they were counted, and are of\n  medium size.\n\n#### Storage\n\n- **HIGH** · It is local.\n\n### Risks\n\n- It lists HIGH and MEDIUM findings.\n\n**Open questions**\n\n- None.").replace("Goal. Exports open offline.", "**Goal.** Exports open offline,\nalso on a **plane**.\n\nIn: files.") + "\n- **Open questions get their own heading.** They were easy to miss.\n\n## Open questions\n\n- None. The folder is settled.\n")
     text = c.job()[0]
     check("the-whole-goal-is-given", "Exports open offline,\nalso on a **plane**.\n" in text and "In: files" not in text, text)
 
@@ -1620,8 +1622,9 @@ def note():
     spec.loader.exec_module(ship)
     G = ship.GATE
     for name, why, clears, words in (
-            ("a-skill", "plugins/flow/skills/retro/SKILL.md is prose an agent or a tool follows", G.SKILLS_WAIT, ("retro/SKILL.md is prose an agent or a tool follows",)),
-            ("a-skill's-script", "plugins/flow/skills/audit-coverage/lib/change-inventory.py is in the folder of a skill, plugins/flow/skills/audit-coverage/SKILL.md", G.SKILLS_WAIT, ("/change-inventory.py is in the folder of a skill",)),
+            ("a-skill", "plugins/flow/skills/retro/SKILL.md is prose an agent or a tool follows", G.LIST, ("retro/SKILL.md is prose an agent or a tool follows",)),
+            ("a-skill's-script", "plugins/flow/skills/audit-coverage/lib/change-inventory.py is in the folder of a skill, plugins/flow/skills/audit-coverage/SKILL.md", G.LIST, ("/change-inventory.py is in the folder of a skill",)),
+            ("a-folder-not-listed", "plugins/flow/skills/audit-coverage/lib/change-inventory.py isn't in a folder where code may merge itself", G.LIST, ("/change-inventory.py isn't in a folder where code may merge itself",)),
             ("a-sensitive-path", "plugins/flow/skills/verify-build/lib/visual-significance.py is a sensitive path", G.YOURS, ("lib/visual-significance.py is a sensitive path",)),
             ("a-test", "plugins/flow/evals/run_visual_significance_evals.py is named like a test, and this changes or removes lines it had", G.YOURS, ("run_visual_significance_evals.py is named like a test",)),
             ("a-hook's-script", "tools/s.sh may load itself into every session, through a command in .claude/settings.json", G.YOURS, ("tools/s.sh may load itself into every session",)),
@@ -1888,9 +1891,9 @@ def main():
                 return test()
             kw = {"mode": "spike"} if test in (spike, visible_spike) else {}
             if test in (merging, code_merges, code_waits):
-                kw["config"] = {"whoMerges": "flow"}
+                kw["config"] = {"whoMerges": "flow", "codeMergesIn": ["export.py", "sub/**"]}
             if test is nothing_to_read:
-                kw["config"] = {"whoMerges": "flow", "planPath": "core-docs/plan.md", "historyPath": "core-docs/history.md"}
+                kw["config"] = {"whoMerges": "flow", "codeMergesIn": ["core-docs/**"], "planPath": "core-docs/plan.md", "historyPath": "core-docs/history.md"}
             if test in (code_merges, code_waits):
                 kw["files"] = {"export.py": "offline = True\n", "sub/b.py": "b = 2\n"}
             if test in (visible, visible_spike):
