@@ -1513,7 +1513,7 @@ def code_merges(w):
         check(f"the-reader-stops-it-{name}", rc == 3 and not sent and words in out and "fresh agent" not in out and "What clears it: only your merge" in out, (rc, out))
         out = hands()
         note = [ln for ln in out.split("\n") if "Flow left this merge to you" in ln]
-        check(f"the-hand-off-says-so-in-one-line-{name}", len(note) == 1 and words[:30] in note[0] and note[0].endswith("What clears it: only your merge") and "](https://x.test" not in out and "I recommend merging" not in out, out)
+        check(f"the-hand-off-says-so-in-one-line-{name}", len(note) == 1 and words[:30] in note[0] and note[0].endswith("What clears it: only your merge") and "](https://x.test" not in out and "I recommend" not in note[0], out)
     # An answer to another commit, and one in a place a branch could write to.
     to.write_text(YES, encoding="utf-8")
     kept = git(w.at, "rev-parse", "HEAD")
