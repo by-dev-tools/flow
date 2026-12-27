@@ -233,7 +233,8 @@ SHIPPED = re.compile(r"(^|/)(skills|agents)/|(^|/)SKILL\.md$", re.I)
 SOURCE = re.compile(diff_scope.DEFAULT_SOURCE_PATTERN)
 IMPORTS = re.compile(f"{diff_scope.DEFAULT_SOURCE_PATTERN}|{DEFAULT_UI_PATTERN}")
 DATA = re.compile(r"\.(json|toml|ya?ml)$", re.I)      # the review reads these as code, and a prompt or an agent can be written in one
-LOCKS = re.compile(r"(^|/)([^/]*[-.](lock(b|file)?|locked|resolved)(\.[^/]+)?|pylock[^/]*\.toml|npm-shrinkwrap\.json|go(\.work)?\.sum|([^/]*requirements|constraints)([^/]*|/.*)\.txt)$", re.I)
+LOCKS = re.compile(r"(^|/)([^/]*[-.](lock(b|file)?|locked|resolved)(\.[^/]+)?|pylock[^/]*\.toml|npm-shrinkwrap\.json|go(\.work)?\.sum|[^/]*(requirements|constraints)([^/]*|/.*)\.txt)$", re.I)
+CODE = re.compile(rf"{IMPORTS.pattern}|\.(c|h|cc|cpp|hpp|cs|php|kts|lua|svg)$")      # `scroll-lock.vue` is no lock file
 TEXT = re.compile(r"\.(md|markdown|rst|adoc)$", re.I)
 READS_AS_DOCS = re.compile(TEXT.pattern + r"|\.(png|jpe?g|gif|webp)$", re.I)
 
@@ -328,7 +329,7 @@ def what_merges():
     may, said = PROFILE.code_merges_in()
     listed = sensitive_paths.classify(sorted(files), may)
     odd = [p for p in may if sensitive_paths.is_unreadable_glob(p)] or [p["pattern"] for p in listed.get("unsafe_patterns", ())]
-    unlisted, clears = (f"changes code, and {said or f'`{odd[0]}` in codeMergesIn is a pattern flow cannot use'}", "fixing that list") if said or odd else ("isn't in a folder where code may merge itself", LIST)
+    unlisted, clears = (f"waits, because {said or f'`{odd[0]}` in codeMergesIn is a pattern flow cannot use'}", "fixing that list") if said or odd else ("isn't in a folder where code may merge itself", LIST)
     listed = set() if said or odd else {m["path"] for m in listed["matches"]}
     broken = scope["warnings"] + warned + more + ([held["reason"]] if "reason" in held else [])
     if broken:
@@ -341,17 +342,17 @@ def what_merges():
     prose = "is prose an agent or a tool follows"
     for why, clears, some in (("is a sensitive path", YOURS, [low.get(m["path"], m["path"]) for m in held["matches"]]),
                               (prose, YOURS, skill - code),
-                              (prose, clears, skill - listed),
+                              (unlisted if said or odd else prose, clears, skill - listed),
                               (prose, YOURS, page & kept | {f for f in set(files) - kept if f in agents and f not in skill & page or f in page - skill and WAITS.search(f) or f in text and (HOLDS if f in page else PROMPTS).search(f)}),
                               ("sets up an agent or a tool, or says who may use or approve this", YOURS, kept - page),
                               ("isn't documentation, and the review doesn't read it as code", YOURS, set(files) - page - code),
-                              ("is a lock file, and nobody read what the new versions bring", YOURS, {f for f in set(files) - page if LOCKS.search(f) and (DATA.search(f) or not SOURCE.search(f))}),
+                              ("is a lock file, and nobody read what the new versions bring", YOURS, {f for f in set(files) - page if LOCKS.search(f) and (DATA.search(f) or not CODE.search(f))}),
                               ("is named like a test, and this changes or removes lines it had", YOURS, cut),
                               (unlisted, clears, (set(files) - page | set(scope["matched"])) - listed)):
         if some:
             return "code", f"{min(some)} {why}", clears
     f, why = next(iter(loaded(files, at, listed & code).items()), ("", ""))
-    return "code" if code else "docs", f"{f} {why}".strip(), LIST if why.startswith(A_SKILL) and f in code else YOURS
+    return "code" if code else "docs", f"{f} {why}".strip(), YOURS
 
 
 def classify_merge():

@@ -208,7 +208,8 @@ CASES = (
         ("documentation where no code may", DOCS, _NONE, "flow", "docs-only"),
         *((f"code where the list is {json.dumps(v)}", {"app.py": "a = 2\n"}, {**_ON, "codeMergesIn": v}, "human", why) for v, why in (
             (None, "app.py isn't in a folder"), ([], "app.py isn't in a folder"), ("**", "codeMergesIn isn't a list"), (True, "codeMergesIn isn't a list"), (["**", 1], "codeMergesIn isn't a list"), ([""], "codeMergesIn isn't a list"),
-            (["*a*a*a*a*a*a*a*a*a*a*b"], "in codeMergesIn is a pattern flow cannot use"), (["**", "!deploy/**"], "app.py changes code, and `!deploy/**` in codeMergesIn is a pattern flow cannot use"), (["{app,b}.py", "**"], "in codeMergesIn is a pattern"))),
+            (["*a*a*a*a*a*a*a*a*a*a*b"], "in codeMergesIn is a pattern flow cannot use"), (["**", "!deploy/**"], "app.py waits, because `!deploy/**` in codeMergesIn is a pattern flow cannot use"), (["{app,b}.py", "**"], "in codeMergesIn is a pattern"))),
+        ("a skill where the list can't be used", {"agents/a.md": "s\n"}, {**_ON, "codeMergesIn": ["**", "!deploy/**"]}, "human", "agents/a.md waits, because `!deploy/**` in codeMergesIn is a pattern flow cannot use"),
         *((f"documentation where the list is {json.dumps(v)}", DOCS, {**_ON, "codeMergesIn": v}, "flow", "docs-only") for v in ("**", ["**", "!deploy/**"], ["*a*a*a*a*a*a*a*a*a*a*b"])),
         *((f"code, {f}", {f: "s\n"}, _ON, "flow", "code that") for f in ("src/agent.py", "src/agents/planner.ts", "x/tests/data.json", "tools/run.sh", "Makefile", "src/logo.png")),
         *((f"what sets up a tool, {f}", {"app.py": "a = 2\n", f: "s\n"}, _ON, "human", f"{f} sets up an agent") for f in (
@@ -233,8 +234,8 @@ CASES = (
         *((f"a lock file alone, {f}", {f: "s\n"}, _ON, "human", f"{f} is a lock file") for f in (
             "yarn.lock", "app/package-lock.json", "pnpm-lock.yaml", "uv.lock", "bun.lockb", "gradle.lockfile", "go.sum", "Package.resolved", "npm-shrinkwrap.json", "requirements-dev.txt",
             "requirements/base.txt", "constraints.txt", "pylock.toml", "gems.locked", "Cartfile.resolved", "go.work.sum",
-            "tools/pip-lock.txt", "conda.lock.txt", "deps.lock.edn", "package-lock.json5", "dev-requirements.txt", "test-requirements.txt")),
-        ("what only sounds like one", {"src/lock.py": "s\n", "src/block-list.ts": "s\n", "src/file-lock.ts": "s\n", "docs/row-lock.md": "s\n"}, _ON, "flow", "code that"),
+            "tools/pip-lock.txt", "conda.lock.txt", "deps.lock.edn", "package-lock.json5", "dev-requirements.txt", "test-requirements.txt", "tools/upper-constraints.txt")),
+        ("what only sounds like one", {"src/lock.py": "s\n", "src/block-list.ts": "s\n", "src/file-lock.ts": "s\n", "src/scroll-lock.vue": "s\n", "src/file-lock.c": "s\n", "docs/row-lock.md": "s\n"}, _ON, "flow", "code that"),
         ("a page beside a skill that the review doesn't read, though skills merge themselves", {"pdf/SKILL.md": "s\n"}, _ON, "human", "pdf/SKILL.md is prose"),
         ("this repo's skills", {"plugins/flow/skills/retro/SKILL.md": "s\n"}, _HERE, "human", "is prose"),
         ("no setting", DOCS, {}, "human", "doesn't set whoMerges, and no profile says it"),

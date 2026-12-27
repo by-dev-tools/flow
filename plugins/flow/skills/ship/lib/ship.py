@@ -800,15 +800,16 @@ def assumed(plan):
 
 
 def open_questions(record):
-    """What stands under a heading about open questions, and in or after a bold label for one, but for "None."."""
-    label = re.compile(r"[-*\s]*\*\*([^*]*open question[^*:?]*)([:?]?)([^*]*)\*\*\s*(:?)(.*)", re.I)
+    """Every line under a heading about open questions, but for "None." and a label in bold with nothing or "None." after it. Elsewhere, what stands in or after such a label."""
+    none = r"[-*\s]*None(\.[^?]*)?$"
+    asked = [ln for ln in under(record, "open question") if not re.match(rf"[-*\s]*\*\*[^*:?]*open questions?[:.]?\*\*[:.\s]*(None(\.[^?]*)?)?$|{none}", ln, re.I)]
+    label = re.compile(r"[-*\s]*\*\*(?!(?:no|settled|answered|closed)\b)([^*]*open question[^*:?]*)([:?]?)([^*]*)\*\*\s*(:?)(.*)", re.I)
     lines = [ln for ln in record.split("\n") if ln.strip()] + [""]
-    asked = [ln for ln in under(record, "open question") if not label.match(ln)]
     for line, after in zip(lines, lines[1:]):
         m = label.match(line)
         if m and (m[2] or m[4] or re.search(r"open questions?\W*$", m[1], re.I)):
             asked.append(f"{m[3]}{m[5]}".strip() or after or line)
-    return [ln for ln in asked if not re.match(r"[-*\s]*None(\.[^?]*)?$", ln)]
+    return [ln for ln in asked if not re.match(none, ln, re.I)]
 
 
 def left_note(why, clears):
