@@ -293,7 +293,7 @@ def loaded(files, base, free=()):
                     continue
                 if to in (".", f.lower()) or f.lower().startswith(to + "/"):
                     out[f] = why
-            stem = os.path.splitext(f)[0].split("/")        # `python3 -m tools.guard` and `node srv` name no file
+            stem = os.path.splitext(f)[0].split("/")        # a module, `tools.guard`, and a folder, `node srv`, name no file
             ways = [re.escape(os.path.basename(f)), *([r"[/.]".join(map(re.escape, stem[-2:]))] if stem[1:] else []), *([re.escape(stem[-2])] if stem[1:] and stem[-1] in ("index", "__main__") else [])]
             for at, text in runs.items():
                 if at != f and re.search(rf"(?<![\w.-])({'|'.join(ways)})(?![\w-])", text, re.I):
