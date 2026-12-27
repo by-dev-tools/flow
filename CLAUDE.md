@@ -2,7 +2,7 @@
 
 ## What This Is
 
-A Claude Code plugin distributing the **managed-autonomy workflow**: an 11-step loop with two load-bearing human gates (one pre-execution gate — plan approval, or **prototype** approval on D1's prototype-first path for UI work — and merge), a third automatic gate on LOW-confidence assumptions, and a feedback pipeline that compounds quality across sessions. Bundled into the same plugin are the skeptical reviewers (`auditor`, `plan-critic`) that audit sessions for unverified claims and critique plans for scope/spec/coherence misalignment — they're used together with the workflow skills 100% of the time, so separation only adds install friction.
+A Claude Code plugin distributing the **managed-autonomy workflow**: an 11-step loop with two load-bearing human gates (one pre-execution gate — plan approval, or **prototype** approval on D1's prototype-first path for UI work — and merge), a third automatic gate on LOW-confidence assumptions (the plan stops until each is settled: by the agent, with work it writes down, or by the person, when only they can), and a feedback pipeline that compounds quality across sessions. Bundled into the same plugin are the skeptical reviewers (`auditor`, `plan-critic`) that audit sessions for unverified claims and critique plans for scope/spec/coherence misalignment — they're used together with the workflow skills 100% of the time, so separation only adds install friction.
 
 **Core thesis:** the most expensive errors in a session compound when (a) plans aren't critiqued before approval, (b) claims aren't audited before trust, and (c) the loop has no mechanical gates between intent and ship. Flow's contribution is a packaged loop + a passive skeptical layer, both project-agnostic, that any repo can adopt in ~10 minutes from the template directory (`template/`).
 
@@ -51,7 +51,7 @@ These files are published when the plugin is installed.
 | `plugins/flow/lib/profile.py` | Finds the user's profile for a repo, says where its docs go, and checks the page for setup. `record.py` and `resolve-doc-slot.sh` both ask it when a repo has no `flow.config.json` |
 | `plugins/flow/skills/doctor/setup.md` | The `/flow:doctor setup` conversation |
 | `plugins/flow/lib/doc_patterns.py` | Which doc-shaped paths carry deployed **behaviour** — one definition, two readers (`/flow:audit-coverage`'s shell literal and `/flow:ship`'s rigor fingerprint). `sourceFilePatterns` matches no `.md` at all by design, so "is it source?" and "does it carry behaviour?" are different questions (CV1 follow-up) |
-| `plugins/flow/skills/gate/lib/gate-classify.py` | The §4.8 combination rule as a truth table; every undeclared axis escalates |
+| `plugins/flow/skills/gate/lib/gate-classify.py` | The §4.8 combination rule as a truth table; an undeclared axis never approves, and comes back to be declared |
 | `plugins/flow/lib/dispatch_backend.py` | `dispatchBackend` resolve/validate/render — closed placeholder set, refuses rather than escapes |
 | `plugins/flow/skills/handoff/lib/brief-check.py` | Succession-brief reachability check (§4.9), paired positive+negative |
 | `plugins/flow/scripts/extract_session.py` | Session preprocessing for the reviewers |

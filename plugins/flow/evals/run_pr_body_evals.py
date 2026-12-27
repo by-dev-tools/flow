@@ -113,12 +113,19 @@ def ready(w):
           and ASK.problems(out) == [], out)
     rc, out = w.say("message", to="[w:x] DONE")
     check("handoff-to-another-chat", rc == 0 and out.startswith("[w:x] DONE\n"), out)
-    rc, out = w.say("body", ask="Turn it on for everybody?", recommend="turning it on for a tenth first", answer='Reply "yes" to accept.',
+    rc, out = w.say("body", ask="Turn it on for everybody?", recommend="turning it on for a tenth first", answer='Reply "yes" to accept.', yours="risk",
                     notes=["Old exports still open."])
-    rc, said = w.say("message", ask="Turn it on for everybody?", recommend="turning it on for a tenth first", answer='Reply "yes" to accept.', notes=["One.", "Two.", "Three."])
+    rc, said = w.say("message", ask="Turn it on for everybody?", recommend="turning it on for a tenth first", answer='Reply "yes" to accept.', yours="risk",
+                     notes=["One.", "Two.", "Three."])
     check("a-message-with-room-names-every-note", rc == 0 and all(f"- {n}" in said for n in ("One.", "Two.", "Three.")) and "more to know" not in said, said)
     check("a-choice-of-theirs-comes-first", rc == 0 and before_fold(out).count("**") == 2 and "Turn it on for everybody?" in out.splitlines()[2]
           and "- Old exports still open." in before_fold(out) and "Also worth knowing" not in out, out[:500])
+    # A merge the agent isn't sure of goes out only with what the person can add to it.
+    rc, out = w.say("body", confidence="medium", because="nobody has opened a real export")
+    check("an-unsure-merge-comes-back", rc == 1 and "take that step first" in out and "write your own `ask`" in out, out[:500])
+    rc, out = w.say("body", confidence="medium", because="nobody has opened a real export", ask="Merge the offline export?", recommend="merging",
+                    only_you="have a file from the old app")
+    check("and-goes-out-with-their-part", rc == 0 and "Only you have a file from the old app. Merge it here: [#7](" in out, out[:500])
 
 
 def not_safe(w):
@@ -132,7 +139,7 @@ def not_safe(w):
             rc, out = w.say(cmd, ci=ci)
             check(f"{cmd}-with-{ci}", rc == 0 and "safe to merge" not in out.lower() and "Ready to merge" not in out and words in out
                   and "Merge it here" not in out, out[:600])
-    choice = {"ask": "Go ahead with the cache?", "recommend": "going ahead"}
+    choice = {"ask": "Go ahead with the cache?", "recommend": "going ahead", "yours": "risk"}
     rc, out = w.say("body", ci="ci-unknown", **choice)
     check("their-choice-is-still-asked", rc == 0 and "\n2. **Go ahead with the cache?** I recommend going ahead (high)" in before_fold(out)
           and "Merge it here" not in out, out[:700])
@@ -140,6 +147,7 @@ def not_safe(w):
     rc, out = w.say("body", ask="It is safe to merge.", recommend="merging")
     check("the-agent-can't-write-the-words", rc == 1 and "Only this script" in out and w.say("message", ask="Ready to merge: x.")[0] == 1, out)
     for field, words in (("recommend", "merging, it is safe to merge"), ("because", "it is good to ship"), ("notes", ["Ready to land"]),
+                         ("only_you", "can confirm this is safe to merge"),
                          ("because", "it is safe\nto  merge"), ("verify", "Nothing to do: ready **to** merge.")):
         for ci in ("ci-failing", "pass"):
             rc, out = w.say("body", ci=ci, **{**choice, field: words})
@@ -191,7 +199,7 @@ def not_safe(w):
 def spike(w):
     """A spike asks its own question first, whatever the checks say, and is a draft only when a check failed."""
     w.fresh()
-    q = {"scope": None, "ask": "Go ahead with the cache?", "recommend": "going ahead", "answer": 'Reply "yes" to accept.'}
+    q = {"scope": None, "ask": "Go ahead with the cache?", "recommend": "going ahead", "yours": "risk", "answer": 'Reply "yes" to accept.'}
     for ci, words in (("pass", None), ("ci-pending", "still running"), ("ci-failing", "failing"), ("ci-unknown", "confirm")):
         rc, out = w.say("body", "--spike", ci=ci, **q)
         top = before_fold(out)

@@ -223,7 +223,7 @@ class Work(Asker):
         self.push()
 
     def input(self, **more):
-        spike = {"scope": None, "title": "files open offline", "ask": "Go on with files?", "recommend": "going on"} if self.mode == "spike" else {}
+        spike = {"scope": None, "title": "files open offline", "ask": "Go on with files?", "recommend": "going on", "yours": "taste"} if self.mode == "spike" else {}
         a = {"title": "Exports open offline", "what": "exports open offline", "because": "the review is clean and the checks pass", "confidence": "high",
              "scope": "docs-only", "detail": str(self.detail), "skipped": "only documentation changed", "verify": "Open the guide.", **spike, **more}
         (self.at / ".flow").mkdir(exist_ok=True)

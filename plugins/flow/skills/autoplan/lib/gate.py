@@ -680,7 +680,7 @@ def combine(state: dict) -> dict:
     and never a second retry. A `LOW` confidence verdict in the plan is also
     `decision-required`: on the prototype-first path D1 moves PLAN APPROVAL to the
     prototype, and leaves untouched the third gate
-    `plan-discipline/SKILL.md` states as "LOW — automatic human gate. The plan cannot
+    `plan-discipline/SKILL.md` states as "LOW — automatic gate. The plan cannot
     proceed." Nothing in the three arms reads a verdict, so without this the gate
     would delete a shipped gate by omission.
     """
@@ -722,11 +722,15 @@ def combine(state: dict) -> dict:
                 "finding": "A load-bearing assumption is rated LOW: %s"
                            % (v.get("assumption") or v.get("name") or "unnamed"),
                 "drafted_resolution": v.get("mitigation") or "",
-                "why": "LOW is an automatic human gate in the shipped loop "
+                "yours": "fact", "only_you": v.get("only_you"),
+                "alone": "Settle it with work and write down what you found, then raise the rating",
+                "why": "LOW is an automatic gate in the shipped loop "
                        "(plan-discipline: \"The plan cannot proceed\"). D1 moved plan "
                        "approval; it did not move this gate.",
             })
 
+    decisions, unfinished = theirs(decisions)
+    blockers += unfinished
     verdict = "RED" if (blockers or decisions) else "GREEN"
     return {
         "verdict": verdict,
@@ -743,6 +747,15 @@ def combine(state: dict) -> dict:
 # --------------------------------------------------------------- escalation
 
 
+def theirs(decisions: list) -> tuple:
+    """(what only the person can settle, a line for each of the rest). A decision counts as theirs when it says in `only_you` what they
+    alone can supply. Without that it is work this gate still has to do, so it blocks and asks nobody."""
+    asks = [d for d in decisions if str(d.get("only_you") or "").strip()]
+    own = "Settle this yourself: look it up, try it, or take the resolution you would recommend"
+    return asks, ["%s. → %s. If only the person can, say what they alone can supply in `only_you`."
+                  % (" ".join(_parts(d)[0].split()).rstrip("."), d.get("alone") or own) for d in decisions if d not in asks]
+
+
 def _for_record(line: str) -> str:
     """A fix can hold a fenced command or a heading, and a record refuses both. A backslash makes each plain text."""
     return re.sub(r"^(%s)(?=#{1,6}\s|```|~~~)|^(\s*)(?=(?:-+|=+)\s*$)" % ASK.RECORD.MARK, r"\1\2\\", line)
@@ -756,7 +769,8 @@ def render_decisions(decisions: list, blockers: list | None = None) -> str:
 
     Each paragraph is one line, because a phone wraps it and a hard wrap breaks there."""
     out: list[str] = []
-    blockers = blockers or []
+    decisions, unfinished = theirs(decisions)
+    blockers = (blockers or []) + unfinished
     if blockers:
         out += ["**Blockers**: nothing to answer here; these must clear before the gate can pass.", ""]
         out += ["- " + ASK.harmless(_scrub(str(b))) for b in blockers] + [""]
@@ -777,7 +791,7 @@ def render_decisions(decisions: list, blockers: list | None = None) -> str:
 
 
 # An ask may be ASK_MAX characters. What the fixed words leave is shared by the finding, the fix and the reason.
-PART_MAX = (ASK.ASK_MAX - 125) // 3
+PART_MAX = (ASK.ASK_MAX - 125 - 60) // 3
 
 
 def _parts(d: dict) -> list:
@@ -793,6 +807,8 @@ def _as_ask(d: dict) -> dict:
         "recommend": "this: " + fix if fix else "holding the build until this is settled",
         "confidence": "medium" if fix else "low",
         "because": why or "the build would rest on it",
+        "yours": d.get("yours") if d.get("yours") in ASK.THEIRS else "approval",
+        "only_you": _clip(re.sub(r"^[Oo]nly you ", "", " ".join(ASK.harmless(_scrub(str(d.get("only_you") or ""))).replace("*", "").split())), 48),
         "answer": 'Reply "yes" to accept, or say it is out of scope.' if fix else
                   'Reply with how to settle it, or "accept" to take the risk as it is.'}
 

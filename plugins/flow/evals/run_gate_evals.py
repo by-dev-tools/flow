@@ -230,7 +230,7 @@ check("UNKNOWN ⇒ behavioral (FB-0106 asymmetry: a wrong 'ships' costs a round 
 
 print("\n§6  escalation format — FB-0090 triple + FB-0092 return address")
 base = dict(title="Pick A or B", recommendation="A", confidence="high",
-            justification="B needs a migration", originating_session="sess-1")
+            justification="B needs a migration", yours="permanence", originating_session="sess-1")
 out, _ok = G.format_escalation(base)
 check("rendered escalation is the one ask shape, with recommendation, confidence and reason",
       out.startswith('**Pick A or B** I recommend A (high), because B needs a migration. Reply "yes" to accept.\n')
@@ -272,6 +272,24 @@ check("  ... and the carve-out variant renders the carve-out text",
 _txt3, _ok3 = G.format_escalation(base)
 check("  ... while an escalation WITHOUT the artifact still renders a whole ask",
       _ok3 and not G.ASK.line_problems(_txt3.splitlines()[0]) and "Escalated because" not in _txt3)
+
+# Only what is the person's leaves the seat (Ben: "I just don't want to see things where there's an obvious next step for you").
+_bare = {k: v for k, v in base.items() if k != "yours"}
+_txt, _ok = G.format_escalation(_bare)
+check("an ask that doesn't say why it is theirs ⇒ BLOCKER", not _ok and "yours" in _txt, _txt[:200])
+def _held(**axes):
+    return {**_bare, "plan_result": G.classify_plan(SAFE_FILES, **{**GREEN, **axes})}
+for _name, _d in (("its own confidence", _held(confidence="medium")), ("an axis nobody declared", _held(taste=None)),
+                  ("both", _held(confidence="low", reversible=None))):
+    check(f"  (the plan really is held up by {_name})", _d["plan_result"]["verdict"] == "escalate", str(_d["plan_result"])[:300])
+    _txt, _ok = G.format_escalation(_d)
+    check(f"a plan held up only by {_name} goes back to the seat", not _ok and "Settle that yourself" in _txt, _txt[:200])
+    _txt, _ok = G.format_escalation({**_d, "confidence": "medium", "only_you": "know how many people use it"})
+    check(f"  ... and out once it says what only the person can supply: {_name}", _ok and "Only you know how many people use it." in _txt, _txt[:300])
+for _name, _d in (("stakes", {**_bare, "plan_result": _redr}), ("taste", _held(taste="high")), ("no way back", _held(reversible="no")),
+                  ("a prototype to look at", {**_bare, "plan_result": _cor}), ("taste and confidence", _held(taste="high", confidence="low"))):
+    _txt, _ok = G.format_escalation(_d)
+    check(f"a plan held up by {_name} goes out, with nothing more to say", _ok and len(G.ASK.asks_in(_txt)) == 1, _txt[:300])
 
 d = dict(base); d["other_threads"] = ["#1 at gate", "#2 shipping"]
 out, _ok = G.format_escalation(d)

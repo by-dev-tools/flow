@@ -195,13 +195,15 @@ The state file carries one entry per arm with `ran`, `evidence`, `findings`, and
 - any arm ran **document-blind** — its reference-document load resolved zero documents, so it cannot clear the Spec-violation category. A reviewer that cannot read the rules has not reviewed;
 - a confidence verdict in the plan is **LOW**.
 
-**The LOW rule is not this skill inventing a gate.** On the prototype-first path the human already gated — on the prototype — and `plan-discipline` states the remaining one: *"LOW — automatic human gate. The plan cannot proceed."* D1 moved **plan approval**; it did not move that gate, and CLAUDE.md names it separately as *"a third automatic gate on LOW-confidence assumptions."* Nothing in the three arms reads a verdict, so without this rule the gate would delete a shipped gate by omission.
+**Only the person's part is asked.** Give a decision or a LOW verdict `only_you` when they alone can settle it: what they can supply, in a few words ("know how big your files get"). First try to settle it yourself, and write down what you found. One without `only_you` stays yours: it still blocks, and the engine says so instead of asking.
+
+**The LOW rule is not this skill inventing a gate.** On the prototype-first path the human already gated — on the prototype — and `plan-discipline` states the remaining one: *"LOW — automatic gate. The plan cannot proceed."* D1 moved **plan approval**; it did not move that gate, and CLAUDE.md names it separately as *"a third automatic gate on LOW-confidence assumptions."* Nothing in the three arms reads a verdict, so without this rule the gate would delete a shipped gate by omission.
 
 ## 7. Route
 
 - **Clean** — every arm ran, evidenced, nothing found ⇒ **proceed to Execute.** Say which arms ran and at what depth.
 - **`[auto-fixable]`** — fix it, re-review **once**. If it clears, proceed. **If it survives that one retry it becomes `[decision-required]`** — never "proceed", and never a second retry.
-- **`[decision-required]`** — **pause and escalate**, as below. It never proceeds silently.
+- **`[decision-required]`** — settle it yourself if a step that needs nobody would: choose, write what you chose and why under Decisions, and run the gate again. For one that came back after its fix, that means dropping it or taking another way, not trying the fix again. What only the person can settle: **pause and escalate**, as below. It never proceeds silently.
 - **RED with blockers and no decisions** — the most likely red in practice (a 429, a tool failure, a missing reviewer). There is nothing for the human to answer, so do not ask them to. Say what did not run and what would clear it.
 
 **Ask one thing, and keep the rest where they can read it.** The engine gives you both:

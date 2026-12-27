@@ -7,7 +7,7 @@ A library for `ship.py`, which finds the facts. The agent writes the rest, `.flo
   confidence  high, medium or low
   scope       docs-only, new feature, bugfix, refactor, test, chore or mixed. A spike needs none
   detail      a markdown file with `## Summary` and whatever else a reviewer needs
-  ask, recommend, answer, notes, picture    as in ask.py. Leave `ask` out when merging is the only thing to decide.
+  ask, recommend, answer, notes, picture    as in ask.py, with `yours` and `only_you`. Leave `ask` out when merging is the only thing to decide.
                                             A spike always has one: go on, change course or stop
   skipped     why no behavior check ran, when none did
   verify      how a person can check it by hand, for that case
@@ -115,9 +115,9 @@ def refuse_safe(name, value):
 
 def own_ask(a):
     """The choice the agent says is theirs besides the merge, or None."""
-    for k in ("ask", "recommend", "because", "answer", "notes", "what", "picture", "skipped", "verify"):
+    for k in ("ask", "recommend", "because", "only_you", "answer", "notes", "what", "picture", "skipped", "verify"):
         refuse_safe(k, a.get(k))
-    return {k: a[k] for k in ("ask", "recommend", "confidence", "because", "answer") if k in a} if "ask" in a else None
+    return {k: a[k] for k in ("ask", "recommend", "confidence", "because", "yours", "only_you", "answer") if k in a} if "ask" in a else None
 
 
 def the_ask(a, facts, chat):

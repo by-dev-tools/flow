@@ -128,8 +128,9 @@ def depth_of(trigger: dict):
         return out
 
 
-def render_of(entries: list):
-    """Returns the rendered escalation TEXT (not JSON) — the layer a human reads."""
+def render_of(entries: list, theirs="can settle it"):
+    """Returns the rendered escalation TEXT (not JSON) — the layer a human reads. Each entry is the person's unless `theirs` is empty."""
+    entries = [{"only_you": theirs, **e} if theirs else e for e in entries]
     with _scratch() as tmp:
         f = tmp / "entries.json"
         f.write_text(json.dumps(entries), encoding="utf-8")
@@ -319,13 +320,37 @@ def test_zero_reference_docs_is_red() -> None:
 def test_low_verdict_routes_to_decision_required() -> None:
     """D1 moves PLAN APPROVAL. It does not move flow's third gate."""
     low = gate_state({"arms": _arms(),
-                           "confidence_verdicts": [{"assumption": "depth 2", "confidence": "LOW"}]})
+                           "confidence_verdicts": [{"assumption": "depth 2", "confidence": "LOW", "only_you": "know the depth"}]})
     check("low-verdict-is-red", low["verdict"] == "RED")
     check("low-verdict-is-a-decision-not-a-blocker",
           any("LOW" in (x.get("finding") or "") for x in low["decisions"]),
           "LOW escalates as an answerable question, it does not merely fail")
     check("low-verdict-cites-the-shipped-rule",
           any("cannot proceed" in (x.get("why") or "") for x in low["decisions"]))
+
+
+def test_only_the_persons_part_is_asked() -> None:
+    """A LOW still stops the build. It is asked only when it says what the person alone can supply; the rest goes back to the agent."""
+    low = {"assumption": "the importer keeps up", "confidence": "LOW", "mitigation": "measure it on a big file"}
+    mine = gate_state({"arms": _arms(), "confidence_verdicts": [low]})
+    check("a-low-nobody-worked-on-still-stops-the-build", mine["verdict"] == "RED" and any("the importer keeps up" in b for b in mine["blockers"]), str(mine))
+    check("and-asks-nobody", not mine["decisions"] and "say" in mine["message"] and not ASK.asks_in(mine["escalation"]), str(mine))
+    check("and-says-to-settle-it", any("Settle it with work and write down what you found" in b and "would recommend" not in b for b in mine["blockers"]), str(mine["blockers"]))
+    theirs = gate_state({"arms": _arms(), "confidence_verdicts": [{**low, "only_you": "know how big your files get"}]})
+    check("a-low-only-they-can-settle-is-asked", len(theirs["decisions"]) == 1 and not theirs["blockers"]
+          and "Only you know how big your files get. Reply" in theirs["escalation"], str(theirs))
+    found = {"tier": "decision-required", "finding": "two plans disagree", "drafted_resolution": "follow the newer one"}
+    mine = gate_state({"arms": _arms(B={"findings": [found]})})
+    theirs = gate_state({"arms": _arms(B={"findings": [{**found, "only_you": "can say which plan you meant"}]})})
+    check("a-finding-splits-the-same-way", mine["verdict"] == theirs["verdict"] == "RED" and (len(mine["decisions"]), len(theirs["decisions"])) == (0, 1),
+          str((mine, theirs)))
+    tried = {**found, "tier": "auto-fixable", "survived_retry": True}
+    mine = gate_state({"arms": _arms(B={"findings": [tried]})})
+    theirs = gate_state({"arms": _arms(B={"findings": [{**tried, "only_you": "can say which plan you meant"}]})})
+    check("one-that-survived-its-retry-splits-the-same-way", mine["verdict"] == theirs["verdict"] == "RED" and
+          (len(mine["decisions"]), len(theirs["decisions"])) == (0, 1) and "never gets a second retry" in theirs["decisions"][0]["why"], str((mine, theirs)))
+    odd = gate_state({"arms": _arms(B={"findings": [{**found, "only_you": "can say", "yours": "whatever"}]})})
+    check("a-reason-it-doesn't-know-doesn't-crash-it", len(odd["decisions"]) == 1 and len(ASK.asks_in(odd["escalation"])) == 1, str(odd))
 
 
 def test_medium_verdict_proceeds() -> None:
@@ -341,7 +366,7 @@ def test_surviving_finding_escalates() -> None:
         A={"findings": [{"tier": "auto-fixable", "survived_retry": False, "finding": "fixed"}]})})
     check("auto-fixable-that-cleared-proceeds", cleared["verdict"] == "GREEN")
     survived = gate_state({"arms": _arms(
-        A={"findings": [{"tier": "auto-fixable", "survived_retry": True, "finding": "still vacuous"}]})})
+        A={"findings": [{"tier": "auto-fixable", "survived_retry": True, "finding": "still vacuous", "only_you": "can say what done means"}]})})
     check("auto-fixable-that-survived-escalates", survived["verdict"] == "RED")
     check("survivor-becomes-a-decision-not-a-second-retry",
           survived["decisions"] and "never gets a second retry"
@@ -586,9 +611,9 @@ def test_arm_b_silence_is_not_a_pass() -> None:
 def test_union_never_averages() -> None:
     """A finding in 1 of 2 carries identical standing to one in 2 of 2."""
     out = union_of([
-        {"findings": [{"symbol": "both", "finding": "seen twice"}]},
-        {"findings": [{"symbol": "both", "finding": "seen twice"},
-                      {"symbol": "once", "finding": "seen once"}]},
+        {"findings": [{"symbol": "both", "finding": "seen twice", "only_you": "can choose"}]},
+        {"findings": [{"symbol": "both", "finding": "seen twice", "only_you": "can choose"},
+                      {"symbol": "once", "finding": "seen once", "only_you": "can choose"}]},
     ])
     by = {x["symbol"]: x for x in out["findings"]}
     check("both-findings-survive-the-union", set(by) == {"both", "once"}, str(out))
@@ -929,13 +954,13 @@ def test_blockers_are_rendered_for_a_human() -> None:
           "a blocker must say what would clear it, not only what went wrong")
     # Header must not promise "nothing else is blocked" while blockers are listed.
     both = gate_state({"arms": _arms(B={"ran": False}),
-                       "confidence_verdicts": [{"assumption": "x", "confidence": "LOW"}]})
+                       "confidence_verdicts": [{"assumption": "x", "confidence": "LOW", "only_you": "know x"}]})
     check("header-does-not-overpromise-when-blockers-exist",
           "Nothing else is blocked" not in both["escalation"]
           and "must clear too" in both["escalation"], both["escalation"])
     # ...and it must still make the plain promise when they genuinely do not.
     clean = gate_state({"arms": _arms(),
-                        "confidence_verdicts": [{"assumption": "x", "confidence": "LOW"}]})
+                        "confidence_verdicts": [{"assumption": "x", "confidence": "LOW", "only_you": "know x"}]})
     check("header-does-promise-when-nothing-else-is-blocked",
           "Nothing else is blocked" in clean["escalation"], clean["escalation"])
 
@@ -965,7 +990,7 @@ def test_escalation_is_readable() -> None:
     check("and-would-not-have-taken-the-fix-itself", len(said) >= 3, said)
     # A finding can quote a page's HTML, and a LOW assumption is as long as its author made it. Neither may crash the gate.
     low = gate_state({"arms": _arms(), "confidence_verdicts": [
-        {"assumption": long_finding + " <!-- x", "confidence": "LOW", "mitigation": long_finding + " <details>"}]})
+        {"assumption": long_finding + " <!-- x", "confidence": "LOW", "only_you": "know the reader", "mitigation": long_finding + " <details>"}]})
     check("a-long-LOW-with-tags-still-asks", len(ASK.asks_in(low["escalation"])) == 1 and "<!--" not in low["escalation"]
           and "&lt;!-- x" in low["escalation"], low["escalation"])
     # Identifiers must not be split mid-token.
@@ -981,13 +1006,13 @@ def test_low_verdict_without_a_draft_asks_an_open_question() -> None:
     yes (I apply it...)" referring to nothing.
     """
     out = gate_state({"arms": _arms(),
-                      "confidence_verdicts": [{"assumption": "depth 2", "confidence": "LOW"}]})
+                      "confidence_verdicts": [{"assumption": "depth 2", "confidence": "LOW", "only_you": "know the depth"}]})
     esc = out["escalation"]
     check("no-draft-does-not-ask-yes", 'Reply "yes"' not in esc, esc)
     check("no-draft-asks-an-open-question", "(low)" in esc and "Reply with how to settle it" in esc, esc)
     # With a mitigation present, the yes/no form is correct and must come back.
     out2 = gate_state({"arms": _arms(),
-                       "confidence_verdicts": [{"assumption": "depth 2", "confidence": "LOW",
+                       "confidence_verdicts": [{"assumption": "depth 2", "confidence": "LOW", "only_you": "know the depth",
                                                 "mitigation": "declare depth as a constant"}]})
     check("a-drafted-resolution-does-ask-yes",
           'Reply "yes"' in out2["escalation"], out2["escalation"])
@@ -1000,7 +1025,7 @@ def test_escalation_survives_a_non_utf8_stdout() -> None:
     import os
     with _scratch() as tmp:
         f = tmp / "e.json"
-        f.write_text(json.dumps([{"finding": "an em-dash — and an arrow \u2192 here"}]),
+        f.write_text(json.dumps([{"only_you": "can choose", "finding": "an em-dash — and an arrow \u2192 here"}]),
                      encoding="utf-8")
         env = dict(os.environ, PYTHONIOENCODING="ascii")
         proc = subprocess.run([sys.executable, str(ENGINE), "render-decisions",

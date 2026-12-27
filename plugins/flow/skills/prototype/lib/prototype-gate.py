@@ -47,6 +47,7 @@ always parse a verdict rather than a traceback.
 from __future__ import annotations
 
 import argparse
+import difflib
 import hashlib
 import json
 import os
@@ -971,6 +972,34 @@ def cmd_present(args) -> int:
                                "`approve` hashes." % (presented.name, proto.name)})
 
 
+def cmd_second_look(args) -> int:
+    """Who reads what changed since the person was last shown this prototype: the rule the review stage uses, on the two files."""
+    proto = Path(args.file)
+    shown = _safe_path(proto.with_suffix(".presented.html"), "the presented file", proto.parent)
+    if not proto.is_file():
+        print("no prototype at %s" % proto, file=sys.stderr)
+        return 2
+    if not shown.is_file():
+        return _emit({"ok": True, "readers": [], "why": "nobody has been shown this prototype yet, so both readers read all of it (step 7)"})
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "review" / "lib"))
+    import iteration
+    was = shown.read_text(encoding="utf-8")
+    try:
+        was = was.replace(ANNOTATION_LAYER.read_text(encoding="utf-8"), "", 1)
+    except (OSError, ValueError):
+        pass        # it was shown without the layer, or a line of it reads as a change
+    now = proto.read_text(encoding="utf-8")
+    diff = "\n".join(difflib.unified_diff(was.splitlines(), now.splitlines(), "a/" + proto.name, "b/" + proto.name, lineterm="", n=0))
+    why = iteration.perspectives("diff --git a/%s b/%s\n%s\n" % (proto.name, proto.name, diff), lambda f: True)
+    idle = "nothing they would see or use changed: %s. The engineering read of the plan covers that" % why["approach"] if "approach" in why else \
+        "only a tweak since they were shown it"
+    why = why.get("ux")
+    kept = _safe_path(proto.with_name("since-shown.diff"), "the diff", proto.parent)
+    kept.write_text(diff + "\n", encoding="utf-8")
+    return _emit({"ok": True, "readers": ["flow:lens-design-engineer", "flow:lens-ux-designer"] if why else [],
+                  "why": why or idle, "diff": str(kept)})
+
+
 # --------------------------------------------------------------------------- cli
 
 def main(argv=None) -> int:
@@ -1009,6 +1038,10 @@ def main(argv=None) -> int:
     pr = sub.add_parser("present", help="inject the existing annotation layer; author nothing")
     pr.add_argument("--file", required=True)
     pr.set_defaults(fn=cmd_present)
+
+    sl = sub.add_parser("second-look", help="after feedback: who reads what changed since the person was shown it")
+    sl.add_argument("--file", required=True)
+    sl.set_defaults(fn=cmd_second_look)
 
     args = ap.parse_args(argv)
     try:

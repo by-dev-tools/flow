@@ -45,8 +45,8 @@ Format compliance is not the bar. An escalation can carry options, a recommendat
 ```sh
 # `mkdir -p` first: `2>/dev/null` covers git's stderr, not the SHELL's, so on a
 # checkout without .flow/ the redirect itself fails, the file is never written, and
-# the stakes axis reads `unknown`. That escalates — the safe direction — but it
-# escalates spuriously, which is the cost this skill exists to remove.
+# the stakes axis reads `unknown`. That never approves, which is the safe direction,
+# but it stops the plan for nothing until you declare the axis.
 # The symlink refusal is the same CWE-59 guard every other .flow writer carries:
 # `.flow` is an ordinary repo path, so an untrusted clone can ship it as a symlink
 # and `mkdir -p` would follow it, landing writes outside the repo.
@@ -134,7 +134,9 @@ python3 "${CLAUDE_PLUGIN_ROOT}/skills/gate/lib/gate-classify.py" format \
   --decision-file .flow/gate-decision.json
 ```
 
-Write the JSON with the **Write tool**, never as a shell string: `title`, `recommendation`, `confidence`, `justification`, `originating_session` and `other_threads[]`.
+Write the JSON with the **Write tool**, never as a shell string: `title`, `recommendation`, `confidence`, `justification`, `originating_session` and `other_threads[]`. Add `plan_result`, what step 1 printed; without it, add `yours`: why the decision is theirs (`approval`, `taste`, `fact`, `account`, `cost`, `permanence` or `risk`). Below high confidence add `only_you`: what only they can supply.
+
+**Raise the confidence before you raise the question.** A plan held up only by its own confidence, or by an axis nobody declared, comes back to you: check the assumption, fix what the critique found, or declare the axis, then classify again. It goes out when `only_you` says what the person alone can supply. Don't force it: a decision that is theirs goes to them.
 
 It prints the ask in the one shape every ask has (section 6 of the loop page, `skills/flow/SKILL.md`), and ends with everything else that waits on them. **Send it as it is.** It refuses an ask with no recommendation, confidence or reason, and one with no `originating_session`: an escalation is finished only when the answer has been **relayed back** to the worker that raised it, from this seat.
 
@@ -156,4 +158,4 @@ Ask the most pressing one. `other_threads` names the other live work in one line
 
 ## What this skill will not do
 
-It does not merge, and it contains no code path that could. It does not approve on the human's behalf when any axis is red. It does not invent the reversibility or taste axes when you have not declared them — it marks them unknown, which escalates.
+It does not merge, and it contains no code path that could. It does not approve on the human's behalf when any axis is red. It does not invent the reversibility or taste axes when you have not declared them — it marks them unknown, which never approves, and hands the decision back to you to declare them.

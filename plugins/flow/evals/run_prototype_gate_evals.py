@@ -495,6 +495,44 @@ def test_present_always_returns_an_openable_path():
               "and must tell the human the page cannot take pins, with what to do instead")
 
 
+def test_second_look_after_feedback():
+    """What changed since the person was shown it: a tweak calls for nobody, a new layout for both readers."""
+    page = ("<!doctype html><html><head>\n<style>\n.b { color: #111; }\n</style>\n</head><body>\n<main>\n<h1>Export</h1>\n"
+            "<button class=\"b\">Save</button>\n<p>Your files.</p>\n<p>They stay here.</p>\n</main>\n</body></html>\n")
+    cases = {"nothing": (page, 0), "a color and a word": (page.replace("#111", "#222").replace("Save", "Export"), 0),
+             "a moved button": (page.replace('<button class="b">Save</button>\n', "").replace("</main>", '<button class="b">Save</button>\n</main>'), 2),
+             "a new form": (page.replace("</main>", "<form>\n<input>\n</form>\n</main>"), 2)}
+    with tempfile.TemporaryDirectory() as tmp:
+        f = Path(tmp) / "prototype.html"
+        f.write_text(page, encoding="utf-8")
+        _, out, _ = run("second-look", "--file", str(f))
+        check("second-look-before-it-was-shown", out["readers"] == [] and "nobody has been shown" in out["why"], out)
+        for name, layer in (("with-the-comment-layer", True), ("shown-plain", False)):
+            f.write_text(page, encoding="utf-8")
+            run("present", "--file", str(f))
+            shown = Path(tmp) / "prototype.presented.html"
+            check(f"second-look-fixture-{name}", len(shown.read_text(encoding="utf-8")) > len(page), "the layer is what must not be read as a change")
+            if not layer:
+                shown.write_text(page, encoding="utf-8")
+            for change, (html, readers) in cases.items():
+                f.write_text(html, encoding="utf-8")
+                _, out, _ = run("second-look", "--file", str(f))
+                check(f"second-look-{change}-{name}", len(out["readers"]) == readers and out["why"], out)
+        kept = Path(out["diff"]).read_text(encoding="utf-8")
+        f.write_text(page.replace("</body>", "<script>\ntry { save() } catch (e) { retry() }\n</script>\n</body>"), encoding="utf-8")
+        _, late, _ = run("second-look", "--file", str(f))
+        check("second-look-says-why-it-is-nobody's", not late["readers"] and "engineering read" in late["why"] and "tweak" not in late["why"], late)
+        check("second-look-hands-over-only-the-change", "+<form>" in kept and "Your files" not in kept, kept)
+        check("second-look-no-file", run("second-look", "--file", str(Path(tmp) / "no.html"))[0] == 2)
+        (Path(tmp) / "victim").write_text("mine", encoding="utf-8")
+        Path(out["diff"]).unlink()
+        Path(out["diff"]).symlink_to(Path(tmp) / "victim")
+        run("second-look", "--file", str(f))
+        check("second-look-writes-through-no-link", (Path(tmp) / "victim").read_text(encoding="utf-8") == "mine")
+    skill = SKILL.read_text(encoding="utf-8")
+    check("second-look-is-in-the-skill", "prototype-gate.py second-look" in skill and "Don't ask the person whether to" in skill)
+
+
 # ---------------------------------------------------------- 3. approve / verify
 
 def test_approve_requires_quote():

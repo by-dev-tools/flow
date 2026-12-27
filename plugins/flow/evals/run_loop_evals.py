@@ -336,6 +336,20 @@ STOPS = ("An approval:", "A LOW-confidence assumption", "Cost, permanence, secur
          "Something only a person can supply:", "Not converging:")
 
 
+# Ben: "I probably shouldn't have to ask for this", and "I only want to do this when necessary".
+SECOND_LOOK = ("**When their feedback changes work that was already reviewed,**", "without being asked", "Quote what they said under Decisions",
+               "a tweak inside what they approved goes to nobody", "only that change and the approved plan or prototype", "**keep working while they read**")
+# Ben: "Only give me things that I need to act on", and "But don't force it".
+ASK_LESS = ("**Ask only what is theirs to decide:**", "take that step first", "Don't force it either way", "Look it up, measure it or try it first, and write down what you found.")
+REVIEW_LOOK = ("review.py\" pick --iteration", "They never have to ask", "A tweak starts nobody.", "that one checks the fix",
+               "**keep working on what the person asked for next.**", "verdict --iteration")
+
+
+# The LOW gate stops the plan. Work settles it, or the person does when only they can.
+LOW_SETTLED = re.compile(r"(?i)\blow\b(?=.{0,420}?(settle|look it up))(?=.{0,420}?(writ(e|es|ten) (it )?down|write what you found))"
+                         r".{0,520}?(only (the person|the user|you|they)|theirs to supply)")
+
+
 def page_problems(page):
     """Rules the page must state, and host-only text it must not carry."""
     wrong = [f"host-only: {m.group(0)}" for m in HOST_ONLY.finditer(page)]
@@ -348,7 +362,7 @@ def page_problems(page):
                  "No evidence means `unknown`", "New code makes build, verify and review rows out of date",
                  "(`pass`, `fail`, `unknown` or `not needed`)", "You never do.", "one word from a phone",
                  "Everything it points to must open on another machine", "these five sections, once each",
-                 "If neither exists, ask once where docs go.", "or where docs go when no profile says"):
+                 "If neither exists, ask once where docs go.", "or where docs go when no profile says", *SECOND_LOOK, *ASK_LESS):
         if rule not in page:
             wrong.append(rule)
     return wrong
@@ -360,8 +374,25 @@ def test_page():
     for text in ("Use Skill(\"x\")", "Run ${CLAUDE_PLUGIN_ROOT}/x", "Start a subagent"):
         check(f"page-check-catches: {text}", page_problems(page + "\n" + text), "missed")
     for old, new in (("**Nothing else stops you.**", ""), ("5. **Not converging:", "5. **Anything else:"),
-                     ("## 6. Asking", "6. **Not sure:** ask.\n\n## 6. Asking"), ("Write no build code.", "")):
+                     ("## 6. Asking", "6. **Not sure:** ask.\n\n## 6. Asking"), ("Write no build code.", ""), ("without being asked", "when they ask"), ("**keep working while they read**", "wait"),
+                     ("take that step first", "say so"), ("Don't force it either way", "Ask less")):
         check(f"page-check-catches-edit: {old}", page_problems(page.replace(old, new)), "missed")
+    review = (FLOW / "skills/review/SKILL.md").read_text(encoding="utf-8")
+    plan = (FLOW / "skills/plan-discipline/SKILL.md").read_text(encoding="utf-8")
+    for rel in ("../../CLAUDE.md", "../../README.md", "../../template/base/CLAUDE.md.template", "skills/general/SKILL.md", "skills/plan-discipline/SKILL.md",
+                "skills/workflow-help/SKILL.md", "skills/flow/SKILL.md", "skills/flow/lib/record.py", "skills/autoplan/SKILL.md"):
+        said = " ".join((FLOW / rel).read_text(encoding="utf-8").split())
+        check(f"a-low-can-be-settled-with-work-or-by-the-person: {rel}", LOW_SETTLED.search(said) and "utomatic human gate" not in said, rel)
+    for old in ("LOW = automatic human gate", "A low-confidence assumption forces a question first.", "resolved by an explicit user answer",
+                "A LOW-confidence assumption. Look it up or try it first. It stops you when what is left is theirs to supply."):
+        check(f"the-old-words-don't-pass: {old}", not LOW_SETTLED.search(old), old)
+    check("a-low-is-raised-only-with-what-was-found", "write what you found and raise the rating" in plan and "The plan cannot proceed." in plan, "missing")
+    for rel, rules in (("skills/ship/SKILL.md", ("drafting the fix or the missing line you would recommend", "hand over what only they can decide")),
+                       ("skills/autoplan/SKILL.md", ("settle it yourself if a step that needs nobody would", "write what you chose and why under Decisions",
+                                                     "not trying the fix again", "What only the person can settle: **pause and escalate**"))):
+        said = " ".join((FLOW / rel).read_text(encoding="utf-8").split())
+        check(f"the-agent-does-its-part-first: {rel}", all(r in said for r in rules), [r for r in rules if r not in said])
+    check("the-review-page-does-it-unasked", all(r in review for r in REVIEW_LOOK), [r for r in REVIEW_LOOK if r not in review])
     lines = len(page.splitlines())
     check("page-stays-one-page", lines <= 170, f"{lines} lines")
 

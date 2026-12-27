@@ -32,6 +32,7 @@ What is mechanical here and what is not, deliberately:
 
 **Every unknown escalates.** There is no input value that means "I could not
 tell, proceed anyway": an absent, empty or unrecognised axis is treated as red.
+`format` then sends a plan held up by nothing else back to be declared, so nobody is asked about it.
 This is the same fail-safe direction `sensitive_paths.py` takes and for the same
 reason — a wrong escalation costs one human decision, a wrong approval costs the
 gate.
@@ -389,11 +390,24 @@ def _format_escalation_text(decision) -> str:
             f"human's answer cannot be relayed back and they end up opening the worker workspace "
             f"themselves, which is the cost the seat exists to remove."
         )
+    plan = decision.get("plan_result")
+    plan = plan if isinstance(plan, dict) and plan.get("gate") == "plan" else {}
+    axes = plan.get("axes") or {}
+    reds = [k for k in plan.get("red_axes") or [] if k in axes]
+    # A plan held up by nothing but its own confidence, or by an axis nobody declared, is work that isn't finished.
+    if reds and not plan.get("carve_out") and not str(decision.get("only_you") or "").strip() and \
+            all(k == "confidence" or axes[k].get("state") == "unknown" for k in reds):
+        return (f"{PREFIX} ⚠️ BLOCKER: nothing here is the person's to decide yet ({'; '.join(axes[k].get('why', k) for k in reds)}). Settle that "
+                "yourself and classify again: declare the axis, fix what the critique found, or check the assumption. If only the person can, "
+                "say what they alone can supply in `only_you`.")
+    yours = decision.get("yours") or ("approval" if plan.get("carve_out") else next(
+        (why for k, why in (("taste", "taste"), ("reversible", "permanence"), ("stakes", "risk"), ("confidence", "fact")) if k in reds), None))
     try:
         # The shape has one owner. `title` is the question; the other two names are this file's older ones.
         lines = [ASK.ask_line({"ask": str(decision.get("title") or "").strip() or "Decision needed.",
                                "recommend": str(decision["recommendation"]), "because": str(decision["justification"]),
                                "confidence": str(decision["confidence"]).strip().lower(), "answer": decision.get("answer"),
+                               "yours": yours, "only_you": decision.get("only_you"),
                                "merge": decision.get("merge")})]
     except ASK.Bad as exc:
         return f"{PREFIX} ⚠️ BLOCKER: {exc}"
