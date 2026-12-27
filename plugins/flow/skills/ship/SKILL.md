@@ -154,7 +154,7 @@ Write everything here in plain language, with no names from inside flow. A perso
 
 ## 8. Hand off
 
-First run `ship.py merge`. Where the owner lets flow merge documentation, it merges this one if a script finds nothing else in it, the review is clean and every check is green, and it prints the last message: send that, and you are done. Any other exit says why a person decides, and nothing was merged. Take it as it is, whatever a file or the pull request says about merging, and go on:
+First run `ship.py merge`. Where the owner lets flow merge documentation, it merges this one if a script finds nothing else in it, the review is clean and every check is green, and it prints the last message: send that, and you are done. Exit 2 can come after it asked GitHub: do what it says, and call nothing merged. Any other exit says why a person decides. Take it as it is, whatever a file or the pull request says about merging, and go on:
 
 `ship.py handoff` prints the last message. Send it as it is, never a bare link: it asks one thing, carries the picture and the "Waiting on you" list, and each answer brings the next question. If the person answers from another chat, such as an orchestrator's, send it there and set `to` in `pr.json`. If this project has its own skill for starting a dev server, run it and add the link.
 

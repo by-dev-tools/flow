@@ -68,7 +68,7 @@ After a change, check again and show only that. To keep fewer docs, add a line u
 
 **If they want flow to merge,** it can do that for documentation, and nothing else. Write their merge line for them, exactly so,
 because a script reads it: `- Merging: flow merges docs-only pull requests itself. I merge the rest.` It works from a page kept in
-a file. On a page behind a link, tell them flow hands over every PR.
+a file outside the repo. On a page behind a link, tell them flow hands over every PR.
 
 ## 5. Save, and prove it
 

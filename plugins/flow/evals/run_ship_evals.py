@@ -52,9 +52,11 @@ if what == ["pr", "list"] and s.get("late"):
     s["late"] -= 1; at.write_text(json.dumps(s)); print("[]")
 elif what == ["pr", "list"] and s.get("garbled"):
     print("<html>sign in</html>")
+elif what == ["pr", "list"] and val("--state") == "merged" and not (s.get("queue") == ["MERGED"] and "merging" in s and val("--label") in [x["name"] for x in pr["labels"]]):
+    print("[]")
 elif what == ["pr", "list"]:
     ours = {"id": "NODE", "headRepositoryOwner": {"login": "Acme"}, "headRepository": {"name": "app"}}
-    print(json.dumps([{k: {**ours, **p}.get(k) for k in val("--json").split(",")} for p in s.get("others", []) + ([pr] if pr and not s.get("unlisted") else [])]))
+    print(json.dumps([{k: {**ours, **p}.get(k) for k in val("--json").split(",")} for p in s.get("others", []) + ([pr] if pr and not s.get("unlisted") and (s.get("closed") is None or val("--state") == "merged") else [])]))
 elif a[0] == "api" and "maintainer_can_modify=true" in a:
     if s.get("no_collab"):
         sys.exit("gh: Fork collab can't be granted by someone without permission (HTTP 422)")
@@ -87,6 +89,8 @@ elif what == ["label", "create"]:
     s["label"] = val("--description"); save()
 elif a[0] == "api" and "DELETE" in a:
     pr["labels"] = [x for x in pr["labels"] if x["name"] != a[-1].split("/")[-1]]; save()
+elif what == ["pr", "merge"] and "--disable-auto" in a:
+    s["queue"] = s["queue"] if s.get("stuck") else ["OPEN"]; at.write_text(json.dumps(s))
 elif what == ["pr", "merge"]:
     s["merging"] = a[2:]; at.write_text(json.dumps(s))
     if s.get("no_merge"):
@@ -96,7 +100,8 @@ elif a[0] == "api" and "isInMergeQueue" in " ".join(a):
     at.write_text(json.dumps(s))
     if now == "?":
         sys.exit("gh: HTTP 502")
-    print(json.dumps({"data": {"node": {"state": now.replace("QUEUED", "OPEN"), "isInMergeQueue": now == "QUEUED", "autoMergeRequest": None}}}))
+    print(json.dumps({"data": {"node": {"state": "MERGED" if now == "MERGED" else "OPEN", "isInMergeQueue": now == "QUEUED",
+                                                    "autoMergeRequest": {"enabledAt": "x"} if now == "ARMED" else None}}}))
 elif a[0] == "api" and "/labels" in " ".join(a):
     if s.get("no_labels"):
         sys.exit("gh: Resource not accessible (HTTP 403)")
@@ -1203,7 +1208,7 @@ def merging(w):
         """The same finished documentation pull request, green and unmerged. Made once per commit, then put back."""
         head, scratch = git(w.at, "rev-parse", "HEAD"), w.at / ".flow"
         if head not in made:
-            now = {k: v for k, v in json.loads(w.file.read_text()).items() if k not in ("merging", "queue", "no_merge", "moved")}
+            now = {k: v for k, v in json.loads(w.file.read_text()).items() if k not in ("merging", "queue", "no_merge", "moved", "closed", "stuck")}
             w.file.write_text(json.dumps({**now, "pr": None, "checks": [[("test", GREEN)]]}))
             OpenItems(w.at).fresh()
             w.input()
@@ -1231,10 +1236,38 @@ def merging(w):
     told("it-waits-for-the-queue", w.ship("merge"), 0, "docs-only.")
     settings = (w.at / "flow.config.json").read_text()
     for name, state, words, code in (("the-queue-dropped-it", {"queue": ["QUEUED", "OPEN"]}, "its queue dropped it", 1), ("github-said-no", {"no_merge": True, "queue": ["OPEN"]}, "not mergeable", 1),
-                                     ("nobody-can-say", {"queue": ["?"]}, "couldn't say whether it did", 2)):
+                                     ("nobody-can-say", {"queue": ["?"]}, "can't say whether it did", 2),
+                                     ("github-only-promised-to", {"queue": ["ARMED"]}, "A person decides now", 1), ("the-promise-can't-be-taken-back", {"queue": ["ARMED"], "stuck": True}, "Turn off auto-merge", 2)):
         again(**state)
         rc, out = w.ship("merge")
         check(f"not-called-merged-when-{name}", rc == code and words in out and "Merged without you" not in out and (w.pr["labels"] == []) == (code == 1), (rc, out, w.pr["labels"]))
+
+    # The wait was cut off. The next run finds out what became of it instead of asking again.
+    again(queue=["QUEUED"])
+    w.github(merging=[], pr={**w.pr, "labels": [label]})
+    w.github(queue=["QUEUED", "MERGED"])
+    asked = len(w.calls())
+    told("a-second-run-goes-on-waiting", w.ship("merge"), 0, "Merged without you: [#7]")
+    check("and-doesn't-ask-twice", not any(c[:2] == ["pr", "merge"] for c in w.calls()[asked:]), w.calls()[asked:])
+    w.github(queue=["MERGED"], closed=True)
+    told("a-run-after-it-merged-says-so", w.ship("merge"), 0, "Merged without you: [#7]")
+    w.github(pr={**w.pr, "headRefOid": "0" * 40}, moved=True)
+    told("but-not-about-another-commit", w.ship("merge"), 1, "nothing to merge")
+    # It was dropped after the wait ended. Whoever looks next takes the label off, so a merge by hand isn't called flow's.
+    for step in ("handoff", "ci", "pr"):
+        again(queue=["OPEN"])
+        w.github(merging=[], pr={**w.pr, "labels": [label]})
+        w.ship(step)
+        check(f"{step}-takes-the-label-off", w.pr["labels"] == [], w.pr["labels"])
+        again(queue=["QUEUED"])
+        w.github(merging=[], pr={**w.pr, "labels": [label]})
+        w.ship(step)
+        check(f"{step}-leaves-it-while-queued", w.pr["labels"] == [label], w.pr["labels"])
+    for opener, first in (("[w:p3] GATE", "[w:p3] DONE\n\nMerged"), ("not an opener", "Merged")):
+        again()
+        w.input(to=opener)
+        rc, out = w.ship("merge")
+        check(f"merged-is-said-with-{opener}", rc == 0 and out.startswith(first) and "Merged without you: [#7]" in out, (rc, out))
 
     # What is wrong with the pull request.
     again()
@@ -1254,6 +1287,18 @@ def merging(w):
     w.github(pr={**w.pr, "url": "https://github.com/other/app/pull/7"})
     stays("a-fork", "comes from a fork")
     again()
+    w.github(pr={**w.pr, "reviewDecision": "CHANGES_REQUESTED"})
+    stays("a-reviewer-who-asked-for-changes", "a reviewer's answer")
+    again()
+    origin = git(w.at, "remote", "get-url", "origin")
+    git(w.at, "remote", "set-url", "origin", "https://github.com/me/app.git")
+    git(w.at, "remote", "add", "upstream", origin)
+    git(w.at, "config", "branch.feat/a.pushRemote", "upstream")
+    stays("a-setting-from-another-repo", "`origin` isn't the repo")
+    git(w.at, "config", "--unset", "branch.feat/a.pushRemote")
+    git(w.at, "remote", "remove", "upstream")
+    git(w.at, "remote", "set-url", "origin", origin)
+    again()
     w.ask("coverage", "declare + fence", "Nothing says why")
     stays("something-open", "1 open")
     w.ship("waive", w.open_id())
@@ -1264,6 +1309,15 @@ def merging(w):
     again()
     w.input(ask="Rename the guide?", recommend="renaming it", yours="taste")
     stays("a-question-of-theirs", "asks the person something")
+    for name, line in (("a-question-in-the-record", "Next: waiting for Ana: whether to merge\nWaiting: Ana: may the guide name the customer?"), ("another-next-step", "Next: waiting for Ana: which name to use")):
+        kept = git(w.at, "rev-parse", "HEAD")
+        page = w.at / "dev-docs/plan/feat-a.md"
+        commit(w.at, {"dev-docs/plan/feat-a.md": page.read_text().replace("Next: waiting for Ana: whether to merge", line)}, "a question")
+        w.push()
+        again()
+        stays(name, "the record waits on a person")
+        git(w.at, "reset", "-q", "--hard", kept)
+        w.push()
     again()
     w.mode = "spike"
     w.ready()
@@ -1301,7 +1355,9 @@ def merging(w):
         again(queue=["QUEUED"])
         if "ciWaitSeconds" in value:
             rc, out = w.ship("merge")
-            check(f"{name}-isn't-called-merged", rc == 0 and "is in the merge queue, docs-only." in out and "Merged without you" not in out and w.pr["labels"] == [label], (rc, out))
+            check(f"{name}-isn't-called-merged", rc == 2 and "still in the merge queue" in out and "Merged without you" not in out and w.pr["labels"] == [label], (rc, out))
+            again(queue=["OPEN", "MERGED"])
+            told("github-is-given-a-moment-even-then", w.ship("merge"), 0, "Merged without you")
             continue
         stays(name, "selfMerge")
         check(f"{name}-hands-it-over", w.ship("handoff")[1].startswith("**Ready to merge: exports open offline.**"))

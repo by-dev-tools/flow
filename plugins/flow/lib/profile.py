@@ -277,7 +277,13 @@ def self_merge():
         return False, "no profile says flow may merge here"
     if value.text is None:
         return False, "the profile is on a page flow's scripts can't open, and only a file can let flow merge"
-    lines = [ln for ln in (squash(re.sub(r"[*_`]", "", ln)) for ln in value.text.splitlines()) if ln.lower().startswith("merging:")]
+    if in_repo(value.where):
+        return False, "the profile's page is a file in this repo, so a branch could change what it says"
+    page = value.text.splitlines() + [""]
+    said = [(squash(re.sub(r"[*_`]", "", ln)), after) for ln, after in zip(page, page[1:])]
+    lines = [ln for ln, _ in said if ln.lower().startswith("merging:")]
+    if any(ln == SELF_MERGE and after.strip() and not re.match(r"[-*+#]|\d+\.", after) for ln, after in said):
+        return False, "the profile's merge line goes on after \"I merge the rest.\""
     return lines == [SELF_MERGE], "the profile says \"%s\"" % " / ".join(lines)[:200] if lines else "the profile has no \"Merging:\" line"
 
 

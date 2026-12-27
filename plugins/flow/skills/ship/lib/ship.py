@@ -143,19 +143,19 @@ class Run:
         """The open pull request as GitHub has it now, or None."""
         if self._live is None or again:
             try:
-                self._live = self.ours()
+                self._live = next(iter(self.ours()), {})
             except CantTell as exc:
                 raise CantTell(f"{exc}. If this branch has a pull request open, it may still say \"safe to merge\" about older code, so look at it "
                                "before anybody merges it")
         return self._live or None
 
-    def ours(self):
-        """Of the pull requests open for a branch of this name, the one from the repo this branch is pushed to, or {}."""
+    def ours(self, state="open", *more):
+        """Of the pull requests in this state for a branch of this name, those from the repo this branch is pushed to."""
         at = self.home()[2]
-        said = sh("gh", "pr", "list", "--head", self.branch, "--state", "open", "--limit", "20",
-                  "--json", "id,number,url,title,body,isDraft,headRefOid,baseRefName,labels,headRepository,headRepositoryOwner")
+        said = sh("gh", "pr", "list", "--head", self.branch, "--state", state, *more, "--limit", "20",
+                  "--json", "id,number,url,title,body,isDraft,headRefOid,baseRefName,labels,headRepository,headRepositoryOwner,reviewDecision")
         if said.returncode:
-            raise CantTell(f"GitHub couldn't say whether a pull request is open: {said.stderr.strip()[:300]}")
+            raise CantTell(f"GitHub couldn't say whether a pull request is {state}: {said.stderr.strip()[:300]}")
         try:
             found = json.loads(said.stdout or "[]")
         except ValueError:
@@ -166,7 +166,7 @@ class Run:
             now = name_now(host, at)
             ours = [p for p in found if source(p) == now.lower()]
         self.strangers = "" if ours else ", ".join(sorted({source(p) or "a fork that is gone" for p in found}))
-        return ours[0] if ours else {}
+        return ours
 
     def none(self):
         """That there is no pull request, and whose the open ones of this name are."""
@@ -426,8 +426,8 @@ def make_draft(pr):
     raise No("GitHub took the change and doesn't show it as a draft")
 
 
-def has_label(pr):
-    return "spike" in [x["name"] for x in pr["labels"]]
+def names(pr):
+    return [x["name"] for x in pr["labels"]]
 
 
 def same(text):
@@ -464,6 +464,8 @@ def no_old_yes(run):
     in here counts too, also when GitHub doesn't list it yet, or opened it and answered with an error."""
     pr = run.live()
     try:
+        if pr and ASK.SELF_MERGED in names(pr):
+            step_back(pr)
         yield pr
     except Exception:
         pr = pr or run.opened
@@ -501,7 +503,7 @@ def send(run, pr, base):
     draft = facts.draft or bool(pr and pr["isDraft"] and not run.checks())
     out = ASK.scratch("pr-body.md")
     out.write_text(text + "\n", encoding="utf-8")
-    if run.spike and not (pr and has_label(pr)):        # `gh` won't add a label the repo doesn't have. One it has is left as it is
+    if run.spike and not (pr and "spike" in names(pr)):        # `gh` won't add a label the repo doesn't have. One it has is left as it is
         sh("gh", "label", "create", "spike", "--description", "Answers a question. The code is not for keeping")
     if pr:
         if draft and not pr["isDraft"]:
@@ -514,7 +516,7 @@ def send(run, pr, base):
     now = pr or create(run, title, out, base or default_branch(), draft)
     sent = ASK.scratch(SENT)
     last = same(sent.read_text(encoding="utf-8")) if pr and sent.exists() else ""
-    if run.spike and not (pr and has_label(pr)):
+    if run.spike and not (pr and "spike" in names(pr)):
         write(now, sh("gh", "api", "--hostname", now["url"].split("/")[2], f"repos/{{owner}}/{{repo}}/issues/{now['number']}/labels", "-f", "labels[]=spike"))
     for wait in (0, 2, 5):      # `gh` can say yes and change nothing, so only what GitHub shows counts
         if wait:
@@ -525,7 +527,7 @@ def send(run, pr, base):
             # A shorter text is also the start of the one before it, so an edit GitHub dropped would pass.
             ("the text", as_sent(now["body"], text) and not (last != same(text) and last.startswith(same(text)) and same(now["body"]).startswith(last))), ("draft or ready", now["isDraft"] == draft),
             ("the branch it goes onto", now["baseRefName"] == (base or now["baseRefName"])),
-            ("the spike label", not run.spike or has_label(now))) if not ok]
+            ("the spike label", not run.spike or "spike" in names(now))) if not ok]
         if not wrong:
             sent.write_text(text, encoding="utf-8")
             print(f"[ship] {'draft' if draft else 'ready'}: {now['url']}")
@@ -719,19 +721,24 @@ def cmd_coherent(args):
 
 def person_merges(run, pr):
     """Why a person merges this one, or "". Every doubt is a reason."""
-    base = default_branch()
+    base, onto_repo = default_branch(), "/".join(pr["url"].split("/")[3:5]).lower()
+    origin = REVIEW.flow_profile.normalize_remote(git("remote", "get-url", "origin"))
     items, review, _ = run.open()
     seen, told = look(run, pr, False)
     kind = GATE.classify_merge()
+    asked = [what for _, what, is_next in ASK.waits(run.branch, run.record) if not (is_next and re.search(r"\bmerg", what, re.I))]
     return next((why for stop, why in (
         (kind["verdict"] != "flow", kind["why"]),
         (run.spike, "a spike leaves something to decide"),
         (BODY.guard(), "this clone was made for a pull request a person was promised"),
         (BODY.own_ask(pr_input()), "it asks the person something besides the merge"),
-        (source(pr) != "/".join(pr["url"].split("/")[3:5]).lower(), "it comes from a fork"),
+        (asked, f"the record waits on a person: {''.join(asked[:1])}"),
+        (source(pr) != onto_repo, "it comes from a fork"),
+        ("/".join(origin.split("/")[-2:]) != onto_repo, "`origin` isn't the repo it goes onto, so its files and setting were compared with the wrong one"),
         (pr["baseRefName"] != base, f"it doesn't go onto {base}"),
         (pr["headRefOid"] != run.head, "GitHub has another commit than the one here"),
         (pr["isDraft"], "it is a draft"),
+        (pr["reviewDecision"] in ("CHANGES_REQUESTED", "REVIEW_REQUIRED"), "a reviewer's answer is still open on GitHub"),
         (items["residual"], f"{len(items['residual'])} open"),
         (items["waived"] or review.returncode, "the review isn't clean without the person's answers"),
         (seen != "some" or told["kind"], f"GitHub's checks aren't green: {told['reason']}"),
@@ -739,49 +746,81 @@ def person_merges(run, pr):
 
 
 def standing(pr):
-    """`merged`, `queued`, `open`, or `unknown` when GitHub can't be asked."""
+    """`merged`, `queued`, `armed` when GitHub would merge it by itself later, `open`, or `unknown` when GitHub can't be asked."""
     ask = "query($id:ID!){node(id:$id){... on PullRequest{state isInMergeQueue autoMergeRequest{enabledAt}}}}"
     said = sh("gh", "api", "--hostname", pr["url"].split("/")[2], "graphql", "-f", f"query={ask}", "-f", f"id={pr['id']}")
     try:
         now = json.loads(said.stdout)["data"]["node"]
-        return "merged" if now["state"] == "MERGED" else "queued" if now["state"] == "OPEN" and (now["isInMergeQueue"] or now["autoMergeRequest"]) else "open"
+        return ("merged" if now["state"] == "MERGED" else "open" if now["state"] != "OPEN" else "queued" if now["isInMergeQueue"] else
+                "armed" if now["autoMergeRequest"] else "open")
     except (ValueError, KeyError, TypeError):
         return "unknown"
 
 
-def cmd_merge(args):
-    run, kind, pr = Run(args), GATE.classify_merge(), None
-    why = kind["why"] if kind["verdict"] != "flow" else ""      # most projects stop here, with nothing asked of GitHub
-    if not why:
-        if sh("git", "fetch", "-q", "origin").returncode:
-            raise CantTell("origin couldn't be reached, so what this changes isn't known")
-        run.pushed()
-        pr = run.live()
-        if not pr:
-            raise No(f"{run.none()}, so there is nothing to merge. Run `ship.py pr`")
-        why = person_merges(run, pr)
-    if why:
-        print(f"[ship] a person merges this one: {why}. Run `ship.py handoff`")
-        return 3
+def self_merge_label(pr, on):
+    """Every merge is made with the person's own login, so this label is what tells flow's apart, for them and for the next message."""
     at, labels = pr["url"].split("/")[2], f"repos/{{owner}}/{{repo}}/issues/{pr['number']}/labels"
-    # Every merge is made with the person's own login, so the label is what tells this one apart, for them and for the next message.
-    sh("gh", "label", "create", ASK.SELF_MERGED, "--description", "Flow merged this without a person: documentation only")
-    write(pr, sh("gh", "api", "--hostname", at, labels, "-f", f"labels[]={ASK.SELF_MERGED}"))
-    did = sh("gh", "pr", "merge", pr["number"], "--squash", "--match-head-commit", run.head)
-    end, now, seen = time.monotonic() + patience(), standing(pr), 0
-    while now != "merged" and seen < 3 and (now == "queued" or not did.returncode) and time.monotonic() < end:
+    if on:
+        sh("gh", "label", "create", ASK.SELF_MERGED, "--description", "Flow merged this without a person: documentation only")
+        write(pr, sh("gh", "api", "--hostname", at, labels, "-f", f"labels[]={ASK.SELF_MERGED}"))
+    else:
+        sh("gh", "api", "--hostname", at, "-X", "DELETE", f"{labels}/{ASK.SELF_MERGED}")
+
+
+def step_back(pr):
+    """Undo what `merge` asked for when GitHub isn't doing it: a person decides now, and a later push must not merge by itself. What it is now."""
+    now = standing(pr)
+    if now == "armed":
+        sh("gh", "pr", "merge", pr["number"], "--disable-auto")
+        now = standing(pr)
+    if now == "armed":
+        raise CantTell(f"GitHub would still merge #{pr['number']} by itself, and that couldn't be turned off. Turn off auto-merge at {pr['url']}")
+    if now == "open":
+        self_merge_label(pr, False)
+    return now
+
+
+def cmd_merge(args):
+    kind = GATE.classify_merge()
+    if kind["verdict"] != "flow":       # most projects stop here, with nothing asked of GitHub
+        print(f"[ship] a person merges this one: {kind['why']}. Run `ship.py handoff`")
+        return 3
+    run = Run(args)
+    if sh("git", "fetch", "-q", "origin").returncode:
+        raise CantTell("origin couldn't be reached, so what this changes isn't known")
+    pr, did = run.live(), None
+    before = None if pr else next((p for p in run.ours("merged", "--label", ASK.SELF_MERGED) if p["headRefOid"] == run.head), None)
+    if not pr and not before:
+        raise No(f"{run.none()}, so there is nothing to merge. Run `ship.py pr`")
+    now = "merged" if before else standing(pr) if ASK.SELF_MERGED in names(pr) else "open"
+    if now not in ("merged", "queued"):     # else an earlier run asked for it, and this one goes on waiting
+        run.pushed()
+        why = person_merges(run, pr)
+        if why:
+            print(f"[ship] a person merges this one: {why}. Run `ship.py handoff`")
+            return 3
+        self_merge_label(pr, True)
+        did = sh("gh", "pr", "merge", pr["number"], "--squash", "--match-head-commit", run.head)
+        now = standing(pr)
+    pr, end, missed = pr or before, time.monotonic() + patience(), 0
+    while now != "merged" and missed < 3 and (now != "queued" or time.monotonic() < end):
         pause(15)
         now = standing(pr)
-        seen = 0 if now == "queued" else seen + 1       # GitHub takes a moment to show it in the queue, and to show it merged after
+        missed = 0 if now == "queued" else missed + 1       # GitHub takes a moment to show it in the queue, and to show it merged after
+    if now in ("armed", "open"):
+        now = step_back(pr)
     if now == "open":
-        sh("gh", "api", "--hostname", at, "-X", "DELETE", f"{labels}/{ASK.SELF_MERGED}")
-        raise No(f"GitHub didn't merge #{pr['number']}, or its queue dropped it. A person decides now: run `ship.py ci`, then `ship.py handoff`. {did.stderr.strip()[:300]}")
-    if now == "unknown":
-        raise CantTell(f"GitHub was asked to merge #{pr['number']} and couldn't say whether it did. Look at {pr['url']} before you say anything about it")
-    a = pr_input()
-    this = [(pr["number"], pr["url"])]
-    print(ASK.message({"say": ASK.alone_line(this) if now == "merged" else f"{ASK.linked(this)} is in the merge queue, docs-only. It merges without you once its checks pass there.",
-                       **{k: a[k] for k in ("to", "notes") if a.get(k)}}, args, asked_next=True))
+        raise No(f"GitHub didn't merge #{pr['number']}, or its queue dropped it. A person decides now: run `ship.py ci`, then `ship.py handoff`. "
+                 + (did.stderr.strip()[:300] if did else ""))
+    if now != "merged":
+        raise CantTell(f"#{pr['number']} " + ("is still in the merge queue" if now == "queued" else "was sent to merge, and GitHub can't say whether it did")
+                       + ". Run `ship.py merge` again, which goes on waiting. Until it answers, don't call it merged and don't hand it over")
+    line, a = ASK.alone_line([(pr["number"], pr["url"])]), pr_input()
+    try:
+        more = {"to": re.sub(r"\] \w+$", "] DONE", str(a["to"]))} if a.get("to") else {}
+        print(ASK.message({"say": line, **more, **({"notes": a["notes"]} if a.get("notes") else {})}, args, asked_next=True))
+    except (ASK.Bad, ASK.CantAsk):      # it is merged, whatever is wrong with the rest of the message
+        print(line)
     return 0
 
 
@@ -794,6 +833,8 @@ def cmd_handoff(args):
     wrong = coherent(pr)
     if wrong:
         raise No(f"#{pr['number']} contradicts itself, so it isn't ready to hand over: {wrong}. Run `ship.py pr`")
+    if ASK.SELF_MERGED in names(pr):
+        step_back(pr)
     facts = run.facts()
     if pr["headRefOid"] != run.head or pr["isDraft"] != facts.draft:
         raise No(f"#{pr['number']} doesn't show how things are now, so the message would contradict it. Run `ship.py pr`, then `ship.py ci`")

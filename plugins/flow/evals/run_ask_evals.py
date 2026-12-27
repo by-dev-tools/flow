@@ -490,7 +490,8 @@ def merged_without_you(w):
     out = ask("--all")
     check("the-digest-names-it", out.endswith(f"Merged without you: [#7]({w.REPO}/pull/7), docs-only.") and ASK.problems(out) == [], out)
     check("once", "Merged without you" not in ask("--all"))
-    lists((7, back(minutes=9)), (9, back(minutes=1)), (8, back(hours=30)), (3, back(days=4)))
+    # It has its notes now, so a quiet week hides nothing.
+    lists((7, back(minutes=9)), (9, back(minutes=1)), (8, back(days=6)))
     rc, out, err = w.run(ASK_PY, "render", "--all", data=ONE)
     check("any-other-message-names-the-new-ones", rc == 0 and out.endswith(f"Merged without you: [#8]({w.REPO}/pull/8), [#9]({w.REPO}/pull/9), docs-only."), (out, err))
     check("and-they-are-said-once-too", "Merged without you" not in ask("--all"))
@@ -498,6 +499,18 @@ def merged_without_you(w):
     check("not-knowing-isn't-none", "Merged without you: not checked" in ask("--all"))
     lists((10, back(minutes=1)))
     check("and-loses-nothing", "[#10]" in ask("--all"))
+    # A new seat has none. It starts two days back, and what was older stays old news.
+    (w.at / ".flow/waiting.json").unlink()
+    lists((11, back(hours=30)), (3, back(days=4)))
+    out = ask("--all")
+    check("a-new-seat-starts-two-days-back", "[#11]" in out and "[#3]" not in out, out)
+    check("and-what-was-older-stays-old", "Merged without you" not in ask("--all"))
+    (w.at / ".flow/waiting.json").unlink()
+    said.write_text("sign in")
+    ask("--all")
+    lists((12, back(minutes=1)), (3, back(days=4)))
+    out = ask("--all")
+    check("a-first-look-that-failed-isn't-a-note", "[#12]" in out and "[#3]" not in out, out)
 
 
 def main():

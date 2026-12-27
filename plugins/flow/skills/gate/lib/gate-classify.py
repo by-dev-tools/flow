@@ -216,9 +216,9 @@ def classify_plan(
     return result
 
 
-# Documentation a person has to merge all the same: what agents take as instructions, who approves what, what the license allows, and anything a tool
-# keeps in a folder of its own, such as `.github/`.
-WAITS = re.compile(r"(^|/)(CLAUDE|AGENTS|GEMINI|CODEOWNERS|LICEN[CS]E|COPYING|NOTICE)\b[^/]*$|(^|/)\.[^/]+/", re.I)
+# Documentation a person has to merge all the same: what agents take as instructions, what a test reads, who approves what, what the license allows,
+# and anything a tool keeps in a folder of its own, such as `.github/`.
+WAITS = re.compile(r"(^|/)(CLAUDE|AGENTS|GEMINI|CODEOWNERS|LICEN[CS]E|COPYING|NOTICE)\b[^/]*$|(^|/)(\.[^/]+|commands|prompts|evals|fixtures|tests?)/", re.I)
 READS_AS_DOCS = re.compile(r"\.(md|markdown|rst|adoc|png|jpe?g|gif|webp)$", re.I)
 
 
@@ -228,13 +228,16 @@ def why_not_docs():
     base = diff_scope.resolve_base(cfg) or ""
     if not base.startswith("origin/"):      # a local `main` can hold anything; the remote's copy is the one a merge goes onto
         return "there is no copy of the remote's default branch to compare with"
+    at = f"refs/remotes/{base}"
+    if git("rev-parse", "--verify", "-q", base) != git("rev-parse", "--verify", "-q", at):      # git reads a tag of that name first, and anybody who can push can make one
+        return f"something else here is named {base} too, so what this was compared with isn't known"
     try:        # the lists below come from this file, and a branch must not bring its own
         here = Path("flow.config.json").read_bytes().decode() if Path("flow.config.json").exists() else None
     except (OSError, UnicodeDecodeError):
         return "flow.config.json can't be read"
-    if here != git("show", f"{base}:flow.config.json"):
+    if here != git("show", f"{at}:flow.config.json"):
         return f"flow.config.json here isn't the one on {base}, and only that one counts"
-    raw = (git("diff", "--raw", "--no-abbrev", "--no-renames", "-z", f"{base}...HEAD") or "").split("\0")
+    raw = (git("diff", "--raw", "--no-abbrev", "--no-renames", "--ignore-submodules=none", "-z", f"{at}...HEAD") or "").split("\0")
     files = dict(zip(raw[1::2], (what.split() for what in raw[::2])))
     if not files:
         return f"git shows no change against {base}"

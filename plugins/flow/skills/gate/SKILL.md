@@ -87,7 +87,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/skills/gate/lib/gate-classify.py" merge
 It takes no input, so nothing you or a file says changes the answer. It reads what the branch has committed:
 
 - **`flow`** when the repo's owner said flow may merge documentation, and every changed file is documentation. `/flow:ship` then runs `ship.py merge`, which asks this again, checks GitHub's checks and the review, and merges. That is the only way flow merges anything.
-- **`human`** for everything else, with the reason. A person merges. Skills, agents and rules, sensitive paths, what agents are told (`CLAUDE.md`), a license and a tool's own folder all count as something else, though they may be markdown.
+- **`human`** for everything else, with the reason. A person merges. Skills, agents, rules, commands and prompts, what tests read, sensitive paths, what agents are told (`CLAUDE.md`), a license and a tool's own folder all count as something else, though they may be markdown.
 
 The owner says so with `"selfMerge": "docs-only"` in `flow.config.json`, or with this exact line in a profile kept in a file: `- Merging: flow merges docs-only pull requests itself. I merge the rest.` Without either, the answer is always `human`.
 

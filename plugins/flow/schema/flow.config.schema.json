@@ -171,7 +171,7 @@
       "type": "string",
       "enum": ["none", "docs-only"],
       "default": "none",
-      "description": "May /flow:ship merge a pull request without a person? `docs-only`: yes, when every changed file is documentation, the review is clean and every check is green. Skills, agents, rules, `behaviorBearingDocPatterns`, `sensitivePaths`, agent instructions (CLAUDE.md, AGENTS.md), licenses and dot folders are never documentation here. Counts only as the default branch has it. Unset or any other value: a person merges."
+      "description": "May /flow:ship merge a pull request without a person? `docs-only`: yes, when every changed file is documentation, the review is clean and every check is green. Skills, agents, rules, commands, prompts, what tests read, `behaviorBearingDocPatterns`, `sensitivePaths`, agent instructions (CLAUDE.md, AGENTS.md), licenses and dot folders are never documentation here. Counts only as the default branch has it. Unset or any other value: a person merges."
     },
     "dispatchBackend": {
       "type": "object",

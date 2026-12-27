@@ -423,19 +423,19 @@ def alone_line(prs):
 
 
 def alone(args, told):
-    """(a line naming what flow merged without the person and no message from here has said, the numbers it names). Only a seat's messages carry it:
-    the session that merged has said its own. A new seat has no notes of what was said, so nothing older than two days is news."""
+    """(a line naming what flow merged without the person and no message from here has said, all it knows of now). Only a seat's messages carry it:
+    the session that merged has said its own. `told` is what earlier messages knew of. A new seat has no such notes (None) and starts two days back."""
     if not args.all or not profile_lookup().self_merge()[0]:
-        return [], []
+        return [], told
     try:
         p = subprocess.run(["gh", "pr", "list", "--state", "merged", "--label", SELF_MERGED, "--limit", "100", "--json", "number,url,mergedAt"],
                            cwd=str(RECORD.root()), capture_output=True, text=True, timeout=30)
         found = [(p["number"], https(p["url"], "url"), p["mergedAt"]) for p in json.loads(p.stdout)]
         since = (datetime.now(timezone.utc) - timedelta(days=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
     except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, Bad):
-        return [ALONE + "not checked, because GitHub couldn't be asked."], []
-    new = sorted((n, url) for n, url, at in found if n not in told and at > since)
-    return [alone_line(new)] if new else [], [n for n, _ in new]
+        return [ALONE + "not checked, because GitHub couldn't be asked."], told
+    new = sorted((n, url) for n, url, at in found if (at > since if told is None else n not in told))
+    return [alone_line(new)] if new else [], sorted({n for n, _, _ in found}.union(told or []))
 
 
 def list_lines(args, asked="", asked_next=False, also=(), most=ITEM_MAX):
@@ -459,10 +459,9 @@ def list_lines(args, asked="", asked_next=False, also=(), most=ITEM_MAX):
     gone = [clip(w, most) for w in was if isinstance(w, str) and w not in now]
     rest = [w for n, w in enumerate(items) if not (asked and same(asked, w[1]) or asked_next and n < len(own) and w[2])]
     names = {who for who, _, _ in items if who}
-    told = [n for n in before.get("alone") or [] if isinstance(n, int)]
-    merged, fresh = alone(args, told)
+    merged, known = alone(args, before["alone"] if isinstance(before.get("alone"), list) else None)
     lines = also + [f"- {who}: {clip(what, most)}" if len(names) > 1 and who else f"- {clip(what, most)}" for who, what, _ in rest]
-    keep = lambda more: memo.write_text(json.dumps({**before, **more, "alone": told + fresh}), encoding="utf-8")  # noqa: E731
+    keep = lambda more: memo.write_text(json.dumps({**before, **more, **({} if known is None else {"alone": known})}), encoding="utf-8")  # noqa: E731
     if why:     # what left the list can't be told from what couldn't be read, so neither is said nor remembered
         return ([f"{LIST}**", *lines, f"- anything else: not checked, because {why}"] if lines else
                 [f"{LIST}:** not checked, because {why}."]) + merged, lambda: keep({})

@@ -145,6 +145,7 @@ check("carve-out reaches the audit line", "prototype" in r["audit_line"])
 
 print("\n§3  merge gate — the owner's setting and the committed diff decide, and nothing is declared")
 _ON = {"selfMerge": "docs-only", "sensitivePaths": ["docs/keys/**"], "behaviorBearingDocPatterns": "^shipped/"}
+_HERE = json.loads((PLUGIN.parents[1] / "flow.config.json").read_text(encoding="utf-8"))
 _env = {**os.environ, "CLAUDE_CONFIG_DIR": str(Path(_TMP) / "claude"), "GIT_CONFIG_GLOBAL": os.devnull}
 
 
@@ -177,6 +178,11 @@ for name, files, config, verdict, why in (
         ("what agents are told", {**DOCS, "sub/CLAUDE.md": "s\n"}, _ON, "human", "sub/CLAUDE.md is prose"),
         ("the same for other agents", {**DOCS, "AGENTS.md": "s\n"}, _ON, "human", "AGENTS.md is prose"),
         ("a license", {**DOCS, "LICENSE.md": "s\n"}, _ON, "human", "LICENSE.md is prose"),
+        ("a slash command", {**DOCS, "commands/go.md": "s\n"}, _ON, "human", "commands/go.md is prose"),
+        ("what a test reads", {**DOCS, "evals/fixtures/a.md": "s\n"}, _ON, "human", "evals/fixtures/a.md is prose"),
+        ("this repo's shipped guide", {**DOCS, "plugins/flow/docs/workflow.md": "s\n"}, _HERE, "human", "plugins/flow/docs/workflow.md is prose"),
+        ("this repo's template", {**DOCS, "template/base/README.md": "s\n"}, _HERE, "human", "template/base/README.md is prose"),
+        ("this repo's own documents", DOCS, _HERE, "flow", "docs-only"),
         ("a tool's own folder", {**DOCS, ".github/pull_request_template.md": "s\n"}, _ON, "human", ".github/pull_request_template.md is prose"),
         ("no setting", DOCS, {}, "human", "doesn't set selfMerge"),
         ("no config at all", DOCS, None, "human", "no profile says"),
@@ -209,6 +215,26 @@ git(_at, "update-index", "--chmod=+x", "docs/run.md")
 git(_at, "commit", "-qm", "x")
 _r = merges(_at)
 check("merge: a runnable file named like a document ⇒ human", "docs/run.md isn't a plain file" in _r["why"], str(_r))
+# Somebody who may push but not merge can push a tag, and git reads it before the remote branch of the same name.
+_at = merge_repo("tagged")
+commit(_at, {"evil.py": "a = 1\n"}, "code")
+git(_at, "tag", "origin/main")
+commit(_at, DOCS, "docs")
+_r = merges(_at)
+check("merge: a tag that hides the default branch ⇒ human", _r["verdict"] == "human" and "named origin/main too" in _r["why"], str(_r))
+_at = merge_repo("submodule")
+git(_at, "checkout", "-q", "--detach")
+commit(_at, {".gitmodules": '[submodule "sub"]\n\tpath = sub\n\turl = ./sub\n\tignore = all\n'}, "settings")
+git(_at, "update-index", "--add", "--cacheinfo", "160000," + "1" * 40 + ",sub")
+git(_at, "commit", "-qm", "sub")
+git(_at, "update-ref", "refs/remotes/origin/main", "HEAD")
+git(_at, "checkout", "-qB", "feat/a")
+git(_at, "update-index", "--cacheinfo", "160000," + "2" * 40 + ",sub")
+(_at / "docs/new.md").write_text("x\n")
+git(_at, "add", "docs/new.md")
+git(_at, "commit", "-qm", "docs")
+_r = merges(_at)
+check("merge: a moved submodule, however it is ignored ⇒ human", "sub isn't a plain file" in _r["why"], str(_r))
 # The branch must not write its own permission: neither in a commit nor in an edit nobody committed.
 _at = merge_repo("own", {})
 commit(_at, DOCS, "docs")
@@ -239,6 +265,8 @@ for name, line, verdict in (
         ("flow's default", next(d for i, _, d in G.PROFILE.CHECKLIST if i == "merge"), "human"),
         ("another system", "- Merging is done by the Acme merge queue once a code owner approves; flow never merges.", "human"),
         ("no line", "", "human"), ("other words", "- Merging: flow merges docs-only pull requests.", "human"),
+        ("the line and more under it", YES + "\nExcept in acme/app, where I merge everything.", "human"), ("the line and an indented condition", YES + "\n  - not on Fridays", "human"),
+        ("the line and another after it", YES + "\n- Hand-off: a message", "flow"),
         ("the line with a condition", YES + " Ask me first on Fridays.", "human"),
         ("the line, denied", YES.replace("flow merges", "I don't want that flow merges"), "human"),
         ("two lines", YES + "\n- Merging: flow never merges.", "human"), ("the line twice", YES + "\n" + YES, "human")):
@@ -248,6 +276,10 @@ for name, line, verdict in (
 _skill.write_text("---\nname: flow-profile-acme\n---\nmatch: github.com/acme/*\npage: https://x.test/p\n" + YES + "\n", encoding="utf-8")
 _r = merges(_at)
 check("merge: a profile on a page only the agent can open ⇒ human", "can't open" in _r["why"], str(_r))
+_skill.write_text("---\nname: flow-profile-acme\n---\nmatch: github.com/acme/*\npage: %s\n" % (_at / "docs/profile.md"), encoding="utf-8")
+commit(_at, {"docs/profile.md": "format: 1\ndocs: none\ncommit: code\n" + YES + "\n"}, "profile")
+_r = merges(_at)
+check("merge: a profile page a branch can change ⇒ human", "a file in this repo" in _r["why"], str(_r))
 src = GATE_LIB.read_text(encoding="utf-8")
 
 print("\n§4  never-merge — negative AND the positive it protects (general.md rule 3)")
