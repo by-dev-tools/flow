@@ -33,6 +33,7 @@
     "plugins/flow/skills/flow/lib/**",
     "plugins/flow/lib/dispatch_backend.py",
     "plugins/flow/skills/handoff/lib/brief-check.py",
-    "plugins/flow/scripts/sanitize_tokens.py"
+    "plugins/flow/scripts/sanitize_tokens.py",
+    "dev-docs/check-doc-deletions.py"
   ]
 }

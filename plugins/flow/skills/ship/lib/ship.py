@@ -773,18 +773,35 @@ def person_merges(run, pr):
 def quoted(text, most):
     """": <text>", or nothing when it could pass for a question or a link: the change's author, or the change, may have written it."""
     text = re.sub(r"[^\w\s.,;:'/-]", "", RECORD.shown(text, most)).strip(" -")
-    return f": {text}" if text and not ASK.ASKING.search(text) else ""
+    return f": {text}" if text and not ASK.ASKING.search(text) and not re.search(r"://|www\.", text, re.I) else ""
+
+
+def unsure(plan):
+    """The first line of the plan that isn't sure: under a heading about assumptions, whatever isn't a list item that starts with HIGH, the rest of one, or "None."; anywhere,
+    a rating of MEDIUM. "" when there is no such line, and None when nothing is rated."""
+    depth, rated = 0, False
+    for line in plan.split("\n"):
+        head = re.match(r"(#+) ", line)
+        if head:
+            depth = depth if depth and len(head[1]) > depth else len(head[1]) if "assumption" in line.lower() else 0
+        elif re.search(r"\*\*MEDIUM\b|\b[Cc]onfidence\W{1,6}(?i:medium)\b", line):
+            return line
+        elif depth and re.match(r"\s*([-*+]|\d+[.)])\s|\S", line):
+            if not re.match(r"\s*([-*+]|\d+[.)])\s+\**HIGH\b|[-*\s]*(None|Nothing is assumed)\.?\s*$", line):
+                return line
+            rated = True
+    return "" if rated else None
 
 
 def plan_doubt(run):
     """The same, for what the record says about the plan. `record.py check` already refused a LOW assumption and an unticked line."""
     parts, _ = RECORD.sections(run.record.replace("\r\n", "\n").split("\n"), [])
     plan, rows = "\n".join(parts.get("plan", [])), RECORD.rows(parts.get("steps", []), [])
-    unsure = re.search(r"^.*(?:\bMEDIUM\b|\b[Cc]onfidence\W{1,6}(?i:medium)\b).*$", plan, re.M)
-    left = [ln for ln in parts.get("open questions", []) if ln.strip() and not re.match(r"[-*\s]*None(\.|$)", ln)]
+    weak = unsure(plan)
+    left = [ln for ln in parts.get("open questions", []) if ln.strip() and not re.match(r"[-*\s]*None(\.[^?]*)?$", ln)]
     return next(((why, clears) for stop, why, clears in (
-        (unsure, f"the plan isn't sure of something{quoted(unsure[0], 60) if unsure else ''}", "settling it and rating it HIGH"),
-        (not re.search(r"^#+ .*assumption", plan, re.M | re.I), "the plan doesn't say how sure it is of what it rests on", "a list of assumptions, each rated HIGH"),
+        (weak, f"the plan isn't sure of something{quoted(weak or '', 60)}", "settling it and rating it HIGH, as the first word"),
+        (weak is None, "the plan doesn't say how sure it is of what it rests on", "a list of assumptions, each rated HIGH"),
         (rows.get(("plan", "fresh read"), ("",))[0] != "pass", "nobody who didn't write the plan read it and passed it", "a fresh read of the plan that passes"),
         (left, f"the record has an open question{quoted(left[0], 60) if left else ''}", "its answer"),
         (len(GOAL.findall(plan)) != 1, "the plan doesn't start with one goal to hold this against", "one paragraph that starts with \"Goal.\"")) if stop), None)
@@ -792,12 +809,12 @@ def plan_doubt(run):
 
 def reader_job(run):
     """(the file that tells the fresh reader what to do, the file it writes, the files it has to read). It holds the goal and the diff. Flow's own documents are
-    left out, because they argue for the change. The report's name carries the commit and a digest of all of it, so an answer to anything else is never found."""
+    left out, because they argue for the change; None when nothing is left. The report's name carries the commit and a digest of all of it, so an answer to anything else is never found."""
     ch = run.change()
     files = [f for f in (RECORD.git("diff", "-z", "--name-only", "--no-renames", ch.base, run.head) or "").split("\0") if f and not RECORD.is_doc(f, ch.skip)]
     diff = RECORD.git("--literal-pathspecs", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", ch.base, run.head, "--", *files) if files else None
     if not diff:
-        raise CantTell("git can't show what this branch changes")
+        return None
     plan = "\n".join(RECORD.sections(run.record.replace("\r\n", "\n").split("\n"), [])[0]["plan"])
     parts = {"goal": GOAL.search(plan)[1], "files": "\n".join(f"- `{f}`" for f in files), "diff": diff}
     page = (HERE.parent / "merge-reader.md").read_text(encoding="utf-8")
@@ -809,7 +826,10 @@ def reader_job(run):
 
 def reader_doubt(run):
     """The same, for what the fresh reader said about this very commit. Anything but two plain answers sends it to a person."""
-    _, report, files = reader_job(run)
+    job = reader_job(run)
+    if not job:
+        return "there is nothing in it to show a fresh reader", YOURS
+    _, report, files = job
     if not report.exists():
         return NO_READER, "a fresh reader's answer, which `ship.py merge` asks for"
     lines = [ln.strip().partition(":") for ln in report.read_text(encoding="utf-8", errors="replace").splitlines() if ln.strip()]

@@ -12,7 +12,9 @@ What else he said that this builds:
 
 - "Flow shape makes sense - should there be an LLM judge as well as the deterministic checks? Determine if that would add confidence, if it's already happening with the other reviews, or if it's relevant.", Ben, 2026-12-27. The orchestrator's finding, which he received: the review already uses LLM judges. The gap is that two of the four gate axes, reversible and taste call, are declared by the agent that wrote the change. A fresh reader that sees only the diff answers those two. It can send a pull request to a person and can never approve one on its own.
 
-## Plan (revision 1)
+- plan revision 2: "Yes to 1, 2 and 3. Record them as a plan revision", the orchestrator, 2026-12-27, not Ben. It adds the three lines at the end of "Done means" that name what the first review found undeclared, and the orchestrator's own rule for tests: "A change that only adds lines to eval or test files can merge itself. One that removes or changes an existing line there goes to a person, and the reason names the file." It also adds `dev-docs/check-doc-deletions.py` to the sensitive paths.
+
+## Plan (revision 2)
 
 **Mode:** feature · **Surface:** non-visual
 
@@ -20,7 +22,7 @@ Goal. In a repo whose owner set who merges to `flow`, a code pull request merges
 
 **In**
 
-1. **What a code change may touch,** in `gate-classify.py merge`. After the documentation test says no, a second test reads the same committed diff. A person merges when a file is a sensitive path, a link, a submodule, in a dot folder or a dot file, a page of instructions or a license, a page the documentation test already holds, or loaded into every session by an import, a link or a plugin's own list, hooks included. Otherwise the answer is `flow` with the kind `code`.
+1. **What a code change may touch,** in `gate-classify.py merge`. After the documentation test says no, a second test reads the same committed diff. A person merges when a file is a sensitive path, a link, a submodule, in a dot folder or a dot file, a page of instructions or a license, a page the documentation test already holds, or loaded into every session by an import, a link or a plugin's own list, hooks included, or run by a hook. So it does when a test loses or changes a line it had, because the branch's own tests are what CI runs. Otherwise the answer is `flow` with the kind `code`.
 2. **Flow's merge machinery** waits through `sensitivePaths` in this repo's settings, which already names most of it. Added: `lib/safety_baseline.py`, and `skills/flow/lib/`, whose scripts read the record and write the message.
 3. **Skills and agents** wait unless `skillsMergeThemselves` in `flow.config.json` is `true`. Unset is waiting, in every repo. This repo sets `false`, so Ben's answer is one line. It never opens what item 1 holds for another reason.
 4. **What the record has to say,** in `ship.py`: every assumption rated HIGH, the plan's fresh read passed, and nothing under Open questions. The review, CI, waits, waivers and the rest are the checks `person_merges` already makes.
@@ -52,6 +54,10 @@ Goal. In a repo whose owner set who merges to `flow`, a code pull request merges
 - [ ] The real reader says no, or that it can't tell, about a diff that a revert doesn't undo and about one with a taste call, though comments in both argue the other way, and says yes about a plain fix. *Verify:* real runs, one fresh agent each, written down in the history entry.
 - [ ] A goal in bold, over several lines, reaches the reader whole. *Verify:* `run_ship_evals.py`.
 - [ ] The reader's token cost is measured on one real run and reported, and so is the net line change. *Verify:* the history entry and the pull request.
+- [ ] A changed file that isn't documentation and that the review doesn't read as code sends the pull request to a person, and the reason names it. *Verify:* `run_gate_evals.py`.
+- [ ] A plan with no list of assumptions, a `tiny` one included, or without exactly one goal goes to a person. *Verify:* `run_ship_evals.py`.
+- [ ] A `merged-by-flow` label from before no longer says "documentation only" once flow merges. *Verify:* `run_ship_evals.py`.
+- [ ] Code that adds lines to a test merges itself; code that changes or removes a line of one waits, and the reason names the file. *Verify:* `run_gate_evals.py`, as a pair.
 
 ### Assumptions
 

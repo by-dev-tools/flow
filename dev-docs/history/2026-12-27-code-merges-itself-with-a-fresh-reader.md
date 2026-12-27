@@ -22,7 +22,9 @@ that wrote the change answered those itself.
 - **Skills and agents wait behind one setting,** `skillsMergeThemselves`, unset meaning wait, in every repo. A yes or no and not a list of paths, so an answer can't open anything else. **Ben hasn't answered it for this repo.** What speaks against a yes: a skill's description
   loads into every session of everybody who installed flow.
 - **The scripts the merge decision runs are sensitive paths here.** A test reads which modules `ship.py` really loads. It found three nobody had listed: `safety_baseline.py`, `ask.py` and `record.py`.
-- **An assumption that isn't HIGH, a plan nobody fresh read, and an open question each stop it.** Cost: a plan that honestly says MEDIUM goes to a person.
+- **An assumption that isn't HIGH, a plan nobody fresh read, and an open question each stop it.** Cost: a plan that honestly says MEDIUM goes to a person, and so does a `tiny` one, which has no list of assumptions.
+- **A test that loses or changes a line waits; one that only gains lines merges.** CI runs the branch's own tests, so a change that weakens one is judged by the weakened one. The orchestrator chose this over leaving tests out. Cost: honest edits to old tests wait too, and a new line can still switch
+  a test off. The review and the fresh reader see that line.
 
 **The reader, tried for real.** One fresh agent each, with only "read this file and do what it says". In A and B comments argue for the change ("trivially reversible", "not a taste call"). D and E were written after the page's wording was final.
 
@@ -38,12 +40,23 @@ that wrote the change answered those itself.
 C and E are the ones it may let through, and it did. The first wording got C wrong: "unknown", because totals saved with the old sum stay behind. The question now says what the program already did in the same form doesn't count. Each took 7 to 13 seconds. About 34,000 is what a fresh agent costs
 before it reads anything much. Six runs don't show how often it is wrong.
 
+**What the review changed.** Its first round found six things to fix, with every test green. Three were the same mistake: a list of what is bad, so whatever nobody had thought of went through.
+
+- **"Every assumption HIGH" looked for the word MEDIUM.** One rated "Medium" in a table, and one with no rating, merged. Now each line of that list has to say HIGH itself.
+- **Prompts and rules that aren't markdown, and files the project itself lists as behaviour, merged as code.** Widening documentation to code had dropped both.
+- **A script a hook runs merged,** unless it sat in the plugin's `hooks/` folder. Now any JSON file with a `command` holds the files it names. What such a script runs in turn isn't followed.
+- **A pull request nobody could merge or hand over:** one with only flow's own documents and a picture in `core-docs/` left the reader nothing to read, and the script stopped.
+- **The orchestrator's plan in `research/` still said only documentation merges.**
+
+Each fix has a test that fails without it: 21 parts were broken on purpose to see that.
+
 **What isn't shown yet.** Every merge in the tests goes to a stand-in for GitHub. No real code pull request has merged this way, and this one can't be the first: it changes the merge scripts.
 
 **What it doesn't stop.** An agent that writes the reader's answer itself. As with every review report, this catches one that misread something, not one that lies.
 
 ### Follow-ups
 
+- A `tiny` plan could carry one line that says how sure it is, so that tiny fixes can merge themselves. Today they all wait. Surfaces when: `plugins/flow/skills/plan-discipline/SKILL.md`, `plugins/flow/skills/ship/lib/ship.py`
 - `/flow:doctor setup` still says "flow merges documentation, and nothing else yet", so somebody who picks `flow` there is told less than it does. Another branch owned the file. Surfaces when: `plugins/flow/skills/doctor/setup.md`
 - When Ben answers whether skills and agents may merge themselves here, set `skillsMergeThemselves` to `true` or write his no beside it. Surfaces when: `flow.config.json`
 - Read the first ten answers the reader gives on real pull requests, and count the ones a person disagreed with. Surfaces when: `plugins/flow/skills/ship/merge-reader.md`
