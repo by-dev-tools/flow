@@ -53,7 +53,7 @@ RECORD = load("flow_record", HERE / "record.py")
 
 # `Next: needs a rebase` is a note about work, and nobody waits on it. Only a line that says no more than that is left out: hiding a real wait
 # costs more than showing a note.
-WORK = r"(?!(?: to| be| a| an| another| the| more| some| its)*(?: (?:rebas\w*|merge conflicts?|tests?|fix(?:es|ing)?|clean-?up|refactor\w*|rebuil\w*|polish|changelog|" \
+WORK = r"(?!(?: to| be| a| an| another| the| more| some| its)*(?: (?:rebas\w*|(?:merge )?conflicts?|tests?|fix(?:es|ing)?|clean-?up|refactor\w*|rebuil\w*|polish|changelog|" \
     r"and|first|fixed|resolved|written|added|onto|on|against|main))+\W*$)"
 CONFIDENCE = ("high", "medium", "low")
 THEIRS = {"approval": "of the plan, the prototype or the merge", "taste": "how it should look, feel or read", "fact": "something only they know",
@@ -61,7 +61,7 @@ THEIRS = {"approval": "of the plan, the prototype or the merge", "taste": "how i
           "risk": "security, privacy, or going on with something unchecked"}
 # The agent's own next step, dressed as a recommendation. In the last four of those it may still need a yes.
 MY_STEP = re.compile(r"^(?:(?:letting|allowing|having) me\b|(?:me|my) \w+ing\b|(?:first )?(?:re-?)?(?:checking|reading|testing|looking|investigating|"
-                     r"measuring|verifying|finding out)\b(?!.* (?:with|in (?:chunks|batches|parts|stages|parallel))\b))", re.I)
+                     r"measuring|verifying|finding out)\b(?!.* (?:with|by (?:e-?mail|phone|text|post)|in (?:chunks|batches|parts|stages|parallel))\b))", re.I)
 ASK = re.compile(r'\*\*(?P<ask>[^*]+)\*\* I recommend (?P<recommend>.+?) \((?P<confidence>high|medium|low)\), '
                  r'because (?P<because>.+?)\. (?:Only you (?P<only_you>[^*]+?)\. )?(?P<answer>Reply .+|Merge it here: \[[^\]]+\]\(https://\S+\)\. .+)')
 # Text that means somebody is being asked something. A line with any of these must be a whole ask.

@@ -990,11 +990,14 @@ def cmd_second_look(args) -> int:
         pass        # it was shown without the layer, or a line of it reads as a change
     now = proto.read_text(encoding="utf-8")
     diff = "\n".join(difflib.unified_diff(was.splitlines(), now.splitlines(), "a/" + proto.name, "b/" + proto.name, lineterm="", n=0))
-    why = iteration.perspectives("diff --git a/%s b/%s\n%s\n" % (proto.name, proto.name, diff), lambda f: True).get("ux")
+    why = iteration.perspectives("diff --git a/%s b/%s\n%s\n" % (proto.name, proto.name, diff), lambda f: True)
+    idle = "nothing they would see or use changed: %s. The engineering read of the plan covers that" % why["approach"] if "approach" in why else \
+        "only a tweak since they were shown it"
+    why = why.get("ux")
     kept = _safe_path(proto.with_name("since-shown.diff"), "the diff", proto.parent)
     kept.write_text(diff + "\n", encoding="utf-8")
     return _emit({"ok": True, "readers": ["flow:lens-design-engineer", "flow:lens-ux-designer"] if why else [],
-                  "why": why or "only a tweak since they were shown it", "diff": str(kept)})
+                  "why": why or idle, "diff": str(kept)})
 
 
 # --------------------------------------------------------------------------- cli

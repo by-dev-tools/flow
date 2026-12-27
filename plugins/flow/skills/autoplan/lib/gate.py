@@ -723,6 +723,7 @@ def combine(state: dict) -> dict:
                            % (v.get("assumption") or v.get("name") or "unnamed"),
                 "drafted_resolution": v.get("mitigation") or "",
                 "yours": "fact", "only_you": v.get("only_you"),
+                "alone": "Settle it with work and write down what you found, then raise the rating",
                 "why": "LOW is an automatic gate in the shipped loop "
                        "(plan-discipline: \"The plan cannot proceed\"). D1 moved plan "
                        "approval; it did not move this gate.",
@@ -750,8 +751,9 @@ def theirs(decisions: list) -> tuple:
     """(what only the person can settle, a line for each of the rest). A decision counts as theirs when it says in `only_you` what they
     alone can supply. Without that it is work this gate still has to do, so it blocks and asks nobody."""
     asks = [d for d in decisions if str(d.get("only_you") or "").strip()]
-    return asks, ["%s. → Settle this yourself: look it up, try it, or take the resolution you would recommend. If only the person can, say what "
-                  "they alone can supply in `only_you`." % " ".join(_parts(d)[0].split()).rstrip(".") for d in decisions if d not in asks]
+    own = "Settle this yourself: look it up, try it, or take the resolution you would recommend"
+    return asks, ["%s. → %s. If only the person can, say what they alone can supply in `only_you`."
+                  % (" ".join(_parts(d)[0].split()).rstrip("."), d.get("alone") or own) for d in decisions if d not in asks]
 
 
 def _for_record(line: str) -> str:

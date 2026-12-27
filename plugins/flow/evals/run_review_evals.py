@@ -146,6 +146,10 @@ class Repo:
             "metadata": {"branch": branch, "head_sha_short": (sha or self.head())[:7], "visual_significant": visual, **meta},
             "overall_verdict": verdict, "criteria": tried}))
 
+    def last(self, lens):
+        """The commit this lens's job starts from."""
+        return re.search(r"diff (\w{12}) ", (self.box / f"{lens}.job.md").read_text(encoding="utf-8")).group(1)
+
     def read_all(self):
         """Every lens that must run, run and clean."""
         picked = self.pick()
@@ -972,6 +976,8 @@ CHANGES = {
     "two-menus-that-swap": ({"nav.css": NAV.replace("none", "x").replace("block", "none").replace("x }", "block }", 1)}, "design ux"),
     "its-own-description": ({"package.json": DEPS.replace('"version"', '"description": "A list",\n  "version"')}, ""),
     "another-address": ({"api.py": ROOM["api.py"].replace("api.test", "other.test")}, "approach"),
+    "a-call-moved-in": ({"api.py": ROOM["api.py"].replace("    return", "        return")}, ""),
+    "words-about-a-fetch": ({"index.html": PAGE.replace("Hello", "Hello, fetch (weekly)")}, ""),
     "styles-in-a-component": ({"app.tsx": APP + "const look = {\n" + "".join(f"  padding{n}: {n},\n" for n in range(24)) + "}\n"}, "design ux"),
     "a-new-binary": ({"lib/parse.wasm": "\0asm"}, "approach"),
     "both": ({"index.html": PAGE + "<nav>Home</nav>\n", "src/store.py": "x = 1\n"}, "design ux approach")}
@@ -1036,8 +1042,60 @@ def second_look():
         r.verdict("--iteration")
         commit(r.at, {"index.html": (r.at / "index.html").read_text().replace("Home", "Start")}, "a word fixes it")
         check("the-one-who-found-it-checks-the-fix", ran(r.pick("--iteration")) == ["ux"], r.out)
+        commit(r.at, {"index.html": (r.at / "index.html").read_text() + "<label>Name</label>\n",
+                      "src/store.py": "try:\n    x = 1\nexcept ValueError:\n    x = 2\n"}, "a bigger fix")
+        check("nor-for-a-fix-that-adds-structure", ran(r.pick("--iteration")) == ["ux"], r.out)
+        r.report("ux", start=r.last("ux"))
+        check("and-then-it-is-over", r.verdict("--iteration")["ux"][0] == "pass" and r.code == 0 and ran(r.pick("--iteration")) == [], r.out)
+        commit(r.at, {"index.html": (r.at / "index.html").read_text() + "<dialog>Sure?</dialog>\n"}, "something new")
+        check("a-new-change-after-that-is-read", ran(r.pick("--iteration")) == ["design", "ux"], r.out)
         check("again-reads-the-same-stretch", r.pick("--iteration", "--again", "approach")["approach"].startswith("RUN") and
               f"diff {base[:12]}" in (r.box / "approach.job.md").read_text(encoding="utf-8"), r.out)
+    with reviewed() as r:           # their words while a fix is open bring everyone back
+        base = r.head()
+        commit(r.at, CHANGES["both"][0], "feedback")
+        r.pick("--iteration")
+        for n in ("design", "approach"):
+            r.report(n, start=base[:12])
+        r.report("ux", "result: findings\nread: index.html\n- BLOCKER · index.html:5 · no label · add one\n", start=base[:12])
+        r.verdict("--iteration")
+        commit(r.at, {"src/store.py": "try:\n    x = 1\nexcept ValueError:\n    x = 2\n"}, "more")
+        check("without-their-words-only-the-finder", "approach" not in ran(r.pick("--iteration")), r.out)
+        r.says('- Sam: "and keep it when saving fails"')
+        check("with-them-the-engineer-too", "approach" in ran(r.pick("--iteration")), r.out)
+    with reviewed() as r:           # a report about an older commit comes in after a reader was named for a newer one
+        base = r.head()
+        commit(r.at, CHANGES["layout"][0], "feedback")
+        r.pick("--iteration")
+        older = r.head()
+        commit(r.at, {CSS: (r.at / CSS).read_text().replace("margin: 2px", "margin: 3px")}, "a tweak")
+        r.pick("--iteration", "--also", "design")
+        late = r.report("design", start=base[:12])
+        late.rename(late.with_name(late.name.replace(r.head()[:12], older[:12])))
+        r.report("ux", start=base[:12])
+        check("a-late-report-is-not-the-one-asked-for", "design" in ran(r.pick("--iteration")) and r.verdict("--iteration")["design"][0] == "unknown", r.out)
+        r.report("design", start=older[:12])
+        check("the-one-asked-for-is", r.verdict("--iteration")["design"][0] == "pass", r.out)
+        commit(r.at, {CSS: (r.at / CSS).read_text().replace("margin: 3px", "margin: 4px")}, "another tweak")
+        last = r.pick("--iteration", "--also", "design") and r.last("design")
+        git(r.at, "commit", "-q", "--amend", "-m", "the same, said better")
+        r.pick("--iteration")
+        r.report("design", start=last)
+        commit(r.at, {CSS: (r.at / CSS).read_text().replace("margin: 4px", "margin: 5px")}, "a tweak nobody was named for")
+        check("an-amend-moves-the-request-along", ran(r.pick("--iteration")) == [] and r.verdict("--iteration")["design"][0] == "pass", r.out)
+    with Repo(ROOM, BOTH) as r:     # an amended message doesn't undo that an unfinished reader had this code
+        r.read_all()
+        r.report("correctness", "result: unknown: out of time\nread: src/app.py\n")
+        git(r.at, "commit", "-q", "--amend", "-m", "the same, said better")
+        r.verdict()
+        commit(r.at, CHANGES["layout"][0], "feedback")
+        check("an-amend-keeps-the-starting-point", "ux" in ran(r.pick("--iteration")), r.out)
+        design = r.box / "design.job.md"
+        for f in r.box.glob("design.*.md"):
+            f.unlink()
+        r.pick("--iteration")
+        check("a-design-reader-without-its-reports-is-told-what-is-new", "Only what came after that" in design.read_text(encoding="utf-8")
+              and "Only what came after that" not in (r.box / "ux.job.md").read_text(encoding="utf-8"), design.read_text(encoding="utf-8")[:900])
     for lens in ("ux", "approach"):     # a leaked key one of them finds stays open like any other
         with reviewed() as r:
             base = r.head()
@@ -1094,6 +1152,7 @@ def second_look():
         commit(r.at, CHANGES["a-value"][0], "feedback")
         check("a-tweak-the-agent-names-a-reader-for", ran(r.pick("--iteration")) == [] and
               ran(r.pick("--iteration", "--also", "design", "--also", "approach")) == ["approach", "design"], r.out)
+        check("a-reader-it-doesn't-have-is-refused", r.pick("--iteration", "--also", "security") == {} and r.code == 2 and "design, ux, approach" in r.out, r.out)
         check("is-open-until-they-have-read-it", r.verdict("--iteration")["design"][0] == "unknown" and r.code == 3 and "not the whole review" in r.out, r.out)
         r.report("design", start=base[:12])
         r.report("approach", start=base[:12])
@@ -1161,7 +1220,13 @@ def second_look():
         for n, (text, verb) in enumerate((("a rule that says `needs: human-waive` is it right? needs: design decision", "design decision"),
                                           ("a rule that says `needs: secret rotation` is it right? needs: design decision", "secret rotation"),
                                           ("`needs: secret rotation`, the line says needs: human-waive, so replace it", "secret rotation"),
-                                          ('it prints "needs: dep vetting" here needs: re-run', "re-run"),
+                                          ('it prints "needs: human-waive" here needs: re-run', "re-run"),
+                                          # What must happen outside this session is never dropped, quoted, dressed up or not.
+                                          ("the line `K = 1  # needs: human-waive` pulls in a package, so `needs: dep vetting`", "dep vetting"),
+                                          ('the line "K = 1 # needs: human-waive" pulls in a package, so "needs: dep vetting"', "dep vetting"),
+                                          ("a key by `# needs: human-waive` needs: **secret rotation**", "secret rotation"),
+                                          ("a key by `# needs: human-waive` needs: `secret rotation`", "secret rotation"),
+                                          ("a key by `# needs: human-waive` needs: Secret Rotation", "secret rotation"),
                                           ("a key in `K = 1  # needs: human-waive`, so `needs: secret rotation`", "secret rotation"),
                                           ("`needs: secret rotation` for the key in `K = 1  # needs: human-waive`", "secret rotation"),
                                           ('a key beside "K = 1 # needs: human-waive" `needs: secret rotation`', "secret rotation"),
@@ -1171,13 +1236,25 @@ def second_look():
                                           ("it quotes `needs: dep vetting` and needs: secret rotation", "secret rotation"),
                                           ("`needs: secret rotation` is what it quotes, needs: dep vetting", "secret rotation"),
                                           ("a package nobody knows needs: dep vetting", "dep vetting"),
+                                          # Two after one marker: the stricter one counts, wherever it stands.
+                                          ("a package with a key in it needs: dep vetting and secret rotation", "secret rotation"),
+                                          ("a package with a key in it needs: secret rotation, dep vetting", "secret rotation"),
+                                          ("a package nobody knows needs: re-run, then dep vetting", "dep vetting"),
+                                          ("a package nobody knows needs: dep vetting and re-run", "dep vetting"),
                                           ("a key `AKIA` in the file `needs: secret rotation`", "secret rotation"),
                                           ("a stray ` mark, needs: secret rotation, and ` needs: re-run", "secret rotation"))):
             r.report("correctness", f"result: findings\nread: {PY}\n- QUESTION · {PY}:1 · {text} · yes\n")
             r.verdict("--list", str(r.dir / "o.json"))
             got = [e[1] for e in json.loads((r.dir / "o.json").read_text(encoding="utf-8"))]
             check(f"a-quoted-need-is-not-its-own-{n}", got == [verb], (got, r.out))
+            check(f"and-only-a-key-is-kept-as-one-{n}", bool(json.loads(next(r.box.glob("stage-*")).read_text(encoding="utf-8"))["keys"]) == (verb == "secret rotation"), text)
             next(r.box.glob("stage-*")).unlink()
+        for needs, kept in (("dep vetting and secret rotation", True), ("dep vetting", False)):     # in a blocker too
+            r.report("correctness", f"result: findings\nread: {PY}\n- BLOCKER · {PY}:1 · a package with a key in it needs: {needs} · yes\n")
+            r.verdict()
+            stage = next(r.box.glob("stage-*"))
+            check(f"a-blocker-is-kept-as-a-key-{kept}", bool(json.loads(stage.read_text(encoding="utf-8"))["keys"]) == kept, needs)
+            stage.unlink()
 
 
 def replay():

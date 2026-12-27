@@ -117,7 +117,7 @@ Each step is a list of passes. The profile can add, replace or remove one; other
 ## 5. The only things that stop you
 
 1. **An approval:** of the plan or prototype, unless they already gave it, and the merge.
-2. **A LOW-confidence assumption the work rests on, or a one-way door.** Look it up, measure it or try it first. It stops you when what is left is theirs to supply.
+2. **A LOW-confidence assumption the work rests on, or a one-way door.** Look it up, measure it or try it first, and write down what you found. It stops you when what is left is theirs to supply.
 3. **Cost, permanence, security or privacy:** spending money, anything you can't undo, anything that exposes data.
 4. **Something only a person can supply:** access, a secret, a tool this machine lacks, or where docs go when no profile says.
 5. **Not converging:** the same pass still fails after three genuinely different attempts.

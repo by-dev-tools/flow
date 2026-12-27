@@ -28,7 +28,6 @@ import shlex
 import subprocess
 import sys
 import tempfile
-import time
 from collections import Counter
 from functools import lru_cache
 from pathlib import Path
@@ -77,21 +76,23 @@ STATE = re.compile(r"^[-*]\s*STATE\s*·\s*([^·]+?)\s*·\s*([^·]+?)\s*(?:·\s*(
 NEARLY = re.compile(r"^[\W\d_]*(?:(?:BLOCKER|QUESTION|NIT|FOLLOW-UP|STATE)\b|(?i:blocker|question|nit|follow-up)\W*[·:])")
 FIELD = re.compile(r"^(result|read|ran|frames):\s*(.*)$")
 PICTURE = re.compile(r"\bpicture:\s*(\S+)")
-NEEDS = re.compile(r"\s*\bneeds:\s*(%s)\b" % "|".join(map(re.escape, TRIAGE.VERBS)))
+NEEDS = re.compile(r"\s*\bneeds:[\s*`]*(%s)\b[*`]*" % "|".join(map(re.escape, TRIAGE.VERBS)), re.I)
 
 
-QUOTED = re.compile(r"([`\"'])%s\1" % NEEDS.pattern.replace(r"\s*\b", "", 1))
+QUOTED = re.compile(r"([`\"'])%s\1" % NEEDS.pattern.replace(r"\s*\b", "", 1), re.I)
 
 
-# A leaked key: the verb where a finding ends its field, not quoted in the middle of a sentence.
-KEY = re.compile(r"^\s*[-*].*\bneeds:\s*secret rotation[.`*]*\s*(?:·|$)")
+# A leaked key: the verb where a finding ends its field, alone or after another, not quoted in the middle of a sentence.
+KEY = re.compile(r"^\s*[-*].*\bneeds:[\s*`]*(?:(?i:%s)\b[^·]*[\s*`])?(?i:secret rotation)[.`*]*\s*(?:·|$)" % "|".join(map(re.escape, TRIAGE.VERBS)))
 
 
 def verbs(text):
-    """What a finding says it needs. One right between quote marks is somebody else's, unless it is the only one. A leaked key is never
-    dropped, whoever quotes it: a committed line can hold a verb too, and guessing which is the reader's could wave a key through."""
-    every = NEEDS.findall(text)
-    return every if "secret rotation" in every else NEEDS.findall(QUOTED.sub("", text)) or every
+    """What a finding says it needs. One right between quote marks is somebody else's, unless it is the only one. When one of them is for a
+    leaked key or a dependency, none is dropped: a committed line can hold a verb too, and guessing whose it is could wave that through."""
+    every = [v.lower() for v in NEEDS.findall(text)]
+    after = text[NEEDS.search(text).end():].lower() if every else ""       # "needs: dep vetting and secret rotation" names two
+    every += [v for v in TRIAGE.OUT_OF_SESSION_VERBS if v in after and v not in every]
+    return every if set(every) & set(TRIAGE.OUT_OF_SESSION_VERBS) else [v.lower() for v in NEEDS.findall(QUOTED.sub("", text))] or every
 
 
 class CantTell(Exception):
@@ -376,16 +377,20 @@ def last_read(ch, stage):
 def unread(ch, lens, stage):
     """(the fact that makes this lens of `SECOND` read what changed since the last look, or None; the commit to read from).
 
-    What the review's last verdict asked to fix is a fix and calls for nobody, until the record holds something new from the person."""
-    who, last = SECOND[lens][0], next((r for r in ours(ch, lens, stage) if not r.problem), None)
+    What the last verdict asked to fix is a fix and calls for nobody but who found it, until the record holds something new from the person."""
+    who, read = SECOND[lens][0], [r for r in ours(ch, lens, stage) if not r.problem]
+    last = read[0] if read else None
     if last and any(f[0] in ("BLOCKER", "QUESTION") and not settled(stage, last, f) for f in last.found) and ch.newer(last.end, lens) != []:
         return "the code changed after it found something", last.end
     at, why = last_read(ch, stage), None
     named = stage["named"].get(lens)
-    if named and not (last and last.path.lstat().st_mtime >= named) and (last is None or ch.newer(last.end, lens) != []):
+    if named and not any(named.startswith(r.end) or merge_base(named, r.end) == named for r in read) and (last is None or ch.newer(last.end, lens) != []):
         return "asked for", last.end if last else at
     fixes = stage["read"] and stage["read"]["fixing"] and stage["read"]["said"] == said_so_far(ch)
-    points = ([last.end] if last else []) + ([at] if at else [])
+    fixed = stage["fixes"] if lens in stage["fixes"].get("done", []) else {}      # it had its say before a second look asked for them
+    if fixed and fixed["open"] and fixed["said"] == said_so_far(ch):
+        return None, fixed["at"]
+    points = ([last.end] if last else []) + ([at] if at else []) + ([fixed["at"]] if fixed and not fixed["open"] else [])
     for point in points:
         fact = None if fixes and point == at else ch.asks_for(point).get(who)
         if not fact:
@@ -727,8 +732,11 @@ def write_job(ch, lens, stage, docs, page):
     files = None if start == "base" else ch.newer(start, lens)
     if files is None:           # git can't say what changed since, so it reads all of it
         start, earlier, files = "base", None, sorted(ch.subject(lens))
+    second = lens in SECOND and bool(unread(ch, lens, stage)[0])
     report = new_report(lens, start, ch.head, told)
-    stage["jobs"] = sorted({*stage["jobs"], report.name}) if lens in SECOND else stage["jobs"]
+    stage["jobs"] = sorted({*stage["jobs"], report.name})
+    if lens in stage["named"]:          # it reads this commit now, and a report about an older one can still come in
+        stage["named"][lens] = ch.head
     # A file can be named `:!other.py`, which git would read as "leave out other.py".
     diff = f"git --literal-pathspecs diff {ch.base if start == 'base' else start} {ch.head[:12]} --"
     many = len(files) > 40
@@ -741,6 +749,9 @@ def write_job(ch, lens, stage, docs, page):
         text += ["", "That is a lot of files. Read them in groups until you have read every one; never sample."]
     text += ["", f"Plan: `{ch.record_file}` (mode: {ch.mode}). Its Approvals and Decisions say what the person already settled."
              if ch.plan else "There is no plan for this change."]
+    if second and start == "base" and last_read(ch, stage):
+        text += ["", f"The review last read this branch at `{last_read(ch, stage)[:12]}`. Only what came after that is the person's feedback. The rest "
+                 "is here because no report of yours on it is left."]
     if docs:
         text += ["The project's own rules: " + ", ".join(f"`{d}`" for d in docs) + ". Quote the rule when you use one."]
     if page:
@@ -753,7 +764,7 @@ def write_job(ch, lens, stage, docs, page):
         text += ["", "The person has settled these leaked keys. Don't raise the same key again, wherever its line has moved to. A key added "
                  "or changed after the commit named is a new one: raise it, and say what kind it is.", ""]
         text += [f"- {k.where} · {k.text} · at `{k.end}`, they said: \"{k.words}\"" for k in stage["keys"] if k.words]
-    text += ["", shape(ch, lens, stage["extra"].get(lens), lens in SECOND and bool(unread(ch, lens, stage)[0])).strip(),
+    text += ["", shape(ch, lens, stage["extra"].get(lens), second).strip(),
              REPORT.format(report=report, verbs=", ".join(TRIAGE.VERBS), docs=", ".join(docs) or "wherever it keeps them")]
     job = scratch(f"{key(lens)}.job.md")
     job.write_text("\n".join(text), encoding="utf-8")
@@ -829,7 +840,7 @@ def save_stage(stage):
 
 def start_stage(args):
     """What `pick` was told, now or in an earlier call on this branch."""
-    blank = {"extra": {}, "drop": {}, "also": [], "asked": False, "keys": [], "read": {}, "jobs": [], "named": {}}
+    blank = {"extra": {}, "drop": {}, "also": [], "asked": False, "keys": [], "read": {}, "jobs": [], "named": {}, "fixes": {}}
     try:
         saved = json.loads(branch_file(STAGE).read_text(encoding="utf-8"))
         stage = {k: type(v)(saved.get(k, v)) for k, v in blank.items()}
@@ -860,7 +871,10 @@ def cmd_pick(args):
         if name not in LENSES + LATER and name not in stage["extra"]:
             raise CantTell(f"which lens {name!r} is. Lenses: {', '.join(LENSES + LATER + tuple(stage['extra']))}")
     if args.iteration:          # the agent saw more in a "tweak" than the script did
-        stage["named"].update({name: time.time() for name in args.also or [] if name in SECOND})
+        other = [name for name in args.also or [] if name not in SECOND]
+        if other:
+            raise CantTell(f"how a second look reads for {other[0]!r}. It has {', '.join(SECOND)}; for the others run `pick --also` without --iteration")
+        stage["named"].update({name: ch.head for name in args.also or [] if name in SECOND})
     docs = doc_paths(ch)
     print(f"[review] {len(ch.files)} changed files at {ch.head[:12]} (mode: {ch.mode})")
     for n in ch.notes + nothing_added(stage):
@@ -1011,7 +1025,10 @@ def cmd_verdict(args):
     # A reader who came back without finishing still had this code. One who never came back, or read older code, did not.
     readers = {j[0] for j in missing if j[0] not in MAKERS and not any(ch.newer(r.end, j[0]) == [] for r in ours(ch, j[0], stage)[:1])}
     if not args.iteration and not readers and any(j[1] in ("pass", "fail") for j in judged):       # everything here has been read
-        stage["read"] = {"at": ch.head, "fixing": bool(fix), "said": said_so_far(ch)}
+        stage["read"], stage["fixes"] = {"at": ch.head, "fixing": bool(fix), "said": said_so_far(ch)}, {}
+        save_stage(stage)
+    if args.iteration and (fix or stage["fixes"].get("open")):
+        stage["fixes"] = {"at": ch.head, "open": bool(fix), "said": said_so_far(ch), "done": [j[0] for j in judged if j[1] != "unknown"]}
         save_stage(stage)
     state = "clean" if not (fix or ask or missing) else ", ".join(filter(None, [
         f"{len(fix)} to fix" if fix else "", f"{len(ask)} to ask" if ask else "",

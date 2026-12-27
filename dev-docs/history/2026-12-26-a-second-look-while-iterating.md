@@ -20,7 +20,7 @@ rather see it." The rules are in `FB-0092` and `2026-12-24-the-request-names-the
   can add a reader by name, and the review at ship still reads everything.
 - **Readers of the review stage, not a new stage.** Aging, leaked keys, the verdict and the record's rows come with them. The questions come from the plan-stage agents' pages, so there is no second copy.
 - **Tweaks add up.** The change is measured from the last read, so ten small ones that amount to a redesign are read once.
-- **A fix for something a reader found calls for nobody,** until the record holds new words from the person. Cost: the agent has to quote their feedback in the
+- **A fix for something a reader found, in the review or in the second look itself, calls for nobody but that reader,** until the record holds new words from the person. Cost: the agent has to quote their feedback in the
   record, or a major change made straight after a review that found something isn't read until ship.
 - **One reader who can't finish doesn't switch this off (SAFETY).** Found while measuring: the starting point was saved only when every reader had succeeded. Now a reader who came back without
   finishing counts as having had the code, and one who never came back doesn't. It is still reported as having no result.
@@ -59,16 +59,17 @@ blocks storage. All three found the second.
 3. `/flow:prototype` and `/flow:spawn` wrote `.flow/ask.json` directly: fixed, `ask.py path ask.json` clears a planted link first.
 4. The record's question showed its raw checklist: fixed, it is a sentence.
 5. The second-reader question said "1 more" when every name fits: fixed, with the patch the ship worker wrote.
-6. A review finding that quotes `needs: <verb>` was filed under the quote: fixed. Not for `needs: secret rotation`, on purpose: that one always wins, quoted or not, also
-   beside `needs: dep vetting`, which used to win when it came first. Telling a reader's words from a committed line's was tried twice, and both times a leaked key could be waved through. The cost: a finding that
-   only quotes the words is asked about as a key.
+6. A review finding that quotes `needs: <verb>` was filed under the quote: fixed, except for a leaked key and a dependency, on purpose: those two always count, quoted or not, and
+   the key wins, where it used to lose when the other came first. Telling a reader's words from a committed line's was tried three times, and each time something could be waved through. The cost: a finding that
+   only quotes those words is asked about as a key or a dependency. Two needs after one marker ("needs: dep vetting and secret rotation") count both; only the first was read before.
 
-**Size.** 1,174 lines added and 140 removed. The plugin itself is 419 longer, its evals 416, and the docs 199. The sort is a new file, and an ask now has two more things to check; nothing old could go in exchange.
+**Size.** 1,301 lines added and 143 removed. The plugin itself is 443 longer, its evals 503, and the docs 212. The sort is a new file, and an ask now has two more things to check; nothing old could go in exchange.
 
 **What the review changed.** Its first round found twelve things that had to be fixed. The ones worth remembering: the sort missed a changed picture, `display: none` turned into `block`, a
 swapped dependency and logic inside a component's file, because each had been left to a rule about something else; a second look on one branch asked for readers on another; and the first
 fix for item 6 let a leaked key be waived. The second round found that the key fix still could be fooled, that `design` still mixed up two branches of one checkout, and that "needs a merge" had
-left the waiting list. Each has an eval now. Undoing a fix in a copy to see its eval fail also showed that a whole new block in `run_ask_evals.py` was never called.
+left the waiting list. The third found that a fix for the second look's own finding called everyone back, that a late report on an older commit
+answered for a newer one, and that a dependency question could still be waved through. Each has an eval now. Undoing a fix in a copy to see its eval fail also showed that a whole new block in `run_ask_evals.py` was never called.
 
 ### Follow-ups
 

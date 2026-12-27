@@ -335,7 +335,7 @@ def test_only_the_persons_part_is_asked() -> None:
     mine = gate_state({"arms": _arms(), "confidence_verdicts": [low]})
     check("a-low-nobody-worked-on-still-stops-the-build", mine["verdict"] == "RED" and any("the importer keeps up" in b for b in mine["blockers"]), str(mine))
     check("and-asks-nobody", not mine["decisions"] and "say" in mine["message"] and not ASK.asks_in(mine["escalation"]), str(mine))
-    check("and-says-to-settle-it", any("Settle this yourself" in b for b in mine["blockers"]), str(mine["blockers"]))
+    check("and-says-to-settle-it", any("Settle it with work and write down what you found" in b and "would recommend" not in b for b in mine["blockers"]), str(mine["blockers"]))
     theirs = gate_state({"arms": _arms(), "confidence_verdicts": [{**low, "only_you": "know how big your files get"}]})
     check("a-low-only-they-can-settle-is-asked", len(theirs["decisions"]) == 1 and not theirs["blockers"]
           and "Only you know how big your files get. Reply" in theirs["escalation"], str(theirs))
