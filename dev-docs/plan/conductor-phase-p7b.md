@@ -8,6 +8,9 @@ Next: build
 
 - plan revision 1: "1. Yes", Ben, 2026-12-27, passed on by the orchestrator. It answered "Keep the second look as built, and measure it over your first ten or so iterations?" The measurement is what it costs per run and whether it found anything. After about ten runs, the retro reports the hit rate, and if it rarely finds anything, it's cut back to a screen-only version.
 - plan revision 2: "Yes to all three, as plan revision 2, recorded as the orchestrator's approval.", the orchestrator, 2026-12-27. The orchestrator's approval, not Ben's. "On line 3, make the PR body say that a profile's Adjustments now apply even where the repo has its own flow.config.json, since that's new."
+- plan revision 3: "Yes to all three, as plan revision 3, recorded as the orchestrator's approval. Round 3 is the last. If it finds a blocker, open the PR as a draft that names it.", the orchestrator, 2026-12-27. The orchestrator's approval, not Ben's.
+
+Revision 3 adds three more, from the second round's coverage reader. Also already built.
 
 Revision 2 adds the three "Done means" lines before the last one, because the first review round found behavior no line named. It was already built.
 
@@ -15,7 +18,7 @@ Ben handed plan approval to a machine check on 2026-12-22 ("Yes on all", decisio
 
 What Ben asked for about lessons, in his words, 2026-12-26: "I don't expect to contribute back to flow from my work profile, at least not regularly. Is there a pathway for Devin/whatever client is using flow to accept and document feedback so that its own flow improves without contributing to the repo directly? Like could this be kept in the personal file that sets the workflow?" The orchestrator proposed routing work lessons to the profile page and folding it into Phase 7. The brief quotes no separate yes to that proposal.
 
-## Plan (revision 2)
+## Plan (revision 3)
 
 **Mode:** feature · **Surface:** non-visual
 
@@ -56,6 +59,9 @@ Goal. A lesson about flow learned at work improves flow there and stays there. A
 - [ ] When the count recommends cutting back, that is what the retro recommends in its question, unless the person already said to keep it. *Verify:* `run_retro_question_evals.py`, with that sentence taken out as the planted break.
 - [ ] A token count that can't be placed (badly written, or for a reader who hasn't reported) is said and left out, and the findings still print. *Verify:* `run_review_evals.py`, one case for each.
 - [ ] A project counts as work when a profile fits any of its remotes, also through an SSH alias or a personal fork, and flow follows that page's adjustments even when the repo has its own config. A saved profile nobody can read means asking. *Verify:* `run_retro_question_evals.py` and `run_review_evals.py`, one case for each.
+- [ ] Adding, changing or removing an adjustment sends the code reviewers back to read again, because it is part of what they check against. *Verify:* `run_review_evals.py`.
+- [ ] When flow can't tell which profile applies beside a repo's own config, the review says that no adjustment reaches the readers, and why. *Verify:* `run_review_evals.py`, two profiles and one that can't be read.
+- [ ] In the count, a later line for the same commit replaces the earlier one, a look no reader finished isn't counted, and a read done again needs its own token count. *Verify:* `run_review_evals.py`, one case for each.
 - [ ] The net line change is reported. *Verify:* `git diff --numstat origin/main...`.
 
 ### Assumptions
