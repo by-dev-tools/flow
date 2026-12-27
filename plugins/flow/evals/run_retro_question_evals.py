@@ -428,11 +428,24 @@ def test_where_a_lesson_goes(w):
     check("clone/words-nobody-can-read-are-no-words", rc == 2 and "NOT CHECKED" in out, (rc, out))
     # The work repo isn't always `origin`, nor written with the host's own name. Each has a config, which said PR.
     for name, origin, other in (("fork", "git@github.com:samdoe/app.git", "git@github.com:acmepay/app.git"), ("alias", "git@github.com-work:acmepay/x.git", None),
-                                ("short-alias", "work:acmepay/x.git", None), ("ssh-host", "ssh://git@ssh.github.com:443/AcmePay/x.git", None)):
+                                ("ssh-host", "ssh://git@ssh.github.com:443/AcmePay/x.git", None)):
         at = w.repo(w.tmp / name, origin)
         if other:
             w.git(at, "remote", "add", "upstream", other)
         says(at, "PAGE", str(page))
+    # The page's own line can name the host the way the remote does, as setup suggests it. And a host nobody can place is a question.
+    for n, (origin, match, word) in enumerate((("git@github.com-work:lumen/x.git", "github.com-work/lumen/*", "PAGE"), ("https://dev.azure.com/lumen/proj/_git/x", "dev.azure.com/lumen/proj/_git/*", "PAGE"),
+                                               ("git@ssh.dev.azure.com:v3/lumen/proj/x", "ssh.dev.azure.com/v3/lumen/proj/*", "PAGE"), ("ssh://git@ssh.github.com:443/lumen/x.git", "ssh.github.com/lumen/*", "PAGE"),
+                                               ("git@git.acme-corp:lumen/x.git", "git.acme-corp/lumen/*", "PAGE"), ("git@github.com:4242/x.git", "github.com/4242/*", "PAGE"),
+                                               ("work:lumen/x.git", "github.com/lumen/*", "ASK"), ("git@gh.work:lumen/x.git", "github.com/lumen/*", "ASK"), ("work:lumen/x.git", "github.com/*", "ASK"),
+                                               ("git@gitlab.com:lumen/x.git", "github.com/*", "PR"), ("git@github.com:other/x.git", "github.com/lumen/*", "PR"))):
+        mine = w.profile("lumen", match)
+        at = w.repo(w.tmp / f"host{n}", origin)
+        says(at, word, *([str(mine)] if word != "PR" else []))
+        if word == "PAGE":
+            (at / "flow.config.json").unlink()
+            says(at, "PAGE", str(mine))
+        mine.unlink()
     away = w.repo(w.tmp / "away")
     says(away, "ASK", "no remote with a host")
     pointer = w.tmp / "claude/skills/flow-profile-moved/SKILL.md"

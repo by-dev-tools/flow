@@ -36,8 +36,14 @@ Other hosts may count another way.
 whose profile couldn't be read; a lesson saved on the page was never followed when the repo had its own config; and a reader who finished an older look late erased what the others had found in it. Each has a test now, and each
 fix was undone in a copy to see its test fail.
 
+The second round found that the fix for aliases had gone the wrong way: it rewrote the repo's address and not the profile's own line, so a page saved in the form setup suggests stopped matching. Three readers found it
+on their own. The answer is not a longer list of spellings. When the owner and name fit and only the host doesn't, flow asks. It also found that an amended commit turned the review's own report into a second look, so a second
+look is now marked when its reader is started.
+
 **Adding or changing an adjustment makes every reader read again,** because it is part of what they check against. That is right for a rule, and it costs a review if someone edits the page mid-branch.
 
 ### Follow-ups
+
+- **Beside a repo's own config, ship doesn't name the profile's page,** so only the loop page and the reviewers bring its adjustments in there. Ship is the other worker's in this phase. Surfaces when: `plugins/flow/skills/ship/SKILL.md`
 
 - **Nothing enforces "screen only" yet.** If the rate comes out low and Ben says yes, that is a small change to `SECOND` in `review.py`. Surfaces when: `plugins/flow/skills/review/lib/review.py`

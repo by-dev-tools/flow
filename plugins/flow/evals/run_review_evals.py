@@ -867,6 +867,10 @@ commit: code only
             check("adjustments-passed-in-arrive-whole", gist in passed_in and tell in passed_in and "The end." in passed_in and "Nobody read out" not in passed_in
                   and "nobody has said" not in r.out, r.out + passed_in)
             check("and-are-a-new-thing-to-check-against", "checks against" in r.verdict("--record", str(rec))["security"][1], r.out)
+            for name, text in (("the-whole-page", f"# How we work\n\nmatch: x\n\n## Adjustments\n\n{rule}\n\n## Notes\n\n- Lunch.\n"), ("only-lines-with-a-title", f"# From our page\n\n{rule}\n")):
+                lines.write_text(text)
+                got = job("--adjustments", str(lines))
+                check(f"adjustments-from-{name}", gist in got and "Lunch" not in got and "match: x" not in got, got)
             lines.write_text("")
             none = job("--adjustments", str(lines))
             check("and-none-is-an-answer", r.pick("--record", str(rec), "--no-extra")["security"] == "current" and "nobody has said" not in r.out, r.out + none)
@@ -877,6 +881,15 @@ commit: code only
                 picked = r.pick("--also", "ux")
                 told = [(r.box / f"{n.replace(' ', '-')}.job.md").read_text(encoding="utf-8") for n, say in picked.items() if say.startswith("RUN an agent")]
                 check(f"adjustments-beside-a-config-{name}", len(told) > 4 and all((gist in j) == (name == "covered") for j in told), told)
+            two = home / "skills/flow-profile-two/SKILL.md"
+            two.parent.mkdir()
+            for name, text, why in (("two-fit", page, "more than one profile"), ("one-is-lost", "page: /nowhere/page.md\n", "no `match:` line can be read")):
+                two.write_text(text)
+                git(r.at, "config", "remote.origin.url", "https://github.com/acme/app.git" if name == "two-fit" else "https://github.com/sam/app.git")
+                r.pick()
+                check(f"adjustments-that-can't-be-placed-are-said-{name}", r.code == 0 and "reaches the readers: " + why in r.out, r.out)
+            shutil.rmtree(str(two.parent))
+            check("and-not-when-there-are-none", r.pick() and "reaches the readers" not in r.out, r.out)
             r.run("pick", "--adjustments", str(f))
             check("adjustments-for-no-profile-are-refused", r.code == 2 and "no profile covers this repo" in r.out, r.out)
     finally:
@@ -1812,6 +1825,8 @@ def what_it_costs():
         check("passed-in-they-are", r.code == 0 and "0 of 10" in r.out, r.out)
         r.run("looks", "--docs-dir", str(r.dir / "docs"))
         check("a-folder-that-isn't-there-is-not-none", r.code == 2 and "not counted" in r.out, r.out)
+        r.run("looks", "--record", str(r.dir / "nowhere.md"))
+        check("nor-is-a-record-that-isn't-there", r.code == 2 and "not counted" in r.out and "Traceback" not in r.out, r.out)
         docs = r.dir / "docs/plan"
         docs.mkdir(parents=True)
         (docs / "a.md").write_text("\n".join(hit[:10]))
@@ -1830,6 +1845,10 @@ def what_it_costs():
         r.report("ux", start=at)
         r.verdict("--iteration")
         check("a-new-request-is-a-look", (line(r) or "").startswith(f"- Second look at `{r.head()[:12]}`: ux found 0"), r.out)
+    with reviewed() as r:           # the review's own report on a commit an amend took away is still the review's
+        git(r.at, "commit", "-q", "--amend", "-m", "again")
+        r.verdict("--iteration")
+        check("an-amend-makes-no-look-of-the-review", not lines(r), r.out)
     with reviewed() as r:           # looks can overlap, and a reader who finishes the older one late takes nothing away
         base = r.head()
         commit(r.at, CHANGES["both"][0], "feedback")

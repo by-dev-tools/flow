@@ -116,69 +116,79 @@ def flow_url():
         raise CantCheck(f"flow's own address could not be read from {manifest}: {exc}")
 
 
-def fits(prof, match, host, path):
-    """Does this profile cover this address? `github.com-work` is github.com, and an alias with no dot (`work:`) can be any host."""
-    host = re.sub(r"^(?:ssh|www)\.(?=github\.com$)", "", re.sub(r"(\.[a-z]{2,})-[^.]*$", r"\1", host))
-    repo = "/".join(path).lower()
-    return bool(host) and (prof.matches(match, f"{host}/{repo}") if "." in host else fnmatch.fnmatchcase(repo, prof.pattern_of(match).partition("/")[2]))
+def fits(prof, match, url):
+    """"yes" when this profile covers this address, as it is written or with an SSH alias such as `github.com-work` read as its host. "maybe" when
+    only the host differs, because an alias can be spelled any way."""
+    host, path = remote_parts(url)
+    plain = re.sub(r"^(?:ssh|www)\.(?=github\.com$)", "", re.sub(r"(\.[a-z]{2,})-[^.]*$", r"\1", host))
+    as_is = prof.normalize_remote(url)
+    if prof.matches(match, as_is) or host and prof.matches(match, f"{plain}/{'/'.join(path).lower()}"):
+        return "yes"
+    owner = prof.pattern_of(match).partition("/")[2]
+    named = re.search(r"\w", owner) or "." not in host         # `github.com/*` says nothing about the owner
+    return "maybe" if host and named and any(fnmatch.fnmatchcase(r, owner) for r in ("/".join(path).lower(), as_is.partition("/")[2])) else ""
 
 
 def profiles_of(repo):
-    """(what `profile.py find` says, every saved profile that covers any of this repo's remotes, why that can't be told or None).
+    """(what `profile.py find` says, every saved profile that covers any of this repo's remotes, why flow can't be sure or None).
     `find` reads `origin` and lets a repo's own config win. That is right for how flow works there, and not for whose project it is."""
     spec = importlib.util.spec_from_file_location("flow_profile", str(Path(__file__).resolve().parent.parent / "lib/profile.py"))
     prof, here = importlib.util.module_from_spec(spec), os.getcwd()
     spec.loader.exec_module(prof)
     os.chdir(repo)              # it reads the repo it is run in
     try:
-        found, saved, remotes = prof.find(), prof.pointers_saved(), remotes_of(".") + written(".")
+        found, saved, urls = prof.find(), prof.pointers_saved(), remotes_of(".") + written(".")
     finally:
         os.chdir(here)
+    says = [(p, {fits(prof, p.match, u) for u in urls}) for p in saved if p.match]
+    pages, near = [p for p, said in says if "yes" in said], [p.where for p, said in says if said >= {"maybe"} and "yes" not in said]
     lost = [p.where for p in saved if not p.match]
-    why = "no `match:` line can be read in " + ", ".join(lost) if lost else \
-        "this repo has no remote with a host, so no profile can be matched to it" if saved and not any(host for host, _ in remotes) else None
-    return found, [p for p in saved if p.match and any(fits(prof, p.match, *r) for r in remotes)], why
+    why = "more than one profile covers this project: " + ", ".join(p.where for p in pages) if len(pages) > 1 else \
+        None if pages else \
+        "no `match:` line can be read in " + ", ".join(lost) if lost else \
+        "this repo's owner and name fit a profile, and its host doesn't: " + ", ".join(near) if near else \
+        "this repo has no remote with a host, so no profile can be matched to it" if saved and not any(remote_parts(u)[0] for u in urls) else None
+    return found, pages, why
 
 
 def where(repo, flow):
     """("PR" | "PAGE" | "ASK", why)."""
-    if flow_itself(remotes_of(repo), flow):
+    if flow_itself(map(remote_parts, remotes_of(repo)), flow):
         return "PR", "this is flow itself"
     (state, found, _), pages, why = profiles_of(repo)
-    if len(pages) == 1:
+    if why:
+        return "ASK", why
+    if pages:
         rule = pages[0].fields.get("commit")
         return "PAGE", f"profile {pages[0].name} covers this project: {pages[0].where}." + (f" Its commit rule: {rule}" if rule else "")
-    if pages:
-        return "ASK", "more than one profile covers this project: " + ", ".join(p.where for p in pages)
-    if state == "config" and not why:
-        return "PR", "this repo keeps flow's settings itself, and no profile covers it"
-    return "ASK", why if state == "config" else str(found)
+    return ("PR", "this repo keeps flow's settings itself, and no profile covers it") if state == "config" else ("ASK", str(found))
 
 
 def remotes_of(repo):
     git(repo, "rev-parse", "--git-dir")
     # `remote -v` prints where a shortened address really goes: "origin<tab>address (fetch)", then "(push)".
-    return [remote_parts(ln.partition("\t")[2].rpartition(" (")[0]) for ln in git(repo, "remote", "-v").splitlines()]
+    return [ln.partition("\t")[2].rpartition(" (")[0] for ln in git(repo, "remote", "-v").splitlines()]
 
 
 def written(repo):
     """The remotes as the person wrote them: their git settings can rewrite an address, and this one can be the one with the name in it."""
     kept = git(repo, "config", "-z", "--get-regexp", r"^remote\..*\.(url|pushurl)$", ok=(0, 1)).split("\0")
-    return [remote_parts(entry.partition("\n")[2]) for entry in kept if entry]
+    return [entry.partition("\n")[2] for entry in kept if entry]
 
 
 def flow_itself(remotes, flow):
     # Every remote, on flow's own host: a private repo or fork can have flow as a second remote.
     github = re.compile(r"(?:ssh\.|www\.)?github\.com(?:-[^.]*)?")
+    remotes = list(remotes)
     return bool(remotes) and all(github.fullmatch(host) and "/".join(path).lower() == flow.lower() for host, path in remotes)
 
 
 def project_names(repo, flow, extra=(), allow=()):
     """Every name to keep out, or None when `repo` is flow itself and there is nothing to hide."""
-    remotes = remotes_of(repo)
+    remotes = list(map(remote_parts, remotes_of(repo)))
     if flow_itself(remotes, flow):
         return None
-    remotes += written(repo)
+    remotes += map(remote_parts, written(repo))
     common = Path(git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir").strip())
     found = [common.parent.name if common.name == ".git" else re.sub(r"\.git$", "", common.name)]
     email = git(repo, "config", "user.email", ok=(0, 1)).strip()

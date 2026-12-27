@@ -304,11 +304,15 @@ class Change:
         return between(merge_base(self.scope["base"], commit), commit)
 
     @property
-    @lru_cache(maxsize=None)
     def beside(self):
         """The one profile that covers this repo, also when the repo's own config decides everything else, or None. The retro writes to its page."""
-        (state, found, _), pages, _ = WHOSE.profiles_of(RECORD.root())
-        return found if state == "profile" else pages[0] if len(pages) == 1 else None
+        return self.covered()[0]
+
+    @lru_cache(maxsize=None)
+    def covered(self):
+        """(that profile or None, why flow can't tell which it is or None)"""
+        (state, found, _), pages, why = WHOSE.profiles_of(RECORD.root())
+        return (found, None) if state == "profile" else (pages[0], None) if len(pages) == 1 else (None, why)
 
     def adjusted(self, stage):
         """What the person changed about flow for this repo: the lines under `## Adjustments` on the profile's page, or those the agent read out."""
@@ -767,6 +771,8 @@ def write_job(ch, lens, stage, docs, page):
     stage["words"].setdefault(report.name, said_so_far(ch))     # what the person says from here on isn't in what this reader gets
     stage["jobs"] = sorted({*stage["jobs"], report.name})
     stage["tokens"].pop(report.name, None)      # the count of a read that is being done again
+    if second or lens in LATER:
+        stage["looks"] = sorted({*stage["looks"], report.name})
     if lens in stage["named"]:          # it reads this commit now, and a report about an older one can still come in
         stage["named"][lens] = ch.head
     # A file can be named `:!other.py`, which git would read as "leave out other.py".
@@ -839,9 +845,13 @@ def read_adjustments(args, ch, stage):
         if not ch.beside or ch.beside.text is not None:
             raise CantTell("what --adjustments is for: " + ("flow reads that page itself" if ch.beside else "no profile covers this repo"))
         try:
-            stage["adjust"] = adjustments("# Adjustments\n" + re.sub(r"(?im)^#+[ \t]*adjustments\b.*$", "", Path(args.adjustments).read_text(encoding="utf-8"))) or [""]
+            text = Path(args.adjustments).read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
             raise CantTell(f"the adjustments: {args.adjustments} can't be read")
+        headed = re.search(r"(?im)^#+[ \t]*adjustments\b", text)         # the whole page, or only the lines
+        stage["adjust"] = adjustments(text if headed else "# Adjustments\n" + re.sub(r"(?m)^#", "##", text)) or [""]
+    if ch.covered()[1]:
+        print(f"⚠️ no line under a profile's `## Adjustments` reaches the readers: {ch.covered()[1]}")
     if ch.beside and ch.beside.text is None and not stage["adjust"]:
         print(f"⚠️ flow can't open {ch.beside.where}, so nobody has said whether it has lines under `## Adjustments`. Save those lines to a file, an empty one "
               "when there are none, and run this again with --adjustments <file>")
@@ -889,7 +899,7 @@ def save_stage(stage):
 
 def start_stage(args):
     """What `pick` was told, now or in an earlier call on this branch."""
-    blank = {"extra": {}, "drop": {}, "also": [], "asked": False, "keys": [], "read": {}, "jobs": [], "named": {}, "fixes": {}, "words": {}, "adjust": [], "tokens": {}}
+    blank = {"extra": {}, "drop": {}, "also": [], "asked": False, "keys": [], "read": {}, "jobs": [], "named": {}, "fixes": {}, "words": {}, "adjust": [], "tokens": {}, "looks": []}
     try:
         saved = json.loads(branch_file(STAGE).read_text(encoding="utf-8"))
         stage = {k: type(v)(saved.get(k, v)) for k, v in blank.items()}
@@ -990,13 +1000,13 @@ LOOK = re.compile(r"^\s*[-*] Second look at `?([0-9a-f]{7,40})`?: (.+)$", re.M)
 
 
 def look_lines(ch, stage):
-    """One line for each second look since the review last read everything, oldest first. All of them every time, so a reader who finishes an older
-    look late completes its line instead of standing in for it."""
-    by, at = {}, last_read(ch, stage)
+    """One line for each second look on this branch, oldest first. All of them every time, so a reader who finishes an older look late completes its
+    line instead of standing in for it."""
+    by = {}
     for lens in SECOND:
-        every = [r for r in ours(ch, lens, stage) if at and not merge_base(r.end, at).startswith(r.end)]
+        every = ours(ch, lens, stage)
         for n, r in enumerate(every):
-            if lens in by.setdefault(r.end, {}):        # only its newest report on this commit
+            if r.path.name not in stage["looks"] or lens in by.setdefault(r.end, {}):        # only its newest report on this commit
                 continue
             opened = sum(f[0] in ("BLOCKER", "QUESTION") for f in r.found)
             fix = any(e.end == r.start and any(f[0] in ("BLOCKER", "QUESTION") for f in e.found) and
@@ -1013,7 +1023,7 @@ def keep_tokens(ch, stage, given):
     for one in given or []:
         m = re.fullmatch(r"(\w+)=(\d[\d,]*(?:\.\d+)?)([km]?)", one.strip().lower())
         lens = m.group(1) if m else ""
-        newest = ours(ch, lens, stage)[0].path.name if lens in SECOND and looked(ch, lens, stage) else None
+        newest = next((r.path.name for r in ours(ch, lens, stage) if r.path.name in stage["looks"]), None) if lens in SECOND else None
         asked = [n for n in stage["words"] if n.startswith(key(lens) + ".")][-1:]
         if not newest or newest in stage["tokens"] and asked and not scratch(asked[0]).exists():     # its count is for a read that isn't back yet
             print(f"⚠️ --tokens {one_line(one, 60)} was left out. Write it as design=77k, for a reader of this second look that has reported.")
@@ -1024,7 +1034,11 @@ def keep_tokens(ch, stage, given):
 def merged_records(args):
     """The text of each finished record: those on the default branch, or all in the profile's docs folder. None when only an agent can."""
     if args.record:
-        return [Path(f).read_text(encoding="utf-8") for f in args.record]
+        try:
+            return [Path(f).read_text(encoding="utf-8") for f in args.record]
+        except (OSError, UnicodeDecodeError) as e:
+            print(f"⚠️ [review] second looks not counted: {e}.")
+            return None
     why = RECORD.follow_profile(args)
     if why:
         print(f"⚠️ [review] second looks not counted: {why} Or save each record's text to a file and pass --record <file> for each.")
