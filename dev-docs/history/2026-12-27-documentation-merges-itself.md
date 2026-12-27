@@ -21,9 +21,9 @@ On 2026-12-27 he approved the three values, and one way to merge for every agent
   exception for this repo. `profile.py` never decides what a sentence means, and a merge can't be taken back. Cost: a page that says the same in other words gets a hand-off and a reason. `/flow:doctor setup` writes the line,
   so nobody types it.
 - **The deny rule is for everybody.** It is in this repo's settings and in the baseline `/flow:doctor` offers. The seat used to merge on Ben's word, so the script had to learn to hear it: it looks in the session's own log for a message with
-  Conductor's block naming the workspace owner, and takes only a message that is nothing but "merge" and the number. Cost: about 85 lines, a dependency on that block's wording, and outside Conductor the person merges from the link. A forged log gets past it.
+  Conductor's block naming the workspace owner, and takes only a line that is exactly `merge 12`, alone or as an answer in a list. A line in text the person pasted counts too; that is the price of hearing "2. merge 12". Cost: about 85 lines, a dependency on that block's wording, and outside Conductor the person merges from the link. A forged log gets past it.
 - **The person's word covers what the pull request held when they typed it.** GitHub's activity list says when the branch last moved. A commit's own date only says when it was made, and its first check when it reached GitHub on any branch.
-- **Whatever they type next takes it back,** except another merge. The first version had a list of words such as "wait" and "stop", and "never mind" merged. Cost: a chat in between means typing it again.
+- **Whatever they type next takes it back,** except a message of nothing but merges. The first version had a list of words such as "wait" and "stop", and "never mind" merged. Cost: a chat in between means typing it again.
 - **Two scripts.** `/flow:gate` classifies and can't merge; `ship.py` merges and has no second definition of documentation.
 - **A label says who merged.** The 2026-08 design wanted a second GitHub identity first, because every merge shows as the person whose login it is. The label `merged-by-flow` does that job without an account to look after. Cost: anybody with
   write access can add or remove it.

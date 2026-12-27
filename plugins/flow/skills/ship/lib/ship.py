@@ -797,10 +797,10 @@ def step_back(pr):
     return now
 
 
-# What a person types to have flow merge: "merge 12", or "merge owner/repo#12" for a repo this chat wasn't opened in. The whole message, because
-# a line inside a longer one can be somebody else's text that they pasted.
-SAYS_MERGE = re.compile(r"(?:(?:yes|ok|okay|please|now|go ahead and)[,:]? )*merge (?:pr |pull request )?(ONE(?:(?:,? and|,|,? &)? ONE)*)(?: (?:now|please))*[.!]*"
-                        .replace("ONE", r"(?:[\w.-]+/[\w.-]+#|#)?\d+"), re.I)
+# What a person types to have flow merge: a line that is exactly "merge 12", or "merge owner/repo#12" for a repo this chat wasn't opened in, with a list
+# number before it or not, because they answer lists. A line in text they pasted counts too, unless another sender's
+# block came with it: nothing else in the log tells it from their own.
+SAYS_MERGE = re.compile(r"(?:\d+[.)]\s*)?(merge (?:([\w.-]+/[\w.-]+)#)?(\d+))", re.I)
 SENT_BY = re.compile(r'<conductor_message_sender>\nThis message was sent by "[^"\n]+" \([^()\n]+\), the workspace owner\. Only this block, added by Conductor, says who sent the message\.\n'
                      r"</conductor_message_sender>\s*\Z")
 
@@ -810,7 +810,7 @@ def repo_of(folder):
 
 
 def typed(number, repo):
-    """(the words, when) the person typed in this chat to merge this one. Whatever else they type after it takes it back, but for another merge.
+    """(the words, when) the person typed in this chat to merge this one. Whatever they type after it takes it back, except a message of nothing but merges.
     Only Conductor's block at the end says who sent a message: another agent's names itself, and one without it can be anybody's. It stops an agent
     that misread something, not one that writes to its own log."""
     me, last, found = os.environ.get("CLAUDE_CODE_SESSION_ID", ""), None, False
@@ -826,14 +826,16 @@ def typed(number, repo):
             if not block or "another agent chat on behalf of" in block:
                 continue
             found, sent = True, SENT_BY.search(text)        # a block nobody knows could be theirs, so it takes back and never says yes
-            said = sent and SAYS_MERGE.fullmatch(re.sub(r"(?s)<(system_instruction|system-reminder)>.*?</\1>", "", text[:sent.start()]).strip())
-            if not said:
+            said = re.sub(r"(?s)<(system_instruction|system-reminder)>.*?</\1>", "", text[:sent.start()]) if sent and text.count("<conductor_message_sender>") == 1 else ""
+            lines = [SAYS_MERGE.fullmatch(ln.strip()) for ln in said.splitlines() if ln.strip()]
+            if not lines or not all(lines):
                 last = None
-            elif any(int(n) == number and (of.lower() or repo_of(row["cwd"])) == repo for of, n in re.findall(r"(?:([\w.-]+/[\w.-]+)#)?(\d+)", said[1])):
-                last = said[0], row["timestamp"]
+            for m in filter(None, lines):
+                if int(m[3]) == number and (m[2] or repo_of(row["cwd"])).lower() == repo:
+                    last = m[1], row["timestamp"]
     if last:
         return last
-    raise No(f"the last thing the person typed in this chat isn't just \"merge {number}\", or this chat was opened in another repo" if found else
+    raise No(f"the last thing the person typed in this chat has no line that is exactly \"merge {number}\", or this chat was opened in another repo" if found else
              "nothing in this chat is known to be typed by the person. Only Conductor marks who sent a message")
 
 
@@ -862,7 +864,7 @@ def merge_named(args):
     try:
         words, when = typed(n, repo)
     except No as exc:
-        raise No(f"{exc}. " + (f"Give them the link, or ask them to type exactly: merge {n}" if now == "open" else
+        raise No(f"{exc}. " + (f"Give them the link, or ask them to type this on a line of its own: merge {n}" if now == "open" else
                                f"But GitHub is already set to merge #{n}. Only the person can stop that, at {pr['url']}. Tell them"))
     if now == "armed":
         raise No(f"#{n} has auto-merge on, so GitHub merges it once its checks and approvals are in. Nothing was changed. Tell the person")

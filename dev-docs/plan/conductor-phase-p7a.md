@@ -2,7 +2,7 @@
 
 Branch: conductor/phase-p7a
 Deliverable: a PR
-Next: waiting for the orchestrator: one more read of the last fixes, and five plan lines
+Next: waiting for Ben: whether to merge
 
 ## Approvals
 
@@ -14,12 +14,13 @@ Next: waiting for the orchestrator: one more read of the last fixes, and five pl
   - One merge setting per repo: `flow` (flow merges what clears the bar; anything else goes to him with the one check it failed), `person` (he merges every PR; also when nothing is set), `repo` (the repo's own process merges; flow opens the PR, says what's left, and stops). A profile sets it for its repos, and one repo can override it.
   - "No agent, mine included, can type the merge command. Only flow's script merges, and only when the bar holds or you've typed 'merge' with the PR's number."
   - The orchestrator, same message: "The bar stays docs-only in #216." A judge for code pull requests is the next pull request.
+- plan revision 6: "a–e approved, plus f above. Label it "approved by the orchestrator", not Ben.", the orchestrator, 2026-12-27. Approved by the orchestrator, not by Ben. Lines a to e only make flow merge less. Line f lets one answer in a list count, not only a whole message.
 
 What he said that this builds:
 
 - "Who merges is a profile setting.", Ben, 2026-12-24, as the orchestrator's brief quotes it. At home flow merges low-risk PRs itself, "with the judgment to do it confidently" (`dev-docs/feedback/2026-12-24-who-merges-is-a-profile-setting.md`).
 
-## Plan (revision 5)
+## Plan (revision 6)
 
 **Mode:** feature · **Surface:** non-visual
 
@@ -30,7 +31,7 @@ Goal. A pull request that changes only documentation merges with no click, in a 
 1. **The setting.** `whoMerges` in `flow.config.json`: `flow`, `person` or `repo`. Unset, the profile that fits the repo says it, in one exact line: `- Merging: flow`, `- Merging: person` or `- Merging: repo`, and for one of its repos `- Merging in owner/repo: person`. Any other value or wording, two such lines, a merge line nobody can read, or a page only the agent can open, means `person`: a script reads this, and `profile.py` never decides what a sentence means. The review is the same for all three; only the last step differs. `/flow:doctor setup` writes the exact line for them and says that a linked page can't grant it. `ship.py merge` and the hand-off say why flow didn't merge, or that the repo's own checks and approvals decide. One reader, in `lib/profile.py`. This repo gets the slot, set to `flow`. The schema, the slot table in `docs/workflow.md` and the two places that count 30 slots change with it.
 2. **The class,** in `gate-classify.py merge`. It takes nothing on the agent's word: it reads the committed diff and answers `flow` or `human` with the reason. Docs-only means every file is text or a picture that `diff_scope.py` counts as documentation, is a plain file, and is none of: a sensitive path, prose that carries behavior (skills, agents, rules, and for this repo `plugins/flow/docs/` and `template/`), anything that loads itself into a session (`CLAUDE.md` and `AGENTS.md` at any level, `.claude/`, and a page one of them imports or links to), any page in a folder with a `SKILL.md`, commands, prompts, what tests read, a license, `CODEOWNERS`, anything in a dot folder. What somebody looks up, such as `dev-docs/feedback/` or `CONTRIBUTING.md`, is documentation. The setting and its lists count only when `flow.config.json` is byte for byte the one on the default branch. This replaces the declared merge inputs (`--diff-class`, `--verify-verdict`, `--confidence`, `--plan-axes-green`, `--plan-result`) and the "verified code" class, which only fed an audit log.
 3. **The path,** `ship.py merge`, run before the hand-off. It asks the gate, then everything ship already knows: this commit is what GitHub has, ready and onto the default branch, nothing open, nothing waived, review clean, at least one check and all of them green when asked now, nothing else for the person to decide, not a spike, not a clone `/flow:retro` made, not from a fork. Then it labels the pull request `merged-by-flow` and runs `gh pr merge --squash --match-head-commit`, and waits until GitHub says merged. If the queue drops it, the label goes and it is handed over.
-4. **The fence.** Deny rules in the safety baseline and this repo's settings: `gh pr merge` in its spellings, `gh stack merge`, and the API routes. The script runs `gh` itself, so it is the one way through, for the orchestrator's seat too. When the person types "merge 12" and nothing else, `ship.py merge 12` merges #12, whatever it changes. It looks for their own message in this session's log, by the block Conductor puts on every message to say who sent it, and refuses when the message is anything but a plain "merge 12", when they typed anything else later but another merge, when the pull request is a draft or not green, or when something was pushed since. It writes their words on the pull request first.
+4. **The fence.** Deny rules in the safety baseline and this repo's settings: `gh pr merge` in its spellings, `gh stack merge`, and the API routes. The script runs `gh` itself, so it is the one way through, for the orchestrator's seat too. When the person types a line that is exactly `merge 12`, `ship.py merge 12` merges #12, whatever it changes. It looks for their own message in this session's log, by the block Conductor puts on every message to say who sent it, and refuses when no line is exactly that, when they typed anything later but a message of only merges, when the pull request is a draft or not green, or when something was pushed since. It writes their words on the pull request first.
 5. **Said once.** `ship.py merge` prints the last message, "Merged without you: #N, docs-only." A seat's messages (`ask.py` with `--all`, so the digest and every gate question) add the ones no message from that seat has named, read from the label on GitHub.
 6. The pages that say flow never merges: gate, ship, the loop page, general, orchestrate, spawn, setup, workflow-help, `docs/workflow.md`, `README.md`, `docs/automation-boundaries.md`, `docs/first-pr.md`, `docs/how-it-works.md`, `CLAUDE.md`.
 
@@ -66,8 +67,14 @@ Goal. A pull request that changes only documentation merges with no click, in a 
 - [x] A person merges when a reviewer's answer or a required approval is open on GitHub, when `origin` isn't the repo the pull request goes onto, when GitHub names another default branch, or when the pull request's text contradicts its state. *Verify:* `run_ship_evals.py`, checks `merge-stops-a-reviewer-who-asked-for-changes`, `merge-stops-an-approval-github-still-waits-for`, `merge-stops-a-setting-from-another-repo`, `merge-stops-a-default-branch-github-doesn't-know` and `merge-stops-a-text-that-contradicts-it`.
 - [x] A page in a folder that holds a `SKILL.md`, at any depth and whatever the folder is called, waits for a person, also when only the default branch has the skill by now. The same page merges once the skill is gone. *Verify:* `run_gate_evals.py`, checks `merge: a page loaded through a skill…` and `merge: a page only the default branch loads, through its skill`.
 - [x] The three values: `flow` merges documentation and hands over the rest with the one check it didn't pass, `person` hands over everything, and `repo` hands over saying that the repo's own checks and approvals decide. A profile's line sets it for its repos, a line for one repo beats that, and the repo's own settings beat both. *Verify:* `run_gate_evals.py`, one case for each wording and each order, and `run_ship_evals.py`, checks `…-hands-it-over` and `the-hand-off-names-…`.
-- [x] "merge 7", typed by the person in this chat, merges #7 whatever it changes, with their words in a comment. The same words from another agent, from an unmarked message, in a tool's output, in a summary, or with a forged sender block do nothing. Neither does a question, a condition, another number, or a message taken back later. *Verify:* `run_ship_evals.py named`, one case each.
+- [x] A line that is exactly "merge 7", typed by the person in this chat, merges #7 whatever it changes, with their words in a comment. The same words from another agent, from an unmarked message, in a tool's output, in a summary, or with a forged sender block do nothing. Neither does a question, a condition, another number, or a message taken back later. *Verify:* `run_ship_evals.py named`, one case each.
 - [x] Even then it doesn't merge a draft, a closed one, one with a red, running or absent check, one that was pushed to since, or one in a repo set to `repo`. *Verify:* `run_ship_evals.py named`, one case each.
+- [x] a. "merge 12" counts only for the repo the chat was opened in. For another repo the person types "merge owner/repo#12". *Verify:* `run_ship_evals.py named`, checks `named-isn't-in-another-repo's-chat` and `named-isn't-another-repo's`.
+- [x] b. "merge 12" doesn't merge while a reviewer's answer or a required approval is open, or onto a branch other than the default. *Verify:* same, checks `named-stops-at-changes-a-reviewer-asked-for`, `…-an-approval-still-missing` and `…-one-that-goes-onto-another`.
+- [x] c. Auto-merge that somebody turned on stays on, and flow says so. *Verify:* same, check `named-leaves-the-person's-auto-merge-on`.
+- [x] d. Agents and commands that only `marketplace.json` names wait for a person, as those in `plugin.json` do. *Verify:* `run_gate_evals.py`, check `a page loaded through a marketplace's list`.
+- [x] e. In this repo, `tools/coverage-recall/runs/` waits for a person too, and a plan that changes `lib/profile.py` goes to a person. *Verify:* `run_gate_evals.py`, checks `this repo's measured prompts` and `profile.py, which reads who merges, classifies as a sensitive path`.
+- [x] f. Any line of the person's message that is exactly `merge 12` or `merge owner/repo#12` counts, also after a list number (`2.` or `2)`), in any letter case, with spaces around it. "don't merge 12", "merge 12 later" and "Merge 211, then work on the follow ups" don't, and neither do their words quoted in a worker's message. *Verify:* `run_ship_evals.py named`, checks `named-hears-…`, `named-isn't-a-no`, `…-a-later-time`, `…-a-line-that-goes-on` and `…-a-worker-quoting-them`.
 
 ### Assumptions
 
@@ -117,15 +124,11 @@ Goal. A pull request that changes only documentation merges with no click, in a 
 - The setup recordings (`live-*.json`) weren't made again for the new merge lines: that needs four live runs. Their pages hold flow's old default line, which the script reads as `person`.
 
 - The fifth round (all five readers, over everything not yet read) found six things to fix, and all six are fixed with tests: ordinary words didn't take a merge back; a pasted line counted as the person's word; "pushed since" asked when a commit was first checked, not when the branch moved; `repo` was read from the checkout only; the deny rule missed `gh -R owner/repo pr merge`; and a profile's exception was lost when the repo's name had an underscore. **No reader has seen these fixes.** The orchestrator allowed one round.
-- From the same round, built the safe way and waiting for a yes: see Open questions.
+- Lines a to e of revision 6 came from that round's questions. Line f is the orchestrator's change of 2026-12-27: "Ben answers numbered lists, so "1. yes / 2. merge 12" is how he will actually say it." It reopens one thing the security reader had closed: a line that is exactly `merge 12` in text Ben pastes counts as his. The orchestrator was told.
+- A later message with a merge line and anything else ends an earlier merge: "don't merge 7" above "merge 8" mustn't leave #7 approved.
+- A sixth and last round: the orchestrator, 2026-12-27, "over the six fixes plus f", by the readers the change can touch. If it finds more, the orchestrator reads the diff of those fixes itself.
 
 ## Open questions
 
-These are for the orchestrator. Each only makes flow merge less, is built and has a test. A yes makes them plan revision 6 and "Done means" lines.
-
-1. "merge 12" counts only for the repo the chat was opened in. For another repo the person types "merge owner/repo#12". *Verify:* `run_ship_evals.py named`, checks `named-isn't-in-another-repo's-chat` and `named-isn't-another-repo's`.
-2. It doesn't merge while a reviewer's answer or a required approval is open, or one that goes onto another branch than the default. *Verify:* same, checks `named-stops-at-changes-a-reviewer-asked-for`, `…-an-approval-still-missing` and `…-one-that-goes-onto-another`.
-3. Auto-merge that somebody turned on stays on, and flow says so. *Verify:* same, check `named-leaves-the-person's-auto-merge-on`.
-4. Agents and commands that only `marketplace.json` names wait for a person, as those in `plugin.json` do. *Verify:* `run_gate_evals.py`, check `a page loaded through a marketplace's list`.
-5. In this repo, `tools/coverage-recall/runs/` waits for a person too, and a plan that changes `lib/profile.py` goes to a person. *Verify:* `run_gate_evals.py`, checks `this repo's measured prompts` and `profile.py, which reads who merges, classifies as a sensitive path`.
+None.
 
