@@ -86,7 +86,7 @@ Goal. A pull request that changes only documentation merges with no click, in a 
 | step | pass | result | commit | evidence |
 |---|---|---|---|---|
 | plan | fresh read | pass | cb107c9 | `/flow:critique-plan`: one redirect and two smaller findings, all answered in revision 1. `/flow:audit-plan`: no issues |
-| build | tests | pass | d13fe70 | all 54 eval suites, run on this tree; `flow.config.json` has no preflightCmd |
+| build | tests | pass | 249e7ef | all 54 eval suites, run on this tree; `flow.config.json` has no preflightCmd |
 | review | correctness | unknown | 76895d8 | the code changed after it ran |
 | review | security | unknown | 76895d8 | the code changed after it ran |
 | review | accessibility | not needed | 76895d8 | no file with an accessibility surface changed |
