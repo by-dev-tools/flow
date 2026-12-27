@@ -80,7 +80,7 @@ tested in a copy, and the pull request shows them.
 - So does taking a call that sends data out from under its condition.
 - The question: a prototype change to only its approach, data or failure handling starts nobody, because autoplan has an engineer read the plan. The "Done means" line says it is sorted "the same way".
 
-The middle two came from the third round's own fixes. Each narrowed the sort for one harmless case and let a real one through, the lesson `.claude/rules/general.md` already states about lists and defaults.
+The last three of the four came from the third round's own fixes. Two of those narrowed the sort for one harmless case and let a real one through, and their evals tried only the harmless case.
 
 ### Follow-ups
 
