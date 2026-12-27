@@ -4,8 +4,7 @@
 Canonical cloud-workflow plan §4.8 says the orchestrator may approve a worker's
 plan iff **all four** axes are green — stakes low, reversible yes, confidence
 high, taste low — with an always-human carve-out when a prototype is attached.
-The merge gate keys on a stricter thing (explicit verifiability) because a merge
-writes to `main`.
+The merge gate is stricter: the owner's setting and the files decide it, and nothing is declared.
 
 That policy is prose everywhere it is currently written down, and prose is the
 wrong medium for it: **a wrong answer here fails silently.** An axis mis-read as
@@ -37,14 +36,8 @@ This is the same fail-safe direction `sensitive_paths.py` takes and for the same
 reason — a wrong escalation costs one human decision, a wrong approval costs the
 gate.
 
-**This module never merges, and could not.** It classifies and formats. There is
-no code path here that calls a VCS or a forge; `/flow:gate` composes it and does
-not add one. At the crawl rung of §4.8's rollout the merge verdict is
-hard-wired to `human` with no config slot to flip it, because the walk rung is
-gated on a GitHub App identity that does not exist yet — a switch that could
-delegate merges *before* that identity exists would let an agent merge under the
-human's own credential and destroy the only provenance §4.8 requires
-(`merged_by`).
+**This module never merges, and could not.** It classifies and formats. Its merge verdict is `flow` only for documentation, where the
+owner's setting says so (`lib/profile.py`); `ship.py merge` asks for it, checks the rest, and is the one thing here that merges.
 
 **Deletion criterion (FB-0088):** delete with `/flow:gate`, or earlier if the
 combination rule collapses to a single mechanical predicate (all four axes
@@ -58,6 +51,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import re
 import sys
 from pathlib import Path
 
@@ -65,12 +60,14 @@ from pathlib import Path
 # `skills/gate/lib/`; resolve by path so this works from any cwd.
 _LIB = Path(__file__).resolve().parents[3] / "lib"
 _ASK = _LIB.parent / "skills" / "flow" / "lib"        # ask.py: the one shape of every question to a person
-for _dir in (_LIB, _ASK):
+for _dir in (_LIB, _ASK, _LIB.parent / "skills" / "verify-build" / "lib"):
     if str(_dir) not in sys.path:
         sys.path.insert(0, str(_dir))
 try:
     import sensitive_paths  # type: ignore
     import ask as ASK  # type: ignore
+    import diff_scope  # type: ignore
+    import doc_patterns  # type: ignore
 except ImportError as exc:  # pragma: no cover - exercised by the broken-install eval
     print(
         f"[gate-classify] ⚠️ BLOCKER: could not import the shared sensitivePaths predicate "
@@ -81,11 +78,7 @@ except ImportError as exc:  # pragma: no cover - exercised by the broken-install
     sys.exit(2)
 
 PREFIX = "[gate-classify]"
-
-# §4.8 rollout, step 1 of 3. Not a config slot, deliberately — see the module
-# docstring. Widening to "walk" is a later PR that ships together with the App
-# identity, and it is a code change so that it is reviewable.
-ROLLOUT_RUNG = "crawl"
+PROFILE = ASK.profile_lookup()
 
 _YES = {"yes", "y", "true"}
 _NO = {"no", "n", "false"}
@@ -217,72 +210,55 @@ def classify_plan(
         "red_axes": reds,
         "carve_out": carve_out,
         "pattern_source": source,
-        "rollout_rung": ROLLOUT_RUNG,
         "warnings": warnings,
     }
     result["audit_line"] = render_audit_line(result)
     return result
 
 
-def classify_merge(
-    diff_class=None,
-    verify_verdict=None,
-    confidence=None,
-    plan_axes_green=None,
-):
-    """The merge gate. **Always returns `human` at the crawl rung** — and still
-    reports which of §4.8's three branches the change falls into, because the
-    classification is the audit trail the rollout is earned with."""
-    d = str(diff_class or "").strip().lower()
-    v = str(verify_verdict or "").strip().lower()
-    c = str(confidence or "").strip().lower()
-    green = _tri(plan_axes_green)
+# Documentation a person has to merge all the same: what agents take as instructions, who approves what, what the license allows, and anything a tool
+# keeps in a folder of its own, such as `.github/`.
+WAITS = re.compile(r"(^|/)(CLAUDE|AGENTS|GEMINI|CODEOWNERS|LICEN[CS]E|COPYING|NOTICE)\b[^/]*$|(^|/)\.[^/]+/", re.I)
+READS_AS_DOCS = re.compile(r"\.(md|markdown|rst|adoc|png|jpe?g|gif|webp)$", re.I)
 
-    if d == "docs-only":
-        branch = "docs-only"
-        would_delegate = True
-        why = "docs-only — no behavior to get wrong"
-    elif d == "code" and v == "pass" and c in {"high", "extremely-high"} and green == "green":
-        branch = "verified-code"
-        would_delegate = True
-        why = (
-            "code with a real end-to-end verification (verify-build PASS), extremely-high "
-            "confidence, and still in the plan-gate green quadrant — the green run is the proof"
-        )
-    else:
-        branch = "anything-else"
-        would_delegate = False
-        bits = []
-        if d not in {"docs-only", "code"}:
-            bits.append(f"diff class not stated (got {diff_class!r})")
-        if d == "code" and v != "pass":
-            bits.append(f"verify-build is {v or 'unstated'}, not PASS — no behavioral proof")
-        if d == "code" and c not in {"high", "extremely-high"}:
-            bits.append(f"confidence is {c or 'unstated'}, not extremely-high")
-        if d == "code" and green != "green":
-            bits.append("not in the plan-gate green quadrant")
-        why = "; ".join(bits) or "does not meet either delegable branch"
 
-    result = {
-        "gate": "merge",
-        # Hard-wired. There is no input that makes this "orchestrator".
-        "verdict": "human",
-        "rollout_rung": ROLLOUT_RUNG,
-        "classification": branch,
-        "would_delegate_at_walk_rung": would_delegate,
-        "why": why,
-        "note": (
-            "§4.8 rollout step 1 (crawl): every merge stays human and each classification is "
-            "logged. Step 2 (walk) delegates docs-only and verified-code merges ONLY under the "
-            "GitHub App identity, so that `merged_by` records who merged. That identity does not "
-            "exist yet, so this verdict is not configurable."
-        ),
-    }
-    # No stakes axis here, deliberately: the merge gate keys on explicit
-    # VERIFIABILITY, and `plan_axes_green` already carries whether the change sat
-    # in the plan-gate green quadrant — which is where stakes was evaluated. A
-    # stakes block here had no caller: no SKILL.md passed a file list, `main()`
-    # passed [], and no eval asserted it. A promise with no call site is dead code.
+def why_not_docs(base):
+    """Why this branch isn't documentation only, or "". Read from its commits; nobody declares it."""
+    git, cfg = ASK.RECORD.git, ASK.RECORD.config()
+    try:        # the lists below come from this file, and a branch must not bring its own
+        here = Path("flow.config.json").read_bytes().decode() if Path("flow.config.json").exists() else None
+    except (OSError, UnicodeDecodeError):
+        return "flow.config.json can't be read"
+    if here != git("show", f"{base}:flow.config.json"):
+        return f"flow.config.json here isn't the one on {base}, and only that one counts"
+    raw = (git("diff", "--raw", "--no-abbrev", "--no-renames", "-z", f"{base}...HEAD") or "").split("\0")
+    files = dict(zip(raw[1::2], (what.split() for what in raw[::2])))
+    if not files:
+        return f"git shows no change against {base}"
+    odd = [f for f, what in files.items() if {what[0].lstrip(":"), what[1]} - {"100644", "000000"}]
+    if odd:
+        return f"{odd[0]} isn't a plain file"
+    scope = diff_scope.classify(cfg, files=sorted(files))
+    prose, warned = doc_patterns.doc_patterns_list()
+    patterns, _, more = sensitive_paths.load_patterns()
+    if scope["warnings"] + warned + more:
+        return f"a list in flow.config.json can't be used: {(scope['warnings'] + warned + more)[0]}"
+    held = sensitive_paths.classify(sorted(files), patterns)
+    for why, some in (("isn't documentation", scope["matched"] + [f for f in files if not READS_AS_DOCS.search(f)]),
+                      ("is a sensitive path", [m["path"] for m in held["matches"]] or sorted(files) * held["sensitive"]),
+                      ("is prose that changes what an agent or a tool does", [f for f in files if WAITS.search(f) or any(p.search(f) for p in prose)])):
+        if some:
+            return f"{some[0]} {why}"
+    return ""
+
+
+def classify_merge(base=None):
+    """Who merges this branch: `flow` only when the owner's setting allows it and the change is documentation only."""
+    base = base or diff_scope.resolve_base(ASK.RECORD.config())
+    may, said = PROFILE.self_merge()
+    # A local `main` can hold anything; the remote's copy is the one a merge goes onto.
+    waits = said if not may else why_not_docs(base) if (base or "").startswith("origin/") else "there is no copy of the remote's default branch to compare with"
+    result = {"gate": "merge", "verdict": "human" if waits else "flow", "why": waits or "docs-only, and " + said}
     result["audit_line"] = render_audit_line(result)
     return result
 
@@ -320,16 +296,13 @@ def ships_or_paperwork(changes_behavior=None, changes_consumer_surface=None, cha
 
 
 def render_audit_line(result) -> str:
-    """One line per gate call, for the §4.8 crawl-rung audit log.
+    """One line per gate call, for the audit log.
 
     It goes under Decisions in the feature record — git-durable, with no
     new maintained ledger (§4.6 deletes ledger state-tracking by name).
     """
     if result.get("gate") == "merge":
-        return (
-            f"GATE merge · verdict=human (crawl rung) · classified={result['classification']} · "
-            f"would-delegate-at-walk={str(result['would_delegate_at_walk_rung']).lower()} · {result['why']}"
-        )
+        return f"GATE merge · verdict={result['verdict']} · {result['why']}"
     axes = result.get("axes", {})
     states = " ".join(f"{k}={axes[k]['state']}" for k in ("stakes", "reversible", "confidence", "taste") if k in axes)
     tail = result.get("carve_out") or (
@@ -470,18 +443,7 @@ def main(argv=None) -> int:
     p.add_argument("--prototype-attached", action="store_true")
     p.add_argument("--config", default="flow.config.json")
 
-    m = sub.add_parser("merge", help="merge-gate classification (§4.8) — always `human` at the crawl rung")
-    m.add_argument("--diff-class", help="docs-only | code")
-    m.add_argument("--verify-verdict", help="pass | fail | unknown | skipped")
-    m.add_argument("--confidence", help="extremely-high | high | medium | low")
-    m.add_argument("--plan-axes-green", help="yes | no — is this still in the plan-gate green quadrant?")
-    m.add_argument(
-        "--plan-result",
-        help="path to the JSON `gate-classify.py plan` already emitted for this change. "
-             "Preferred over --plan-axes-green: retyping a verdict this same module computed "
-             "minutes earlier is an agent-authored string standing in for an artifact that "
-             "exists, inside a module whose whole thesis is that a wrong answer fails silently.",
-    )
+    sub.add_parser("merge", help="who merges this branch, a person or flow: read from the setting and the diff, with nothing declared")
 
     s = sub.add_parser("ships-or-paperwork", help="§4.8 rule 7 / FB-0106 pre-check, run BEFORE escalating")
     s.add_argument("--changes-behavior", help="yes | no")
@@ -522,30 +484,8 @@ def main(argv=None) -> int:
         return 0
 
     if args.cmd == "merge":
-        plan_green = args.plan_axes_green
-        if args.plan_result:
-            try:
-                prior = json.loads(Path(args.plan_result).read_text(encoding="utf-8"))
-                # Read the artifact, not the retyped claim. A malformed or
-                # non-plan file leaves plan_green as `None` ⇒ `unknown` ⇒ the
-                # non-delegable branch, which is the safe direction.
-                if isinstance(prior, dict) and prior.get("gate") == "plan":
-                    plan_green = "yes" if prior.get("verdict") == "approve" else "no"
-                else:
-                    plan_green = None
-                    print(f"{PREFIX} ⚠️ --plan-result is not a plan-gate result; the plan-quadrant "
-                          f"axis is UNKNOWN (a retyped --plan-axes-green is not accepted as a "
-                          f"substitute once you asked for the artifact).", file=sys.stderr)
-            except (OSError, ValueError) as exc:
-                plan_green = None
-                print(f"{PREFIX} ⚠️ could not read --plan-result ({exc}); the plan-quadrant axis "
-                      f"is UNKNOWN.", file=sys.stderr)
-        print(json.dumps(classify_merge(
-            diff_class=args.diff_class,
-            verify_verdict=args.verify_verdict,
-            confidence=args.confidence,
-            plan_axes_green=plan_green,
-        ), indent=2))
+        os.chdir(str(ASK.RECORD.root()))
+        print(json.dumps(classify_merge(), indent=2))
         return 0
 
     if args.cmd == "ships-or-paperwork":

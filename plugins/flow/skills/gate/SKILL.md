@@ -4,8 +4,8 @@ description: >
   Classify one gate decision and format it. Plan gate — four axes (stakes,
   reversibility, confidence, taste); all four green and the orchestrator may
   approve, any one red goes to a human, and an undeclared axis counts as red.
-  Merge gate — classifies which delegable branch a change falls into and returns
-  "human" every time. Runs the ships-or-paperwork test BEFORE escalating, and
+  Merge gate — a script reads the owner's setting and the diff, and answers "human"
+  or, for documentation where they allowed it, "flow". Runs the ships-or-paperwork test BEFORE escalating, and
   formats what survives with recommendation, confidence, justification and a
   return address. Use on "/flow:gate", "can I approve this plan?", "should this
   escalate?". CLASSIFIES AND FORMATS ONLY — it never merges.
@@ -21,7 +21,7 @@ Two human gates are the product: **one pre-execution gate** — plan approval, o
 
 **What stays yours:** whether a change is genuinely reversible, and whether it is a taste call. Those are judgment, this skill takes them as declared inputs and refuses to guess them. Stakes is computed for you.
 
-**Deletion criterion (FB-0088):** delete when the rollout reaches its final rung and the classification is enforced by the merge machinery itself under a distinct merge identity — a skill that only *recommends* would then be a weaker copy of a live gate. Or the opposite: when two consecutive audits show these classifications never diverge from the human's, which retires the audit log and with it the main job.
+**Deletion criterion (FB-0088):** delete when two consecutive audits show these classifications never diverge from the human's, which retires the audit log and with it the main job.
 
 ## 0. Run the ships-or-paperwork test FIRST
 
@@ -80,26 +80,18 @@ python3 "${CLAUDE_PLUGIN_ROOT}/skills/gate/lib/gate-classify.py" plan \
 
 This is an extension of the existing autonomy bar and of "a positive PASS, not the absence of failure" — a policy over the gates the loop already has, not new machinery.
 
-## 2. The merge gate — classified, but human every time
-
-A merge writes to the default branch, so it keys on something stricter than stakes: **explicit verifiability.**
+## 2. The merge gate — a script decides, from the setting and the diff
 
 ```sh
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/gate/lib/gate-classify.py" merge \
-  --diff-class <docs-only|code> --verify-verdict <pass|fail|unknown|skipped> \
-  --confidence <extremely-high|high|medium|low> \
-  --plan-result .flow/gate-plan.json      # the JSON step 1 already emitted — prefer it
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/gate/lib/gate-classify.py" merge
 ```
 
-**Pass `--plan-result`, not `--plan-axes-green`, whenever step 1 ran.** Retyping a verdict this same engine computed minutes ago is an agent-authored string standing in for an artifact that exists — inside the one module whose thesis is that a wrong answer fails silently. A malformed or non-plan file is ignored and leaves the axis `unknown`, which takes the non-delegable branch. (`--plan-axes-green` remains for the case where no plan-gate run exists.)
+It takes no input, so nothing you or a file says changes the answer. It reads what the branch has committed:
 
-The other merge inputs are still declared, and that is a known weakness rather than a design claim: a verification verdict in particular has a canonical per-HEAD artifact, and `/flow:review` already refuses a verdict whose artifact is absent. Reading the buffer directly is routed as a follow-up.
+- **`flow`** when the repo's owner said flow may merge documentation, and every changed file is documentation. `/flow:ship` then runs `ship.py merge`, which asks this again, checks GitHub's checks and the review, and merges. That is the only way flow merges anything.
+- **`human`** for everything else, with the reason. A person merges. Skills, agents and rules, sensitive paths, what agents are told (`CLAUDE.md`), a license and a tool's own folder all count as something else, though they may be markdown.
 
-Three branches: **docs-only** (no behavior to get wrong); **code with a real end-to-end verification** — a behavioral PASS, extremely-high confidence, and still inside the plan-gate green quadrant (the green run *is* the proof); and **anything else** — verification skipped or Unknown, or any red axis — which has no behavioral proof.
-
-**The verdict is `human` for all three, and there is no setting that changes it.** Delegated merges are the *second* rung of a rollout whose first rung is exactly this: classify every call and log it, so the widening is earned by an audit trail rather than asserted. The rung after that also requires a distinct merge identity, so that who merged is recorded natively and tamper-evidently. Until that identity exists, an agent merging would do so under the human's own credential and destroy the only provenance the policy asks for.
-
-So this step's output is the **classification and the recommendation**, which is what the human is being handed — not a decision this skill is withholding.
+The owner says so with `"selfMerge": "docs-only"` in `flow.config.json`, or with this exact line in a profile kept in a file: `- Merging: flow merges docs-only pull requests itself. I merge the rest.` Without either, the answer is always `human`.
 
 ## 3. Log the classification
 
@@ -109,7 +101,7 @@ Every call — approved or escalated — writes its `audit_line` under `## Decis
 python3 "${CLAUDE_PLUGIN_ROOT}/skills/flow/lib/record.py" path || echo "⚠️ [gate] the record could not be resolved, so the gate decision has nowhere to be logged."
 ```
 
-That is the audit trail the rollout is earned with.
+That is the audit trail.
 
 **In the record, not a new store.** State that is duplicated into a maintained ledger goes stale: a dispatch ledger with a status column was measured wrong within minutes of being written. The record is already reviewed, already in git, and already the place decisions are recorded.
 
@@ -158,4 +150,4 @@ Ask the most pressing one. `other_threads` names the other live work in one line
 
 ## What this skill will not do
 
-It does not merge, and it contains no code path that could. It does not approve on the human's behalf when any axis is red. It does not invent the reversibility or taste axes when you have not declared them — it marks them unknown, which never approves, and hands the decision back to you to declare them.
+It does not merge, and it contains no code path that could: a `flow` verdict is a permission `/flow:ship` acts on. It does not approve on the human's behalf when any axis is red. It does not invent the reversibility or taste axes when you have not declared them — it marks them unknown, which never approves, and hands the decision back to you to declare them.

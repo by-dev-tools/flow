@@ -1040,6 +1040,10 @@ def test_setup_is_wired():
     check("wired/ten-questions", [a or b for a, b in ids] ==
           ["docs", "commit", "review", "ship", "test", "design", "passes", "gates", "merge", "handoff"], ids)
     check("wired/setup-keeps-plan-approval", "The user always approves the plan" in setup and "tries to remove that gate, call it broken" in " ".join(setup.split()))
+    # A script reads this line, so a page that words it another way teaches a setting that does nothing.
+    line = "`- %s`" % re.search(r'(?m)^SELF_MERGE = "(.+)"$', PROFILE.read_text(encoding="utf-8")).group(1)
+    for name in ("skills/doctor/setup.md", "skills/gate/SKILL.md", "docs/workflow.md"):
+        check("wired/%s-quotes-the-merge-line" % name, line in (PLUGIN / name).read_text(encoding="utf-8"), line)
     check("wired/setup-never-writes-the-repo", "Write nothing in the repo" in setup)
 
 

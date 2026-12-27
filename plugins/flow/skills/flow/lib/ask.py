@@ -34,9 +34,10 @@ import json
 import os
 import re
 import struct
+import subprocess
 import sys
 import zlib
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -68,6 +69,8 @@ ASK = re.compile(r'\*\*(?P<ask>[^*]+)\*\* I recommend (?P<recommend>.+?) \((?P<c
 ASKING = re.compile(r'\bI recommend\b|\bReply "|\bMerge it here\b|\*\*[^*]+\?\*\*')
 OPENER = re.compile(r"\[(?:w:[\w.-]+|seat)\](?: (?P<status>GATE|DONE|BLOCKED|FYI))?")
 LIST = "**Waiting on you"
+ALONE = "Merged without you: "
+SELF_MERGED = "merged-by-flow"      # the label `ship.py merge` leaves
 LOCAL_ONLY = "This picture opens only on this machine."
 ASK_MAX, NOTE_MAX, NOTES = 330, 140, 3      # five or six lines at phone width, then one or two each
 PHONE, DESKTOP = (1170, 2532), (2560, 1800)     # 3x a phone, 2x a desktop: good enough to present later
@@ -211,7 +214,7 @@ def problems(message):
                    "a phone folds them")
     if not at:
         out.append("it doesn't end with the \"Waiting on you\" list")
-    elif any(line and not line.startswith(("- ", "Off the list: ")) for line in lines[at[-1] + 1:]):
+    elif any(line and not line.startswith(("- ", "Off the list: ", ALONE)) for line in lines[at[-1] + 1:]):
         out.append("the \"Waiting on you\" list must come last")
     return out
 
@@ -411,6 +414,22 @@ def same(a, b):
     return bool(a and b) and (a.startswith(b) or b.startswith(a))
 
 
+def alone(args, told, now=None):
+    """(a line naming what flow merged without the person and no message from here has said, the numbers it names). Only a seat's messages carry it:
+    the session that merged has said its own. A new seat has no notes of what was said, so nothing older than two days is news."""
+    if not args.all or not profile_lookup().self_merge()[0]:
+        return [], []
+    try:
+        p = subprocess.run(["gh", "pr", "list", "--state", "merged", "--label", SELF_MERGED, "--limit", "100", "--json", "number,url,mergedAt"],
+                           cwd=str(RECORD.root()), capture_output=True, text=True, timeout=30)
+        found = [(p["number"], https(p["url"], "url"), p["mergedAt"]) for p in json.loads(p.stdout)]
+        since = ((now or datetime.now(timezone.utc)) - timedelta(days=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, Bad):
+        return [ALONE + "not checked, because GitHub couldn't be asked."], []
+    new = sorted((n, url) for n, url, at in found if n not in told and at > since)
+    return [ALONE + ", ".join(f"[#{n}]({url})" for n, url in new) + ", docs-only."] if new else [], [n for n, _ in new]
+
+
 def list_lines(args, asked="", asked_next=False, also=(), most=ITEM_MAX):
     """(the standing list and what left it since the last message sent from here, a call that remembers it as sent).
 
@@ -432,16 +451,18 @@ def list_lines(args, asked="", asked_next=False, also=(), most=ITEM_MAX):
     gone = [clip(w, most) for w in was if isinstance(w, str) and w not in now]
     rest = [w for n, w in enumerate(items) if not (asked and same(asked, w[1]) or asked_next and n < len(own) and w[2])]
     names = {who for who, _, _ in items if who}
+    told = [n for n in before.get("alone") or [] if isinstance(n, int)]
+    merged, fresh = alone(args, told)
     lines = also + [f"- {who}: {clip(what, most)}" if len(names) > 1 and who else f"- {clip(what, most)}" for who, what, _ in rest]
+    keep = lambda more: memo.write_text(json.dumps({**before, **more, "alone": told + fresh}), encoding="utf-8")  # noqa: E731
     if why:     # what left the list can't be told from what couldn't be read, so neither is said nor remembered
         return ([f"{LIST}**", *lines, f"- anything else: not checked, because {why}"] if lines else
-                [f"{LIST}:** not checked, because {why}."]), lambda: None
+                [f"{LIST}:** not checked, because {why}."]) + merged, lambda: keep({})
     if lines:
         out = [f"{LIST}**", *lines]
     else:
         out = [f"{LIST}:** {'only the question above' if asked else 'nothing'}."]
-    return (out + ([f"Off the list: {'; '.join(gone)}."] if gone else []),
-            lambda: memo.write_text(json.dumps({**before, scope: now}), encoding="utf-8"))
+    return out + ([f"Off the list: {'; '.join(gone)}."] if gone else []) + merged, lambda: keep({scope: now})
 
 
 # ---------------------------------------------------------------------------------------- the messages

@@ -27,7 +27,7 @@ Doc-path references in this rule resolve via `flow.config.json` slots with built
 - **During a session, track corrections in your head (or scratchpad).** `/flow:ship` will surface them and write the feedback-doc entry as part of synthesis. Don't update the feedback doc mid-conversation.
 - **Agent self-feedback is captured at `/flow:ship`**, not earlier. Memory entries (`~/.claude/projects/.../memory/feedback_*.md`) must clear the guardrails in `${CLAUDE_PLUGIN_ROOT}/docs/workflow.md` § "Continuous improvement" — especially the source-diversity bar (evidence from 2-of-3 sources). Single-source findings don't earn an entry.
 - **Read before writing.** At session start: this branch's feature record, from its `Next` line. Before UI work: also the feedback doc and the design-language doc (if the project has one). Before any plan: also the spec doc.
-- **Never merge.** `gh pr merge` is not a Claude action.
+- **Never merge by hand.** `gh pr merge` is not a Claude action. Where the owner lets flow merge documentation, `/flow:ship` does it through its own script.
 
 ## Mode flags
 

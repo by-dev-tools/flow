@@ -278,11 +278,16 @@ def title(a, spike=False):
     return f"spike: {said}" if spike and not said.lower().startswith("spike:") else said
 
 
+def guard():
+    """The folder of checks in a clone `/flow:retro` made, or None anywhere else."""
+    at = Path(ASK.git("rev-parse", "--path-format=absolute", "--git-common-dir")) / "flow-guard"       # the clone's worktrees share it
+    return at if at.is_dir() or Path(ASK.git("config", "--local", "--get", "core.hooksPath")).name == at.name else None      # either one can go missing
+
+
 def keep_out(title, whole):
     """In a clone the retro made, the PR's title and text get the same check as every push."""
-    guard = Path(ASK.git("rev-parse", "--path-format=absolute", "--git-common-dir")) / "flow-guard"       # the clone's worktrees share it
-    if guard.is_dir() or Path(ASK.git("config", "--local", "--get", "core.hooksPath")).name == guard.name:      # either one can go missing
-        said = run(sys.executable, "-I", guard / "sanitize_tokens.py", "pr", "--title", title, stdin=whole)
+    if guard():
+        said = run(sys.executable, "-I", guard() / "sanitize_tokens.py", "pr", "--title", title, stdin=whole)
         if said.returncode:
             raise Bad(said.stderr.strip() or "the check on names could not run")
 

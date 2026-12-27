@@ -8,6 +8,7 @@
     ship.py pr [--base NUMBER]    write the pull request, a draft while anything is open, and read it back. `--base` is the number of the
                                   open one it goes onto, or `default`
     ship.py ci                    wait for GitHub's checks, then write the pull request again with what they said
+    ship.py merge                 merge it, when the owner's setting lets flow merge this kind of change; 3 when a person merges it
     ship.py handoff               the message that asks for the decision
     ship.py coherent              does the open pull request still say what flow wrote? `/flow:doctor` asks this
 
@@ -54,6 +55,7 @@ BODY = load("flow_pr_body", HERE / "pr-body.py")
 CHECKS = load("flow_checks", HERE / "ship-readiness.py")
 COHERE = load("flow_coherence", HERE / "pr-coherence.py")
 REVIEW = load("flow_review", FLOW / "skills/review/lib/review.py")
+GATE = load("flow_gate", FLOW / "skills/gate/lib/gate-classify.py")
 ASK, TRIAGE, RECORD = BODY.ASK, BODY.TRIAGE, BODY.RECORD
 
 RAN, FIX = "ship-ci.json", "ci-fix.txt"     # what the checks said and about which commit; the fix the agent proposes for a red one
@@ -657,6 +659,14 @@ def cmd_ci(args):
         return watch(run, pr)
 
 
+def patience():
+    wait = RECORD.config().get("ciWaitSeconds", 600)
+    if isinstance(wait, bool) or not isinstance(wait, int) or wait < 0:
+        print(f"⚠️ [ship] ciWaitSeconds must be a whole number of seconds, not {str(wait)[:40]!r}; waiting up to 600", file=sys.stderr)
+        wait = 600
+    return wait
+
+
 def watch(run, pr):
     """Wait for the checks and write the pull request with what they said."""
     if not pr:
@@ -664,11 +674,7 @@ def watch(run, pr):
     fix = ASK.scratch(FIX)
     if run.checks() is None and fix.exists():       # it was for another commit
         fix.unlink()
-    wait = RECORD.config().get("ciWaitSeconds", 600)
-    if isinstance(wait, bool) or not isinstance(wait, int) or wait < 0:
-        print(f"⚠️ [ship] ciWaitSeconds must be a whole number of seconds, not {str(wait)[:40]!r}; waiting up to 600", file=sys.stderr)
-        wait = 600
-    end = time.monotonic() + wait
+    end = time.monotonic() + patience()
     if (run.checks() or {}).get("early") and not pr["isDraft"]:
         pause(20)       # `pr` just made it ready, which can start checks that skip a draft; until then GitHub shows the old ones
     for again in (False, True):
@@ -709,6 +715,73 @@ def cmd_coherent(args):
         raise No(f"#{pr['number']} contradicts itself: {wrong}. Don't edit it by hand; run `ship.py pr`")
     print("[ship] " + (f"#{pr['number']} " + ("says what flow wrote" if BODY.LEAD in pr["body"] else
                                               "holds a text flow didn't write, and it doesn't contradict its state") if pr else run.none()))
+
+
+def person_merges(run, pr):
+    """Why a person merges this one, or "". Every doubt is a reason."""
+    base = default_branch()
+    items, review, _ = run.open()
+    seen, told = look(run, pr, False)
+    kind = GATE.classify_merge()
+    return next((why for stop, why in (
+        (kind["verdict"] != "flow", kind["why"]),
+        (run.spike, "a spike leaves something to decide"),
+        (BODY.guard(), "this clone was made for a pull request a person was promised"),
+        (BODY.own_ask(pr_input()), "it asks the person something besides the merge"),
+        (source(pr) != "/".join(pr["url"].split("/")[3:5]).lower(), "it comes from a fork"),
+        (pr["baseRefName"] != base, f"it doesn't go onto {base}"),
+        (pr["headRefOid"] != run.head, "GitHub has another commit than the one here"),
+        (pr["isDraft"], "it is a draft"),
+        (items["residual"], f"{len(items['residual'])} open"),
+        (items["waived"] or review.returncode, "the review isn't clean without the person's answers"),
+        (seen != "some" or told["kind"], f"GitHub's checks aren't green: {told['reason']}"),
+        (coherent(pr), "what it says contradicts its state")) if stop), "")
+
+
+def standing(pr):
+    """`merged`, `queued`, `open`, or `unknown` when GitHub can't be asked."""
+    ask = "query($id:ID!){node(id:$id){... on PullRequest{state isInMergeQueue autoMergeRequest{enabledAt}}}}"
+    said = sh("gh", "api", "--hostname", pr["url"].split("/")[2], "graphql", "-f", f"query={ask}", "-f", f"id={pr['id']}")
+    try:
+        now = json.loads(said.stdout)["data"]["node"]
+        return "merged" if now["state"] == "MERGED" else "queued" if now["state"] == "OPEN" and (now["isInMergeQueue"] or now["autoMergeRequest"]) else "open"
+    except (ValueError, KeyError, TypeError):
+        return "unknown"
+
+
+def cmd_merge(args):
+    run, kind, pr = Run(args), GATE.classify_merge(), None
+    why = kind["why"] if kind["verdict"] != "flow" else ""      # most projects stop here, with nothing asked of GitHub
+    if not why:
+        if sh("git", "fetch", "-q", "origin").returncode:
+            raise CantTell("origin couldn't be reached, so what this changes isn't known")
+        run.pushed()
+        pr = run.live()
+        if not pr:
+            raise No(f"{run.none()}, so there is nothing to merge. Run `ship.py pr`")
+        why = person_merges(run, pr)
+    if why:
+        print(f"[ship] a person merges this one: {why}. Run `ship.py handoff`")
+        return 3
+    at, labels = pr["url"].split("/")[2], f"repos/{{owner}}/{{repo}}/issues/{pr['number']}/labels"
+    # Every merge is made with the person's own login, so the label is what tells this one apart, for them and for the next message.
+    sh("gh", "label", "create", ASK.SELF_MERGED, "--description", "Flow merged this without a person: documentation only")
+    write(pr, sh("gh", "api", "--hostname", at, labels, "-f", f"labels[]={ASK.SELF_MERGED}"))
+    did = sh("gh", "pr", "merge", pr["number"], "--squash", "--match-head-commit", run.head)
+    end, now, seen = time.monotonic() + patience(), standing(pr), 0
+    while now != "merged" and seen < 3 and (now == "queued" or not did.returncode) and time.monotonic() < end:
+        pause(15)
+        now = standing(pr)
+        seen = 0 if now == "queued" else seen + 1       # GitHub takes a moment to show it in the queue, and to show it merged after
+    if now == "open":
+        sh("gh", "api", "--hostname", at, "-X", "DELETE", f"{labels}/{ASK.SELF_MERGED}")
+        raise No(f"GitHub didn't merge #{pr['number']}, or its queue dropped it. A person decides now: run `ship.py ci`, then `ship.py handoff`. {did.stderr.strip()[:300]}")
+    if now == "unknown":
+        raise CantTell(f"GitHub was asked to merge #{pr['number']} and couldn't say whether it did. Look at {pr['url']} before you say anything about it")
+    a = pr_input()
+    print(ASK.message({"say": f"Merged without you: [#{pr['number']}]({pr['url']}), docs-only." + ("" if now == "merged" else " It is in the merge queue."),
+                       **{k: a[k] for k in ("to", "notes") if a.get(k)}}, args, asked_next=True))
+    return 0
 
 
 def cmd_handoff(args):
@@ -829,7 +902,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="ship.py", description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd")
     for name, fn in (("start", cmd_start), ("docs", cmd_docs), ("check", cmd_check), ("waive", cmd_waive), ("pr", cmd_pr), ("ci", cmd_ci),
-                     ("handoff", cmd_handoff), ("coherent", cmd_coherent)):
+                     ("merge", cmd_merge), ("handoff", cmd_handoff), ("coherent", cmd_coherent)):
         p = sub.add_parser(name)
         p.add_argument("--record", type=os.path.abspath, help="a file holding the feature record's text, when it lives on a page")
         p.add_argument("--docs-dir", type=os.path.abspath, help="the profile's docs folder for this repo")
@@ -840,7 +913,7 @@ def main(argv=None):
             p.add_argument("--base", help="the number of the open pull request this one goes onto, or `default`")
     args = ap.parse_args(argv)
     if not args.cmd:
-        ap.error("pick a command: start, docs, check, waive, pr, ci, handoff or coherent")
+        ap.error("pick a command: start, docs, check, waive, pr, ci, merge, handoff or coherent")
     args.all, args.records = False, [args.record] if args.record else None      # what ask.py's list of waits asks for
     try:
         os.chdir(str(RECORD.root()))

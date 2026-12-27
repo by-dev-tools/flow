@@ -37,7 +37,7 @@ These files are published when the plugin is installed.
 | `plugins/flow/skills/flow/SKILL.md` | `/flow:flow` — the loop on one page: deliverables and where to enter, the feature record and its row contract, the five things that stop the work |
 | `plugins/flow/skills/flow/lib/record.py` | The one place that knows where a feature record is (`path`), whether it holds up (`check`, from a file or text), which are in flight (`list`), and the plan's `mode` |
 | `plugins/flow/skills/ship/SKILL.md` | `/flow:ship` — finished work to a pull request, spikes included (`Mode: spike` in the record). Says what has to be true |
-| `plugins/flow/skills/ship/lib/ship.py` | What `/flow:ship` does on this machine and on GitHub, in one script: `start`, `docs`, `check`, `waive`, `pr`, `ci`, `handoff`, `coherent`. It reads GitHub again after every write, because `gh` can say yes and change nothing |
+| `plugins/flow/skills/ship/lib/ship.py` | What `/flow:ship` does on this machine and on GitHub, in one script: `start`, `docs`, `check`, `waive`, `pr`, `ci`, `merge`, `handoff`, `coherent`. It reads GitHub again after every write, because `gh` can say yes and change nothing |
 | `plugins/flow/skills/prototype/SKILL.md` | `/flow:prototype` — D1's prototype phase + **human gate 1**; the pre-execution gate MOVES here for UI work (FB-0081/FB-0113/FB-0114) |
 | `plugins/flow/skills/prototype/lib/prototype-gate.py` | The D1 trigger, the §9.4 feasibility contract, gate-1 approval capture, and the "a plan always exists" assertion — one engine, committed-state-only where it matters |
 | `plugins/flow/skills/autoplan/SKILL.md` | `/flow:autoplan` — D1 Phase 3: after gate 1, auto-writes the technical plan against the approved prototype and gates it by **machine** (FB-0125) |
@@ -46,12 +46,12 @@ These files are published when the plugin is installed.
 | `plugins/flow/skills/spawn/SKILL.md` | `/flow:spawn` — dispatch one worker; `model · effort · why` routing, floored for `sensitivePaths` |
 | `plugins/flow/skills/handoff/SKILL.md` | `/flow:handoff` — orchestrator succession + archive safety (§4.9) |
 | `plugins/flow/skills/spawn/lib/admission.py` | The cap of 3 workers, and the file-overlap check against open PRs. Refuses, or says "not verified" when it can't look |
-| `plugins/flow/skills/gate/SKILL.md` | `/flow:gate` — four-axis plan/merge gate classification (§4.8). **Classifies only; never merges** |
+| `plugins/flow/skills/gate/SKILL.md` | `/flow:gate` — four-axis plan/merge gate classification (§4.8). **Classifies only;** `ship.py merge` acts on its merge answer |
 | `plugins/flow/lib/sensitive_paths.py` | Shared stakes/routing-floor predicate — one definition, two readers (`gate-classify.py`, `/flow:spawn`) |
 | `plugins/flow/lib/profile.py` | Finds the user's profile for a repo, says where its docs go, and checks the page for setup. `record.py` and `resolve-doc-slot.sh` both ask it when a repo has no `flow.config.json` |
 | `plugins/flow/skills/doctor/setup.md` | The `/flow:doctor setup` conversation |
 | `plugins/flow/lib/doc_patterns.py` | Which doc-shaped paths carry deployed **behaviour** — one definition, two readers (`/flow:audit-coverage`'s shell literal and `/flow:ship`'s rigor fingerprint). `sourceFilePatterns` matches no `.md` at all by design, so "is it source?" and "does it carry behaviour?" are different questions (CV1 follow-up) |
-| `plugins/flow/skills/gate/lib/gate-classify.py` | The §4.8 combination rule as a truth table; an undeclared axis never approves, and comes back to be declared |
+| `plugins/flow/skills/gate/lib/gate-classify.py` | The §4.8 combination rule as a truth table; an undeclared axis never approves, and comes back to be declared. `merge` reads the owner's setting and the diff: `flow` for documentation only |
 | `plugins/flow/lib/dispatch_backend.py` | `dispatchBackend` resolve/validate/render — closed placeholder set, refuses rather than escapes |
 | `plugins/flow/skills/handoff/lib/brief-check.py` | Succession-brief reachability check (§4.9), paired positive+negative |
 | `plugins/flow/scripts/extract_session.py` | Session preprocessing for the reviewers |

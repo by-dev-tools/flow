@@ -472,6 +472,34 @@ def digest(w):
     check("path-stays-in-its-folder", w.run(ASK_PY, "path", "../x")[0] == 1)
 
 
+def merged_without_you(w):
+    """A seat's next message names each pull request flow merged itself, once, whatever that message is."""
+    from datetime import datetime, timedelta, timezone
+    back = lambda **k: (datetime.now(timezone.utc) - timedelta(**k)).strftime("%Y-%m-%dT%H:%M:%SZ")  # noqa: E731
+    gh, said = w.base / "bin/gh", w.base / "merged.json"
+    gh.parent.mkdir()
+    gh.write_text(f'#!/bin/sh\ncase "$*" in "pr list --state merged --label merged-by-flow "*) cat {said};; *) exit 1;; esac\n', encoding="utf-8")
+    gh.chmod(0o755)
+    w.env["PATH"] = f"{gh.parent}:{w.env['PATH']}"
+    lists = lambda *prs: said.write_text(json.dumps([{"number": n, "url": f"{w.REPO}/pull/{n}", "mergedAt": at} for n, at in prs]), encoding="utf-8")  # noqa: E731
+    ask = lambda *more: w.run(ASK_PY, "digest", *more, data={"items": []})[1]  # noqa: E731
+    lists((7, back(minutes=5)))
+    check("a-repo-that-didn't-ask-for-it-hears-nothing", "Merged without you" not in ask("--all"))
+    commit(w.at, {"flow.config.json": '{"selfMerge": "docs-only"}\n'}, "settings")
+    check("only-a-seat-says-it", "Merged without you" not in ask())
+    out = ask("--all")
+    check("the-digest-names-it", out.endswith(f"Merged without you: [#7]({w.REPO}/pull/7), docs-only.") and ASK.problems(out) == [], out)
+    check("once", "Merged without you" not in ask("--all"))
+    lists((7, back(minutes=9)), (9, back(minutes=1)), (8, back(hours=30)), (3, back(days=4)))
+    rc, out, err = w.run(ASK_PY, "render", "--all", data=ONE)
+    check("any-other-message-names-the-new-ones", rc == 0 and out.endswith(f"Merged without you: [#8]({w.REPO}/pull/8), [#9]({w.REPO}/pull/9), docs-only."), (out, err))
+    check("and-they-are-said-once-too", "Merged without you" not in ask("--all"))
+    said.write_text("sign in")
+    check("not-knowing-isn't-none", "Merged without you: not checked" in ask("--all"))
+    lists((10, back(minutes=1)))
+    check("and-loses-nothing", "[#10]" in ask("--all"))
+
+
 def main():
     sites()
     with tempfile.TemporaryDirectory() as t:
@@ -481,6 +509,7 @@ def main():
         emitters(w)
         digest(w)
         standing(t + "/list")
+        merged_without_you(Asker(t + "/alone"))
         pictures(t + "/pics")
     for f in failures:
         print(f"[ask-evals] FAIL {f}")

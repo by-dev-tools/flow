@@ -260,6 +260,27 @@ def find():
     return "ask", why + (". No `match:` line in: " + ", ".join(unusable) if unusable else ""), remote
 
 
+# The one wording that lets flow merge. A script reads it, so nothing near it counts.
+SELF_MERGE = "Merging: flow merges docs-only pull requests itself. I merge the rest."
+
+
+def self_merge():
+    """(may flow merge docs-only pull requests here, the words that say so or don't). Every doubt is a no."""
+    state, value, _ = find()
+    if state == "config":
+        try:
+            said = json.loads(read_text(value) or "").get("selfMerge")
+        except (ValueError, AttributeError):
+            return False, "flow.config.json can't be read"
+        return said == "docs-only", "flow.config.json " + ("doesn't set selfMerge" if said is None else "sets selfMerge to %s" % json.dumps(said)[:40])
+    if state != "profile":
+        return False, "no profile says flow may merge here"
+    if value.text is None:
+        return False, "the profile is on a page flow's scripts can't open, and only a file can let flow merge"
+    lines = [ln for ln in (squash(re.sub(r"[*_`]", "", ln)) for ln in value.text.splitlines()) if ln.lower().startswith("merging:")]
+    return lines == [SELF_MERGE], "the profile says \"%s\"" % " / ".join(lines)[:200] if lines else "the profile has no \"Merging:\" line"
+
+
 def docs_kept(page):
     """The kinds of doc a page's fields keep: its `keep:` line, or all three without one. None when that line isn't clear."""
     words = set(re.findall(r"[^\s,`]+", page.get("keep", "plans, history, feedback").lower())) - {"and"}

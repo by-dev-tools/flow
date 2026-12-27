@@ -360,7 +360,7 @@ def page_problems(page):
     for rule in ("**Nothing else stops you.**", "take the option you would recommend, write the decision and the reason",
                  "**A design they supply is an approved prototype.**", "Write no build code.",
                  "No evidence means `unknown`", "New code makes build, verify and review rows out of date",
-                 "(`pass`, `fail`, `unknown` or `not needed`)", "You never do.", "one word from a phone",
+                 "(`pass`, `fail`, `unknown` or `not needed`)", "You never do it yourself", "one word from a phone",
                  "Everything it points to must open on another machine", "these five sections, once each",
                  "If neither exists, ask once where docs go.", "or where docs go when no profile says", *SECOND_LOOK, *ASK_LESS):
         if rule not in page:
@@ -427,7 +427,7 @@ def test_skills_carry_on():
     ship = (FLOW / "skills/ship/SKILL.md").read_text(encoding="utf-8")
     head = ship.partition("AUTO-INVOCATION")[2].partition("\n---")[0]
     check("ship-runs-when-a-pr-was-asked-for", "pull request" in head or "PR" in head, head[:300])
-    check("ship-never-merges", "Never merges" in ship, "missing")
+    check("ship-never-merges", "Never merge by hand." in ship, "missing")
     check("workflow-points-at-the-stops", "skills/flow/SKILL.md" in (FLOW / "docs/workflow.md").read_text(encoding="utf-8"), "")
 
 

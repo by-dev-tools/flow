@@ -25,10 +25,10 @@ The workflow is a progression of skills held together by two human gates — one
 | ↳ `/flow:review` | The one review of the finished change. A script picks what to check from the diff — tests, bugs, security, accessibility, design, behavior, coverage, plan match, and anything your profile adds — and fresh readers run it side by side. A check with nothing to show for it never counts as passed. A layout or flow change nobody approved comes to you as a question with a picture. |
 | **Present** | Claude confirms the work is genuinely done, fixes what isn't, and goes on to ship. It stops only for the [five reasons on the loop page](plugins/flow/skills/flow/SKILL.md). Your feedback loops back through the sequence. |
 | ↳ `/flow:audit-completion` | Vets "done / fixed / ready" claims for false-verification — a passing build is not a verified behavior. |
-| ↳ `/flow:ship` | Opens the PR after a final pass; updates the project docs; commits and pushes. **Never merges.** Reviews anything that changed since the last review first. Two of the review's checks can also run alone: |
+| ↳ `/flow:ship` | Opens the PR after a final pass; updates the project docs; commits and pushes. Reviews anything that changed since the last review first. Two of the review's checks can also run alone: |
 | ↳ `/flow:verify-build` | Runs the built artifact, adversarially tested against the plan's criteria. A failure keeps the PR a draft with a `🚫 NOT READY TO MERGE` manifest — and it is the one blocker you cannot waive to ready. On a visually-significant change, captured frames are required — zero frames is `Unknown`, never a pass. |
 | ↳ `/flow:audit-coverage` | Flags changed behavior no criterion covers — the gap between "what was tested" and "what changed." Pass a path (`/flow:audit-coverage <prototype>`) to run the same check over an approved prototype's source before any diff exists. If your repo ships **prose as deployed surface** (prompts, skill files, agent definitions), set `behaviorBearingDocPatterns` — a `.md` path never matches `sourceFilePatterns`, so those files are outside the behaviour diff by default, and a run says so rather than passing quietly. |
-| **Gate 2 · you merge the PR** | Claude never runs `gh pr merge`. |
+| **Gate 2 · you merge the PR** | Claude never runs `gh pr merge`. If you want, flow merges pull requests that change only documentation: set `selfMerge` to `docs-only`. A script decides which those are, and you are told once. |
 
 So the autonomous path narrows to two touchpoints: **approve the plan (or the prototype) → merge the PR.** The skills fire on their own once the loop is running; `/flow:flow <what you want>` starts it for certain — see [automation boundaries](docs/automation-boundaries.md) for exactly what runs on its own.
 
@@ -92,7 +92,7 @@ Adoption guides: [new project](docs/bootstrap.md) · [existing project](docs/mig
 
 - **2 review agents** (`auditor`, `plan-critic`) + **5 plan-stage lenses** (engineer, UX, design-engineer, experience, push-further), all sent out together by `/flow:review-brief` before anything is built. The finished change is read by `/flow:review`, whose lenses are job files rather than agents.
 - **3 rule-skills** Claude loads by judgment from their descriptions — workflow discipline, plan requirements, doc format. Model-invoked, not path-activated: a plugin cannot ship `.claude/rules/*.md`, so these raise the floor rather than acting as a gate.
-- **A 30-slot `flow.config.json`** ([schema](plugins/flow/schema/flow.config.schema.json)) so every doc path, command, and branch name is configurable, never hardcoded.
+- **A 31-slot `flow.config.json`** ([schema](plugins/flow/schema/flow.config.schema.json)) so every doc path, command, and branch name is configurable, never hardcoded.
 - **A template directory** (`template/`) with per-stack overlays for web, Swift, and Tauri/Rust/TS — the scaffolding `bootstrap.sh` copies in.
 - **No runtime dependencies.** Python stdlib for preprocessing; Markdown for everything else. No API calls — the plugin delegates to Claude Code subagents.
 
@@ -111,7 +111,7 @@ The canonical reference — every step with its rationale, gate semantics, spike
 | `/flow:orchestrate` | Boot an orchestrator seat that drives several worker workspaces: re-derive who's live, sweep open branches and PRs, find workers that have gone *silent*, re-address the ping channel, load the gate policy. Ask it for **status** instead of a boot and it prints a derived, phone-sized digest of where everything stands — stored nowhere, so it can't go stale |
 | `/flow:spawn` | Dispatch one worker — admission control, model/effort routing with the reason logged, the brief, and the workspace |
 | `/flow:handoff` | Rotate the orchestrator seat: flush what's durable, rescue anything that only exists in this sandbox, hand over a brief that's been checked for dead references |
-| `/flow:gate` | "Can I approve this, or does a human have to?" Classifies the decision on four axes and formats what escalates. Never merges |
+| `/flow:gate` | "Can I approve this, or does a human have to?" Classifies the decision on four axes and formats what escalates |
 
 ## Boundaries & limitations
 

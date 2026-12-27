@@ -9,13 +9,13 @@ Each skill has an invocation mode:
 - **BOTH** — you can type it, *and* it runs when `/flow:ship` calls it or when a matching phrase plus a diff-to-review triggers it. It won't cold-start on a bare "build me X".
 - **`/flow:ship`** runs itself at the end of a driven loop, when you asked for a pull request, your plan or prototype approval is recorded, and the build is done. A check that can't pass (or can't run here) opens the PR as a draft that says so. It never starts from a cold request.
 
-There is no MANUAL-only skill: every skill is at least model-invocable. Two things always need a person: the approval of a plan or prototype, and the merge. The work also stops for a person when an assumption it rests on is shaky, when it would cost money, expose data or can't be undone, when it needs access only you have, or when the same check keeps failing.
+There is no MANUAL-only skill: every skill is at least model-invocable. Two things need a person: the approval of a plan or prototype, and the merge (except documentation, where you set `selfMerge`). The work also stops for a person when an assumption it rests on is shaky, when it would cost money, expose data or can't be undone, when it needs access only you have, or when the same check keeps failing.
 
 ## Starting from a bare request
 
 Install flow, open a session, and say "build me X" with no slash commands, and Claude may load `/flow:flow` or one of the three rule-skills. Their descriptions are always in its context; whether it pulls one in is its judgment, not a path match (a plugin cannot ship path-activated rules — see § "Rules" in `plugins/flow/docs/workflow.md`). To be sure, type `/flow:flow` and what you want.
 
-If it loads `/flow:flow`, it writes a plan or a prototype and asks for your approval before it builds. After your yes it goes on to what you asked for, which can include pushing a branch and opening a pull request. It never merges.
+If it loads `/flow:flow`, it writes a plan or a prototype and asks for your approval before it builds. After your yes it goes on to what you asked for, which can include pushing a branch and opening a pull request. It doesn't merge, unless you set `selfMerge` and the change is only documentation.
 
 Otherwise nothing else runs: no audit, plan critique, review, verify-build or ship pipeline, until you or a phrase trigger invokes it. The plugin has one hook, on by default. It does nothing until a session runs `/flow:ship`.
 
@@ -25,7 +25,7 @@ Otherwise nothing else runs: no audit, plan critique, review, verify-build or sh
 
 What counts as ready is *guidance* — a rule plus the skill descriptions — not a hard hook. The mechanical backstop is `/flow:verify-build` inside the ship pipeline: a FAIL or Unknown regression routes to a draft PR with a pinned `🚫 NOT READY TO MERGE` manifest, never a merge-ready PR on a non-PASS build. An Edit|Write scope check is planned but not yet shipped.
 
-The two human gates never move: **plan approval** (Step 2) and **merge** (Step 11).
+The two human gates never move: **plan approval** (Step 2) and **merge** (Step 11). You can hand over one kind of merge, documentation, with `selfMerge`.
 
 ## Hard enforcement
 
