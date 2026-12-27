@@ -215,6 +215,10 @@ CASES = (
         *((f"{f}, though skills merge themselves", {"skills/x/SKILL.md": "s\n", f: "s\n"}, {**_ON, "skillsMergeThemselves": True, "sensitivePaths": ["skills/gate/**"]}, "human", f"{f} {why}") for f, why in (
             ("skills/gate/SKILL.md", "is a sensitive path"), (".claude/skills/y/SKILL.md", "is prose"), ("skills/x/CLAUDE.md", "is prose"), ("shipped/a.md", "is prose"), ("rules/a.md", "is prose"),
             ("commands/a.md", "is prose"), ("skills/x/notes.rst", "is prose"))),
+        ("a skill's script the project lists, though skills merge themselves", {"skills/x/SKILL.md": "s\n", "skills/x/run.sh": "s\n"}, {**_ON, "skillsMergeThemselves": True, "behaviorBearingDocPatterns": "(^|/)skills/"}, "flow", "code that"),
+        *((f"a lock file alone, {f}", {f: "s\n"}, _ON, "human", f"{f} is a lock file") for f in (
+            "yarn.lock", "app/package-lock.json", "pnpm-lock.yaml", "uv.lock", "bun.lockb", "gradle.lockfile", "go.sum", "Package.resolved", "npm-shrinkwrap.json", "requirements-dev.txt")),
+        ("what only sounds like one", {"src/lock.py": "s\n", "src/block-list.ts": "s\n", "src/unlock.js": "s\n"}, _ON, "flow", "code that"),
         ("a page beside a skill that the review doesn't read, though skills merge themselves", {"pdf/SKILL.md": "s\n"}, {**_ON, "skillsMergeThemselves": True}, "human", "pdf/SKILL.md is prose"),
         ("this repo's skills", {"plugins/flow/skills/retro/SKILL.md": "s\n"}, _HERE, "human", "is prose"),
         ("no setting", DOCS, {}, "human", "doesn't set whoMerges, and no profile says it"),
@@ -271,6 +275,19 @@ for name, there, f, verdict, why in (
         ("a hook in a plugin's manifest", {"tool/.claude-plugin/plugin.json": '{"name": "t", "hooks": {"Stop": [{"hooks": [{"command" : "sh scripts/x.sh"}]}]}}\n'}, "tool/scripts/x.sh", "human", "through a command in tool/.claude-plugin/plugin.json"),
         ("a hook in the settings", {".claude/settings.json": '{"hooks": {"SessionStart": [{"hooks": [{"command": "bash tools/s.sh"}]}]}}\n'}, "tools/s.sh", "human", "through a command in .claude/settings.json"),
         ("a server a session starts", {".mcp.json": '{"mcpServers": {"a": {"command": "node", "args": ["srv/a.js"]}}}\n'}, "srv/a.js", "human", "through a command in .mcp.json"),
+        *((f"a hook in the top of a page, {at}", {at: "---\nname: a\nhooks:\n  PreToolUse:\n    - hooks:\n        - type: command\n          command: \"./scripts/x.sh\"\n---\ntext\n"}, "scripts/x.sh", "human", f"through a command in {at}")
+          for at in (".claude/agents/a.md", "agents/a.md", "more/SKILL.md")),
+        ("a page that only shows one", {"docs/a.md": "---\ntitle: a\n---\n\n    command: ./scripts/x.sh\n"}, "scripts/x.sh", "flow", "code that"),
+        ("another tool's settings", {".codex/config.toml": '[mcp_servers.a]\ncommand = "node"\nargs = ["srv/x.js"]\n'}, "srv/x.js", "human", "through a command in .codex/config.toml"),
+        ("a setting that isn't a hook", {".claude/settings.json": '{"apiKeyHelper": "bin/key.sh"}\n'}, "bin/key.sh", "human", "through a command in .claude/settings.json"),
+        ("a hook's own script", {".claude/hooks/a.sh": "sh tools/b.sh\n"}, "tools/b.sh", "human", "through a command in .claude/hooks/a.sh"),
+        ("a hook that runs a module", {".claude/settings.json": '{"hooks": {"Stop": [{"hooks": [{"command": "python3 -m tools.guard"}]}]}}\n'}, "tools/guard.py", "human", "may load itself"),
+        ("a server that is a folder", {".mcp.json": '{"mcpServers": {"a": {"command": "node", "args": ["srv"]}}}\n'}, "srv/index.js", "human", "may load itself"),
+        ("a list of hooks kept elsewhere", {"tool/.claude-plugin/plugin.json": '{"name": "t", "hooks": "./conf/h.json"}\n', "tool/conf/h.json": '{"hooks": {"Stop": [{"hooks": [{"command": "sh scripts/x.sh"}]}]}}\n'}, "tool/scripts/x.sh", "human", "through a command in tool/conf/h.json"),
+        *((f"a plugin's own folder, {f}", {"tool/.claude-plugin/plugin.json": '{"name": "t"}\n'}, f"tool/{f}", "human", "through tool/.claude-plugin/plugin.json") for f in ("monitors/monitors.json", "bin/go", "settings.json")),
+        ("a plugin's monitor", {"tool/monitors/monitors.json": '[{"name": "a", "command": "sh scripts/x.sh"}]\n'}, "tool/scripts/x.sh", "human", "through a command in tool/monitors/monitors.json"),
+        ("a comment in a hook", {".claude/hooks/a.sh": "#!/bin/sh\n# see tools/b.sh\n"}, "tools/b.sh", "flow", "code that"),
+        ("an editor's settings, CI's and a package's", {".vscode/launch.json": '{"program": "src/ext.ts"}\n', ".claude/launch.json": '{"program": "src/ext.ts"}\n', ".github/workflows/ci.yml": "run: node src/ext.ts\n", "package.json": '{"main": "./src/ext.ts", "contributes": {"commands": [{"command": "a.b"}]}}\n'}, "src/ext.ts", "flow", "code that"),
         ("a hook that runs another", {".claude/settings.json": '{"hooks": {"Stop": [{"hooks": [{"command": "bash tools/other-s.sh"}]}]}}\n'}, "tools/s.sh", "flow", "code that"),
         ("a component's import", {"src/main.ts": 'import C from "@/parts/Card.js"\n', "src/App.vue": 'import C from "@/parts/Card.js"\n'}, "src/parts/Card.js", "flow", "code that"),
         ("hooks of nothing", {"tool/README.md": "x\n"}, "tool/hooks/end.py", "flow", "code that"),
@@ -283,8 +300,10 @@ for name, there, f, verdict, why in (
     check(f"merge: code beside {name} ⇒ {verdict}", _r["verdict"] == verdict and why in _r["why"] and (f in _r["why"] or verdict == "flow"), str(_r))
 # A test says whether a change is good. New lines there merge with the code; a line that was there and isn't any more goes to a person.
 _ASKS = "assert a() == 1\nassert b() == 2\n"
-for f in ("evals/run_a.py", "tests/a.py", "src/__tests__/a.ts", "src/a.test.ts", "pkg/a_test.go", "test_a.py", "src/ATest.java", "spec/a.rb", "conftest.py", "x/fixtures/a.json", "src/latest.py"):
-    a_test = f != "src/latest.py"
+for f in ("evals/run_a.py", "tests/a.py", "src/__tests__/a.ts", "src/a.test.ts", "pkg/a_test.go", "test_a.py", "src/ATest.java", "spec/a.rb", "conftest.py", "x/fixtures/a.json",
+          "shop/tests.py", "src/tests.rs", "test.js", "src/TestFoo.java", "src/FooSpec.scala", "src/FooIT.java", "foo_unittest.py", "cypress/login.ts", "x/login.cy.ts", "e2e/a.ts", "AppTests/Foo.swift", "a.test.tsx.snap", "src/UITests.swift",
+          "pkg/testhelpers.go", "src/latest.py", "src/contest/a.ts", "src/inspect.py", "docs/test-plan.md", "docs/specs/api.md"):
+    a_test = f not in ("src/latest.py", "src/contest/a.ts", "src/inspect.py", "docs/test-plan.md", "docs/specs/api.md")
     for name, there, verdict in (("a line more", _ASKS + "assert c() == 3\n", "flow"), ("a line in between", _ASKS.replace("\n", "\nassert c() == 3\n", 1), "flow"), ("another answer", _ASKS.replace("2", "3"), "human"),
                                  ("a line less", _ASKS.split("\n")[0] + "\n", "human"), ("nothing left", None, "human"), ("a line switched off", _ASKS.replace("assert b", "# assert b"), "human")):
         if name not in ("a line more", "another answer") and f != "tests/a.py":
@@ -295,7 +314,7 @@ for f in ("evals/run_a.py", "tests/a.py", "src/__tests__/a.ts", "src/a.test.ts",
         commit(_at, {"app.py": "a = 2\n", f: there}, "code")
         _r = merges(_at)
         want = verdict if a_test else "flow"
-        check(f"merge: code and {f} with {name} ⇒ {want}", _r["verdict"] == want and (want == "flow" or f"{f} is a test, and this changes or removes lines it had" in _r["why"]), str(_r))
+        check(f"merge: code and {f} with {name} ⇒ {want}", _r["verdict"] == want and (want == "flow" or f"{f} is named like a test, and this changes or removes lines it had" in _r["why"]), str(_r))
 _at = merge_repo("test-new")
 commit(_at, {"app.py": "a = 2\n", "tests/new.py": _ASKS, "tests/shot.bin.json": "\0\n"}, "code")
 check("merge: code and its first test ⇒ flow", merges(_at)["verdict"] == "flow", str(merges(_at)))
@@ -683,9 +702,10 @@ _machine = {os.path.relpath(f, REPO) for f in _ran.stdout.split("\n") if f}
 _pinned = {f"plugins/flow/{f}" for f in ("skills/gate/lib/gate-classify.py", "skills/ship/lib/ship.py", "skills/ship/lib/pr-body.py", "skills/review/lib/review.py", "skills/flow/lib/record.py", "skills/flow/lib/ask.py",
                                           "skills/verify-build/lib/diff_scope.py", "lib/profile.py", "lib/sensitive_paths.py", "lib/doc_patterns.py")}
 check("the merge's own scripts were found", _pinned <= _machine, f"{_pinned - _machine} {_ran.stderr[-300:]}")
-_open = sorted(f for f in _machine | _pinned | {"plugins/flow/lib/safety_baseline.py", "plugins/flow/skills/ship/merge-reader.md", "dev-docs/check-doc-deletions.py"}
+_ci = {f"dev-docs/{p.name}" for p in (REPO / "dev-docs").glob("check-*.py")} | {f"dev-docs/check-{n}.py" for n in ("doc-deletions", "flow-drift", "index")}
+_open = sorted(f for f in _machine | _pinned | {"plugins/flow/lib/safety_baseline.py", "plugins/flow/skills/ship/merge-reader.md", *_ci}
                if not sp.classify([f], _sp_pats)["sensitive"])
-check("each of them is a sensitive path, and so is the check CI runs, so none merges itself", not _open, str(_open))
+check("each of them is a sensitive path, and so is every check CI runs from dev-docs, so none merges itself", not _open, str(_open))
 # PAIRED NEGATIVE: the predicate must still discriminate. Without this, a pattern matching
 # everything would satisfy the check above (general.md item 3).
 check("...and an ordinary doc path still does NOT",

@@ -228,24 +228,34 @@ TESTED = r"(^|/)(evals?|(test[-_]?)?fixtures|_*tests?_*|test[-_]?data|_*snapshot
 WAITS = re.compile(rf"{NAMES}|(^|/)(SKILL\b[^/]*$|(skills|agents)/)|{PROMPTS.pattern}|{TESTED}", re.I)
 # What agents take as instructions wherever it is, and who approves what. A code change that touches one waits, also where skills merge themselves.
 INSTRUCTS = re.compile(NAMES, re.I)
-# A test decides whether a change is good, so one that gives up what it asked for is a person's to see.
-TESTS = re.compile(TESTED + r"|(^|/)(specs?/|test[-_][^/]*$|conftest\.)|([-_.](tests?|spec|evals?)|(?-i:Tests?))\.[^/.]+$", re.I)
+# What a session, a plugin or a tool runs by itself is named in one of these: whatever sits in a dot folder, but for the ones of an editor or of CI, and a plugin's hooks and monitors.
+RUNS = re.compile(r"(^|/)((hooks|monitors)/[^/]*\.json$|\.(?!git|vscode/|idea/|circleci/|buildkite/|devcontainer/|yarn/|claude/launch\.json)([^/]+/|[^/]*\.json$))", re.I)
 SHIPPED = re.compile(r"(^|/)(skills|agents)/|(^|/)SKILL\.md$", re.I)
 SOURCE = re.compile(diff_scope.DEFAULT_SOURCE_PATTERN)
 IMPORTS = re.compile(f"{diff_scope.DEFAULT_SOURCE_PATTERN}|{DEFAULT_UI_PATTERN}")
 DATA = re.compile(r"\.(json|toml|ya?ml)$", re.I)      # the review reads these as code, and a prompt or an agent can be written in one
+LOCKS = re.compile(r"(^|/)([^/]*[-.]lock(b|file)?(\.[^/.]+)?|npm-shrinkwrap\.json|go\.sum|package\.resolved|requirements[^/]*\.txt)$", re.I)
 READS_AS_DOCS = re.compile(r"\.(md|markdown|rst|adoc|png|jpe?g|gif|webp)$", re.I)
+
+
+def is_test(f):
+    """By its name or a folder's, word by word, `FooTest` and `foo_unittest` too. A word like `latest` that this takes for one costs a person a look; a test it misses can be weakened unseen."""
+    words = re.findall(r"[a-z]+", re.sub(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", " ", f).lower())
+    return any(w.startswith("test") or re.search(r"tests?$|^(specs?|evals?|fixtures?|snap(shots?)?|goldens?|cypress|playwright)$", w) and w not in ("latest", "contest", "contests") for w in words) or bool(
+        re.search(r"(?i:e2e|\.cy\.)|IT\.\w+$", f))
+
 
 LOADS = "may load itself into every session, through "
 A_SKILL = "is in the folder of a skill"
-YOURS, SKILLS_WAIT = "only your merge", "your merge, or `skillsMergeThemselves` set to true"
+YOURS, SKILLS_WAIT = "only your merge", "`skillsMergeThemselves` set to true"
 
 
 def loaded(files, base, free=()):
     """{file: why} for those of `files` that another file makes behaviour. A page in a skill's folder shapes what the skill does.
     The others load themselves: a session's instructions pull in `@docs/style.md`, and so does what they pull in, or a link such as
-    `.claude/rules/style.md` or a plugin's manifest leads to it, or a hook runs it. What such a script runs in turn isn't followed. A mention that only looks like one counts too; it costs a person one merge. For a file of code, only one in prose counts: `@/lib/a.js` in a script is
-that script's own import. `base` is read as well: by now it may load a page that this branch only knows as documentation. `free`: those that may be in a skill's folder."""
+    `.claude/rules/style.md` or a plugin's manifest leads to it, or a hook runs it. A mention that only looks like one counts too; it costs a person one merge. A name that a hook's script puts together isn't seen.
+    For a file of code, only an import in prose counts: `@/lib/a.js` in a script is that script's own. `base` is read as well: by now it may load a page
+    that this branch only knows as documentation. `free`: those that may be in a skill's folder."""
     out, git = {}, ASK.RECORD.git
     for ref in (base, "HEAD"):
         # `-a`, because a repo can mark any file as binary, and then its imports aren't seen.
@@ -253,16 +263,28 @@ that script's own import. `base` is read as well: by now it may load a page that
         tree = git("ls-tree", "-r", "-z", ref)
         kept = [f.split("\t", 1) for f in (tree or "").split("\0") if f.startswith("120000 ") or f.endswith((".claude-plugin/plugin.json", ".claude-plugin/marketplace.json"))]
         texts = {at: git("show", f"{ref}:{at}") for _, at in kept}
-        hooks = subprocess.run(["git", "grep", "-alzE", r'"command"[[:space:]]*:', ref, "--", "*.json"], capture_output=True, encoding="utf-8", errors="replace")
-        runs = {at: git("show", at) for at in hooks.stdout.split("\0") if at}       # `<ref>:<file>`: hooks, and the servers a session starts
-        if {said.returncode, hooks.returncode} - {0, 1} or said.stderr or hooks.stderr or tree is None or None in [*texts.values(), *runs.values()]:      # 1 is nothing found, also when a file couldn't be read
+        if said.returncode not in (0, 1) or said.stderr or tree is None or None in texts.values():      # 1 is nothing found, also when a file couldn't be read
             return {f: LOADS + "something git couldn't read" for f in files}
         # (why, where): a link; a plugin's own list of its agents and commands, which starts at the plugin's folder, or a marketplace's, which starts at
         # each plugin's `source`, and the hooks, which nothing has to list; and the folder a skill is in.
         leads = [(f"{LOADS}the link {at}", os.path.join(os.path.dirname(at), texts[at])) for what, at in kept if what.startswith("120000 ")]
         leads += [(LOADS + at, os.path.join(os.path.dirname(at), "..", start, to)) for what, at in kept if not what.startswith("120000 ")
-                  for start in ["", *re.findall(r'"source"\s*:\s*"([^"]*)"', texts[at])] for to in ["./hooks", *re.findall(r'"(\./[^"]+)"', re.sub(r'"source"\s*:\s*"[^"]*"', "", texts[at]))]]
+                  for start in ["", *re.findall(r'"source"\s*:\s*"([^"]*)"', texts[at])] for to in ["./hooks", "./monitors", "./bin", "./settings.json", *re.findall(r'"(\./[^"]+)"', re.sub(r'"source"\s*:\s*"[^"]*"', "", texts[at]))]]
         leads += [(f"{A_SKILL}, {at}", os.path.dirname(at)) for at in (f.split("\t", 1)[-1] for f in tree.split("\0")) if os.path.basename(at).lower() == "skill.md"]
+        # What names a script that runs by itself: those files, a list of hooks a plugin keeps elsewhere, and the top of a page, where a skill or an agent has its hooks.
+        paths, lists = [f.split("\t", 1)[-1] for f in tree.split("\0")], {os.path.normpath(to) for _, to in leads if to.endswith(".json")}
+        tops = subprocess.run(["git", "grep", "-alzE", r"^[[:space:]-]*command[[:space:]]*:", ref, "--", "*.md", "*.mdc"], capture_output=True, encoding="utf-8", errors="replace")
+        failed = tops.returncode not in (0, 1) or tops.stderr
+        tops = {at.partition(":")[2] for at in tops.stdout.split("\0") if at}
+        some = tops | {f for f in paths if f in lists or RUNS.search(f) and not READS_AS_DOCS.search(f)}
+        runs = {}
+        shown = subprocess.run(["git", "--literal-pathspecs", "grep", "-azE", "", ref, "--", *some], capture_output=True, encoding="utf-8", errors="replace") if some else None
+        if failed or shown and (shown.returncode not in (0, 1) or shown.stderr):
+            return {f: LOADS + "something git couldn't read" for f in files}
+        for at, _, ln in (ln.partition("\0") for ln in (shown.stdout if shown else "").split("\n")):
+            if not re.match(r"\s*(#|//)", ln):
+                runs.setdefault(at.partition(":")[2], []).append(ln)
+        runs = {at: "\n".join(lns if at not in tops else lns[:lns.index("---", 1)] if lns[0] == "---" and "---" in lns[1:] else []) for at, lns in runs.items()}
         named = {(t.replace("\\ ", " "), bool(t and IMPORTS.search(at))) for at, _, t in (ln.partition("\0") for ln in said.stdout.splitlines())}
         for f in files:
             for why, to in leads:
@@ -271,9 +293,11 @@ that script's own import. `base` is read as well: by now it may load a page that
                     continue
                 if to in (".", f.lower()) or f.lower().startswith(to + "/"):
                     out[f] = why
+            stem = os.path.splitext(f)[0].split("/")        # `python3 -m tools.guard` and `node srv` name no file
+            ways = [re.escape(os.path.basename(f)), *([r"[/.]".join(map(re.escape, stem[-2:]))] if stem[1:] else []), *([re.escape(stem[-2])] if stem[1:] and stem[-1] in ("index", "__main__") else [])]
             for at, text in runs.items():
-                if re.search(r"(?<![\w.-])" + re.escape(os.path.basename(f)) + r"(?![\w-])", text, re.I):
-                    out[f] = f"{LOADS}a command in {at.partition(':')[2]}"
+                if at != f and re.search(rf"(?<![\w.-])({'|'.join(ways)})(?![\w-])", text, re.I):
+                    out[f] = f"{LOADS}a command in {at}"
             for t, in_code in named:
                 if not (in_code and IMPORTS.search(f)) and re.search(r"[@/]" + re.escape(os.path.basename(f)) + r"(?![\w-])", t, re.I):
                     out[f] = f"{LOADS}`{t[:80]}` in another file"
@@ -301,11 +325,11 @@ def what_merges():
     files = dict(zip(raw[1::2], (what.split() for what in raw[::2])))
     if not files:
         return "code", f"git shows no change against {base}", "a commit with a change"
+    page = {f for f in files if READS_AS_DOCS.search(f)}
     counts = git("diff", "--numstat", "--no-renames", "-z", f"{at}...HEAD")
     if counts is None:
         return "code", "git can't count what this changes", YOURS
-    cut = {f for _, gone, f in (ln.split("\t", 2) for ln in counts.split("\0") if ln) if gone != "0" and TESTS.search(f) and files.get(f, "M")[-1] != "A"}
-    page = {f for f in files if READS_AS_DOCS.search(f)}
+    cut = {f for _, gone, f in (ln.split("\t", 2) for ln in counts.split("\0") if ln) if gone != "0" and is_test(f) and f not in page and files.get(f, "M")[-1] != "A"}
     odd = [f for f, what in files.items() if {what[0].lstrip(":"), what[1]} - {"100644", "000000", "" if f in page else "100755"} or "\ufffd" in f]       # two names that can't be read look like one
     if odd:
         return "code", f"{odd[0]} isn't a plain file", YOURS
@@ -325,14 +349,15 @@ def what_merges():
     free, wait = code if also else set(), YOURS if also else SKILLS_WAIT
     text = {f for f in files if f in page or DATA.search(f) or not SOURCE.search(f)}
     kept = {f for f in text if INSTRUCTS.search(f)} | {f for f in files if re.search(r"(^|/)\.[^/]", f)}
-    skill = {f for f in text - kept if SHIPPED.search(f)}
-    prose = "is prose that changes what an agent or a tool does"
+    skill = {f for f in (text | agents) - kept if SHIPPED.search(f)}
+    prose = "is prose an agent or a tool follows"
     for why, clears, some in (("is a sensitive path", YOURS, [low.get(m["path"], m["path"]) for m in held["matches"]]),
                               (prose, wait, skill - free),
                               (prose, YOURS, page & kept | {f for f in set(files) - skill - kept if f in agents or f in text and (WAITS if f in page else PROMPTS).search(f)}),
                               ("sets up an agent or a tool, or says who may use or approve this", YOURS, kept - page),
                               ("isn't documentation, and the review doesn't read it as code", YOURS, set(files) - page - code),
-                              ("is a test, and this changes or removes lines it had", YOURS, cut)):
+                              ("is a lock file, and nobody read what the new versions bring", YOURS, {f for f in files if LOCKS.search(f)}),
+                              ("is named like a test, and this changes or removes lines it had", YOURS, cut)):
         if some:
             return "code", f"{min(some)} {why}", clears
     f, why = next(iter(loaded(files, at, free).items()), ("", ""))

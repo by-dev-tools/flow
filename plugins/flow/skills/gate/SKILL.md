@@ -87,7 +87,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/skills/gate/lib/gate-classify.py" merge
 It takes no input, so nothing you or a file says changes the answer. It reads what the branch has committed:
 
 - **`flow`** when the owner lets flow merge and nothing in the diff has to wait. `kind` says which bar comes next. For `docs`, `ship.py merge` asks this again, checks GitHub's checks and the review, and merges. For `code` it also wants a plan with every assumption HIGH and a fresh read that passed, no open question, and one fresh reader's answer.
-- **`human`** for everything else, with the reason and, in `clears`, what would change it. Sensitive paths wait, and so do rules, commands and prompts, pages that tests read, whatever loads itself into a session (`CLAUDE.md`, a file it imports, a plugin's hooks), a license, a dot file and a tool's own folder. Skills and agents wait too, unless the owner set `skillsMergeThemselves`.
+- **`human`** for everything else, with the reason and, in `clears`, what would change it. The list of what waits is in `${CLAUDE_PLUGIN_ROOT}/docs/workflow.md` § "11. STOP".
 
 **Reversible and taste come from the fresh reader here, never from you.** It gets the plan's goal and the diff, and not the pull request, the record or a word of yours. It can send the pull request to a person. It can't approve one: everything else has to hold first. The only way around the bar is `ship.py merge <number>`, once the person typed "merge <number>".
 

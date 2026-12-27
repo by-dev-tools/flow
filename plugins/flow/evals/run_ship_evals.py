@@ -5,6 +5,7 @@ The stand-in keeps one pull request in a file and answers the few `gh` calls shi
 make it refuse, say yes and change nothing, and report any set of checks. Nothing reaches GitHub.
 """
 
+import importlib.util
 import json
 import os
 import re
@@ -1332,7 +1333,7 @@ def merging(w):
         again()
         w.github(pr={**w.pr, "reviewDecision": said})
         stays(name, "a reviewer's answer")
-        told(f"the-hand-off-names-{name}", w.ship("handoff"), 0, "\n- Flow left this merge to you: a reviewer's answer is still open on GitHub. What clears it: that review\n")
+        told(f"the-hand-off-names-{name}", w.ship("handoff"), 0, "\n- Flow left this to you: a reviewer's answer is still open on GitHub. What clears it: that review\n")
     # An earlier run left GitHub set to merge it by itself. Whatever stops this one, that goes first.
     for name, file, code in (("a-reviewer", None, 3), ("no-input", ".flow/pr.json", 1)):
         again(queue=["ARMED"])
@@ -1410,7 +1411,7 @@ def merging(w):
     commit(w.at, {"skills/x/SKILL.md": told_to, "docs/guide.md": told_to}, "docs-only")
     w.ready(correctness="pass")
     w.github(pr={**w.pr, "body": told_to + w.pr["body"]})
-    stays("a-skill-whatever-its-text-says", "skills/x/SKILL.md is prose that changes")
+    stays("a-skill-whatever-its-text-says", "skills/x/SKILL.md is prose an agent")
     git(w.at, "reset", "-q", "--hard", "HEAD~2")
     w.push()
     # A branch whose own settings say more than the default branch's.
@@ -1499,7 +1500,7 @@ def code_merges(w):
     rc, out, sent = c.merge()
     check("code-waits-for-a-fresh-reader", rc == 1 and not sent and "Start one fresh agent" in out, (rc, out))
     out = hands()
-    check("nobody-read-it-so-a-person-merges", "Flow left this merge to you: no fresh reader has said yet" in out and "What clears it: a fresh reader's answer" in out, out)
+    check("nobody-read-it-so-a-person-merges", "Flow left this to you: no fresh reader has said yet" in out and "What clears it: a fresh reader's answer" in out, out)
     text, to = c.job()
     check("the-reader-gets-the-goal-and-the-diff", "Exports open offline." in text and "+offline = True" in text and "+b = 2" in text and "- `sub/b.py`" in text, text)
     check("and-nothing-the-author-says-about-it", PLEA in w.pr["body"] and PLEA in c.page.read_text() and "trivially" not in text and "dev-docs" not in text and "feat-a" not in text, text)
@@ -1516,7 +1517,7 @@ def code_merges(w):
         rc, out, sent = c.merge()
         check(f"the-reader-stops-it-{name}", rc == 3 and not sent and words in out and "fresh agent" not in out and "What clears it: only your merge" in out, (rc, out))
         out = hands()
-        note = [ln for ln in out.split("\n") if "Flow left this merge to you" in ln]
+        note = [ln for ln in out.split("\n") if "Flow left this to you" in ln]
         check(f"the-hand-off-says-so-in-one-line-{name}", len(note) == 1 and words[:30] in note[0] and note[0].endswith("What clears it: only your merge") and "x.test" not in note[0] and "I recommend" not in note[0], out)
     # An answer to another commit, and one in a place a branch could write to.
     to.write_text(YES, encoding="utf-8")
@@ -1567,8 +1568,13 @@ def code_waits(w):
             *((f"an-assumption-{name}", "- None.", said, "the plan isn't sure of something", "rating it HIGH") for name, said in (
                 ("in-a-table", "| Medium | the API never returns null |"), ("in-prose", "We think the API never returns null."), ("with-no-rating-below-one", "- **HIGH** · Files are small.\n  - The API never returns null."),
                 ("in-small-letters-below-one", "- **HIGH** · Files are small.\n  - Medium: the API never returns null"), ("under-a-heading-below", "- **HIGH** · Files are small.\n\n#### More\n\n- high · The API is fast"),
+                ("rated-twice-without-stars", "- **HIGH** · Files are small. MEDIUM · They stay so."), ("on-the-next-line", "- **HIGH** · Files are small.\n  Medium: they stay so."),
+                ("in-other-words", "- **HIGH** · Files are small.\n  Medium confidence that they stay so."), ("below-none", "- None.\n  Except that files may be large."),
+                ("in-a-smaller-heading", "- **HIGH** · Files are small.\n\n#### Medium · The API is fast"), ("under-risks", "- None.\n\n### Risks\n\n- MEDIUM · The API is slow."),
                 ("rated-twice", "- **HIGH** · Files are small. **MEDIUM** · They stay so."))),
             ("a-list-with-nothing-in-it", "- None.", "", "doesn't say how sure it is", "a list of assumptions"),
+            *((f"a-question-{name}", "- None.", f"- None.\n\n{said}", "the record has an open question", "its answer") for name, said in (
+                ("in-the-plan", "### Risks / open questions\n\n- Which folder do exports go in? Ana has to say."), ("in-bold", "### Risks\n\n**Open questions:** which folder?"), ("under-a-smaller-heading", "### Open questions\n\n#### Which folder?"))),
             ("a-question-after-none", "## Decisions", "## Open questions\n\n- None. Except which folder it goes in?\n\n## Decisions", "the record has an open question", "its answer"),
             ("confidence-in-words", "- None.", "- None.\n\nConfidence: medium", "the plan isn't sure of something", "rating it HIGH"),
             ("a-plan-nobody-else-read", "| plan | fresh read | pass", "| plan | fresh read | not needed", "nobody who didn't write the plan", "a fresh read of the plan"),
@@ -1602,9 +1608,27 @@ def code_waits(w):
         p.write_text(was)
     # A goal in bold over several lines reaches the reader whole, and "None." with a sentence after it is no open question.
     # So does an assumption that was unsure once and is HIGH now, over two lines.
-    c.record(good.replace("- None.", "- **HIGH** · Files are small. It was MEDIUM\n  until they were counted.").replace("Goal. Exports open offline.", "**Goal.** Exports open offline,\nalso on a **plane**.\n\nIn: files.") + "\n## Open questions\n\n- None. The folder is settled.\n")
+    c.record(good.replace("- None.", "- **HIGH** · Files are small. It was MEDIUM\n  until they were counted.").replace("Goal. Exports open offline.", "**Goal.** Exports open offline,\nalso on a **plane**.\n\nIn: files.") + "\n**Open questions:** None.\n\n## Open questions\n\n- None. The folder is settled.\n")
     text = c.job()[0]
     check("the-whole-goal-is-given", "Exports open offline,\nalso on a **plane**.\n" in text and "In: files" not in text, text)
+
+
+def note():
+    """The one line the hand-off gives a pull request that waits: whole on a phone, with the file, what is the matter with it and what clears it."""
+    spec = importlib.util.spec_from_file_location("ship", FLOW / "skills/ship/lib/ship.py")
+    ship = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ship)
+    G = ship.GATE
+    for name, why, clears, words in (
+            ("a-skill", "plugins/flow/skills/retro/SKILL.md is prose an agent or a tool follows", G.SKILLS_WAIT, ("retro/SKILL.md is prose an agent or a tool follows",)),
+            ("a-skill's-script", "plugins/flow/skills/audit-coverage/lib/change-inventory.py is in the folder of a skill, plugins/flow/skills/audit-coverage/SKILL.md", G.SKILLS_WAIT, ("/change-inventory.py is in the folder of a skill",)),
+            ("a-sensitive-path", "plugins/flow/skills/verify-build/lib/visual-significance.py is a sensitive path", G.YOURS, ("lib/visual-significance.py is a sensitive path",)),
+            ("a-test", "plugins/flow/evals/run_visual_significance_evals.py is named like a test, and this changes or removes lines it had", G.YOURS, ("run_visual_significance_evals.py is named like a test",)),
+            ("a-hook's-script", "tools/s.sh may load itself into every session, through a command in .claude/settings.json", G.YOURS, ("tools/s.sh may load itself into every session",)),
+            ("no-file", "the plan doesn't say how sure it is of what it rests on", "a list of assumptions, each rated HIGH", ("how sure it is of what it rests on. What",)),
+            ("no-reader", ship.NO_READER, "a fresh reader's answer, which `ship.py merge` asks for", ("no fresh reader has said yet",))):
+        said = ship.left_note(why, clears)
+        check(f"the-note-names-{name}", len(said) <= 140 and said.endswith(f"What clears it: {clears}") and all(x in said for x in words), said)
 
 
 def nothing_to_read(w):
@@ -1860,7 +1884,7 @@ def main():
 
     def one(test):
         try:
-            if test in (start, skill):
+            if test in (start, skill, note):
                 return test()
             kw = {"mode": "spike"} if test in (spike, visible_spike) else {}
             if test in (merging, code_merges, code_waits):
@@ -1878,7 +1902,7 @@ def main():
             import traceback
             failures.append(f"{test.__name__} raised {type(exc).__name__}: {exc} {traceback.format_exc()[-600:]}")
     only = sys.argv[1:]
-    todo = [t for t in works + [spike, visible, visible_spike, start, skill] if not only or t.__name__ in only]
+    todo = [t for t in works + [spike, visible, visible_spike, start, skill, note] if not only or t.__name__ in only]
     with ThreadPoolExecutor(max_workers=os.cpu_count() or 2) as pool:
         list(pool.map(one, todo))
     for f in failures:

@@ -44,11 +44,20 @@ before it reads anything much. Six runs don't show how often it is wrong.
 
 - **"Every assumption HIGH" looked for the word MEDIUM.** One rated "Medium" in a table, and one with no rating, merged. Now each line of that list has to say HIGH itself.
 - **Prompts and rules that aren't markdown, and files the project itself lists as behaviour, merged as code.** Widening documentation to code had dropped both.
-- **A script a hook runs merged,** unless it sat in the plugin's `hooks/` folder. Now any JSON file with a `command` holds the files it names. What such a script runs in turn isn't followed.
+- **A script a hook runs merged,** unless it sat in the plugin's `hooks/` folder.
 - **A pull request nobody could merge or hand over:** one with only flow's own documents and a picture in `core-docs/` left the reader nothing to read, and the script stopped.
 - **The orchestrator's plan in `research/` still said only documentation merges.**
 
-Each fix has a test that fails without it: 21 parts were broken on purpose to see that.
+Its second round found that two of those fixes were lists of names again, and names were missing from both.
+
+- **Tests were known by a list of patterns,** and `shop/tests.py`, `src/tests.rs` and `FooSpec.scala` weren't on it. Now any name or folder with a word that starts or ends in "test" counts, and a few others. Cost: a script called `fastest.py` waits when a line of it changes.
+- **Hooks were looked for in JSON only.** A skill's or an agent's page can hold them, and so can another tool's settings. Now whatever sits in a dot folder, but for an editor's and CI's, is read for the names of scripts. Cost: any mention there counts. A name that a script puts together isn't seen.
+- **Ordinary documents waited,** because `docs/test-plan.md` was taken for a test.
+- **The hand-off cut off the one check it is for** when the file's path was long. The path loses its first folders now.
+- **An open question written in the plan didn't stop a merge,** and flow's own plan rules told authors to write it there. Both are changed.
+- **The guide said lock files wait, and they didn't.** They do now: a version bump can bring in a release nobody read, and the reviewers see only the diff.
+
+Each fix has a test that fails without it: about 50 parts were broken on purpose to see that.
 
 **What isn't shown yet.** Every merge in the tests goes to a stand-in for GitHub. No real code pull request has merged this way, and this one can't be the first: it changes the merge scripts.
 
@@ -56,6 +65,8 @@ Each fix has a test that fails without it: 21 parts were broken on purpose to se
 
 ### Follow-ups
 
+- Lock-file bumps could merge themselves once a check reads what changed in the dependency. Until then they wait. Surfaces when: `plugins/flow/skills/gate/lib/gate-classify.py`
+- The record's row for the plan's fresh read doesn't say which revision was read, so a plan revised after it still counts as read. Surfaces when: `plugins/flow/skills/flow/lib/record.py`
 - A `tiny` plan could carry one line that says how sure it is, so that tiny fixes can merge themselves. Today they all wait. Surfaces when: `plugins/flow/skills/plan-discipline/SKILL.md`, `plugins/flow/skills/ship/lib/ship.py`
 - `/flow:doctor setup` still says "flow merges documentation, and nothing else yet", so somebody who picks `flow` there is told less than it does. Another branch owned the file. Surfaces when: `plugins/flow/skills/doctor/setup.md`
 - When Ben answers whether skills and agents may merge themselves here, set `skillsMergeThemselves` to `true` or write his no beside it. Surfaces when: `flow.config.json`

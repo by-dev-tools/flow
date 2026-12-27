@@ -776,21 +776,43 @@ def quoted(text, most):
     return f": {text}" if text and not ASK.ASKING.search(text) and not re.search(r"://|www\.", text, re.I) else ""
 
 
+def under(text, name):
+    """What stands under every heading that has `name` in it, the smaller headings in there too."""
+    depth, out = 0, []
+    for line in text.split("\n"):
+        head = re.match(r"\s{0,3}(#+)\s", line)
+        if head and not 0 < depth < len(head[1]):
+            depth = len(head[1]) if name in line.lower() else 0
+        elif depth and line.strip():
+            out.append(line)
+    return out
+
+
 def unsure(plan):
-    """The first line of the plan that isn't sure: under a heading about assumptions, whatever isn't a list item that starts with HIGH, the rest of one, or "None."; anywhere,
-    a rating of MEDIUM. "" when there is no such line, and None when nothing is rated."""
-    depth, rated = 0, False
+    """The first line of the plan that isn't sure: a rating of MEDIUM anywhere, but for one that says it *was*, and under a heading about assumptions whatever isn't a list item
+    that starts with HIGH, the rest of one, or "None.". "" when there is no such line, and None when nothing is rated."""
+    rated = none = False
     for line in plan.split("\n"):
-        head = re.match(r"(#+) ", line)
-        if head:
-            depth = depth if depth and len(head[1]) > depth else len(head[1]) if "assumption" in line.lower() else 0
-        elif re.search(r"\*\*MEDIUM\b|\b[Cc]onfidence\W{1,6}(?i:medium)\b", line):
+        if re.search(r"(?<!\bwas )(?<!\bwas \*\*)\bMEDIUM\b|\b[Cc]onfidence\W{1,6}(?i:medium)\b|\b[Mm]edium[- ]confidence\b", line):
             return line
-        elif depth and re.match(r"\s*([-*+]|\d+[.)])\s|\S", line):
-            if not re.match(r"\s*([-*+]|\d+[.)])\s+\**HIGH\b|[-*\s]*(None|Nothing is assumed)\.?\s*$", line):
+    for line in under(plan, "assumption"):
+        if re.match(r"\s*([-*+]|\d+[.)])\s|\S", line):
+            none = re.match(r"[-*\s]*(None|Nothing is assumed)\.?\s*$", line)
+            if not none and not re.match(r"\s*([-*+]|\d+[.)])\s+\**HIGH\b", line):
                 return line
             rated = True
+        elif none or re.match(r"\W*(medium|low)\b", line, re.I):
+            return line
     return "" if rated else None
+
+
+def left_note(why, clears):
+    """The hand-off's one line. A long path loses its first folders, never the file's name or what is the matter with it."""
+    says, end = "Flow left this to you: ", f". What clears it: {clears}"
+    path, _, rest = why.partition(" ")
+    while "/" in path.replace("…/", "") and len(f"{says}{path} {rest.split(', ')[0]}{end}") > ASK.NOTE_MAX:
+        path = "…/" + path.replace("…/", "").split("/", 1)[1]
+    return ASK.clip(f"{says}{path} {rest}", ASK.NOTE_MAX - len(end)) + end
 
 
 def plan_doubt(run):
@@ -798,7 +820,8 @@ def plan_doubt(run):
     parts, _ = RECORD.sections(run.record.replace("\r\n", "\n").split("\n"), [])
     plan, rows = "\n".join(parts.get("plan", [])), RECORD.rows(parts.get("steps", []), [])
     weak = unsure(plan)
-    left = [ln for ln in parts.get("open questions", []) if ln.strip() and not re.match(r"[-*\s]*None(\.[^?]*)?$", ln)]
+    asked = under(run.record, "open question") + re.findall(r"(?im)^[-* \t]*\*\*[^*\n]*open question[^*\n]*\*\*.*$", run.record)
+    left = [ln for ln in asked if not re.match(r"(.*\*\*)?[-*\s]*None(\.[^?]*)?$", ln)]
     return next(((why, clears) for stop, why, clears in (
         (weak, f"the plan isn't sure of something{quoted(weak or '', 60)}", "settling it and rating it HIGH, as the first word"),
         (weak is None, "the plan doesn't say how sure it is of what it rests on", "a list of assumptions, each rated HIGH"),
@@ -1082,8 +1105,7 @@ def cmd_handoff(args):
     who, why = whose_merge(default_branch())[0], ""
     if who == "flow" and not pr["isDraft"]:
         held = person_merges(run, pr)
-        clears = held and f". What clears it: {held[1]}"
-        why = held and ASK.clip(f"Flow left this merge to you: {held[0]}", ASK.NOTE_MAX - len(clears)) + clears
+        why = held and left_note(*held)
     if who == "repo" and not pr["isDraft"]:
         why = "This repo's own checks and approvals decide when it merges" + (", and a review is still open" if pr["reviewDecision"] in OPEN_REVIEW else "")
     print(BODY.handoff(pr_input(), facts, [ASK.clip(why, ASK.NOTE_MAX)] if why else []))
