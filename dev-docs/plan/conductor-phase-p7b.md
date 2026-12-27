@@ -2,7 +2,7 @@
 
 Branch: conductor/phase-p7b
 Deliverable: a PR
-Next: build
+Next: waiting for Ben: apply the two fixes the last review round asked for, which are written and tested
 
 ## Approvals
 
@@ -41,28 +41,28 @@ Goal. A lesson about flow learned at work improves flow there and stays there. A
 
 ### Done means
 
-- [ ] At work (a profile whose `commit:` rule keeps flow out), no clone is made and the script names the page. With the person's words or the page's own line in `--upstream`, it clones as today. *Verify:* `run_retro_question_evals.py`, paired.
-- [ ] At home (flow itself, or a repo with `flow.config.json` and no matching profile), the PR route is as it was. *Verify:* `run_retro_question_evals.py`, both kinds.
-- [ ] A repo with a config that a work profile also matches is treated as work. *Verify:* `run_retro_question_evals.py`, paired with the same repo without the profile.
-- [ ] When flow can't tell whose project it is (no profile and no config, two profiles, or a lookup that fails), nothing is cloned and it says why. *Verify:* `run_retro_question_evals.py`, one case for each.
-- [ ] The retro's page writes the lesson under `## Adjustments` by the consolidate rule, writes a bug as a known issue with its workaround, and says when a line couldn't be saved. *Verify:* `run_retro_question_evals.py`, each sentence taken out as the planted break.
-- [ ] An adjustment reaches every reader's job, and is listed when the review asks about the profile, also when it holds none of the words the review looks for. Without the heading, the job says nothing about it. For a linked page, the lines passed in reach the job, and without them `pick` and the job both say they weren't read. *Verify:* `run_review_evals.py`, paired.
-- [ ] One adjustment changes what flow does. *Verify:* one live reader on the same change with and without it, in the history entry.
-- [ ] Setup keeps the adjustments, and a page that has them checks the same as one without. *Verify:* `run_profile_evals.py`, the sentence and the check.
-- [ ] The loop page tells any agent to follow the adjustments, except on the approvals. *Verify:* `run_loop_evals.py`.
+- [x] At work (a profile whose `commit:` rule keeps flow out), no clone is made and the script names the page. With the person's words or the page's own line in `--upstream`, it clones as today. *Verify:* `run_retro_question_evals.py`, paired.
+- [x] At home (flow itself, or a repo with `flow.config.json` and no matching profile), the PR route is as it was. *Verify:* `run_retro_question_evals.py`, both kinds.
+- [x] A repo with a config that a work profile also matches is treated as work. *Verify:* `run_retro_question_evals.py`, paired with the same repo without the profile.
+- [x] When flow can't tell whose project it is (no profile and no config, two profiles, or a lookup that fails), nothing is cloned and it says why. *Verify:* `run_retro_question_evals.py`, one case for each.
+- [x] The retro's page writes the lesson under `## Adjustments` by the consolidate rule, writes a bug as a known issue with its workaround, and says when a line couldn't be saved. *Verify:* `run_retro_question_evals.py`, each sentence taken out as the planted break.
+- [x] An adjustment reaches every reader's job, and is listed when the review asks about the profile, also when it holds none of the words the review looks for. Without the heading, the job says nothing about it. For a linked page, the lines passed in reach the job, and without them `pick` and the job both say they weren't read. *Verify:* `run_review_evals.py`, paired.
+- [x] One adjustment changes what flow does. *Verify:* one live reader on the same change with and without it, in the history entry.
+- [x] Setup keeps the adjustments, and a page that has them checks the same as one without. *Verify:* `run_profile_evals.py`, the sentence and the check.
+- [x] The loop page tells any agent to follow the adjustments, except on the approvals. *Verify:* `run_loop_evals.py`.
 - [ ] A second look prints one line with its readers, what each found and its tokens; a count nobody passed in says so; running the verdict again prints the same line; a tweak prints none. *Verify:* `run_review_evals.py`.
-- [ ] A read that only checks a fix isn't counted as a look, and its tokens still count. *Verify:* `run_review_evals.py`.
-- [ ] Under ten looks the count is all that's said. From ten on, one in ten recommends screen-only and two in ten doesn't. *Verify:* `run_review_evals.py`, at 9 and 10 looks and on both sides of the line.
-- [ ] The retro runs the count and puts it in its hand-off. *Verify:* `run_retro_question_evals.py`, with the call taken out as the planted break.
-- [ ] Records the script can't read are reported as not counted, and the same records passed in are counted. *Verify:* `run_review_evals.py`, paired.
-- [ ] The report says where the numbers come from and how exact they are. *Verify:* `run_review_evals.py` for the sentence; the claim itself is measured against a reader's own transcript, in the history entry.
-- [ ] When the count recommends cutting back, that is what the retro recommends in its question, unless the person already said to keep it. *Verify:* `run_retro_question_evals.py`, with that sentence taken out as the planted break.
-- [ ] A token count that can't be placed (badly written, or for a reader who hasn't reported) is said and left out, and the findings still print. *Verify:* `run_review_evals.py`, one case for each.
+- [x] A read that only checks a fix isn't counted as a look, and its tokens still count. *Verify:* `run_review_evals.py`.
+- [x] Under ten looks the count is all that's said. From ten on, one in ten recommends screen-only and two in ten doesn't. *Verify:* `run_review_evals.py`, at 9 and 10 looks and on both sides of the line.
+- [x] The retro runs the count and puts it in its hand-off. *Verify:* `run_retro_question_evals.py`, with the call taken out as the planted break.
+- [x] Records the script can't read are reported as not counted, and the same records passed in are counted. *Verify:* `run_review_evals.py`, paired.
+- [x] The report says where the numbers come from and how exact they are. *Verify:* `run_review_evals.py` for the sentence; the claim itself is measured against a reader's own transcript, in the history entry.
+- [x] When the count recommends cutting back, that is what the retro recommends in its question, unless the person already said to keep it. *Verify:* `run_retro_question_evals.py`, with that sentence taken out as the planted break.
+- [x] A token count that can't be placed (badly written, or for a reader who hasn't reported) is said and left out, and the findings still print. *Verify:* `run_review_evals.py`, one case for each.
 - [ ] A project counts as work when a profile fits any of its remotes, also through an SSH alias or a personal fork, and flow follows that page's adjustments even when the repo has its own config. A saved profile nobody can read means asking. *Verify:* `run_retro_question_evals.py` and `run_review_evals.py`, one case for each.
-- [ ] Adding, changing or removing an adjustment sends the code reviewers back to read again, because it is part of what they check against. *Verify:* `run_review_evals.py`.
-- [ ] When flow can't tell which profile applies beside a repo's own config, the review says that no adjustment reaches the readers, and why. *Verify:* `run_review_evals.py`, two profiles and one that can't be read.
-- [ ] In the count, a later line for the same commit replaces the earlier one, a look no reader finished isn't counted, and a read done again needs its own token count. *Verify:* `run_review_evals.py`, one case for each.
-- [ ] The net line change is reported. *Verify:* `git diff --numstat origin/main...`.
+- [x] Adding, changing or removing an adjustment sends the code reviewers back to read again, because it is part of what they check against. *Verify:* `run_review_evals.py`.
+- [x] When flow can't tell which profile applies beside a repo's own config, the review says that no adjustment reaches the readers, and why. *Verify:* `run_review_evals.py`, two profiles and one that can't be read.
+- [x] In the count, a later line for the same commit replaces the earlier one, a look no reader finished isn't counted, and a read done again needs its own token count. *Verify:* `run_review_evals.py`, one case for each.
+- [x] The net line change is reported. *Verify:* `git diff --numstat origin/main...`.
 
 ### Assumptions
 
@@ -76,6 +76,14 @@ Goal. A lesson about flow learned at work improves flow there and stays there. A
 | step | pass | result | commit | evidence |
 |---|---|---|---|---|
 | plan | fresh read | pass | 3fc6c23 | `/flow:critique-plan` and `/flow:audit-plan` read it; all seven findings are settled in this revision |
+| build | tests | not needed | e2ecba4 | flow.config.json has no preflightCmd; all 49 eval suites pass |
+| review | correctness | fail | e2ecba4 | a fresh reader, 4 of 4 files: 2 open |
+| review | security | pass | e2ecba4 | a fresh reader, 4 of 4 files: 1 smaller findings |
+| review | accessibility | not needed | e2ecba4 | no file with an accessibility surface changed |
+| review | design | not needed | e2ecba4 | no UI/asset files in the diff: not visually significant |
+| verify | behavior | not needed | e2ecba4 | platform is library, so there is nothing to run |
+| review | coverage | fail | e2ecba4 | a fresh reader, 11 of 11 files: 2 open |
+| review | plan match | pass | e2ecba4 | a fresh reader, 11 of 11 files: 2 smaller findings |
 
 ## Decisions
 
@@ -84,6 +92,7 @@ Goal. A lesson about flow learned at work improves flow there and stays there. A
 - The brief put the measurement "outside the repo, next to the review's own reports". A branch gets one to three second looks and that folder goes with the workspace, so it would never reach ten. The orchestrator's answer, not Ben's, 2026-12-27: "1: record. 'Outside the repo' was my wording, meant for work repos." "Keep the line to reader names, token counts and the number found". Cost: the count is per repo, and the agent has to copy the line.
 - The sentence in `skills/doctor/setup.md`: "yes, add that sentence to setup.md section 3", the orchestrator's answer, not Ben's, 2026-12-27.
 - A profile that matches wins over a repo's config for this one question. `profile.py find` lets the config win, which is right for how flow works in the repo and wrong for what may leave it.
+- Two repos with their own config are asked about where they used to go straight to a pull request, once any profile is saved: one with no remote that has a host, and one whose owner and name fit a profile while its host doesn't. Both are doubts, and doubt asks.
 - "Rarely" is fewer than two looks in ten. Ten looks is a small sample, so the report gives the counts beside the rate.
 
 ## Open questions

@@ -40,9 +40,24 @@ The second round found that the fix for aliases had gone the wrong way: it rewro
 on their own. The answer is not a longer list of spellings. When the owner and name fit and only the host doesn't, flow asks. It also found that an amended commit turned the review's own report into a second look, so a second
 look is now marked when its reader is started.
 
+**The third round** was agreed to be the last, and it found two more things to fix, both in rare cases and both from this branch's own changes:
+
+- With a personal `origin` and a work remote written with an SSH alias that has no dot (`work:`), a profile that covers the first hides the doubt about the second. The lesson then lands on the personal page, or goes out
+  if that page allows it.
+- Some reads the ordinary review starts are written down as second looks, which pushes the hit rate the wrong way.
+
+The pull request opens as a draft that names them. The fixes are written and tested in a copy, and not applied.
+
+**Size.** 744 lines added and 39 removed before the write-up of this round: the plugin 308 and 26, its evals 282 and 8, docs 154 and 5. More than hoped. Most of the plugin's part is telling whose project a repo is, and the count.
+
 **Adding or changing an adjustment makes every reader read again,** because it is part of what they check against. That is right for a rule, and it costs a review if someone edits the page mid-branch.
 
 ### Follow-ups
+
+- **One repo can have another path over https than over SSH** (Azure DevOps, or `/scm/` in the address). When the profile was written from one and the repo cloned with the other, and the repo has its own config, it still
+  counts as public. The names are still checked. Surfaces when: `plugins/flow/scripts/sanitize_tokens.py`
+- **So does an SSH alias with a dot in it (`gh.work`) when the profile covers a whole host (`github.com/*`).** Setup never suggests a whole host. Settling it needs `ssh -G`. Surfaces when: `plugins/flow/scripts/sanitize_tokens.py`
+- **`--adjustments` can lose lines without a word** when the file says `##Adjustments` with no space, or has lines above a later `### Adjustments` heading. Surfaces when: `plugins/flow/skills/review/lib/review.py`
 
 - **Beside a repo's own config, ship doesn't name the profile's page,** so only the loop page and the reviewers bring its adjustments in there. Ship is the other worker's in this phase. Surfaces when: `plugins/flow/skills/ship/SKILL.md`
 
