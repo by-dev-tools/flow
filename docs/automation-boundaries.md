@@ -15,7 +15,7 @@ There is no MANUAL-only skill: every skill is at least model-invocable. Two thin
 
 Install flow, open a session, and say "build me X" with no slash commands, and Claude may load `/flow:flow` or one of the three rule-skills. Their descriptions are always in its context; whether it pulls one in is its judgment, not a path match (a plugin cannot ship path-activated rules — see § "Rules" in `plugins/flow/docs/workflow.md`). To be sure, type `/flow:flow` and what you want.
 
-If it loads `/flow:flow`, it writes a plan or a prototype and asks for your approval before it builds. After your yes it goes on to what you asked for, which can include pushing a branch and opening a pull request. It doesn't merge, unless you set `selfMerge` and the change is only documentation.
+If it loads `/flow:flow`, it writes a plan or a prototype and asks for your approval before it builds. After your yes it goes on to what you asked for, which can include pushing a branch and opening a pull request. It doesn't merge.
 
 Otherwise nothing else runs: no audit, plan critique, review, verify-build or ship pipeline, until you or a phrase trigger invokes it. The plugin has one hook, on by default. It does nothing until a session runs `/flow:ship`.
 

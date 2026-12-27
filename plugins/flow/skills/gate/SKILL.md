@@ -67,8 +67,6 @@ python3 "${CLAUDE_PLUGIN_ROOT}/skills/gate/lib/gate-classify.py" plan \
   [--prototype-attached] | tee .flow/gate-plan.json
 ```
 
-`tee` to `.flow/gate-plan.json` — that file is what step 2 reads back, and it is repo-local scratch (never committed). Without the redirect, step 2's `--plan-result` points at a path nothing wrote: it degrades *safely* (unreadable ⇒ axis unknown ⇒ non-delegable) and therefore silently, which is the shape this engine exists to refuse.
-
 | Axis | Green means | Why it is on the list |
 |---|---|---|
 | **Stakes** | the diff touches no `sensitivePaths` entry | a wrong version there fails *silently*, is *exploitable*, or is a *one-way door* |
@@ -101,8 +99,6 @@ Every call — approved or escalated — writes its `audit_line` under `## Decis
 python3 "${CLAUDE_PLUGIN_ROOT}/skills/flow/lib/record.py" path || echo "⚠️ [gate] the record could not be resolved, so the gate decision has nowhere to be logged."
 ```
 
-That is the audit trail.
-
 **In the record, not a new store.** State that is duplicated into a maintained ledger goes stale: a dispatch ledger with a status column was measured wrong within minutes of being written. The record is already reviewed, already in git, and already the place decisions are recorded.
 
 ## 4. Format what escalates — and give the answer somewhere to go
@@ -123,10 +119,10 @@ find .flow -maxdepth 1 -type l | grep -q . && { echo "⚠️ BLOCKER: .flow cont
 
 ```sh
 python3 "${CLAUDE_PLUGIN_ROOT}/skills/gate/lib/gate-classify.py" format \
-  --decision-file .flow/gate-decision.json
+  --decision-file .flow/gate-decision.json [--plan-result .flow/gate-plan.json]
 ```
 
-Write the JSON with the **Write tool**, never as a shell string: `title`, `recommendation`, `confidence`, `justification`, `originating_session` and `other_threads[]`. Add `plan_result`, what step 1 printed; without it, add `yours`: why the decision is theirs (`approval`, `taste`, `fact`, `account`, `cost`, `permanence` or `risk`). Below high confidence add `only_you`: what only they can supply.
+Write the JSON with the **Write tool**, never as a shell string: `title`, `recommendation`, `confidence`, `justification`, `originating_session` and `other_threads[]`. For a plan, pass `--plan-result`, the file step 1 wrote; otherwise add `yours`: why the decision is theirs (`approval`, `taste`, `fact`, `account`, `cost`, `permanence` or `risk`). Below high confidence add `only_you`: what only they can supply.
 
 **Raise the confidence before you raise the question.** A plan held up only by its own confidence, or by an axis nobody declared, comes back to you: check the assumption, fix what the critique found, or declare the axis, then classify again. It goes out when `only_you` says what the person alone can supply. Don't force it: a decision that is theirs goes to them.
 
@@ -150,4 +146,4 @@ Ask the most pressing one. `other_threads` names the other live work in one line
 
 ## What this skill will not do
 
-It does not merge, and it contains no code path that could: a `flow` verdict is a permission `/flow:ship` acts on. It does not approve on the human's behalf when any axis is red. It does not invent the reversibility or taste axes when you have not declared them — it marks them unknown, which never approves, and hands the decision back to you to declare them.
+It does not merge, and it contains no code path that could. It does not approve on the human's behalf when any axis is red. It does not invent the reversibility or taste axes when you have not declared them — it marks them unknown, which never approves, and hands the decision back to you to declare them.

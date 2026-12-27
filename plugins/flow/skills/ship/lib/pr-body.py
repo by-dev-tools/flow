@@ -286,8 +286,9 @@ def guard():
 
 def keep_out(title, whole):
     """In a clone the retro made, the PR's title and text get the same check as every push."""
-    if guard():
-        said = run(sys.executable, "-I", guard() / "sanitize_tokens.py", "pr", "--title", title, stdin=whole)
+    at = guard()
+    if at:
+        said = run(sys.executable, "-I", at / "sanitize_tokens.py", "pr", "--title", title, stdin=whole)
         if said.returncode:
             raise Bad(said.stderr.strip() or "the check on names could not run")
 

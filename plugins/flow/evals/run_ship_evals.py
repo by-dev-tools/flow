@@ -1197,20 +1197,24 @@ def merging(w):
     """With the setting on, documentation merges itself and nothing else does. Each case below breaks one thing about the pull request that merges."""
     tool = w.base / "bin/git"
     tool.write_text(f'#!/bin/sh\n[ "$1" = fetch ] && exit "${{NO_FETCH:-0}}"\n[ "$1" = ls-remote ] && exec {tool.parent}/hub "$@"\nexec {shutil.which("git")} "$@"\n', encoding="utf-8")
-    label = {"name": "merged-by-flow"}
+    label, made = {"name": "merged-by-flow"}, {}
 
     def again(**state):
-        """The same finished documentation pull request, green and unmerged."""
-        now = json.loads(w.file.read_text())
-        for k in ("merging", "queue", "no_merge", "moved"):
-            now.pop(k, None)
-        w.file.write_text(json.dumps({**now, "pr": None, "checks": [[("test", GREEN)]]}))
-        OpenItems(w.at).fresh()
-        w.input()
-        w.github()
-        w.ship("pr"), w.ship("ci")
-        if w.pr["isDraft"]:
-            raise AssertionError(f"not ready to begin with: {w.ship('check')}")
+        """The same finished documentation pull request, green and unmerged. Made once per commit, then put back."""
+        head, scratch = git(w.at, "rev-parse", "HEAD"), w.at / ".flow"
+        if head not in made:
+            now = {k: v for k, v in json.loads(w.file.read_text()).items() if k not in ("merging", "queue", "no_merge", "moved")}
+            w.file.write_text(json.dumps({**now, "pr": None, "checks": [[("test", GREEN)]]}))
+            OpenItems(w.at).fresh()
+            w.input()
+            w.github()
+            w.ship("pr"), w.ship("ci")
+            if w.pr["isDraft"]:
+                raise AssertionError(f"not ready to begin with: {w.ship('check')}")
+            made[head] = w.file.read_text(), shutil.copytree(scratch, w.base / f"made-{head}")
+        shutil.rmtree(scratch)
+        shutil.copytree(made[head][1], scratch)
+        w.file.write_text(made[head][0])
         w.github(**state)
 
     def stays(name, words, code=3):
@@ -1285,7 +1289,7 @@ def merging(w):
     check("and-github-isn't-asked-anything", len(w.calls()) == asked, w.calls()[asked:])
     git(w.at, "reset", "-q", "--hard", "HEAD~2")
     w.push()
-    # No setting, or one that says no: the same pull request is handed over.
+    # The same pull request under other settings: one that waits no longer than now, none, and one that says no.
     for name, value in (("a-wait-that-ends-in-the-queue", {"selfMerge": "docs-only", "ciWaitSeconds": 0}), ("no-setting", {}), ("a-setting-that-says-no", {"selfMerge": "none"})):
         cfg = {k: v for k, v in json.loads(settings).items() if k != "selfMerge"}
         git(w.at, "checkout", "-q", "refs/remotes/origin/main")

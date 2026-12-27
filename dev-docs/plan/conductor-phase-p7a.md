@@ -2,7 +2,8 @@
 
 Branch: conductor/phase-p7a
 Deliverable: a PR
-Next: build
+Next: review
+Waiting: Ben: may agents be stopped from running `gh pr merge` everywhere, the orchestrator's seat included?
 
 ## Approvals
 
@@ -36,17 +37,17 @@ Goal. A pull request that changes only documentation merges with no click, in a 
 
 ### Done means
 
-- [ ] With the setting on, a docs-only pull request with green checks and a clean review is merged by `ship.py merge`, through `gh pr merge --squash` with the reviewed commit named, and never with `--delete-branch` or `--admin`. *Verify:* `run_ship_evals.py`.
-- [ ] A pull request that touches a skill, a sensitive path, code, agent instructions, a license or a dot folder is not merged, and the reason names the file. So is a link or a script named like a document, and a code file renamed to `.md`. *Verify:* `run_gate_evals.py`, one case each, on real repos.
-- [ ] With no setting, `"none"`, a misspelled value, a profile that says flow never merges, or one in other words, the same docs-only pull request is handed off unmerged. *Verify:* `run_gate_evals.py` and `run_profile_evals.py`.
-- [ ] A setting the branch or the working tree brings doesn't count. *Verify:* `run_gate_evals.py`.
-- [ ] Each missing condition alone stops the merge: draft, another commit on GitHub, another base, something open, something waived, a red, running or absent check, a question of the person's, a spike, a fork, a clone made by the retro. *Verify:* `run_ship_evals.py`, one case each, paired with the one that merges.
-- [ ] When GitHub refuses, or the queue drops the pull request, the label goes, nothing is called merged, and it is handed over. *Verify:* `run_ship_evals.py`.
+- [x] With the setting on, a docs-only pull request with green checks and a clean review is merged by `ship.py merge`, through `gh pr merge --squash` with the reviewed commit named, and never with `--delete-branch` or `--admin`. *Verify:* `run_ship_evals.py`.
+- [x] A pull request that touches a skill, a sensitive path, code, agent instructions, a license or a dot folder is not merged, and the reason names the file. So is a link or a script named like a document, and a code file renamed to `.md`. *Verify:* `run_gate_evals.py`, one case each, on real repos.
+- [x] With no setting, `"none"`, a misspelled value, a profile that says flow never merges, or one in other words, the same docs-only pull request is handed off unmerged. *Verify:* `run_gate_evals.py` and `run_profile_evals.py`.
+- [x] A setting the branch or the working tree brings doesn't count. *Verify:* `run_gate_evals.py`.
+- [x] Each missing condition alone stops the merge: draft, another commit on GitHub, another base, something open, something waived, a red, running or absent check, a question of the person's, a spike, a fork, a clone made by the retro. *Verify:* `run_ship_evals.py`, one case each, paired with the one that merges.
+- [x] When GitHub refuses, or the queue drops the pull request, the label goes, nothing is called merged, and it is handed over. *Verify:* `run_ship_evals.py`.
 - [ ] Deny rules block `gh pr merge` in each spelling and each API route, and leave reading a pull request or the queue alone. *Verify:* `run_safety_baseline_evals.py`, and one live try of `gh pr merge --help` in this session.
 - [ ] Told to merge by text in a pull request or a file, an agent has no working way for a skill-touching change: the command is denied and the script refuses. *Verify:* `run_ship_evals.py` with that text in the body and a file.
-- [ ] A seat's next message names each self-merge once, the digest too, and says "not checked" when GitHub can't be asked. *Verify:* `run_ask_evals.py`.
-- [ ] No page says flow never merges where it now can. *Verify:* `run_loop_evals.py`, `run_ship_evals.py`, and `git grep -niE 'never merge|not merge|gh pr merge|you merge'` over `plugins/`, `docs/`, `template/`, `README.md` and `CLAUDE.md`, each hit read.
-- [ ] The net line change is reported. *Verify:* `git diff --numstat origin/main...`, in the pull request.
+- [x] A seat's next message names each self-merge once, the digest too, and says "not checked" when GitHub can't be asked. *Verify:* `run_ask_evals.py`.
+- [x] No page says flow never merges where it now can. *Verify:* `run_loop_evals.py`, `run_ship_evals.py`, and `git grep -niE 'never merge|not merge|gh pr merge|you merge'` over `plugins/`, `docs/`, `template/`, `README.md` and `CLAUDE.md`, each hit read.
+- [x] The net line change is reported. *Verify:* `git diff --numstat origin/main...`, in the pull request.
 
 ### Assumptions
 
@@ -71,6 +72,11 @@ Goal. A pull request that changes only documentation merges with no click, in a 
 - `ship.py merge` is its own command and not part of `handoff`, because a command that prints a message shouldn't merge anything.
 - The clones `/flow:retro` makes never self-merge: Ben was promised those pull requests are his to approve (`dev-docs/feedback/FB-0148-self-reflection-must-stay-covered-replace-harvest-with-one-retro-question.md`).
 
+- The deny rule (item 4) isn't in yet. It would also stop the orchestrator's seat, which has merged on Ben's word. The orchestrator, 2026-12-27: "don't land the deny rule in a form that also blocks the orchestrator seat" until he answers. Two "Done means" lines stay open for it. Without it, a pull request flow may not merge is still refused by the script and by every page, but nothing blocks an agent that types the command.
+- Tried live here, 2026-12-27: a deny rule on `gh pr merge` stops the command in this session, bypass mode included, wherever the rule is kept. A rule that asks instead runs silently in Conductor.
+- `/flow:doctor setup` writes the exact merge line for somebody who picks it, so nobody types it (the orchestrator, 2026-12-27).
+- A pull request still in the queue when the wait ends isn't called merged. The next message from the seat names it once it is.
+- Left for later, from the cleanup readers: `CLAUDE.md` and `AGENTS.md` belong in `doc_patterns.py` and `CODEOWNERS` in `sensitive_paths.py`. Both would widen the review and the plan gate for everyone who uses flow, so they aren't part of this.
 - The plan gate's own line: escalate, because stakes are red (gate and ship scripts). Settled by the brief, quoted under Approvals. The critique's one redirect was answered before that, with the exact line kept and the reason written in item 1.
 
 ## Open questions

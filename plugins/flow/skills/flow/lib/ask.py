@@ -414,7 +414,15 @@ def same(a, b):
     return bool(a and b) and (a.startswith(b) or b.startswith(a))
 
 
-def alone(args, told, now=None):
+def linked(prs):
+    return ", ".join(f"[#{n}]({url})" for n, url in prs)
+
+
+def alone_line(prs):
+    return f"{ALONE}{linked(prs)}, docs-only."
+
+
+def alone(args, told):
     """(a line naming what flow merged without the person and no message from here has said, the numbers it names). Only a seat's messages carry it:
     the session that merged has said its own. A new seat has no notes of what was said, so nothing older than two days is news."""
     if not args.all or not profile_lookup().self_merge()[0]:
@@ -423,11 +431,11 @@ def alone(args, told, now=None):
         p = subprocess.run(["gh", "pr", "list", "--state", "merged", "--label", SELF_MERGED, "--limit", "100", "--json", "number,url,mergedAt"],
                            cwd=str(RECORD.root()), capture_output=True, text=True, timeout=30)
         found = [(p["number"], https(p["url"], "url"), p["mergedAt"]) for p in json.loads(p.stdout)]
-        since = ((now or datetime.now(timezone.utc)) - timedelta(days=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        since = (datetime.now(timezone.utc) - timedelta(days=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
     except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, Bad):
         return [ALONE + "not checked, because GitHub couldn't be asked."], []
     new = sorted((n, url) for n, url, at in found if n not in told and at > since)
-    return [ALONE + ", ".join(f"[#{n}]({url})" for n, url in new) + ", docs-only."] if new else [], [n for n, _ in new]
+    return [alone_line(new)] if new else [], [n for n, _ in new]
 
 
 def list_lines(args, asked="", asked_next=False, also=(), most=ITEM_MAX):

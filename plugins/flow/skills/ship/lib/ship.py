@@ -779,8 +779,8 @@ def cmd_merge(args):
     if now == "unknown":
         raise CantTell(f"GitHub was asked to merge #{pr['number']} and couldn't say whether it did. Look at {pr['url']} before you say anything about it")
     a = pr_input()
-    link = f"[#{pr['number']}]({pr['url']})"
-    print(ASK.message({"say": f"{ASK.ALONE}{link}, docs-only." if now == "merged" else f"{link} is in the merge queue, docs-only. It merges without you once its checks pass there.",
+    this = [(pr["number"], pr["url"])]
+    print(ASK.message({"say": ASK.alone_line(this) if now == "merged" else f"{ASK.linked(this)} is in the merge queue, docs-only. It merges without you once its checks pass there.",
                        **{k: a[k] for k in ("to", "notes") if a.get(k)}}, args, asked_next=True))
     return 0
 

@@ -184,6 +184,7 @@ for name, files, config, verdict, why in (
         ("a setting nobody defined", DOCS, {"selfMerge": "docs"}, "human", 'sets selfMerge to "docs"'),
         ("a setting of another type", DOCS, {"selfMerge": True}, "human", "sets selfMerge to true"),
         ("a list that can't be used", DOCS, {**_ON, "sensitivePaths": "docs/**"}, "human", "can't be used"),
+        ("a pattern too costly to try", DOCS, {**_ON, "sensitivePaths": ["*a*a*a*a*a*a*a*a*a*a*b"]}, "human", "can't be used"),
         ("nothing changed", {}, _ON, "human", "git shows no change")):
     _n += 1
     _at = merge_repo(f"m{_n}", config)
@@ -195,31 +196,38 @@ for name, files, config, verdict, why in (
 _at = merge_repo("renamed")
 git(_at, "mv", "app.py", "docs/app.md")
 commit(_at, {}, "rename")
-check("merge: code renamed to a document is still code taken out", "app.py isn't documentation" in merges(_at)["why"], str(merges(_at)))
+_r = merges(_at)
+check("merge: code renamed to a document is still code taken out", "app.py isn't documentation" in _r["why"], str(_r))
 _at = merge_repo("linked")
 (_at / "docs/link.md").symlink_to("../app.py")
 commit(_at, {}, "link")
-check("merge: a link named like a document ⇒ human", "docs/link.md isn't a plain file" in merges(_at)["why"], str(merges(_at)))
+_r = merges(_at)
+check("merge: a link named like a document ⇒ human", "docs/link.md isn't a plain file" in _r["why"], str(_r))
 _at = merge_repo("executable")
 commit(_at, {"docs/run.md": "#!/bin/sh\n"}, "script")
 git(_at, "update-index", "--chmod=+x", "docs/run.md")
 git(_at, "commit", "-qm", "x")
-check("merge: a runnable file named like a document ⇒ human", "docs/run.md isn't a plain file" in merges(_at)["why"], str(merges(_at)))
+_r = merges(_at)
+check("merge: a runnable file named like a document ⇒ human", "docs/run.md isn't a plain file" in _r["why"], str(_r))
 # The branch must not write its own permission: neither in a commit nor in an edit nobody committed.
 _at = merge_repo("own", {})
 commit(_at, DOCS, "docs")
 (_at / "flow.config.json").write_text(json.dumps(_ON), encoding="utf-8")
-check("merge: a setting only the working tree has ⇒ human", "isn't the one on origin/main" in merges(_at)["why"], str(merges(_at)))
+_r = merges(_at)
+check("merge: a setting only the working tree has ⇒ human", "isn't the one on origin/main" in _r["why"], str(_r))
 commit(_at, {}, "settings")
-check("merge: a setting the branch brings ⇒ human", "isn't the one on origin/main" in merges(_at)["why"], str(merges(_at)))
+_r = merges(_at)
+check("merge: a setting the branch brings ⇒ human", "isn't the one on origin/main" in _r["why"], str(_r))
 _at = merge_repo("untracked", None)
 commit(_at, DOCS, "docs")
 (_at / "flow.config.json").write_text(json.dumps(_ON), encoding="utf-8")
-check("merge: a settings file git doesn't know ⇒ human", "isn't the one on origin/main" in merges(_at)["why"], str(merges(_at)))
+_r = merges(_at)
+check("merge: a settings file git doesn't know ⇒ human", "isn't the one on origin/main" in _r["why"], str(_r))
 _at = merge_repo("no-remote")
 commit(_at, DOCS, "docs")
 git(_at, "update-ref", "-d", "refs/remotes/origin/main")
-check("merge: only a local copy of the default branch ⇒ human", "no copy of the remote's" in merges(_at)["why"], str(merges(_at)))
+_r = merges(_at)
+check("merge: only a local copy of the default branch ⇒ human", "no copy of the remote's" in _r["why"], str(_r))
 # A profile says it in one exact line, and in no other.
 _skill = Path(_TMP) / "claude/skills/flow-profile-acme/SKILL.md"
 _skill.parent.mkdir(parents=True)
@@ -235,9 +243,11 @@ for name, line, verdict in (
         ("the line, denied", YES.replace("flow merges", "I don't want that flow merges"), "human"),
         ("two lines", YES + "\n- Merging: flow never merges.", "human"), ("the line twice", YES + "\n" + YES, "human")):
     _skill.write_text(f"---\nname: flow-profile-acme\n---\nformat: 1\nmatch: github.com/acme/*\ndocs: none\ncommit: code\n{line}\n", encoding="utf-8")
-    check(f"merge: a profile with {name} ⇒ {verdict}", merges(_at)["verdict"] == verdict, str(merges(_at)))
+    _r = merges(_at)
+    check(f"merge: a profile with {name} ⇒ {verdict}", _r["verdict"] == verdict, str(_r))
 _skill.write_text("---\nname: flow-profile-acme\n---\nmatch: github.com/acme/*\npage: https://x.test/p\n" + YES + "\n", encoding="utf-8")
-check("merge: a profile on a page only the agent can open ⇒ human", "can't open" in merges(_at)["why"], str(merges(_at)))
+_r = merges(_at)
+check("merge: a profile on a page only the agent can open ⇒ human", "can't open" in _r["why"], str(_r))
 src = GATE_LIB.read_text(encoding="utf-8")
 
 print("\n§4  never-merge — negative AND the positive it protects (general.md rule 3)")

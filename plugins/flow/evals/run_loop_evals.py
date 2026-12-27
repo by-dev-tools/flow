@@ -427,7 +427,6 @@ def test_skills_carry_on():
     ship = (FLOW / "skills/ship/SKILL.md").read_text(encoding="utf-8")
     head = ship.partition("AUTO-INVOCATION")[2].partition("\n---")[0]
     check("ship-runs-when-a-pr-was-asked-for", "pull request" in head or "PR" in head, head[:300])
-    check("ship-never-merges", "Never merge by hand." in ship, "missing")
     check("workflow-points-at-the-stops", "skills/flow/SKILL.md" in (FLOW / "docs/workflow.md").read_text(encoding="utf-8"), "")
 
 

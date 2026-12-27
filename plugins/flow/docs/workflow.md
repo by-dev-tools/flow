@@ -577,7 +577,7 @@ The six fields, in order:
 
 Optional, and only worth it above roughly three independent workstreams. Below that the relay just adds distance between you and the call.
 
-**The shape.** One workspace is the *orchestrator seat*; it spawns and directs the others, each of which runs the normal loop. You work from the seat. **The two gates do not move** — this does not add a third, and nothing here lets an agent merge. What changes is *who holds each gate*, as a function of the decision's properties: low-stakes reversible work stops costing your attention, while high-stakes, irreversible or taste-laden work still requires it.
+**The shape.** One workspace is the *orchestrator seat*; it spawns and directs the others, each of which runs the normal loop. You work from the seat. **The two gates do not move** — this does not add a third. What changes is *who holds each gate*, as a function of the decision's properties: low-stakes reversible work stops costing your attention, while high-stakes, irreversible or taste-laden work still requires it.
 
 **The four skills, all agent-invocable.** `/flow:orchestrate` boots a seat — or, asked for "status" rather than a boot, prints a derived digest of where things stand and skips the boot-only steps. `/flow:spawn` dispatches one worker. `/flow:handoff` rotates the seat. `/flow:gate` classifies a decision and formats what escalates. They wrap the checklists; the judgment stays the agent's, and they compose the rest of the loop rather than reimplementing it.
 
@@ -587,7 +587,7 @@ Optional, and only worth it above roughly three independent workstreams. Below t
 
 **The plan gate delegates on four axes** — stakes (does the diff touch `sensitivePaths`?), reversibility, confidence, taste. All four green and the seat may approve; any one red, or any axis left *undeclared*, goes to you. A plan with a prototype attached is always yours: the prototype is the high-taste artifact.
 
-**The merge gate stays yours, entirely.** `/flow:gate` classifies which branch a merge falls into and reports whether it would be delegable later, but its verdict is `human` every time and no setting changes that. Delegated merges require a distinct merge identity so that *who merged* is recorded natively; until that exists, an agent merging would do so under your credential and erase the only provenance worth having.
+**The merge gate stays yours,** except documentation where you said flow may merge it (§ "11. STOP"). `/flow:gate merge` says which this is, from the setting and the diff.
 
 **Five rules govern anything the seat says to you**, because the seat's product is your attention and a verbose one recreates the cost it exists to remove:
 
@@ -749,7 +749,7 @@ accepts and still acts on its argument, so deleting the feature turns the harnes
 - **Smuggling features through spike mode.** If the deliverable is a feature, not an answer, it's a feature PR.
 - **Updating the history or feedback doc mid-feature.** Let `/flow:ship` synthesize at the end.
 - **Putting follow-ups only in the PR body.** They get lost when the PR merges. This PR's history entry is canonical.
-- **Merging.** The user merges, except documentation where they said flow may.
+- **Merging by hand.** The user merges.
 - **Skipping Preflight before /simplify.** `/simplify` is judgment work; preflight is mechanical. Don't waste the former on the latter.
 - **Asking 12 questions in step 1 (Clarify).** Ask only what you can't settle, one at a time, and write the rest down as assumptions with a confidence.
 - **Wrapping a bundled Claude Code skill in a `/flow:` namespace.** `/simplify`, `/batch`, `/debug`, `/loop`, `/claude-api` are native. Use them as-is.

@@ -222,9 +222,12 @@ WAITS = re.compile(r"(^|/)(CLAUDE|AGENTS|GEMINI|CODEOWNERS|LICEN[CS]E|COPYING|NO
 READS_AS_DOCS = re.compile(r"\.(md|markdown|rst|adoc|png|jpe?g|gif|webp)$", re.I)
 
 
-def why_not_docs(base):
+def why_not_docs():
     """Why this branch isn't documentation only, or "". Read from its commits; nobody declares it."""
     git, cfg = ASK.RECORD.git, ASK.RECORD.config()
+    base = diff_scope.resolve_base(cfg) or ""
+    if not base.startswith("origin/"):      # a local `main` can hold anything; the remote's copy is the one a merge goes onto
+        return "there is no copy of the remote's default branch to compare with"
     try:        # the lists below come from this file, and a branch must not bring its own
         here = Path("flow.config.json").read_bytes().decode() if Path("flow.config.json").exists() else None
     except (OSError, UnicodeDecodeError):
@@ -241,23 +244,22 @@ def why_not_docs(base):
     scope = diff_scope.classify(cfg, files=sorted(files))
     prose, warned = doc_patterns.doc_patterns_list()
     patterns, _, more = sensitive_paths.load_patterns()
-    if scope["warnings"] + warned + more:
-        return f"a list in flow.config.json can't be used: {(scope['warnings'] + warned + more)[0]}"
     held = sensitive_paths.classify(sorted(files), patterns)
+    broken = scope["warnings"] + warned + more + ([held["reason"]] if "reason" in held else [])
+    if broken:
+        return f"a list in flow.config.json can't be used: {broken[0]}"
     for why, some in (("isn't documentation", scope["matched"] + [f for f in files if not READS_AS_DOCS.search(f)]),
-                      ("is a sensitive path", [m["path"] for m in held["matches"]] or sorted(files) * held["sensitive"]),
+                      ("is a sensitive path", [m["path"] for m in held["matches"]]),
                       ("is prose that changes what an agent or a tool does", [f for f in files if WAITS.search(f) or any(p.search(f) for p in prose)])):
         if some:
             return f"{some[0]} {why}"
     return ""
 
 
-def classify_merge(base=None):
+def classify_merge():
     """Who merges this branch: `flow` only when the owner's setting allows it and the change is documentation only."""
-    base = base or diff_scope.resolve_base(ASK.RECORD.config())
     may, said = PROFILE.self_merge()
-    # A local `main` can hold anything; the remote's copy is the one a merge goes onto.
-    waits = said if not may else why_not_docs(base) if (base or "").startswith("origin/") else "there is no copy of the remote's default branch to compare with"
+    waits = why_not_docs() if may else said
     result = {"gate": "merge", "verdict": "human" if waits else "flow", "why": waits or "docs-only, and " + said}
     result["audit_line"] = render_audit_line(result)
     return result
@@ -311,8 +313,7 @@ def render_audit_line(result) -> str:
         )
     )
     # The pattern source belongs in the DURABLE line, not only in a stderr warning that
-    # dies with the turn. Without it the audit trail — "the record the rollout is earned
-    # with" — cannot distinguish green-against-this-project's-gate-machinery from
+    # dies with the turn. Without it the audit trail cannot distinguish green-against-this-project's-gate-machinery from
     # green-against-the-defaults-because-the-slot-was-broken. The module invented
     # `default-after-error` as a distinct state and then never let it reach the artifact
     # that outlives the session.
@@ -385,9 +386,7 @@ def _format_escalation_text(decision) -> str:
     except ASK.Bad as exc:
         return f"{PREFIX} ⚠️ BLOCKER: {exc}"
     # The one precise machine-computed fact — WHICH axis tripped — reached the human
-    # only if the agent retyped it into `justification`. That is the same substitution
-    # this module refuses on its INPUT side (`--plan-result` over a retyped verdict);
-    # refusing it on the input and permitting it on the output would be half a rule.
+    # only if the agent retyped it into `justification`. It is printed from the engine's own result.
     lines += _axis_lines(decision.get("plan_result"))
     others = [str(o).strip() for o in (decision.get("other_threads") or []) if str(o).strip()]
     if others:
