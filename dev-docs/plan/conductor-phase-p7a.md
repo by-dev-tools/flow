@@ -2,7 +2,7 @@
 
 Branch: conductor/phase-p7a
 Deliverable: a PR
-Next: waiting for Ben: whether to merge
+Next: waiting for the orchestrator: one more read of the last fixes, and five plan lines
 
 ## Approvals
 
@@ -86,15 +86,15 @@ Goal. A pull request that changes only documentation merges with no click, in a 
 | step | pass | result | commit | evidence |
 |---|---|---|---|---|
 | plan | fresh read | pass | cb107c9 | `/flow:critique-plan`: one redirect and two smaller findings, all answered in revision 1. `/flow:audit-plan`: no issues |
-| build | tests | pass | 249e7ef | all 54 eval suites, run on this tree; `flow.config.json` has no preflightCmd |
-| review | correctness | unknown | 76895d8 | the code changed after it ran |
-| review | security | unknown | 76895d8 | the code changed after it ran |
-| review | accessibility | not needed | 76895d8 | no file with an accessibility surface changed |
-| review | design | not needed | 76895d8 | no UI/asset files in the diff: not visually significant |
-| verify | behavior | not needed | 76895d8 | platform is library, so there is nothing to run |
-| review | coverage | unknown | 76895d8 | what it checks against (the plan, or the project's instructions) changed after it ran |
-| review | plan match | unknown | 76895d8 | what it checks against (the plan, or the project's instructions) changed after it ran |
-| review | approach | unknown | 76895d8 | the code changed after it ran |
+| build | tests | pass | cb541c4 | all 54 eval suites, run on this tree; `flow.config.json` has no preflightCmd |
+| review | correctness | unknown | cb541c4 | the code changed after it ran |
+| review | security | unknown | cb541c4 | the code changed after it ran |
+| review | accessibility | not needed | cb541c4 | no file with an accessibility surface changed |
+| review | design | not needed | cb541c4 | no UI/asset files in the diff: not visually significant |
+| verify | behavior | not needed | cb541c4 | platform is library, so there is nothing to run |
+| review | coverage | unknown | cb541c4 | the code changed after it ran |
+| review | plan match | unknown | cb541c4 | the code changed after it ran |
+| review | approach | unknown | cb541c4 | the code changed after it ran |
 
 ## Decisions
 
