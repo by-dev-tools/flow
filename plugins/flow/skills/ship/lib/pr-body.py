@@ -278,16 +278,22 @@ def title(a, spike=False):
     return f"spike: {said}" if spike and not said.lower().startswith("spike:") else said
 
 
+def guard():
+    """The folder of checks in a clone `/flow:retro` made, or None anywhere else."""
+    at = Path(ASK.git("rev-parse", "--path-format=absolute", "--git-common-dir")) / "flow-guard"       # the clone's worktrees share it
+    return at if at.is_dir() or Path(ASK.git("config", "--local", "--get", "core.hooksPath")).name == at.name else None      # either one can go missing
+
+
 def keep_out(title, whole):
     """In a clone the retro made, the PR's title and text get the same check as every push."""
-    guard = Path(ASK.git("rev-parse", "--path-format=absolute", "--git-common-dir")) / "flow-guard"       # the clone's worktrees share it
-    if guard.is_dir() or Path(ASK.git("config", "--local", "--get", "core.hooksPath")).name == guard.name:      # either one can go missing
-        said = run(sys.executable, "-I", guard / "sanitize_tokens.py", "pr", "--title", title, stdin=whole)
+    at = guard()
+    if at:
+        said = run(sys.executable, "-I", at / "sanitize_tokens.py", "pr", "--title", title, stdin=whole)
         if said.returncode:
             raise Bad(said.stderr.strip() or "the check on names could not run")
 
 
-def handoff(a, facts):
+def handoff(a, facts, who_merges=()):
     spike = facts.spike
     one, *rest = decisions(a, facts, chat=True)
     # What the PR doesn't list has to be named here, or nobody ever sees it.
@@ -297,7 +303,7 @@ def handoff(a, facts):
     else:
         own = ((["The pull request stays a draft until this is settled"] if facts.draft else [])
                + ([f"{len(rest)} more after this one, " + ("listed in the pull request" if facts.listed else "in the list below")] if rest else []))
-    told = ([UNSEEN] if facts.unseen else []) + own + notes(a)
+    told = ([UNSEEN] if facts.unseen else []) + own + list(who_merges) + notes(a)
     if len(told) > ASK.NOTES:
         left = len(told) - ASK.NOTES + 1
         told = told[:-left] + [f"{left} more to know, " + ("in the pull request" if facts.listed else "left out here and not in the pull request: ask for them")]

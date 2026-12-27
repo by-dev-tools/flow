@@ -9,7 +9,7 @@ This is the long-form narrative. Each invoked skill carries its own short-form i
 Everything described in the loop below is shipped and installable today. The full user-visible surface:
 
 - **`/flow:flow`** — the feature loop on one page: the deliverables and where each starts, the feature record, the passes each step needs, and the only five things that stop the work. Any agent can follow it from the page alone.
-- **`/flow:ship`** — the review, if it hasn't run on this code → feedback synthesis → doc updates → commit → push → open PR → wait for its checks. A spike ships through it too. Never merges.
+- **`/flow:ship`** — the review, if it hasn't run on this code → feedback synthesis → doc updates → commit → push → open PR → wait for its checks. A spike ships through it too. Merges only documentation, and only where the owner said so (§ "11. STOP").
 - **`/flow:review`** — the one review of a finished change. A script picks the lenses from the diff, fresh readers run them side by side, and one verdict says what is open. A lens with no report for this code is never counted as clean.
 - **`/flow:verify-build`** / **`/flow:audit-coverage`** — the review's behavior and coverage lenses, each also invocable standalone. (`/flow:audit-coverage` flags behavior no declared `**Spec-walk:**` criterion covers — the under-declaration complement to verify-build. Two input modes: no argument reads the workspace **diff**; `/flow:audit-coverage <path>` reads an approved prototype's **source tree**, so the same check can run before any diff exists.)
 - **`/flow:critique-plan`** — plan-critic pass over the most recent plan (scope drift, spec violation, internal incoherence). A deterministic pinning lint (`lib/walk-pin-lint.py`, reusing the shared `walk_extract` parser) also reports Spec-walk checkboxes that name no test or verification artifact — advisory input to the critic, which assigns severity only where a reference doc requires pinning. Pass a path (`/flow:critique-plan <plan.md>`) to review a queued plan **document** instead of the session's most recent plan; session context then degrades to best-effort with a loud standalone-review note (a legitimate invocation, not missing evidence).
@@ -20,7 +20,7 @@ Everything described in the loop below is shipped and installable today. The ful
 - **`/flow:orchestrate`** / **`/flow:spawn`** / **`/flow:handoff`** / **`/flow:gate`** — the orchestrator suite, for running several worker workspaces from one seat. `/flow:orchestrate` doubles as the "where do things stand" digest, derived on demand and stored nowhere. All four are **agent-invocable**, because a freshly-spawned worker has to be able to run them with no human in the loop. Host mechanics live behind the `dispatchBackend` config slot (five command templates you supply), so no host's CLI is named anywhere in the plugin. They wrap checklists and decision trees — **the judgment stays the agent's** — and compose the rest of the loop rather than reimplementing it. `/flow:gate` classifies and formats only: **it never merges.** See § "Running several workspaces from one seat".
 - **`/flow:workflow-help`** / **`/flow:doctor`** — onboarding (print the loop + resolved config) and setup verification.
 
-Plus the seven plan-stage readers `/flow:review-brief` sends out together (`auditor`, `plan-critic`, `lens-staff-engineer`, `lens-ux-designer`, `lens-design-engineer`, `lens-experience`, `lens-push-further`), the three portable rules (`general`, `plan-discipline`, `documentation` — model-invoked skills, `user-invocable: false`, no `paths:`; a plugin cannot ship `.claude/rules/*.md`, so Claude loads these by judgment from their descriptions), the `flow.config.json` JSON Schema (30 slots), a **Stop hook** (`hooks/hooks.json`, on by default: it sends a session that ran `/flow:ship` back when commits aren't pushed or the PR's CI is failing, and leaves every other session alone), a safety baseline `/flow:doctor` offers to add to your own Claude settings (`lib/safety_baseline.py`), and the template directory (`template/base/` + per-stack overlays). `/simplify` is bundled with Claude Code — flow references it directly rather than re-implementing it.
+Plus the seven plan-stage readers `/flow:review-brief` sends out together (`auditor`, `plan-critic`, `lens-staff-engineer`, `lens-ux-designer`, `lens-design-engineer`, `lens-experience`, `lens-push-further`), the three portable rules (`general`, `plan-discipline`, `documentation` — model-invoked skills, `user-invocable: false`, no `paths:`; a plugin cannot ship `.claude/rules/*.md`, so Claude loads these by judgment from their descriptions), the `flow.config.json` JSON Schema (31 slots), a **Stop hook** (`hooks/hooks.json`, on by default: it sends a session that ran `/flow:ship` back when commits aren't pushed or the PR's CI is failing, and leaves every other session alone), a safety baseline `/flow:doctor` offers to add to your own Claude settings (`lib/safety_baseline.py`), and the template directory (`template/base/` + per-stack overlays). `/simplify` is bundled with Claude Code — flow references it directly rather than re-implementing it.
 
 ## What this workflow is (and isn't)
 
@@ -345,7 +345,7 @@ The five entries on the loop page (`skills/flow/SKILL.md` § 5). For any other d
 
 **When you do stop,** ask one question that one word can answer, with your recommendation and confidence, and put it in the record's `Next` line. Add what was found, fixed and deferred, a preview if there is something to look at, and the branch.
 
-**Never merged, either way.** The hand-off at merge is the whole point.
+**Either way, the merge is the person's** (§ "11. STOP" has the one exception).
 
 ## 9. Iterate
 
@@ -360,7 +360,7 @@ Claude comes here from Step 8 on its own when the record's deliverable is a pull
 3. **Docs.** Every write is a new file (history, feedback, release note) or lines only this PR owns (its record, the spec lines it changed), so **two PRs opened from the same `main` can merge in either order**. The roadmap isn't touched: the history entry names the item it closes. A PR with no history entry, or no release note and no reason, doesn't ship.
 4. **Commit, push, open the PR, wait for its checks,** and hand over one question.
 
-**Still never merged.** The user merges.
+**The user merges,** except documentation where they said flow may (§ "11. STOP").
 
 ### What the PR says
 
@@ -417,7 +417,7 @@ gh stack sync                          # fetch, fast-forward trunk, cascade-reba
 How it composes with the loop:
 
 - **Each layer still ships through `/flow:ship`** — never `gh pr create` (above). `gh stack submit` creates PRs itself, which is the same bypass, so let `/flow:ship` open each layer's PR with `--base <number of the PR below>` and use `gh stack link` to join them into one Stack. Use `submit` for what it does to PRs that already exist (push + re-link).
-- **Merge bottom-up, and the human merges.** Flow never merges, including a stack; `gh stack merge` exists, and it is the human's command, not a step in this loop. After a layer merges, `gh stack sync` (or `gh stack rebase`) re-bases the rest — the `--onto` switch matters because a squash-merge makes the parent's commits unrecognizable to a plain rebase, which would replay them onto content that already has them.
+- **Merge bottom-up, and the human merges.** Flow never merges a stack; `gh stack merge` exists, and it is the human's command, not a step in this loop. After a layer merges, `gh stack sync` (or `gh stack rebase`) re-bases the rest — the `--onto` switch matters because a squash-merge makes the parent's commits unrecognizable to a plain rebase, which would replay them onto content that already has them.
 - **Each layer's plan says it is a layer**: "layer K of N, based on `<parent-branch>`", with a "Files touched" list for that layer's own diff.
 - **`/flow:retro` leaves a merged branch alone while an open PR is based on it**, and names the dependent; it does not retarget or delete under a child.
 
@@ -448,7 +448,17 @@ The temptation is to update the history doc as soon as a decision is made. **Res
 
 ## 11. STOP
 
-Claude does not merge. Ever. `gh pr merge` is not a Claude action. The user merges.
+`gh pr merge` is not a Claude action, whoever merges. One setting says who does, `whoMerges` in `flow.config.json`. Flow reviews the same way for all three; only the last step differs:
+
+- **`person`**, also when nothing is set: you merge every pull request.
+- **`repo`:** the repo's own process merges, such as company checks, a merge queue or required approvals. Flow opens the pull request, says what is left, and stops.
+- **`flow`:** flow merges what clears its bar, which today is documentation only. The rest comes to you with the check it didn't pass.
+
+A profile says it for all its repos with one exact line, `- Merging: flow`, `- Merging: person` or `- Merging: repo`, and for one of them with `- Merging in owner/repo: person`. A repo's own `flow.config.json` wins over both. The profile has to be a file outside the repo. Any other wording means `person`.
+
+**Or you say so.** Type `merge 12` as your whole message and flow's script merges #12, whatever it changes. Beside anything else it counts only as an answer in a list (`2. merge 12`), and the line has to be exactly that: "merge 12 later" doesn't count, and neither does "merge 12" with "but wait until 6 is in" below it. A list you paste counts as yours, so don't paste one you don't mean. Your next message takes it back, unless it is only merges, and so does Stop. Once GitHub is set to merge it, that is too late: flow says so and gives you the link, where you can still stop it. The pull request has to be ready and green, go onto the default branch, have no open review and no push since you typed it. The script writes your words on it. For a repo other than the one the chat was opened in, type `merge owner/repo#12`. This needs a chat that marks who sent each message, which today is Conductor. Anywhere else, use the link. With `repo`, flow doesn't merge even then.
+
+**What clears the bar.** `/flow:ship` ends with `ship.py merge`. A script reads the committed diff, and the setting only as the default branch has it. It merges when every file is documentation, the review is clean, nothing was waived, every check on that commit is green, and no reviewer's answer is open on GitHub. So where GitHub still asks for an approving review, a person merges. Skills, agents, rules, commands and prompts, what tests read (folders such as `evals/`, `fixtures/`, `tests/` and `testdata/`), `behaviorBearingDocPatterns`, `sensitivePaths`, a license, `CODEOWNERS`, anything in a dot folder, and whatever loads itself into a session (`CLAUDE.md`, `AGENTS.md`, and a page they import), and every page in a folder with a `SKILL.md` wait for a person, markdown or not. If something else loads a page, such as a session hook, or a skill sends agents to one outside its folder, list it in `behaviorBearingDocPatterns`. You are told once: "Merged without you: #7, docs-only." The pull request keeps the label `merged-by-flow`, because GitHub shows the merge as yours.
 
 **After you merge, run `/flow:retro [<PR#> …]`,** or ask for a retro in words. With no numbers it takes every PR merged since the last one. It confirms each merge (a queued PR is "not yet", not a failure), saves what your merge comments taught, deletes the merged branches it safely can, and says whether the workspace is safe to archive.
 
@@ -575,7 +585,7 @@ The six fields, in order:
 
 Optional, and only worth it above roughly three independent workstreams. Below that the relay just adds distance between you and the call.
 
-**The shape.** One workspace is the *orchestrator seat*; it spawns and directs the others, each of which runs the normal loop. You work from the seat. **The two gates do not move** — this does not add a third, and nothing here lets an agent merge. What changes is *who holds each gate*, as a function of the decision's properties: low-stakes reversible work stops costing your attention, while high-stakes, irreversible or taste-laden work still requires it.
+**The shape.** One workspace is the *orchestrator seat*; it spawns and directs the others, each of which runs the normal loop. You work from the seat. **The two gates do not move** — this does not add a third. What changes is *who holds each gate*, as a function of the decision's properties: low-stakes reversible work stops costing your attention, while high-stakes, irreversible or taste-laden work still requires it.
 
 **The four skills, all agent-invocable.** `/flow:orchestrate` boots a seat — or, asked for "status" rather than a boot, prints a derived digest of where things stand and skips the boot-only steps. `/flow:spawn` dispatches one worker. `/flow:handoff` rotates the seat. `/flow:gate` classifies a decision and formats what escalates. They wrap the checklists; the judgment stays the agent's, and they compose the rest of the loop rather than reimplementing it.
 
@@ -585,7 +595,7 @@ Optional, and only worth it above roughly three independent workstreams. Below t
 
 **The plan gate delegates on four axes** — stakes (does the diff touch `sensitivePaths`?), reversibility, confidence, taste. All four green and the seat may approve; any one red, or any axis left *undeclared*, goes to you. A plan with a prototype attached is always yours: the prototype is the high-taste artifact.
 
-**The merge gate stays yours, entirely.** `/flow:gate` classifies which branch a merge falls into and reports whether it would be delegable later, but its verdict is `human` every time and no setting changes that. Delegated merges require a distinct merge identity so that *who merged* is recorded natively; until that exists, an agent merging would do so under your credential and erase the only provenance worth having.
+**The merge gate stays yours,** except documentation where you said flow may merge it (§ "11. STOP"). `/flow:gate merge` says which this is, from the setting and the diff.
 
 **Five rules govern anything the seat says to you**, because the seat's product is your attention and a verbose one recreates the cost it exists to remove:
 
@@ -622,13 +632,13 @@ Listed in loop order. **Invocation:** HUMAN (you type it; carries `disable-model
 | `/simplify` | Cold-read changed code for reuse, clarity, efficiency; fix in-tree | After commit, before `/flow:review` | — | bundled (Claude Code) |
 | `/flow:review` | The one review of a finished change: a script picks the lenses from the diff, fresh readers run them, one verdict. A lens with no report for this code is never clean | After `/simplify`; again inside `/flow:ship` if the code changed; also on its own ("security review", "accessibility review") | BOTH | flow |
 | `/flow:audit-completion` | Audit "done / fixed / ready" claims for false-verification proxies | At the present gate within a driven loop (never cold-start); also typeable | BOTH | flow |
-| `/flow:ship` | `/flow:review` on unread code + doc updates + commit + push + PR (no merge) | Once the build is done and the record's deliverable is a PR | BOTH | flow |
+| `/flow:ship` | `/flow:review` on unread code + doc updates + commit + push + PR (merges documentation where the owner allows it) | Once the build is done and the record's deliverable is a PR | BOTH | flow |
 | `/flow:verify-build` | Plan-driven behavioral verification: extract criteria from `**Spec-walk:**` checkboxes, adversarial transform, judge bundled `/verify`'s observations per dimension. The review's behavior lens; anything but PASS stays open | `/flow:review` (Step 7), and again if the code changed; also standalone mid-iterate | BOTH | flow |
 | `/flow:audit-coverage` | Coverage auditor: flags behavior changes no declared `**Spec-walk:**` criterion covers (under-declaration). A gap → draft manifest (decision-required). Best-effort LLM judgment; runs all platforms; self-skips on doc/test/refactor-only diffs or no Spec-walk. **Two inputs, one judgment:** no argument → the workspace diff; `<path>` → an approved prototype's source tree (pre-execution, no diff yet). An unreadable named path is `SOURCE-UNRESOLVED`, never a skip | Step 8/9 readiness + `/flow:ship` Step 2; also standalone, incl. source mode after a prototype approval | BOTH | flow |
 | `/flow:orchestrate` | Boot/re-boot an orchestrator seat: re-derive live workers, sweep open branches + PRs, silent-worker sweep by last-activity, re-address the ping channel, load the gate policy. **Also a digest-only path** for "where do things stand" — re-runs the derivation, prints one phone-sized table, stores nothing, skips the two boot-only steps | Start of any seat; mandatory first action for a successor. Digest path: any time you want current state without a boot | BOTH | flow |
 | `/flow:spawn` | Dispatch one worker: admission control, `model · effort · why` routing (floored for `sensitivePaths`), the brief, the workspace. Instructs B's first action as a named skill | Per dispatch | BOTH | flow |
 | `/flow:handoff` | Orchestrator succession: flush durable currency, externalize sandbox-local artifacts, hand over a mechanically-checked brief, archive-safety verdict | Per seat rotation — cheap and frequent by design | BOTH | flow |
-| `/flow:gate` | Four-axis plan-gate + merge-gate classification, ships-or-paperwork pre-check, escalation formatting with a return address. **Classifies only — never merges** | Per gate decision | BOTH | flow |
+| `/flow:gate` | Four-axis plan-gate + merge-gate classification, ships-or-paperwork pre-check, escalation formatting with a return address. **Classifies only**: `/flow:ship` acts on its merge answer | Per gate decision | BOTH | flow |
 | `/flow:retro` | The "merged — safe to archive?" close-out for **one PR or a group** (no argument = everything merged since the last retro): queue-safe merge confirm → merge-gate feedback into agent memory → per-PR branch cleanup (remote tip must equal the merged head; other worktrees skipped; squash-merged locals reported, never force-deleted) → one archive-safety verdict listing every PR → one question about flow itself. Never merges | After **you** merge PRs (Step 11) — typed, or run by the agent when you ask for a retro / report a merge. Its §2 gate refuses anything unmerged; never mid-loop | BOTH | flow |
 | project's `/link` (or equivalent) | Start the dev server, return URL | Whenever you need a live preview | — | project-specific (not flow) |
 
@@ -650,7 +660,8 @@ Listed in loop order. **Invocation:** HUMAN (you type it; carries `disable-model
 | `specPath` | `core-docs/spec.md` (consumers) / `dev-docs/spec.md` (flow's own repo) | clarify, `/flow:ship` step 5 |
 | `feedbackPath` | `core-docs/feedback.md` (schema default) — **a directory is preferred**: `core-docs/feedback/` (consumers) / `dev-docs/feedback/` (flow's own repo), one file per entry | clarify, `/flow:ship` step 4 |
 | `changelogPath` | `CHANGELOG.md` (schema default) — **a directory is preferred**: `changelog/`, one file per release note | `/flow:ship` step 5 |
-| `ciWaitSeconds` | `600` | `/flow:ship` step 7: how long it waits for GitHub's checks. `0` doesn't wait for them to finish; ship still gives GitHub a moment to show them. Running out of time is not a pass |
+| `ciWaitSeconds` | `600` | `/flow:ship` step 7: how long it waits for GitHub's checks, and `ship.py merge` for the merge queue. `0` doesn't wait for them to finish; ship still gives GitHub a moment to show them. Running out of time is not a pass |
+| `whoMerges` | the profile's `Merging:` line, else `person` | `/flow:ship` step 8: `flow` merges what changes only documentation, `person` leaves every merge to you, `repo` leaves it to the repo's own process (§ "11. STOP") |
 | `referenceGlob` | `core-docs/*.md` | `/flow:critique-plan` preprocessor |
 | `verifyEnabled` | `true` | `/flow:verify-build` skip-path (project-wide opt-out) |
 | `verifyFindingsPath` | `.flow/verify-findings.json` | written by `/flow:verify-build`, read by `/flow:review` and `/flow:ship` |
@@ -746,7 +757,7 @@ accepts and still acts on its argument, so deleting the feature turns the harnes
 - **Smuggling features through spike mode.** If the deliverable is a feature, not an answer, it's a feature PR.
 - **Updating the history or feedback doc mid-feature.** Let `/flow:ship` synthesize at the end.
 - **Putting follow-ups only in the PR body.** They get lost when the PR merges. This PR's history entry is canonical.
-- **Merging.** Claude doesn't merge. Ever.
+- **Merging by hand.** The user merges.
 - **Skipping Preflight before /simplify.** `/simplify` is judgment work; preflight is mechanical. Don't waste the former on the latter.
 - **Asking 12 questions in step 1 (Clarify).** Ask only what you can't settle, one at a time, and write the rest down as assumptions with a confidence.
 - **Wrapping a bundled Claude Code skill in a `/flow:` namespace.** `/simplify`, `/batch`, `/debug`, `/loop`, `/claude-api` are native. Use them as-is.

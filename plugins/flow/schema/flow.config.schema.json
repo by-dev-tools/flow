@@ -165,7 +165,12 @@
       "type": "integer",
       "minimum": 0,
       "default": 600,
-      "description": "Seconds /flow:ship will BLOCK waiting for GitHub checks to settle before deciding whether a PR may be called ready. A blocking wait, never a polling loop: the process sleeps and the agent does not think, so waiting costs no tokens (FB-0137). CI duration is genuinely project-shaped — flow's own suite settles in ~75s, a large consumer suite can take 20 minutes — which is why this is a slot and not a constant. On timeout the verdict is `ci-pending`, never a pass: 'still running' is not 'passed'. 0 means do not wait for checks to finish: ship reports whatever state they are in, after the few short pauses GitHub needs to show a new commit's checks at all."
+      "description": "Seconds /flow:ship will BLOCK waiting for GitHub checks to settle before deciding whether a PR may be called ready, and for the merge queue once it asked for a merge. A blocking wait, never a polling loop: the process sleeps and the agent does not think, so waiting costs no tokens (FB-0137). CI duration is genuinely project-shaped — flow's own suite settles in ~75s, a large consumer suite can take 20 minutes — which is why this is a slot and not a constant. On timeout the verdict is `ci-pending`, never a pass: 'still running' is not 'passed'. 0 means do not wait for checks to finish: ship reports whatever state they are in, after the few short pauses GitHub needs to show a new commit's checks at all."
+    },
+    "whoMerges": {
+      "type": "string",
+      "enum": ["flow", "person", "repo"],
+      "description": "Who merges once /flow:ship is done. The review before that is the same for all three. `person`: the person, every pull request. `repo`: this repo's own checks, queue and approvals; flow opens the pull request, says what is left, and never merges. `flow`: flow merges a pull request when every changed file is documentation, the review is clean and every check is green, and leaves the rest to the person with the reason. Skills, agents, rules, commands, prompts, what tests read, `behaviorBearingDocPatterns`, `sensitivePaths`, whatever loads itself into a session (CLAUDE.md, AGENTS.md, a page they import), pages in a folder with a SKILL.md, licenses and dot folders are never documentation here. Counts only as the default branch has it. Unset: the `Merging:` line of the profile that fits this repo, else `person`. Any other value: `person`."
     },
     "dispatchBackend": {
       "type": "object",

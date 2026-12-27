@@ -19,7 +19,7 @@ is prose the agent drives, but its LOAD-BEARING core is deterministic and pinned
   contract     — the SKILL wires the pieces the way the plan committed: MODEL-invocable with an
                  AUTO-INVOCATION clause (v1.69.0; was human-only), opens no docs PR, uses
                  `branch -d` never `-D`, and writes NO feedbackPath repo doc in v1.
-  schema       — the postMergeWaitSeconds slot exists and the slot count is 30 (a "N slots"
+  schema       — the postMergeWaitSeconds slot exists and the slot count is 31 (a "N slots"
                  fan-out is the most-recurring bug class this repo tracks — FB-0010).
 
 Stdlib only.
@@ -478,7 +478,8 @@ def main() -> int:
         # 34 -> 36 with dispatchBackend + sensitivePaths (the orchestrator suite).
         # 35 since the preview, capture, chat-image and visual-history slots went.
         # 30 since lesson harvest and the memory-corpus check went.
-        check("schema-slot-count-30", len(props) == 30, f"slot count = {len(props)} (want 30)")
+        # 31 with whoMerges.
+        check("schema-slot-count-31", len(props) == 31, f"slot count = {len(props)} (want 31)")
         # And no shipped surface may contradict it. Deliberately WRAP-TOLERANT: the
         # literal is matched across newlines, because the survivor that slipped this
         # PR's first sweep was `all 30\n  slots` wrapped inside doctor/SKILL.md's

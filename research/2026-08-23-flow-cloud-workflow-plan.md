@@ -533,6 +533,9 @@ tamper-evident):
   agent-merged PRs `merged:agent` + an "Approved/merged by: orchestrator" line in the PR
   body — transparency-grade, not tamper-proof.
 
+> **Since 2026-12-27:** documentation-only merges are delegated where the owner's `whoMerges` setting says `flow`, and `ship.py merge` makes them. It also merges the one the person typed "merge" and the number of. No agent runs `gh pr merge`, the seat included.
+> The label `merged-by-flow` is the provenance; no App was set up. The steps below are the earlier design.
+
 **Rollout (crawl → walk → run), each step earned by the audit log:**
 
 1. **Crawl (now):** orchestrator auto-approves only *plans* in the green quadrant; every

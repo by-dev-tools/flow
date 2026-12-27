@@ -180,7 +180,7 @@ This is the final-pass pipeline. It will:
 4. **Step 4: Lessons.** Write what you corrected into `core-docs/feedback/`, one dated file each, and a pattern the agent keeps missing into its own memory. A trivial change usually has neither.
 5. **Step 5: Docs.** Write the history entry as a new file, add a release note if users would notice the change, and bring this branch's feature record up to date. The roadmap isn't touched.
 6. **Step 6: Commit** the docs, and check that nothing is still open.
-7. **Step 7: Push and PR.** Open the PR against `<defaultBranch>`, as a draft while anything is open, wait for GitHub's checks and write the PR again with what they said. Never merges.
+7. **Step 7: Push and PR.** Open the PR against `<defaultBranch>`, as a draft while anything is open, wait for GitHub's checks and write the PR again with what they said.
 8. **Step 8: Hand off.** Tell you what you decide, with the link.
 
 **You'll see a PR URL.** Open it. Verify the PR body, the history entry, the plan update.
@@ -189,7 +189,7 @@ This is the final-pass pipeline. It will:
 
 ## Step 11 — STOP
 
-**Claude does not merge.** Ever. The user merges. This is the second load-bearing human gate.
+**Claude does not merge.** The user merges, unless `whoMerges` hands it to flow (documentation only) or to the repo's own process. This is the second load-bearing human gate.
 
 You review the PR. CI runs (your project's `.github/workflows/ci.yml` from the bootstrap overlay). When green, you click "Merge when ready" (if your repo uses merge queue) or "Squash and merge" otherwise.
 

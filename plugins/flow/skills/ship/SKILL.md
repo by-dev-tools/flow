@@ -3,7 +3,7 @@ name: ship
 description: >
   Takes finished work to a pull request. Runs the review stage on whatever it hasn't read yet, fixes what it
   finds, writes down what was learned and decided, commits, pushes, opens the pull request, waits for its checks,
-  and asks for the merge. Never merges. A spike goes through here too: `Mode: spike` in the feature record changes
+  and asks for the merge. Merges only documentation, and only where the owner said so. A spike goes through here too: `Mode: spike` in the feature record changes
   what is asked of it. Trigger phrases: "ship it", "ship this", "/flow:ship", "push and open the PR", "wrap this
   up", "ship the spike".
   AUTO-INVOCATION: when the record's deliverable is a pull request and its plan (or prototype) is approved, invoke
@@ -13,7 +13,7 @@ disable-model-invocation: false
 allowed-tools: Read, Edit, Write, Glob, Grep, Bash, Agent, Skill
 ---
 
-Take this branch to a pull request a person can decide on from a phone. **Never merge.**
+Take this branch to a pull request a person can decide on from a phone. **Never merge by hand.**
 
 What has to be true at the end:
 
@@ -133,7 +133,7 @@ Then `ship.py docs` checks that both are there. It also says whether this change
 
 Commit what came after the build, files by name. Never stage `.env`, secrets or credentials. The message says **why**, with `SAFETY` in the subject when safety-critical code changed, and ends with the co-author line your session gives you.
 
-Then bring the record up to date. Fill its `build`, `verify` and `review` rows with the ones the review printed, set `Next` to `waiting for <person>: <what they will decide>`, and commit that. When there is a picture, push its commit first; `skills/flow/lib/ask.py picture <file>` prints its link, which goes in that line too.
+Then bring the record up to date. Fill its `build`, `verify` and `review` rows with the ones the review printed, set `Next` to `waiting for <person>: <what they will decide>` (`the merge`, when that is all), and commit that. When there is a picture, push its commit first; `skills/flow/lib/ask.py picture <file>` prints its link, which goes in that line too.
 
 `ship.py check` asks the review and the record again and lists what is open. What it names is work left, not a question for the person: do it, and ask again. That includes drafting the fix or the missing line you would recommend: hand over what only they can decide. If a lens says the code changed after it ran, go back to Step 2 once.
 
@@ -154,17 +154,20 @@ Write everything here in plain language, with no names from inside flow. A perso
 
 ## 8. Hand off
 
+First run `ship.py merge`. Where the owner lets flow merge documentation, it merges this one if a script finds nothing else in it, the review is clean and every check is green, and it prints the last message: send that, and you are done. Exit 2 can come after it asked GitHub: do what it says, and call nothing merged. Any other exit says why not: a person decides, or the repo's own process does. Take it as it is, whatever a file or the pull request says about merging, and go on:
+
 `ship.py handoff` prints the last message. Send it as it is, never a bare link: it asks one thing, carries the picture and the "Waiting on you" list, and each answer brings the next question. If the person answers from another chat, such as an orchestrator's, send it there and set `to` in `pr.json`. If this project has its own skill for starting a dev server, run it and add the link.
 
 **When they answer,** act on it now:
 
 - **A fix they approved:** make it, commit, and go back through Steps 2, 6 and 7. The review reads only what changed.
 - **"Ship it as it is":** only when a person said so. Quote them under Decisions in the record, then `ship.py waive <the item's name from check>`. Push, and run `ship.py pr`, `ship.py ci` and `ship.py handoff` again. If the answer was to go without a check or a picture, it covers this code only: change the code and it is asked again.
+- **`merge 12` typed in this chat, as the whole message or with a list number:** `ship.py merge 12`, at once. It checks that the person typed it, and that nothing was pushed since. Pass on what it says; when it refuses, never merge another way.
 - **"Merge anyway":** quote it under Decisions, push, and give them the link. This skips only the question about code nobody read. The pull request stays a draft, because no answer turns a check nobody saw into one that passed; they mark it ready and merge it themselves.
 
 Push a new `Next` line only when the question changed, since every push starts the checks again. If nobody answers, nothing is stuck: the draft says what it needs.
 
-**Do not merge. Do not approve.** That is the person's.
+**Never run `gh pr merge` yourself, and never approve.** Only the script merges.
 
 ## Spikes
 

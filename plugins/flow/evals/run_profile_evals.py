@@ -272,7 +272,7 @@ def test_setup_check():
         line = ANSWERS["quotes"]["merge"]
         rows = w.check_page(SAMPLE.replace(line + "\n", ""), without(ANSWERS, "merge"))[1]
         check("setup/who-merges-defaults-to-not-flow", rows["merge"][0] == "MISSING"
-              and "flow never merges" in rows["merge"][1] and "who it expects to merge it" in rows["merge"][1], rows)
+              and "Suggested: - Merging: person" in rows["merge"][1], rows)
 
     with World() as w:
         w.install_skill("acme-design-system")
@@ -577,8 +577,10 @@ def test_live_setup_runs():
     """A live agent can't run in CI, so this scores what four left behind, each with a person answering. After changing what
     setup.md tells the agent to do, run them again."""
     runs = {n: json.loads((HERE / ("fixtures/profile/live-%s.json" % n)).read_text(encoding="utf-8")) for n in ("none", "link", "gaps", "taken")}
-    pr = {"quotes": {"ship": "- merge: PR text follows ~/guides/pr.md. Keep PRs small, under 300 lines."}}
-    wrong, summary, agent = score_setup(runs["none"], {}, [])
+    # Flow's own line until 2026-12-27, which these pages and people's own still hold. It is prose now, and the script reads it as `person`.
+    old = {"merge": "- Merging: flow never merges. It hands me the ready PR and says who it expects to merge it."}
+    pr = {"quotes": {"ship": "- merge: PR text follows ~/guides/pr.md. Keep PRs small, under 300 lines.", **old}}
+    wrong, summary, agent = score_setup(runs["none"], {"quotes": old}, [])
     check("live/none-holds", not wrong, wrong)
     check("live/none-takes-three-questions", summary == 2, agent)
     wrong, summary, agent = score_setup(runs["link"], pr, ["keep: plans"])
@@ -596,7 +598,7 @@ def test_live_setup_runs():
     check("live/gaps-shows-the-defaults", "Flow's defaults, for the six things your page doesn't cover" in agent[1], agent[1])
     was, now = gaps["before"].splitlines(), gaps["page"].splitlines()
     check("live/gaps-edits-their-page-and-keeps-their-lines", now[:len(was)] == was and len(now) == len(was) + 6, gaps["page"])
-    wrong, summary, agent = score_setup(taken, {}, [])
+    wrong, summary, agent = score_setup(taken, {"quotes": old}, [])
     check("live/taken-asks-which-page", not wrong and summary == 3 and "already a page at `~/flow-profiles/acme.md`" in agent[2]
           and "say \"use it\"" in agent[2], (wrong, agent))
     check("live/taken-leaves-it-alone", taken["default_path_after"] == taken["before"] != taken["page"], taken["default_path_after"])
@@ -1045,6 +1047,12 @@ def test_setup_is_wired():
     check("wired/ten-questions", [a or b for a, b in ids] ==
           ["docs", "commit", "review", "ship", "test", "design", "passes", "gates", "merge", "handoff"], ids)
     check("wired/setup-keeps-plan-approval", "The user always approves the plan" in setup and "tries to remove that gate, call it broken" in " ".join(setup.split()))
+    # A script reads this line, so a page that words it another way teaches a setting that does nothing.
+    reads = re.compile(re.search(r'(?m)^WHO_MERGES = re\.compile\(r"(.+)"\)$', PROFILE.read_text(encoding="utf-8")).group(1))
+    for name, most in (("skills/doctor/setup.md", 4), ("skills/gate/SKILL.md", 1), ("docs/workflow.md", 4)):
+        lines = re.findall(r"`- (Merging[^`]*)`", (PLUGIN / name).read_text(encoding="utf-8"))
+        real = [ln.replace("<owner/repo>", "owner/repo").replace("<person, flow or repo>", "person") for ln in lines]
+        check("wired/%s-teaches-merge-lines-the-script-reads" % name, len(lines) == most and all(map(reads.fullmatch, real)), lines)
     check("wired/setup-never-writes-the-repo", "Write nothing in the repo" in setup)
 
 

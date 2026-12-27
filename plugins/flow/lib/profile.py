@@ -57,8 +57,8 @@ CHECKLIST = (
      "- Design reference: none. Follow the patterns already in the code."),
     ("passes", "Any extra checks on each change?", "- Extra passes: none."),
     ("gates", "Where should flow stop and wait for you?", "- Gates: I approve the plan before anything is built."),
-    ("merge", "Who merges: flow (and for which kinds of change), a person, or another system (which)?",
-     "- Merging: flow never merges. It hands me the ready PR and says who it expects to merge it."),
+    ("merge", "Who merges: flow what it can, a person, or the repo's own process (its checks, queue and approvals)?",
+     "- Merging: person"),
     ("handoff", "Which agent picks up the work once a plan is approved?",
      "- Hand-off: the agent that wrote the plan builds it."),
 )
@@ -258,6 +258,49 @@ def find():
             config_dir() / "skills", remote)
     unusable = [p.name for p in found if not p.match]
     return "ask", why + (". No `match:` line in: " + ", ".join(unusable) if unusable else ""), remote
+
+
+# The one wording for who merges. A script reads it, so nothing near it counts. With "in owner/repo" it is about that repo only.
+WHO_MERGES = re.compile(r"Merging(?: in ([\w-]+/[\w.-]+(?<!\.git)))?: (flow|person|repo)")
+
+
+def who_merges(settings=None):
+    """(who merges here, the words that say so or don't): `flow` what clears its bar, `person` everything, or `repo`, its own process. Every doubt is `person`.
+    `settings` is the text of another copy of flow.config.json to go by."""
+    state, value, remote = find()
+    if settings is not None or state == "config":
+        try:
+            said = json.loads((read_text(value) if settings is None else settings) or "").get("whoMerges")
+        except (ValueError, AttributeError):
+            return "person", "flow.config.json can't be read"
+        if said is not None:
+            return said if said in ("flow", "repo") else "person", "flow.config.json sets whoMerges to %s" % json.dumps(said)[:40]
+        remote = origin()
+        fits = [p for p in pointers_saved() if p.match and matches(p.match, remote)]
+        if len(fits) != 1:
+            return "person", "flow.config.json doesn't set whoMerges, and %s says it" % ("more than one profile" if fits else "no profile")
+        value = fits[0]
+    elif state != "profile":
+        return "person", "no profile says who merges here"
+    if value.text is None:
+        return "person", "the profile is on a page flow's scripts can't open, and only a file can say who merges"
+    if in_repo(value.where):
+        return "person", "the profile's page is a file in this repo, so a branch could change what it says"
+    # A comment or an example isn't said.
+    says = lambda lines: [(i, squash(re.sub(r"[*`]", "", ln))) for i, ln in enumerate(lines) if squash(re.sub(r"[*_`]", "", ln)).lower().startswith("merging")]  # noqa: E731
+    page = re.sub(r"(?ms)<!--.*?(-->|\Z)|^[ \t]*(```|~~~).*?(^[ \t]*\2|\Z)", "", value.text).splitlines()
+    lines = [(i, ln, WHO_MERGES.fullmatch(ln)) for i, ln in says(page)]
+    if len(lines) != len(says(value.text.splitlines())):        # it may be the exception for this repo, lost behind a mark nobody closed
+        return "person", "the profile has a \"Merging\" line in a comment or an example"
+    here = [x for x in lines if x[2] and (x[2][1] or "").lower() == remote.split("/", 1)[-1].lower()] or [x for x in lines if x[2] and not x[2][1]]
+    said = "the profile says \"%s\"" % " / ".join(ln for _, ln, _ in lines)[:200] if lines else "the profile has no \"Merging:\" line"
+    if len(here) != 1 or not all(m for _, _, m in lines):       # one line nobody can read may be the exception for this repo
+        return "person", said
+    # What still belongs to that line in markdown: the next one unless it starts something new, or an indented one after a gap.
+    after = page[here[0][0] + 1:]
+    if after and after[0].strip() and not re.match(r"([-*+]|#+|\d+\.)\s", after[0]) or next((ln for ln in after if ln.strip()), "")[:1].isspace():
+        return "person", "the profile's merge line goes on after \"%s\"" % here[0][1]
+    return here[0][2][2], said
 
 
 def docs_kept(page):

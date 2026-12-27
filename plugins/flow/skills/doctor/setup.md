@@ -65,7 +65,12 @@ Never ask about a default. Show it here. **Save and create nothing before the ye
 
 After a change, check again and show only that. To keep fewer docs, add a line under `docs:`: `keep: plans`,
 `keep: plans and history` or `keep: plans and feedback`. If they want none, say what the script says that costs, and suggest
-`keep: plans`. Nothing in flow merges yet: tell a user who picks flow that it hands them the PR for now.
+`keep: plans`.
+
+**Who merges** is one of three lines. Write theirs for them, exactly so, because a script reads it: `- Merging: person` (they merge every
+PR), `- Merging: flow` (flow merges documentation, and nothing else yet), or `- Merging: repo` (the repo's own checks, queue or
+approvals). When one repo differs, add `- Merging in <owner/repo>: <person, flow or repo>`. It works from a page kept in a file outside
+the repo. On a page behind a link, tell them flow hands over every PR.
 
 ## 5. Save, and prove it
 
