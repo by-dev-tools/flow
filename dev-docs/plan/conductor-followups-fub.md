@@ -2,7 +2,7 @@
 
 Branch: conductor/followups-fub
 Deliverable: a PR
-Next: waiting for the orchestrator: approve a fourth review round and plan revision 4, one new "Done means" line and two reworded
+Next: finish the fourth and last review round, then ship
 
 ## Approvals
 
@@ -11,12 +11,13 @@ Next: waiting for the orchestrator: approve a fourth review round and plan revis
 - plan revision 2: "Yes to revision 2, and to the two field names in pr-body.py.", the orchestrator, 2026-12-26. The orchestrator's approval, not Ben's. One condition: every place that describes the LOW gate says the same as its "Done means" line. "A LOW that only the person can settle still goes to them; one the agent can settle with work is settled and written down." `docs/workflow.md` belongs to the other worker, so its sentences go to the orchestrator.
 
 - plan revision 3: "Yes to revision 3.", the orchestrator, 2026-12-26. The orchestrator's approval, not Ben's.
+- plan revision 4: "Yes to both: a fourth round on only what changed since round three, and plan revision 4", the orchestrator, 2026-12-27. The orchestrator's approval, not Ben's. "if the fourth round finds a blocker, open the PR as a draft that names it. No fifth round."
 
 Revision 2 adds the four "Done means" lines before the last one and rewords the fourth and the eighth, because the review's coverage reader found behavior no line named.
 
 Revision 3 adds the four "Done means" lines before the last one and rewords the two about where a second look starts and an open item with no drafted fix. The second review round's coverage reader found that behavior. It was already built.
 
-Revision 4 adds the "Done means" line about drafting before a hand-over and rewords the two about leaked keys beside a dependency and about autoplan's findings, from the third round. It is built, and nobody has approved this revision yet.
+Revision 4 adds the "Done means" line about drafting before a hand-over and rewords the two about leaked keys beside a dependency and about autoplan's findings, from the third round. It was already built.
 
 What he asked for, in his words:
 
