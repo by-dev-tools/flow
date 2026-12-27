@@ -138,6 +138,13 @@ listed the four as known broken is gone. The last two close because no such call
 
 ### Follow-ups
 
+- **The leak check still misses some spellings.** An alias like `acmepay_gh_work` or `work_github_acmepay`; two people as "Haddad, Omar <…>, Moss, Lena <…>" or with a slash; a
+  path in bold or glued to a flag (`-I/opt/acme`). `--name` covers a company or a person until then. Surfaces when: plugins/flow/scripts/sanitize_tokens.py
+- **It also refuses too much in one place.** "Signed-off-by: Dana Fox on behalf of the team" or a tool named beside a person makes those words a name. `--allow` lets them
+  through. Surfaces when: plugins/flow/scripts/sanitize_tokens.py
+- **On a visible spike, a `picture` in `pr.json` that is plain text ends in a traceback** instead of a sentence. Nothing is published. Surfaces when: plugins/flow/skills/ship/lib/ship.py
+- **The "which copy ran" row can point at "the one named above" when none is named.** It says UNKNOWN, which is right. Surfaces when: plugins/flow/skills/ship/lib/plugin-provenance.py
+- **The search for loose Python snippets knows the common forms only.** `x | python3 2>/dev/null` gets past it. No shipped page has one. Surfaces when: plugins/flow/evals/run_plugin_desc_evals.py
 - **The overlap check in `/flow:spawn` stops at 100 open pull requests.** It says so and doesn't guess. It reads every file of each one, so a higher limit costs a call per pull
   request. Surfaces when: plugins/flow/skills/spawn/lib/admission.py
 - **A reader who writes two needs after one marker** ("needs: dep vetting and secret rotation") still gets the first. `[w:fub]` owns that file and has been told. Surfaces
