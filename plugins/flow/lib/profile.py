@@ -279,9 +279,12 @@ def self_merge():
         return False, "the profile is on a page flow's scripts can't open, and only a file can let flow merge"
     if in_repo(value.where):
         return False, "the profile's page is a file in this repo, so a branch could change what it says"
-    lines = [ln for ln in (squash(re.sub(r"[*_`]", "", ln)) for ln in value.text.splitlines()) if ln.lower().startswith("merging:")]
+    page = value.text.splitlines()
+    plain = [squash(re.sub(r"[*_`]", "", ln)) for ln in page]
+    lines = [ln for ln in plain if ln.lower().startswith("merging:")]
     # What still belongs to that line in markdown: the next one unless it starts something new, or an indented one after a gap.
-    if re.search(r"(?m)^.*I merge the rest\.[*_`]*[ \t]*\n(?!\s*\n|\s*\Z|[-*+]\s|#+\s|\d+\.\s)|^.*I merge the rest\.[*_`]*\s*\n[ \t]+\S", value.text):
+    after = page[plain.index(SELF_MERGE) + 1:] if SELF_MERGE in plain else []
+    if after and after[0].strip() and not re.match(r"([-*+]|#+|\d+\.)\s", after[0]) or next((ln for ln in after if ln.strip()), "")[:1].isspace():
         return False, "the profile's merge line goes on after \"I merge the rest.\""
     return lines == [SELF_MERGE], "the profile says \"%s\"" % " / ".join(lines)[:200] if lines else "the profile has no \"Merging:\" line"
 

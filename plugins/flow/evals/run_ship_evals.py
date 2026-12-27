@@ -772,7 +772,7 @@ def just_opened(w):
     w.github(pr=None, hiccup=False, unlisted=False, heads=[])
     since = len(w.calls())
     rc, out = w.ship("pr")
-    check("a-plain-no-isn't-waited-on", rc == 1 and maybe not in out and len([c for c in w.calls()[since:] if c[:2] == ["pr", "list"]]) == 1, (out, w.calls()[since:]))
+    check("a-plain-no-isn't-waited-on", rc == 1 and maybe not in out and len([c for c in w.calls()[since:] if c[:2] == ["pr", "list"] and "open" in c]) == 1, (out, w.calls()[since:]))
 
 
 def forks(w):
@@ -1263,7 +1263,10 @@ def merging(w):
     told("merged-with-nothing-left-to-compare", w.ship("merge"), 0, "Merged without you: [#7]")
     git(w.at, "update-ref", "refs/remotes/origin/main", main)
     told("a-second-one-isn't-opened", w.ship("pr"), 1, "merged with this very commit")
-    check("and-github-wasn't-asked-to", len(opened(w)) == opens, opened(w))
+    w.github(pr={**w.pr, "baseRefName": "release"})
+    check("one-merged-into-another-branch-is-no-reason", "merged with this very commit" not in w.ship("pr")[1])
+    w.github(closed=True, pr={**w.pr, "baseRefName": "main", "labels": [label]})
+    check("and-github-wasn't-asked-to", len(opened(w)) == opens + 1, opened(w))
     (w.at / ".flow/pr.json").unlink()
     told("merged-is-said-without-the-input", w.ship("merge"), 0, "Merged without you: [#7]")
     again(queue=["QUEUED", "MERGED"])
@@ -1304,9 +1307,24 @@ def merging(w):
     again()
     w.github(pr={**w.pr, "url": "https://github.com/other/app/pull/7"})
     stays("a-fork", "comes from a fork")
+    for name, said in (("a-reviewer-who-asked-for-changes", "CHANGES_REQUESTED"), ("an-approval-github-still-waits-for", "REVIEW_REQUIRED")):
+        again()
+        w.github(pr={**w.pr, "reviewDecision": said})
+        stays(name, "a reviewer's answer")
+    # An earlier run left GitHub set to merge it by itself. Whatever stops this one, that goes first.
+    for name, file, code in (("a-reviewer", None, 3), ("no-input", ".flow/pr.json", 1)):
+        again(queue=["ARMED"])
+        w.github(merging=[], pr={**w.pr, "labels": [label], "reviewDecision": "CHANGES_REQUESTED"})
+        if file:
+            (w.at / file).unlink()
+        rc, out = w.ship("merge")
+        check(f"auto-merge-goes-off-before-{name}-stops-it", rc == code and any("--disable-auto" in c for c in w.calls()[-12:]) and w.pr["labels"] == [], (rc, out, w.calls()[-12:]))
     again()
-    w.github(pr={**w.pr, "reviewDecision": "CHANGES_REQUESTED"})
-    stays("a-reviewer-who-asked-for-changes", "a reviewer's answer")
+    w.github(pr={**w.pr, "headRepositoryOwner": {"login": "mallory"}})
+    told("whose-pull-request-it-is-still-gets-said", w.ship("merge"), 1, "The open ones of that name come from mallory/app")
+    again()
+    w.github(pr={**w.pr, "body": w.pr["body"] + f"\n\n## {NOT_READY}\n"})
+    stays("a-text-that-contradicts-it", "contradicts its state")
     again()
     origin = git(w.at, "remote", "get-url", "origin")
     git(w.at, "remote", "set-url", "origin", "https://github.com/me/app.git")
@@ -1327,14 +1345,18 @@ def merging(w):
     again()
     w.input(ask="Rename the guide?", recommend="renaming it", yours="taste")
     stays("a-question-of-theirs", "asks the person something")
-    for name, line in (("a-question-in-the-record", "Next: waiting for Ana: whether to merge\nWaiting: Ana: may the guide name the customer?"), ("another-next-step", "Next: waiting for Ana: which name to use"),
-                       ("a-question-that-mentions-a-merge", "Next: waiting for Ana: whether to merge this or rename the guide first"), ("a-word-that-looks-like-it", "Next: waiting for Ana: whether the merged table is right")):
+    for name, line in (("a-question-in-the-record", "Next: waiting for Ana: whether to merge #7\nWaiting: Ana: may the guide name the customer?"), ("another-next-step", "Next: waiting for Ana: which name to use"),
+                       ("a-question-that-mentions-a-merge", "Next: waiting for Ana: whether to merge this or rename the guide first"), ("a-word-that-looks-like-it", "Next: waiting for Ana: whether the merged table is right"),
+                       ("another-pull-request", "Next: waiting for Ana: whether to merge #12"), ("its-own-number", "Next: waiting for Ana: whether to merge #7"), ("a-date", "Next: waiting for Ana: when to merge this")):
         kept = git(w.at, "rev-parse", "HEAD")
         page = w.at / "dev-docs/plan/feat-a.md"
         commit(w.at, {"dev-docs/plan/feat-a.md": page.read_text().replace("Next: waiting for Ana: whether to merge", line)}, "a question")
         w.push()
         again()
-        stays(name, "the record waits on a person")
+        if name == "its-own-number":
+            told(name, w.ship("merge"), 0, "Merged without you")
+        else:
+            stays(name, "the record waits on a person")
         git(w.at, "reset", "-q", "--hard", kept)
         w.push()
     again()

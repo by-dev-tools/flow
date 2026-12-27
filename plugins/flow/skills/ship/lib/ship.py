@@ -165,7 +165,8 @@ class Run:
             host = found[0]["url"].split("/")[2]
             now = name_now(host, at)
             ours = [p for p in found if source(p) == now.lower()]
-        self.strangers = "" if ours else ", ".join(sorted({source(p) or "a fork that is gone" for p in found}))
+        if state == "open":
+            self.strangers = "" if ours else ", ".join(sorted({source(p) or "a fork that is gone" for p in found}))
         return ours
 
     def landed(self):
@@ -517,8 +518,9 @@ def send(run, pr, base):
               *(["-f", f"base={base}"] if base else []))
         if pr["isDraft"] and not draft:
             set_draft(pr, False)
-    if not pr and run.landed():
-        raise No(f"#{run.landed()[0]['number']} merged with this very commit, so there is nothing left to open. A new change needs a new commit")
+    done = [] if pr else [p for p in run.landed() if p["baseRefName"] == (base or default_branch())]
+    if done:
+        raise No(f"#{done[0]['number']} merged with this very commit, so there is nothing left to open. A new change needs a new commit")
     now = pr or create(run, title, out, base or default_branch(), draft)
     sent = ASK.scratch(SENT)
     last = same(sent.read_text(encoding="utf-8")) if pr and sent.exists() else ""
@@ -726,7 +728,7 @@ def cmd_coherent(args):
 
 
 # A `Next` line that asks for the merge and nothing else. Any other word can be another question.
-ONLY_THE_MERGE = re.compile(r"(?=.*\bmerg)((whether|if|when|to|the|this|it|you|can|may|should|is|be|ready|for|a|pull|request|pr|merge|merged|merging|#\d+)\b[\s.,?]*)+", re.I)
+ONLY_THE_MERGE = re.compile(r"(?=.*\bmerg)((whether|if|to|the|this|it|you|can|may|should|is|be|ready|for|a|pull|request|pr|merge|merged|merging)\b[\s.,?]*)+", re.I)
 
 
 def person_merges(run, pr):
@@ -736,7 +738,7 @@ def person_merges(run, pr):
     items, review, _ = run.open()
     seen, told = look(run, pr, False)
     kind = GATE.classify_merge()
-    asked = [what for _, what, is_next in ASK.waits(run.branch, run.record) if not (is_next and ONLY_THE_MERGE.fullmatch(what))]
+    asked = [what for _, what, is_next in ASK.waits(run.branch, run.record) if not (is_next and ONLY_THE_MERGE.fullmatch(re.sub(rf"#{pr['number']}\b", "", what)))]
     return next((why for stop, why in (
         (kind["verdict"] != "flow", kind["why"]),
         (run.spike, "a spike leaves something to decide"),
@@ -744,9 +746,9 @@ def person_merges(run, pr):
         (BODY.own_ask(pr_input()), "it asks the person something besides the merge"),
         (asked, f"the record waits on a person: {''.join(asked[:1])}"),
         (source(pr) != onto_repo, "it comes from a fork"),
-        ("/".join(origin.split("/")[-2:]) != onto_repo, "`origin` isn't the repo it goes onto, so its files and setting were compared with the wrong one"),
+        ("/".join(origin.split("/")[-2:]) != onto_repo, "`origin` isn't the repo it goes onto, or has its old name, so what this was compared with may be the wrong one"),
         (pr["baseRefName"] != base, f"it doesn't go onto {base}"),
-        (sh("gh", "repo", "view", onto_repo, "--json", "defaultBranchRef", "-q", ".defaultBranchRef.name").stdout.strip() != base,
+        (sh("gh", "repo", "view", "/".join(pr["url"].split("/")[2:5]), "--json", "defaultBranchRef", "-q", ".defaultBranchRef.name").stdout.strip() != base,
          f"GitHub doesn't say that {base} is the default branch, and this branch's own settings do"),
         (pr["headRefOid"] != run.head, "GitHub has another commit than the one here"),
         (pr["isDraft"], "it is a draft"),
@@ -800,9 +802,8 @@ def cmd_merge(args):
         pr = run.live() or next((p for p in run.landed() if ASK.SELF_MERGED in names(p)), None)
         if not pr:
             raise No(f"{run.none()}, so there is nothing to merge. Run `ship.py pr`")
-        asked = ASK.SELF_MERGED in names(pr)
-        now = standing(pr) if asked else "open"
-        if now not in ("armed", "open"):        # an earlier run asked for it, and this one goes on waiting
+        now = step_back(pr) if ASK.SELF_MERGED in names(pr) else "open"
+        if now != "open":       # an earlier run asked for it, and this one goes on waiting
             if pr["headRefOid"] != run.head:
                 raise CantTell(f"#{pr['number']} was sent to merge with another commit than the one here, so what is here isn't in it. Look at {pr['url']}")
             why = ""
@@ -811,8 +812,6 @@ def cmd_merge(args):
                 raise CantTell("origin couldn't be reached, so what this changes isn't known")
             run.pushed()
             why = person_merges(run, pr)
-            if why and asked:
-                step_back(pr)
             if not why:
                 self_merge_label(pr, True)
                 did = sh("gh", "pr", "merge", pr["number"], "--squash", "--match-head-commit", run.head)
@@ -848,7 +847,7 @@ def cmd_handoff(args):
     pr = run.live()
     now = step_back(pr) if pr and ASK.SELF_MERGED in names(pr) else "open"
     if now != "open":
-        raise CantTell(f"flow asked GitHub to merge #{pr['number']}, and it is still {'in the queue' if now == 'queued' else 'unclear what became of that'}. Run `ship.py merge`, which goes on waiting")
+        raise CantTell(f"flow asked GitHub to merge #{pr['number']}, and it is still {'in the queue' if now == 'queued' else 'unclear what became of that'}. Run this again once it has merged or was dropped: {pr['url']}")
     run.pushed()
     if not pr:
         raise No(f"{run.none()}, so there is nothing to hand over. Run `ship.py pr`")

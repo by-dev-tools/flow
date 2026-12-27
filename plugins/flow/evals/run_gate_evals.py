@@ -182,9 +182,11 @@ CASES = (
             "sub/.claude/rules/x.md", ".claude/skills/x/SKILL.md", ".claude/agents/x.md", ".claude/settings.json", ".claude/hooks/x.sh", ".cursor/rules/x.md", ".github/copilot-instructions.md")),
         ("a license", {**DOCS, "LICENSE.md": "s\n"}, _ON, "human", "LICENSE.md is prose"),
         ("a slash command", {**DOCS, "commands/go.md": "s\n"}, _ON, "human", "commands/go.md is prose"),
+        ("a skill in a folder of its own", {**DOCS, "pdf/SKILL.md": "s\n"}, _ON, "human", "pdf/SKILL.md is prose"),
         ("a skill in other letters", {**DOCS, "x/Skills/y/SKILL.md": "s\n"}, _ON, "human", "x/Skills/y/SKILL.md is prose"),
         ("a skill's page that isn't markdown", {**DOCS, "skills/y/reference.rst": "s\n"}, _ON, "human", "skills/y/reference.rst is prose"),
         ("a sensitive path in other letters", {**DOCS, "Docs/Keys/list.md": "s\n"}, _ON, "human", "Docs/Keys/list.md is a sensitive path"),
+        ("a sensitive path with an odd name", {**DOCS, "docs/keys/a\\b.md": "s\n"}, _ON, "human", "is a sensitive path"),
         ("a project's own list in other letters", {**DOCS, "Shipped/guide.md": "s\n"}, _ON, "human", "Shipped/guide.md is prose"),
         *((f"what a test reads, {d}", {**DOCS, f"x/{d}/a.md": "s\n"}, _ON, "human", f"x/{d}/a.md is prose") for d in ("testdata", "__tests__", "__snapshots__", "golden", "test-fixtures", "tests")),
         ("a folder that only sounds like one", {"docs/latest/a.md": "s\n", "docs/contests/a.md": "s\n"}, _ON, "flow", "docs-only"),
@@ -233,12 +235,14 @@ git(_at, "commit", "-qm", "x")
 _r = merges(_at)
 check("merge: a runnable file named like a document ⇒ human", "docs/run.md isn't a plain file" in _r["why"], str(_r))
 # A page that another file loads into every session. The same page is documentation again once nothing loads it.
-for name, before, after, page in (
-        ("an import", {"CLAUDE.md": "Read this. @docs/style.md, always.\n"}, {"CLAUDE.md": "Read docs/style.md.\n"}, "docs/style.md"),
-        ("an import of an import", {"AGENTS.md": "@docs/all.md\n", "docs/all.md": "@./style.md\n"}, {"docs/all.md": "none\n"}, "docs/style.md"),
-        ("an import with a space in it", {"CLAUDE.md": "@My\\ Docs/the\\ style.md\n"}, {"CLAUDE.md": "none\n"}, "My Docs/the style.md"),
-        ("a link to it", {".claude/rules/style.md": ("link", "../../docs/style.md")}, {".claude/rules/style.md": None}, "docs/style.md"),
-        ("a link to its folder", {".claude/rules": ("link", "../docs/rules-for-us")}, {".claude/rules": None}, "docs/rules-for-us/style.md")):
+for name, before, after, page, by in (
+        ("an import", {"CLAUDE.md": "Read this. @docs/style.md, always.\n"}, {"CLAUDE.md": "Read docs/style.md.\n"}, "docs/style.md", "`@docs/style.md,` in another file"),
+        ("an import git calls binary", {"CLAUDE.md": "@docs/style.md\n", ".gitattributes": "*.md -diff\n"}, {"CLAUDE.md": "none\n"}, "docs/style.md", "`@docs/style.md`"),
+        ("an import of an import", {"AGENTS.md": "@docs/all.md\n", "docs/all.md": "@./style.md\n"}, {"docs/all.md": "none\n"}, "docs/style.md", "`@./style.md`"),
+        ("an import with a space in it", {"CLAUDE.md": "@My\\ Docs/the\\ style.md\n"}, {"CLAUDE.md": "none\n"}, "My Docs/the style.md", "`@My Docs/the style.md`"),
+        ("a link to it", {".claude/rules/style.md": ("link", "../../docs/style.md")}, {".claude/rules/style.md": None}, "docs/style.md", "the link .claude/rules/style.md"),
+        ("a link to the whole repo", {".claude/rules/all": ("link", "../..")}, {".claude/rules/all": None}, "docs/style.md", "the link .claude/rules/all"),
+        ("a link to its folder", {".claude/rules": ("link", "../docs/rules-for-us")}, {".claude/rules": None}, "docs/rules-for-us/style.md", "the link .claude/rules")):
     _at = merge_repo("loaded-" + name.replace(" ", "-"))
     for turn, there in (("human", before), ("flow", after)):
         git(_at, "checkout", "-q", "--detach", "refs/remotes/origin/main")
@@ -251,7 +255,30 @@ for name, before, after, page in (
         git(_at, "checkout", "-qB", "feat/a")
         commit(_at, {page: f"{turn}\n"}, "page")
         _r = merges(_at)
-        check(f"merge: a page loaded through {name}{'' if turn == 'human' else ', no longer'} ⇒ {turn}", _r["verdict"] == turn and (turn == "flow" or f"{page} is prose" in _r["why"]), str(_r))
+        check(f"merge: a page loaded through {name}{'' if turn == 'human' else ', no longer'} ⇒ {turn}", _r["verdict"] == turn and (turn == "flow" or f"{page} may load itself" in _r["why"] and by in _r["why"]), str(_r))
+# The default branch may load a page by now that this branch, cut earlier, only knows as documentation.
+for name, how in (("import", {"CLAUDE.md": "@docs/old.md\n"}), ("link", {})):
+    _at = merge_repo("behind-" + name)
+    commit(_at, {"docs/old.md": "new\n"}, "page")
+    check(f"merge: before the default branch's {name} ⇒ flow", merges(_at)["verdict"] == "flow")
+    git(_at, "checkout", "-q", "--detach", "refs/remotes/origin/main")
+    if not how:
+        (_at / ".claude/rules").mkdir(parents=True)
+        (_at / ".claude/rules/old.md").symlink_to("../../docs/old.md")
+    commit(_at, how, "how it loads")
+    git(_at, "update-ref", "refs/remotes/origin/main", "HEAD")
+    git(_at, "checkout", "-q", "feat/a")
+    _r = merges(_at)
+    check(f"merge: a page only the default branch loads, through its {name} ⇒ human", "docs/old.md may load itself" in _r["why"], str(_r))
+_at = merge_repo("unreadable")
+commit(_at, {**DOCS, "notes.txt": "x\n"}, "docs")
+git(_at, "update-ref", "refs/remotes/origin/main", "HEAD")
+commit(_at, {"docs/new.md": "x\n"}, "page")
+check("merge: before a file is lost ⇒ flow", merges(_at)["verdict"] == "flow")
+_blob = git(_at, "rev-parse", "HEAD:notes.txt")
+(_at / ".git/objects" / _blob[:2] / _blob[2:]).unlink()
+_r = merges(_at)
+check("merge: a search that git couldn't finish isn't an empty one ⇒ human", "git couldn't read" in _r["why"], str(_r))
 # The branch names the default branch in its own settings, so it could name one that carries whatever it needs.
 _at = merge_repo("renamed-default", {})
 git(_at, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
@@ -320,6 +347,7 @@ for name, line, verdict in (
         ("no line", "", "human"), ("other words", "- Merging: flow merges docs-only pull requests.", "human"),
         ("the line and more under it", YES + "\nExcept in acme/app, where I merge everything.", "human"), ("the line and an indented condition", YES + "\n  - not on Fridays", "human"),
         ("the line and bold words under it", YES + "\n**Except in acme/app**, where I merge everything.", "human"), ("the line and an indented paragraph", YES + "\n\n  Except in acme/app.", "human"),
+        ("the line in part bold and more under it", YES.replace("I merge the rest", "**I merge the rest**") + "\nExcept in acme/app.", "human"), ("the line with a gap in it and more under it", YES.replace("the rest", "the  rest") + "\nExcept in acme/app.", "human"),
         ("the line and a heading", YES + "\n\n## Docs", "flow"),
         ("the line and another after it", YES + "\n- Hand-off: a message", "flow"),
         ("the line with a condition", YES + " Ask me first on Fridays.", "human"),

@@ -9,12 +9,13 @@ Waiting: Ben: may agents be stopped from running `gh pr merge` everywhere, the o
 
 - plan revision 1: "Yes on all", Ben, 2026-12-22. His answer to the program plan's three decisions. Decision 1: "Phase 7 — low-risk PRs merge without Ben: yes." Decision 2: "Each phase's plan is approved by machine: yes" (`/flow:critique-plan`, `/flow:audit-plan` and `/flow:gate`). The first two are the row below. The gate says "escalate", because the plan touches the gate and ship scripts; the orchestrator's brief of 2026-12-27 settles that: "The plan is approved by machine inside Ben's approval."
 - plan revision 2: "Yes to 1–6, as plan revision 2, recorded as the orchestrator's approval.", the orchestrator, 2026-12-27. It asked for the line about what loads itself in the same message: "anything that enters every session automatically is behavior, not docs."
+- plan revision 3: "Plan lines 8 and 9: approved. Add them as revision 3 and label it "approved by the orchestrator", not Ben.", the orchestrator, 2026-12-27. Approved by the orchestrator, not by Ben. Both send more to a person and nothing to an automatic merge.
 
 What he said that this builds:
 
 - "Who merges is a profile setting.", Ben, 2026-12-24, as the orchestrator's brief quotes it. At home flow merges low-risk PRs itself, "with the judgment to do it confidently" (`dev-docs/feedback/2026-12-24-who-merges-is-a-profile-setting.md`).
 
-## Plan (revision 2)
+## Plan (revision 3)
 
 **Mode:** feature · **Surface:** non-visual
 
@@ -56,6 +57,8 @@ Goal. A pull request that changes only documentation merges with no click, in a 
 - [x] In this repo, a change to `plugins/flow/docs/` or `template/` waits for a person and is reviewed as behavior. *Verify:* `run_gate_evals.py`, with this repo's own settings.
 - [x] Commands, prompts, evals, fixtures and test folders wait for a person, markdown or not. *Verify:* `run_gate_evals.py`.
 - [x] What loads itself into a session waits for a person: `CLAUDE.md` and `AGENTS.md` at any level, everything under `.claude/`, and a page one of them imports or links to. The same page merges once nothing loads it, and so do `dev-docs/feedback/`, `dev-docs/workflow.md` and `CONTRIBUTING.md`. *Verify:* `run_gate_evals.py`, each case with its pair.
+- [x] In every repo, `ship.py pr` doesn't open a second pull request for a commit that already merged into the same branch. Into another branch, it does. *Verify:* `run_ship_evals.py`, checks `a-second-one-isn't-opened` and `one-merged-into-another-branch-is-no-reason`.
+- [x] A person merges when a reviewer's answer or a required approval is open on GitHub, when `origin` isn't the repo the pull request goes onto, when GitHub names another default branch, or when the pull request's text contradicts its state. *Verify:* `run_ship_evals.py`, checks `merge-stops-a-reviewer-who-asked-for-changes`, `merge-stops-an-approval-github-still-waits-for`, `merge-stops-a-setting-from-another-repo`, `merge-stops-a-default-branch-github-doesn't-know` and `merge-stops-a-text-that-contradicts-it`.
 
 ### Assumptions
 
@@ -84,6 +87,7 @@ Goal. A pull request that changes only documentation merges with no click, in a 
 - `/flow:doctor setup` writes the exact merge line for somebody who picks it, so nobody types it (the orchestrator, 2026-12-27).
 - Left for later, from the cleanup readers: `CLAUDE.md` and `AGENTS.md` belong in `doc_patterns.py` and `CODEOWNERS` in `sensitive_paths.py`. Both would widen the review and the plan gate for everyone who uses flow, so they aren't part of this.
 - Which documentation merges by itself: the orchestrator, 2026-12-27, "keep Ben's rule for dev-docs/feedback/, dev-docs/workflow.md and CONTRIBUTING.md. They're read when someone looks them up. But draw the line at what loads itself". `CLAUDE.md`, `AGENTS.md` and dot folders waited already; imports and links didn't, and now do. This answers the reviewers' two questions about test data and about the feedback folder.
+- The review stops after a fourth round, on the last fixes, by correctness and security only (the orchestrator, 2026-12-27: "This is the last round."). What is still in doubt after it goes in the draft's text.
 - The plan gate's own line: escalate, because stakes are red (gate and ship scripts). Settled by the brief, quoted under Approvals. The critique's one redirect was answered before that, with the exact line kept and the reason written in item 1.
 
 ## Open questions

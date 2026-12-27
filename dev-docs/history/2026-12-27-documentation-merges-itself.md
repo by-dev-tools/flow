@@ -38,6 +38,9 @@ Its second round found six more, and four were in the fixes for the first: runni
 that mentioned a merge counted as the merge, and a second pull request could still be opened for merged work. `merge` now looks for one it already asked for before it decides anything. The other two were older: the branch's own settings
 named the default branch it was compared with, and on a Mac `Skills/` is `skills/`.
 
+The third found three that had to be fixed. Three readers met the same one: imports were looked up on the branch only, so a page `main` had begun to import since still counted as documentation. "Whether to merge #12" counted as this pull
+request's merge. And this branch's own tests were red, because an older test counted lookups; the full run now goes before the push, not after. Every fix was undone in a copy to see its test fail.
+
 **The line is what loads itself.** The orchestrator drew it: a page every session starts with is behaviour, and one somebody looks up is documentation. `CLAUDE.md`, `AGENTS.md` and `.claude/` waited already. A page that one of them imports
 (`@docs/style.md`), or that a link in `.claude/rules/` leads to, didn't, and does now. Cost: any `@` mention of a page in the repo counts, also one that is only an example.
 
@@ -53,4 +56,5 @@ can't be the first.
 - `CLAUDE.md` and `AGENTS.md` belong in `doc_patterns.py`, and `CODEOWNERS` in `sensitive_paths.py`, not in the merge gate only. Both would widen the review and the plan gate for every project. Surfaces when: `plugins/flow/lib/doc_patterns.py`, `plugins/flow/lib/sensitive_paths.py`
 - An orchestrator's seat reads `selfMerge` from its own checkout. On a branch from before the setting it says nothing about self-merges. Surfaces when: `plugins/flow/skills/flow/lib/ask.py`
 - `standing()` in ship and `classify()` in the retro's `merge-status.py` both read whether something merged, and only ship knows about the queue. Surfaces when: `plugins/flow/skills/retro/lib/merge-status.py`
+- A question in the record that wraps onto a second line loses its second half, so "whether to merge this" with "or rename the guide first" below it counts as the merge. The record's format is one line. Surfaces when: `plugins/flow/skills/flow/lib/ask.py`
 - When GitHub refuses the label, nothing is merged and the command says no. No test covers it.

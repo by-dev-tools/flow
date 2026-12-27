@@ -53,6 +53,7 @@ import argparse
 import json
 import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -219,19 +220,34 @@ def classify_plan(
 # Documentation a person has to merge all the same. The line is what loads itself: a page every session starts with is behaviour, and one somebody
 # looks up is documentation. So: what agents take as instructions, what a test reads, who approves what, what the license allows,
 # and anything a tool keeps in a folder of its own, such as `.github/`.
-WAITS = re.compile(r"(^|/)(CLAUDE|AGENTS?|GEMINI|QWEN|WARP|CRUSH|REPLIT|CODEOWNERS|LICEN[CS]E|COPYING|NOTICE)\b[^/]*$|(^|/)(\.[^/]+|skills|agents|rules|commands|output-styles|prompts|evals?|(test[-_]?)?fixtures|_*tests?_*|test[-_]?data|_*snapshots_*|goldens?)/", re.I)
+WAITS = re.compile(r"(^|/)(SKILL|CLAUDE|AGENTS?|GEMINI|QWEN|WARP|CRUSH|REPLIT|CODEOWNERS|LICEN[CS]E|COPYING|NOTICE)\b[^/]*$|(^|/)(\.[^/]+|skills|agents|rules|commands|output-styles|prompts|evals?|(test[-_]?)?fixtures|_*tests?_*|test[-_]?data|_*snapshots_*|goldens?)/", re.I)
 READS_AS_DOCS = re.compile(r"\.(md|markdown|rst|adoc|png|jpe?g|gif|webp)$", re.I)
 
 
-def loaded(files):
-    """Those of `files` that load themselves because another file says so: a session's instructions pull in `@docs/style.md`, and so does what they pull
-    in, or a link such as `.claude/rules/style.md` leads to it. A mention that only looks like one counts too; it costs a person one merge."""
-    git = ASK.RECORD.git
-    named = {t.replace("\\ ", " ") for t in (git("grep", "-hIoE", r"@(\\ |[^[:space:]])+", "HEAD") or "").splitlines()}
-    links = [f.split("\t", 1)[1] for f in (git("ls-tree", "-r", "-z", "HEAD") or "").split("\0") if f.startswith("120000 ")]
-    leads = [os.path.normpath(os.path.join(os.path.dirname(at), git("show", f"HEAD:{at}") or "")).lower() for at in links]
-    return [f for f in files if any(f.lower() == to or f.lower().startswith(to + "/") for to in leads)
-            or any(re.search(r"[@/]" + re.escape(os.path.basename(f)) + r"(?![\w-])", t, re.I) for t in named)]
+def loaded(files, base):
+    """{file: what loads it} for those of `files` that load themselves because another file says so: a session's instructions pull in `@docs/style.md`,
+    and so does what they pull in, or a link such as `.claude/rules/style.md` leads to it. A mention that only looks like one counts too; it costs a
+    person one merge. `base` is read as well: by now it may load a page that this branch only knows as documentation."""
+    out, git = {}, ASK.RECORD.git
+    for ref in (base, "HEAD"):
+        # A repo can mark its markdown as binary, and then only `-a` reads it.
+        said = [subprocess.run(["git", "grep", how, "-hoE", r"@(\\ |[^[:space:]])+", ref, *only], capture_output=True, text=True, errors="replace")
+                for how, *only in (("-I",), ("-a", "--", "*.md"))]
+        tree = git("ls-tree", "-r", "-z", ref)
+        links = [f.split("\t", 1)[1] for f in (tree or "").split("\0") if f.startswith("120000 ")]
+        leads = {at: git("show", f"{ref}:{at}") for at in links}
+        if any(p.returncode not in (0, 1) or p.stderr for p in said) or tree is None or None in leads.values():      # 1 is nothing found, also when a file couldn't be read
+            return {f: "something git couldn't read" for f in files}
+        named = {t.replace("\\ ", " ") for p in said for t in p.stdout.splitlines()}
+        for f in files:
+            for at, to in leads.items():
+                to = os.path.normpath(os.path.join(os.path.dirname(at), to)).lower()
+                if to in (".", f.lower()) or f.lower().startswith(to + "/"):
+                    out[f] = f"the link {at}"
+            for t in named:
+                if re.search(r"[@/]" + re.escape(os.path.basename(f)) + r"(?![\w-])", t, re.I):
+                    out[f] = f"`{t[:80]}` in another file"
+    return out
 
 
 def why_not_docs():
@@ -268,11 +284,11 @@ def why_not_docs():
     if broken:
         return f"a list in flow.config.json can't be used: {broken[0]}"
     for why, some in (("isn't documentation", scope["matched"] + [f for f in files if not READS_AS_DOCS.search(f)]),
-                      ("is a sensitive path", [low[m["path"]] for m in held["matches"]]),
-                      ("is prose that changes what an agent or a tool does", [f for f in files if WAITS.search(f) or any(re.search(p.pattern, f, re.I) for p in prose)] + loaded(files))):
+                      ("is a sensitive path", [low.get(m["path"], m["path"]) for m in held["matches"]]),
+                      ("is prose that changes what an agent or a tool does", [f for f in files if WAITS.search(f) or any(re.search(p.pattern, f, re.I) for p in prose)])):
         if some:
             return f"{some[0]} {why}"
-    return ""
+    return next((f"{f} may load itself into every session, through {by}" for f, by in loaded(files, at).items()), "")
 
 
 def classify_merge():
