@@ -2,7 +2,7 @@
 
 Branch: conductor/phase-p7b
 Deliverable: a PR
-Next: waiting for Ben: apply the two fixes the last review round asked for, which are written and tested
+Next: waiting for Ben: apply the two fixes the last read asked for, and ask whenever a saved profile doesn't cover the repo
 
 ## Approvals
 
@@ -47,7 +47,7 @@ Goal. A lesson about flow learned at work improves flow there and stays there. A
 - [x] At work (a profile whose `commit:` rule keeps flow out), no clone is made and the script names the page. With the person's words or the page's own line in `--upstream`, it clones as today. *Verify:* `run_retro_question_evals.py`, paired.
 - [x] At home (flow itself, or a repo with `flow.config.json` and no matching profile), the PR route is as it was. *Verify:* `run_retro_question_evals.py`, both kinds.
 - [x] A repo with a config that a work profile also matches is treated as work. *Verify:* `run_retro_question_evals.py`, paired with the same repo without the profile.
-- [x] When flow can't tell whose project it is (no profile and no config, two profiles, or a lookup that fails), nothing is cloned and it says why. *Verify:* `run_retro_question_evals.py`, one case for each.
+- [ ] When flow can't tell whose project it is (no profile and no config, two profiles, or a lookup that fails), nothing is cloned and it says why. *Verify:* `run_retro_question_evals.py`, one case for each. *Open:* not when both profiles cover the same owner and repo name on two hosts, one through an alias.
 - [x] The retro's page writes the lesson under `## Adjustments` by the consolidate rule, writes a bug as a known issue with its workaround, and says when a line couldn't be saved. *Verify:* `run_retro_question_evals.py`, each sentence taken out as the planted break.
 - [x] An adjustment reaches every reader's job, and is listed when the review asks about the profile, also when it holds none of the words the review looks for. Without the heading, the job says nothing about it. For a linked page, the lines passed in reach the job, and without them `pick` and the job both say they weren't read. *Verify:* `run_review_evals.py`, paired.
 - [x] One adjustment changes what flow does. *Verify:* one live reader on the same change with and without it, in the history entry.
@@ -63,7 +63,7 @@ Goal. A lesson about flow learned at work improves flow there and stays there. A
 - [x] A token count that can't be placed (badly written, or for a reader who hasn't reported) is said and left out, and the findings still print. *Verify:* `run_review_evals.py`, one case for each.
 - [x] A project counts as work when a profile fits any of its remotes, also through an SSH alias or a personal fork, and flow follows that page's adjustments even when the repo has its own config. A saved profile nobody can read means asking. *Verify:* `run_retro_question_evals.py` and `run_review_evals.py`, one case for each.
 - [x] Adding, changing or removing an adjustment sends the code reviewers back to read again, because it is part of what they check against. *Verify:* `run_review_evals.py`.
-- [x] When flow can't tell which profile applies beside a repo's own config, the review says that no adjustment reaches the readers, and why. *Verify:* `run_review_evals.py`, two profiles and one that can't be read.
+- [ ] When flow can't tell which profile applies beside a repo's own config, the review says that no adjustment reaches the readers, and why. *Verify:* `run_review_evals.py`, two profiles and one that can't be read. *Open:* not said when one page surely fits and another may.
 - [x] In the count, a later line for the same commit replaces the earlier one, a look no reader finished isn't counted, and a read done again needs its own token count. *Verify:* `run_review_evals.py`, one case for each.
 - [x] In a repo with its own config only records on the default branch are counted; in a profile's docs folder all are. *Verify:* `run_review_evals.py`, a record on an unmerged branch and the same count without it, and a docs folder.
 - [x] `--adjustments` is refused, with the reason, when flow can read the page itself or no profile covers the repo. *Verify:* `run_review_evals.py`, one case for each.
@@ -81,14 +81,14 @@ Goal. A lesson about flow learned at work improves flow there and stays there. A
 | step | pass | result | commit | evidence |
 |---|---|---|---|---|
 | plan | fresh read | pass | 3fc6c23 | `/flow:critique-plan` and `/flow:audit-plan` read it; all seven findings are settled in this revision |
-| build | tests | not needed | e2ecba4 | flow.config.json has no preflightCmd; all 49 eval suites pass |
-| review | correctness | fail | e2ecba4 | a fresh reader, 4 of 4 files: 2 open |
-| review | security | pass | e2ecba4 | a fresh reader, 4 of 4 files: 1 smaller findings |
-| review | accessibility | not needed | e2ecba4 | no file with an accessibility surface changed |
-| review | design | not needed | e2ecba4 | no UI/asset files in the diff: not visually significant |
-| verify | behavior | not needed | e2ecba4 | platform is library, so there is nothing to run |
-| review | coverage | fail | e2ecba4 | a fresh reader, 11 of 11 files: 2 open |
-| review | plan match | pass | e2ecba4 | a fresh reader, 11 of 11 files: 2 smaller findings |
+| build | tests | not needed | 11aaac2 | flow.config.json has no preflightCmd; all 49 eval suites pass |
+| review | correctness | fail | 11aaac2 | a fresh reader, 4 of 4 files: 2 open |
+| review | security | pass | 11aaac2 | a fresh reader, 4 of 4 files: 2 smaller findings |
+| review | accessibility | not needed | 11aaac2 | no file with an accessibility surface changed |
+| review | design | not needed | 11aaac2 | no UI/asset files in the diff: not visually significant |
+| verify | behavior | not needed | 11aaac2 | platform is library, so there is nothing to run |
+| review | coverage | unknown | 11aaac2 | what it checks against (the plan, or the project's instructions) changed after it ran |
+| review | plan match | unknown | 11aaac2 | what it checks against (the plan, or the project's instructions) changed after it ran |
 
 ## Decisions
 

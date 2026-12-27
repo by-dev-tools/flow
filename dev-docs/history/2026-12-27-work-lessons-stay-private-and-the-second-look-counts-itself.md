@@ -46,10 +46,19 @@ look is now marked when its reader is started.
   if that page allows it.
 - Some reads the ordinary review starts are written down as second looks, which pushes the hit rate the wrong way.
 
-The pull request opened as a draft that named them. The orchestrator then had both fixes applied, and read by correctness and security only. Any remote in doubt now means asking, whatever another profile covers, and a second
-look is marked only when `pick --iteration` starts it. Coverage and plan match did not read this last change; the orchestrator took on checking the two plan lines it added.
+The pull request opened as a draft that named them. The orchestrator then had both fixes applied, and read by correctness and security only. A second look is now marked only when `pick --iteration` starts it, and that one held.
+Coverage and plan match did not read this last change; the orchestrator took on checking the two plan lines it added.
 
-**Size.** 744 lines added and 39 removed before the write-up of this round: the plugin 308 and 26, its evals 282 and 8, docs 154 and 5. More than hoped. Most of the plugin's part is telling whose project a repo is, and the count.
+**The last read** found that the first fix covers less than it says. Both are open, and their fixes are written and tested in a copy, not in this branch:
+
+- When a personal and a work profile cover the same owner and repo name on two hosts, the personal one's match still settles the doubt about the work one. `where` answers `PAGE` and names only the personal page. Correctness called it
+  a blocker, security a smaller finding.
+- In a repo with its own config, the readers still get the personal page's adjustments, with no warning, while the retro asks.
+
+Each round found another spelling that slips through, because beside a repo's own config the answer for anything unrecognized is `PR`. Five more give `PR` today (the first two follow-ups, and a remote that is a plain path).
+Listing spellings won't end that. Asking whenever a profile is saved and none covers the repo would. It costs a question in home repos on that machine, and it changes a "Done means" line, so it wasn't done here.
+
+**Size.** 838 lines added and 41 removed: the plugin 312 and 28, its evals 329 and 8, docs 197 and 5. More than hoped. Most of the plugin's part is telling whose project a repo is, and the count.
 
 **Adding or changing an adjustment makes every reader read again,** because it is part of what they check against. That is right for a rule, and it costs a review if someone edits the page mid-branch.
 
@@ -58,6 +67,10 @@ look is marked only when `pick --iteration` starts it. Coverage and plan match d
 - **One repo can have another path over https than over SSH** (Azure DevOps, or `/scm/` in the address). When the profile was written from one and the repo cloned with the other, and the repo has its own config, it still
   counts as public. The names are still checked. Surfaces when: `plugins/flow/scripts/sanitize_tokens.py`
 - **So does an SSH alias with a dot in it (`gh.work`) when the profile covers a whole host (`github.com/*`).** Setup never suggests a whole host. Settling it needs `ssh -G`. Surfaces when: `plugins/flow/scripts/sanitize_tokens.py`
+- **A remote that is only a path (`/srv/git/lumen/app.git`) is no doubt while another remote has a host.** It needs a rule of its own, because backups look the same. Surfaces when: `plugins/flow/scripts/sanitize_tokens.py`
+- **A token count can land on the wrong read** when the fix for a second look's finding is read through a plain `pick`: the older count is replaced and nothing says so. The hit rate stays right, the cost doesn't. Surfaces when:
+  `plugins/flow/skills/review/lib/review.py`
+- **`pick --iteration --again design` reads the whole branch,** and what it finds in older code counts for the second look. Surfaces when: `plugins/flow/skills/review/lib/review.py`
 - **`--adjustments` can lose lines without a word** when the file says `##Adjustments` with no space, or has lines above a later `### Adjustments` heading. Surfaces when: `plugins/flow/skills/review/lib/review.py`
 
 - **Beside a repo's own config, ship doesn't name the profile's page,** so only the loop page and the reviewers bring its adjustments in there. Ship is the other worker's in this phase. Surfaces when: `plugins/flow/skills/ship/SKILL.md`
