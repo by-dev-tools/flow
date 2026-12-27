@@ -7,4 +7,4 @@
 - **Each second look leaves one line in the feature record:** who read, how many tokens it took, and how many things it found. From the tenth on, `/flow:retro` says how often they find something,
   and recommends reading only the screen when that is rare.
 
-**Breaking changes:** a script that calls `sanitize_tokens.py checkout` from a project with a profile, or with neither a profile nor a config, now needs `--upstream "<who allowed it>"`.
+**Breaking changes:** a script that calls `sanitize_tokens.py checkout` from a project with a profile, or with neither a profile nor a config, now needs `--upstream <a file with the words that allow it>`.

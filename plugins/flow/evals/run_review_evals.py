@@ -857,12 +857,28 @@ commit: code only
             r.run("pick", "--record", str(rec))
             check("a-linked-page-asks-for-its-adjustments", r.code == 2 and "--adjustment" in r.out, r.out)
             job = lambda *a: r.pick("--record", str(rec), "--no-extra", *a) and (r.box / "security.job.md").read_text(encoding="utf-8")  # noqa: E731
+            lines = r.dir / "lines.md"
             unread = job()
             check("adjustments-nobody-read-are-said-to-be", "nobody has said whether it has lines under" in r.out and "Nobody read out" in unread and tell not in unread, r.out + unread)
-            passed_in = job("--adjustment", rule)
-            check("adjustments-passed-in-arrive", gist in passed_in and tell in passed_in and "Nobody read out" not in passed_in and "nobody has said" not in r.out, r.out + passed_in)
-            none = job("--adjustment", "none")
-            check("and-none-is-an-answer", tell not in none and "Nobody read out" not in none and "nobody has said" not in r.out, r.out + none)
+            r.report("security", "result: clean\nread: ui/page.css\n")
+            check("read-without-them", r.pick("--record", str(rec), "--no-extra")["security"] == "current", r.out)
+            lines.write_text(f"## Adjustments\n\n### Review\n\n{rule} {'And why. ' * 60}The end.\n")
+            passed_in = job("--adjustments", str(lines))
+            check("adjustments-passed-in-arrive-whole", gist in passed_in and tell in passed_in and "The end." in passed_in and "Nobody read out" not in passed_in
+                  and "nobody has said" not in r.out, r.out + passed_in)
+            check("and-are-a-new-thing-to-check-against", "checks against" in r.verdict("--record", str(rec))["security"][1], r.out)
+            lines.write_text("")
+            none = job("--adjustments", str(lines))
+            check("and-none-is-an-answer", r.pick("--record", str(rec), "--no-extra")["security"] == "current" and "nobody has said" not in r.out, r.out + none)
+        f.write_text(page + f"\n## Adjustments\n\n{rule}\n")          # the repo's own config decides the rest; the retro still wrote here
+        with Repo({CSS: "a { color: blue }\n", PY: "a = 2\n"}, SPARE, home=home) as r:
+            for name, url in (("covered", "https://github.com/acme/app.git"), ("somebody-else's", "https://github.com/sam/app.git")):
+                git(r.at, "config", "remote.origin.url", url)
+                picked = r.pick("--also", "ux")
+                told = [(r.box / f"{n.replace(' ', '-')}.job.md").read_text(encoding="utf-8") for n, say in picked.items() if say.startswith("RUN an agent")]
+                check(f"adjustments-beside-a-config-{name}", len(told) > 4 and all((gist in j) == (name == "covered") for j in told), told)
+            r.run("pick", "--adjustments", str(f))
+            check("adjustments-for-no-profile-are-refused", r.code == 2 and "no profile covers this repo" in r.out, r.out)
     finally:
         shutil.rmtree(str(home))
     with Repo({PY: "a = 2\n"}, WEB) as r:
@@ -1726,7 +1742,8 @@ def live():
 
 def what_it_costs():
     """The line each second look leaves, and what the retro makes of ten of them."""
-    line = lambda r: next((ln for ln in r.out.splitlines() if re.match("- (Second look|Fix check) at ", ln)), None)  # noqa: E731
+    lines = lambda r: [ln for ln in r.out.splitlines() if ln.startswith("- Second look at ")]  # noqa: E731
+    line = lambda r: (lines(r) or [None])[-1]  # noqa: E731
     found = "result: findings\nread: index.html\n- BLOCKER · index.html:5 · says the wrong thing · say Start\n- NIT · index.html:5 · x · y\n"
     with reviewed() as r:
         base = r.head()
@@ -1734,8 +1751,9 @@ def what_it_costs():
         check("no-second-look-no-line", line(r) is None and r.code == 0, r.out)
         commit(r.at, CHANGES["both"][0], "feedback")
         r.pick("--iteration")
-        r.run("verdict", "--iteration", "--tokens", "ux=5k")
-        check("tokens-for-a-reader-that-hasn't-reported-are-refused", r.code == 2 and "--tokens" in r.out, r.out)
+        for odd in ("ux=5k", "design=5k", "design=lots", "security=5k"):          # `design` has a report, from the review
+            r.run("verdict", "--iteration", "--tokens", odd)
+            check(f"a-count-that-can't-be-placed-is-left-out-{odd}", r.code == 3 and f"--tokens {odd} was left out" in r.out and "Rows for" in r.out, r.out)
         r.report("design", start=base[:12])
         r.report("ux", found, start=base[:12])
         r.report("approach", "result: unknown: rate limited\nread: src/store.py\n", start=base[:12])
@@ -1744,17 +1762,23 @@ def what_it_costs():
         check("a-line-with-readers-finds-and-tokens", line(r) == look and "run this again with --tokens" in r.out, r.out)
         r.verdict("--iteration")
         check("the-same-look-the-same-line", line(r) == look, r.out)
+        r.pick("--iteration", "--again", "ux")
+        r.report("ux", found, start=base[:12])
+        r.verdict("--iteration")
+        check("a-read-done-again-needs-its-own-count", "ux found 1 (tokens not reported)" in line(r), r.out)
         r.report("approach", start=base[:12])
-        r.verdict("--iteration", "--tokens", "approach=1.5k")
+        r.verdict("--iteration", "--tokens", "approach=1.5k", "ux=53,120")
         check("a-late-count-completes-it", "approach found 0 (1,500 tokens)." in line(r) and "run this again" not in r.out, r.out)
         whole_look = line(r)
         at = r.head()[:12]
         commit(r.at, {"index.html": (r.at / "index.html").read_text().replace("Home", "Start")}, "a word fixes it")
         r.pick("--iteration")
+        r.verdict("--iteration", "--tokens", "ux=40k")
+        check("a-count-that-comes-early-replaces-none", "left out" in r.out and lines(r) == [whole_look], r.out)
         r.report("ux", start=at)
         r.verdict("--iteration", "--tokens", "ux=40k")
-        fix = f"- Fix check at `{r.head()[:12]}`: ux found 0 (40,000 tokens)."
-        check("checking-a-fix-is-not-a-look", line(r) == fix, r.out)
+        fix = f"- Second look at `{r.head()[:12]}`: ux checked its fix, found 0 (40,000 tokens)."
+        check("checking-a-fix-is-said", lines(r) == [whole_look, fix], r.out)
         r.verdict()
         check("the-whole-review-has-no-such-line", line(r) is None, r.out)
         # What the retro reads: the records on the default branch, each written with the lines above.
@@ -1770,13 +1794,13 @@ def what_it_costs():
         looks(whole_look, fix, *clean[:9])
         check("one-in-ten-says-cut-back", "1 of 10 second looks" in r.out and "(10%)" in r.out and "screen readers, design and ux" in r.out and
               "ux 1 of 10" in r.out and "design 0 of 1" in r.out, r.out)
-        check("a-fix-check-costs-and-isn't-a-look", f"{77000 + 53120 + 1500 + 40000 + 90000:,} tokens" in r.out, r.out)
+        check("checking-a-fix-costs-and-isn't-a-look", f"{77000 + 53120 + 1500 + 40000 + 90000:,} tokens" in r.out, r.out)
         check("it-says-where-the-numbers-come-from", "before anyone checked it" in r.out and "what the agent's host showed" in r.out and "small sample" in r.out and "not as a bill" in r.out, r.out)
         looks(whole_look, fix, hit[0], *clean[1:9])
         check("two-in-ten-doesn't", "2 of 10" in r.out and "keep it as it is" in r.out and "cut the second look" not in r.out, r.out)
         looks(whole_look, fix, clean[0] + "\n" + hit[0], *clean[1:9])
         check("a-corrected-line-replaces-the-first", "2 of 10" in r.out, r.out)
-        looks(clean[0].replace("found 0 (10,000 tokens)", "did not finish (tokens not reported)"), *clean[1:11])
+        looks(clean[0].replace("found 0 (10,000 tokens)", "did not finish (tokens not reported)"), fix.replace("found 0", "found 1"), *clean[1:11])
         check("an-unfinished-look-is-no-look", "0 of 10" in r.out and "without 1 read(s)" in r.out, r.out)
         cfg = json.loads((r.at / "flow.config.json").read_text())
         (r.at / "flow.config.json").unlink()
@@ -1786,6 +1810,8 @@ def what_it_costs():
         saved.write_text("\n".join(clean[:10]))
         r.run("looks", "--record", str(saved))
         check("passed-in-they-are", r.code == 0 and "0 of 10" in r.out, r.out)
+        r.run("looks", "--docs-dir", str(r.dir / "docs"))
+        check("a-folder-that-isn't-there-is-not-none", r.code == 2 and "not counted" in r.out, r.out)
         docs = r.dir / "docs/plan"
         docs.mkdir(parents=True)
         (docs / "a.md").write_text("\n".join(hit[:10]))
@@ -1804,6 +1830,20 @@ def what_it_costs():
         r.report("ux", start=at)
         r.verdict("--iteration")
         check("a-new-request-is-a-look", (line(r) or "").startswith(f"- Second look at `{r.head()[:12]}`: ux found 0"), r.out)
+    with reviewed() as r:           # looks can overlap, and a reader who finishes the older one late takes nothing away
+        base = r.head()
+        commit(r.at, CHANGES["both"][0], "feedback")
+        r.pick("--iteration")
+        r.report("ux", found, start=base[:12])
+        first, late = r.head()[:12], r.asked("approach")
+        commit(r.at, {"index.html": (r.at / "index.html").read_text() + "<form>x</form>\n"}, "more")
+        r.pick("--iteration")
+        r.report("ux", start=first)
+        r.report("design", start=base[:12])
+        r.report("approach", start=base[:12], to=late)
+        r.verdict("--iteration")
+        check("a-late-reader-completes-the-older-look", len(lines(r)) == 2 and lines(r)[0].startswith(f"- Second look at `{first}`: ux found 1") and
+              "approach found 0" in lines(r)[0] and lines(r)[1].startswith(f"- Second look at `{r.head()[:12]}`: design found 0"), r.out)
 
 
 def main():

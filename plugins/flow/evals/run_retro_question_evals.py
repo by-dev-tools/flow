@@ -397,12 +397,17 @@ def test_where_a_lesson_goes(w):
     """The question the retro asks first, as it prints it, and the clone that asks it again."""
     first = re.search(r"```sh\n(.*?)```", section(RETRO, "## 7."), re.S).group(1).replace("${CLAUDE_PLUGIN_ROOT}", str(FLOW))
 
+    def allow(words):
+        f = w.tmp / "said.md"
+        f.write_text(words + "\n")
+        return "--upstream", str(f)
+
     def says(at, word, *sees, ok=()):
         rc, out = w.run(at, "bash", "-c", first)
         check(f"where/{at.name}/{word}", out.startswith(word + " ") and (rc == 0) == (word == "PR") and all(s in out for s in sees), (rc, out))
         rc, out = w.brief(*ok, cwd=at)
         want = word == "PR" or ok
-        check(f"clone/{at.name}/{word}/{bool(ok)}", (rc == 0) == bool(want) and ("STAYS HERE" in out) != bool(want) and all(s in out for s in ok[1:]), (rc, out))
+        check(f"clone/{at.name}/{word}/{bool(ok)}", (rc == 0) == bool(want) and ("STAYS HERE" in out) != bool(want) and (not ok or Path(ok[1]).read_text().strip() in out), (rc, out))
 
     home = w.repo(w.tmp / "home", "git@github.com:samdoe/garden.git")
     says(home, "PR", "keeps flow's settings itself")
@@ -414,11 +419,29 @@ def test_where_a_lesson_goes(w):
     says(bare, "PAGE", str(page), "Its commit rule: code and tests only")            # at work
     says(w.work, "PAGE", str(page))                                                  # and a config beside the profile changes nothing
     says(home, "PR")
-    says(bare, "PAGE", ok=("--upstream", "yes, send that one to flow"))
-    rc, out = w.brief("--upstream", " ", cwd=bare)
+    says(bare, "PAGE", ok=allow("yes, `send` that one to flow"))
+    rc, out = w.brief(*allow(" "), cwd=bare)
     check("clone/empty-words-are-no-words", rc == 1 and "STAYS HERE" in out, (rc, out))
-    rc, out = w.brief("--upstream", "send it", cwd=bare, text="Seen at AcmePay.\n")
+    rc, out = w.brief(*allow("send it"), cwd=bare, text="Seen at AcmePay.\n")
     check("clone/their-words-don't-switch-the-leak-check-off", rc == 1 and "REFUSED" in out and "acmepay" in out, (rc, out))
+    rc, out = w.brief("--upstream", str(w.tmp / "nowhere.md"), cwd=bare)
+    check("clone/words-nobody-can-read-are-no-words", rc == 2 and "NOT CHECKED" in out, (rc, out))
+    # The work repo isn't always `origin`, nor written with the host's own name. Each has a config, which said PR.
+    for name, origin, other in (("fork", "git@github.com:samdoe/app.git", "git@github.com:acmepay/app.git"), ("alias", "git@github.com-work:acmepay/x.git", None),
+                                ("short-alias", "work:acmepay/x.git", None), ("ssh-host", "ssh://git@ssh.github.com:443/AcmePay/x.git", None)):
+        at = w.repo(w.tmp / name, origin)
+        if other:
+            w.git(at, "remote", "add", "upstream", other)
+        says(at, "PAGE", str(page))
+    away = w.repo(w.tmp / "away")
+    says(away, "ASK", "no remote with a host")
+    pointer = w.tmp / "claude/skills/flow-profile-moved/SKILL.md"
+    pointer.parent.mkdir(parents=True)
+    pointer.write_text("---\nname: x\n---\npage: /nowhere/page.md\n")
+    says(home, "ASK", "no `match:` line can be read in /nowhere/page.md")
+    says(w.work, "PAGE", str(page))
+    pointer.unlink()
+    says(home, "PR")
     w.repo(w.tmp / "ours", "git@github.com:by-dev-tools/flow.git")
     w.profile("mine", "github.com/by-dev-tools/*")
     says(w.tmp / "ours", "PR", "flow itself")
@@ -495,7 +518,9 @@ def question_faults(text):
                                     and "sharpen a line that is there before you add one" in flat and "`## Adjustments` on a profile's page" in DOCS,
         "a bug is a known issue with a way round it": "- Known issue: <what goes wrong>. Until it's fixed: <the workaround>." in flat,
         "a line that wasn't saved is said": "give them the line to paste and say it isn't saved" in flat,
-        "they can send it later": "now or at a later retro, make the PR, with `--upstream" in flat and "then make the PR, with `--upstream \"<that line>\"`" in flat,
+        "they can send it later": "now or at a later retro, make the PR, with their words as the allowance" in flat and "with that line as the allowance" in flat
+                                    and "never on a command line, and add `--upstream <that file>`" in flat,
+        "a low rate is put to them once": "When it recommends cutting back, that is §7's recommendation, unless they already said to keep it" in " ".join(six.split()),
         "the second looks are counted": 'review.py" looks' in six and "put what it prints in the detail block" in six and 'report "not counted", never "none"' in " ".join(six.split()),
     }
     return [k for k, ok in rules.items() if not ok]
@@ -534,6 +559,7 @@ def test_the_words():
         ("sharpen a line that is there before you add one", "add a line", "one heading, by the rule"), ("Until it's fixed: <the workaround>.", "", "a bug is a known issue with a way round it"),
         ("and say it isn't saved", "", "a line that wasn't saved is said"), ("now or at a later retro", "now", "they can send it later"),
         ('review.py" looks', 'review.py" tests', "the second looks are counted"), ("put what it prints in the detail block", "read it", "the second looks are counted"),
+        ("that is §7's recommendation, unless they already said to keep it", "say so", "a low rate is put to them once"), ("never on a command line", "on the command line", "they can send it later"),
         ("Never pass `--no-verify`", "Pass `--no-verify`", "the check stays on"), ("use it only\n   when the person says", "use it when", "only the person lets a word through"),
     ):
         bad = RETRO.replace(old, new)

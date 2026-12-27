@@ -446,8 +446,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/sanitize_tokens.py" where
 
 - **`PR`:** make the pull request below.
 - **`PAGE`:** the lesson stays on the profile's page, below, and there is no PR. The exception is a page that says lessons go to flow,
-  or whose `commit:` rule lets flow into the repo: then make the PR, with `--upstream "<that line>"` on the `checkout` command. In doubt,
-  it stays.
+  or whose `commit:` rule lets flow into the repo: then make the PR, with that line as the allowance (below). In doubt, it stays.
 - **`ASK`:** flow can't tell whose project this is. Give the reason and ask whether to set up a profile (`/flow:doctor setup`) or
   send this lesson to flow in public.
 
@@ -460,7 +459,9 @@ The page is private, so it can name things.
 A line there can't fix a bug in flow's own code. Write that as `- Known issue: <what goes wrong>. Until it's fixed: <the workaround>.`
 
 Read the page back and show the person the line. If you can't edit the page, give them the line to paste and say it isn't saved.
-**When they say to send one to flow,** now or at a later retro, make the PR, with `--upstream "<what they said>"`.
+**When they say to send one to flow,** now or at a later retro, make the PR, with their words as the allowance.
+**The allowance** is a file: write the line or the words to it with your file tool, never on a command line, and add
+`--upstream <that file>` to the `checkout` command.
 
 ### A pull request against flow
 

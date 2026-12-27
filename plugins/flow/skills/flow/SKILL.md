@@ -30,7 +30,7 @@ The request says what comes back. If it doesn't, take the most likely reading, w
 
 ## 2. Find the profile
 
-The profile says how this repo works: where docs go, which tool or guide does each step, what may be committed. Use the repo's own `flow.config.json` if there is one, otherwise the `flow-profile-*` skill whose match fits `git remote get-url origin`. If neither exists, ask once where docs go. Never create doc files in a repo whose profile doesn't ask for them. Lines under its `## Adjustments` heading are what the person changed about flow here, and they win over this page and flow's skills, except on the approvals. If the profile limits what a commit may mention, that covers commit trailers and anything your host adds on its own.
+The profile says how this repo works: where docs go, which tool or guide does each step, what may be committed. Use the repo's own `flow.config.json` if there is one, otherwise the `flow-profile-*` skill whose match fits `git remote get-url origin`. If neither exists, ask once where docs go. Never create doc files in a repo whose profile doesn't ask for them. Lines under its `## Adjustments` heading are what the person changed about flow here, and they win over this page and flow's skills, except on the approvals. They count also when the repo has its own config and a profile covers it. If the profile limits what a commit may mention, that covers commit trailers and anything your host adds on its own.
 
 ## 3. Find the record
 

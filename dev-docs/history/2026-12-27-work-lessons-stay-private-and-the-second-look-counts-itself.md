@@ -12,12 +12,13 @@ that its own flow improves without contributing to the repo directly?" On the se
 
 **Decisions, and what each cost**
 
-- **The clone refuses, not only the page's text.** `sanitize_tokens.py where` says `PR`, `PAGE` or `ASK`, and `checkout` asks it again. The way past is `--upstream` with the page's line that allows it or the
-  person's words, which it prints back. Cost: nothing checks that those words were really said.
+- **The clone refuses, not only the page's text.** `sanitize_tokens.py where` says `PR`, `PAGE` or `ASK`, and `checkout` asks it again. The way past is `--upstream` with a file that
+  holds the page's line that allows it or the person's words, which it prints back. A file, because text on a command line in double quotes runs what sits in backticks. Cost: nothing checks that those words were really said.
 - **A profile that matches wins here, even beside a repo's own config.** `profile.py find` lets the config win, which is right for how flow works in the repo and wrong for what may leave it. The plan's audit found this.
+  Every remote counts, not only `origin`, and so does an SSH alias. Flow follows that page's adjustments beside a config too; the config still decides everything else.
 - **No profile and no config means asking.** Before, that opened a public pull request. Cost: one more question for someone who never set flow up.
 - **The script doesn't judge a `commit:` rule.** Any matching profile stops the clone, and the agent reads whether the page allows more. Guessing what prose means could leak.
-- **A page that is a link** can only be opened by the agent, so it passes the lines in with `--adjustment`. Until it does, `pick` and every job say that nobody read them.
+- **A page that is a link** can only be opened by the agent, so it passes the lines in with `--adjustments <file>`. Until it does, `pick` and every job say that nobody read them.
 - **The count lives in the feature record,** not beside the review's reports as the brief said: that folder goes with the workspace, and a branch has one to three second looks, so it would never reach ten. The
   orchestrator agreed. Cost: the count is per repo, and the agent has to copy the line.
 - **Checking a reader's own fix isn't a look.** Counting it would push the rate down with reads that are expected to find nothing. Its tokens still count.
@@ -31,7 +32,12 @@ about focus and undo. One run each.
 105,111 of that was re-read from the cache. So the number compares one look with another and isn't a bill. The same holds for the 56k, 130k and 186k in `2026-12-26-a-second-look-while-iterating.md`.
 Other hosts may count another way.
 
+**What the review changed.** The first round found four things that had to be fixed, all in what I had not thought to test: a work repo whose `origin` is a personal fork or an SSH alias was treated as public, and so was one
+whose profile couldn't be read; a lesson saved on the page was never followed when the repo had its own config; and a reader who finished an older look late erased what the others had found in it. Each has a test now, and each
+fix was undone in a copy to see its test fail.
+
+**Adding or changing an adjustment makes every reader read again,** because it is part of what they check against. That is right for a rule, and it costs a review if someone edits the page mid-branch.
+
 ### Follow-ups
 
-- **An adjustment added while a branch is under review reaches only the readers started after it.** Reports that stand aren't read again for it. Surfaces when: `plugins/flow/skills/review/lib/review.py`
 - **Nothing enforces "screen only" yet.** If the rate comes out low and Ben says yes, that is a small change to `SECOND` in `review.py`. Surfaces when: `plugins/flow/skills/review/lib/review.py`
