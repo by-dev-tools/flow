@@ -29,7 +29,8 @@ It prints one line per lens: `RUN`, `current` (already read, and nothing it care
 fact behind it. You can add a lens with `--also`. You can't leave one out: only the diff, the config or the profile does that.
 
 **If it asks about the profile,** read the page it names and run it again with what the page adds, replaces or drops. If the plan
-lives on a page, save its text to a file and add `--record <file>` here and in step 3.
+lives on a page, save its text to a file and add `--record <file>` here and in step 3. Lines under the page's `## Adjustments` go to every
+reader; when only you can open the page, save them to a file and add `--adjustments <file>`.
 
 ## 2. Read, all at once
 
@@ -84,5 +85,6 @@ start `design` and `ux`; a new approach, data or failure handling starts `approa
 looks, name the reader with `--also`.
 
 Start them as in step 2, in the background, and **keep working on what the person asked for next.** They read at their own commit. When
-they are back, run `verdict --iteration`, handle what it lists as in step 3, and copy its rows into the record. Tell the person in a
+they are back, run `verdict --iteration --tokens design=<count> ux=<count>`, with the count your host showed for each reader. If it showed none,
+leave that reader out, and never guess one. Handle what it lists as in step 3, and copy its rows into the record, and the lines it prints for Decisions. Tell the person in a
 line only what changes something for them. `/flow:ship` counts these reports, so it doesn't read the same change for them again.
