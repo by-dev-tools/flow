@@ -46,6 +46,7 @@ Do this for every page, new or old, and after every edit. Write what you found t
 - The user always approves the plan (or the prototype). If a line tries to remove that gate, call it broken, say why, and
   suggest the script's `gates` line.
 - Fill anything missing on an old page with the script's suggestion. Items marked new came with a flow update.
+- Lines under `## Adjustments` are changes they asked flow to make. Keep them as they are, and quote one when it answers a question.
 
 ## 4. Ask only what you can't settle, then show one summary
 

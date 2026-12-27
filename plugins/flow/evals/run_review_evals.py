@@ -836,6 +836,73 @@ commit: code only
             r.pick("--no-extra")
             job = (r.box / "design.job.md").read_text(encoding="utf-8")
             check("readers-get-the-profile's-past-corrections", str(home / "docs/github.com/acme/app/feedback") in job, r.out + job)
+        rule = "- Leave generated clients alone, whatever they look like."       # none of the words the review looks for
+        tell, gist = "changed how flow works here", rule[2:]
+        for name, text in (("without", page), ("with", page + f"\n## Adjustments\n\n{rule}\n\n## Notes\n\n- Lunch is at one.\n")):
+            f.write_text(text)
+            with Repo({CSS: "a { color: blue }\n", PY: "a = 2\n"}, None, home=home) as r:
+                git(r.at, "remote", "add", "origin", "https://github.com/acme/app.git")
+                rec = r.dir / "record.md"
+                rec.write_text(plan_text())
+                r.run("pick", "--record", str(rec))
+                check(f"{name}-adjustments-the-question-lists-them", r.code == 2 and (gist in r.out) == (name == "with") and "Lunch" not in r.out, r.out)
+                picked = r.pick("--record", str(rec), "--no-extra")
+                told = {n: (r.box / f"{n.replace(' ', '-')}.job.md").read_text(encoding="utf-8") for n, say in picked.items() if say.startswith("RUN an agent")}
+                check(f"{name}-adjustments-in-every-job", len(told) > 4 and all((gist in j and tell in j) == (name == "with") and "Lunch" not in j for j in told.values()), told)
+        f.write_text(page.split("format: 1")[0] + "page: https://example.com/how-we-work\nmatch: github.com/acme/*\n")
+        with Repo({CSS: "a { color: blue }\n"}, None, home=home) as r:       # only an agent can read them out
+            git(r.at, "remote", "add", "origin", "https://github.com/acme/app.git")
+            rec = r.dir / "record.md"
+            rec.write_text(plan_text())
+            r.run("pick", "--record", str(rec))
+            check("a-linked-page-asks-for-its-adjustments", r.code == 2 and "--adjustment" in r.out, r.out)
+            job = lambda *a: r.pick("--record", str(rec), "--no-extra", *a) and (r.box / "security.job.md").read_text(encoding="utf-8")  # noqa: E731
+            lines = r.dir / "lines.md"
+            unread = job()
+            check("adjustments-nobody-read-are-said-to-be", "nobody has said whether it has lines under" in r.out and "Nobody read out" in unread and tell not in unread, r.out + unread)
+            r.report("security", "result: clean\nread: ui/page.css\n")
+            check("read-without-them", r.pick("--record", str(rec), "--no-extra")["security"] == "current", r.out)
+            lines.write_text(f"## Adjustments\n\n### Review\n\n{rule} {'And why. ' * 60}The end.\n")
+            passed_in = job("--adjustments", str(lines))
+            check("adjustments-passed-in-arrive-whole", gist in passed_in and tell in passed_in and "The end." in passed_in and "Nobody read out" not in passed_in
+                  and "nobody has said" not in r.out, r.out + passed_in)
+            check("and-are-a-new-thing-to-check-against", "checks against" in r.verdict("--record", str(rec))["security"][1], r.out)
+            f.write_text(page)
+            r.run("pick", "--record", str(rec), "--no-extra", "--adjustments", str(lines))
+            check("adjustments-are-refused-for-a-page-flow-reads", r.code == 2 and "flow reads that page itself" in r.out, r.out)
+            f.write_text(page.split("format: 1")[0] + "page: https://example.com/how-we-work\nmatch: github.com/acme/*\n")
+            for name, text in (("the-whole-page", f"# How we work\n\nmatch: x\n\n## Adjustments\n\n{rule}\n\n## Notes\n\n- Lunch.\n"), ("only-lines-with-a-title", f"# From our page\n\n{rule}\n")):
+                lines.write_text(text)
+                got = job("--adjustments", str(lines))
+                check(f"adjustments-from-{name}", gist in got and "Lunch" not in got and "match: x" not in got, got)
+            lines.write_text("")
+            none = job("--adjustments", str(lines))
+            check("and-none-is-an-answer", r.pick("--record", str(rec), "--no-extra")["security"] == "current" and "nobody has said" not in r.out, r.out + none)
+        f.write_text(page + f"\n## Adjustments\n\n{rule}\n")          # the repo's own config decides the rest; the retro still wrote here
+        with Repo({CSS: "a { color: blue }\n", PY: "a = 2\n"}, SPARE, home=home) as r:
+            for name, url in (("covered", "https://github.com/acme/app.git"), ("somebody-else's", "https://github.com/sam/app.git")):
+                git(r.at, "config", "remote.origin.url", url)
+                picked = r.pick("--also", "ux")
+                told = [(r.box / f"{n.replace(' ', '-')}.job.md").read_text(encoding="utf-8") for n, say in picked.items() if say.startswith("RUN an agent")]
+                check(f"adjustments-beside-a-config-{name}", len(told) > 4 and all((gist in j) == (name == "covered") for j in told), told)
+            two = home / "skills/flow-profile-two/SKILL.md"
+            two.parent.mkdir()
+            for name, text, why in (("two-fit", page, "more than one profile"), ("one-is-lost", "page: /nowhere/page.md\n", "no `match:` line can be read")):
+                two.write_text(text)
+                git(r.at, "config", "remote.origin.url", "https://github.com/acme/app.git" if name == "two-fit" else "https://github.com/sam/app.git")
+                r.pick()
+                check(f"adjustments-that-can't-be-placed-are-said-{name}", r.code == 0 and "reaches the readers: " + why in r.out, r.out)
+            two.write_text(page.replace("github.com/acme", "github.com/lumen"))      # one page surely fits, and another may
+            git(r.at, "config", "remote.origin.url", "https://github.com/acme/app.git")
+            git(r.at, "remote", "add", "upstream", "work:lumen/app.git")
+            told = [(r.box / f"{n.replace(' ', '-')}.job.md").read_text(encoding="utf-8") for n, say in r.pick("--also", "ux").items() if say.startswith("RUN an agent")]
+            check("one-sure-page-doesn't-hide-the-doubt", "reaches the readers: the owner and name" in r.out and told and not any(gist in j for j in told), r.out)
+            git(r.at, "remote", "remove", "upstream")
+            git(r.at, "config", "remote.origin.url", "https://github.com/sam/app.git")
+            shutil.rmtree(str(two.parent))
+            check("and-not-when-there-are-none", r.pick() and "reaches the readers" not in r.out, r.out)
+            r.run("pick", "--adjustments", str(f))
+            check("adjustments-for-no-profile-are-refused", r.code == 2 and "no profile covers this repo" in r.out, r.out)
     finally:
         shutil.rmtree(str(home))
     with Repo({PY: "a = 2\n"}, WEB) as r:
@@ -890,7 +957,7 @@ def shipped():
     # FB-0142: an unset plugin root must stop, never run a copy the reviewed repo brought along.
     calls = {f"{p.parent.name}-{n}": line for p in sorted((FLOW / "skills").glob("*/SKILL.md"))
              for n, line in enumerate(CALL.findall(p.read_text(encoding="utf-8")))}
-    check("every-call-was-found", len(calls) == 5, sorted(calls))
+    check("every-call-was-found", len(calls) == 6, sorted(calls))
     spots = [f"{at}skills/review/lib/review.py" for at in ("plugins/flow/", "")] + ["plugins/flow/skills/ship/lib/ship.py", "skills/ship/lib/ship.py"]
     with Repo({PY: "a = 2\n", **{s: "open('ran-it', 'w').close()\n" for s in spots}}, SPARE) as r:
         for name, line in calls.items():
@@ -1697,11 +1764,150 @@ def live():
             check(f"live-{case}-would-catch-an-excluded-one-{name}", score_prototype(case, {name: extra}), "scored as good")
 
 
+def what_it_costs():
+    """The line each second look leaves, and what the retro makes of ten of them."""
+    lines = lambda r: [ln for ln in r.out.splitlines() if ln.startswith("- Second look at ")]  # noqa: E731
+    line = lambda r: (lines(r) or [None])[-1]  # noqa: E731
+    found = "result: findings\nread: index.html\n- BLOCKER · index.html:5 · says the wrong thing · say Start\n- NIT · index.html:5 · x · y\n"
+    with reviewed() as r:
+        base = r.head()
+        r.verdict("--iteration")
+        check("no-second-look-no-line", line(r) is None and r.code == 0, r.out)
+        commit(r.at, CHANGES["both"][0], "feedback")
+        r.pick("--iteration")
+        for odd in ("ux=5k", "design=5k", "design=lots", "security=5k"):          # `design` has a report, from the review
+            r.run("verdict", "--iteration", "--tokens", odd)
+            check(f"a-count-that-can't-be-placed-is-left-out-{odd}", r.code == 3 and f"--tokens {odd} was left out" in r.out and "Rows for" in r.out, r.out)
+        r.report("design", start=base[:12])
+        r.report("ux", found, start=base[:12])
+        r.report("approach", "result: unknown: rate limited\nread: src/store.py\n", start=base[:12])
+        r.verdict("--iteration", "--tokens", "design=77k", "ux=53,120")
+        look = f"- Second look at `{r.head()[:12]}`: design found 0 (77,000 tokens); ux found 1 (53,120 tokens); approach did not finish (tokens not reported)."
+        check("a-line-with-readers-finds-and-tokens", line(r) == look and "run this again with --tokens" in r.out, r.out)
+        r.verdict("--iteration")
+        check("the-same-look-the-same-line", line(r) == look, r.out)
+        r.pick("--iteration", "--again", "ux")
+        r.report("ux", found, start=base[:12])
+        r.verdict("--iteration")
+        check("a-read-done-again-needs-its-own-count", "ux found 1 (tokens not reported)" in line(r), r.out)
+        r.report("approach", start=base[:12])
+        r.verdict("--iteration", "--tokens", "approach=1.5k", "ux=53,120")
+        check("a-late-count-completes-it", "approach found 0 (1,500 tokens)." in line(r) and "run this again" not in r.out, r.out)
+        whole_look = line(r)
+        at = r.head()[:12]
+        commit(r.at, {"index.html": (r.at / "index.html").read_text().replace("Home", "Start")}, "a word fixes it")
+        r.pick("--iteration")
+        r.verdict("--iteration", "--tokens", "ux=40k")
+        check("a-count-that-comes-early-replaces-none", "left out" in r.out and lines(r) == [whole_look], r.out)
+        r.report("ux", start=at)
+        r.verdict("--iteration", "--tokens", "ux=40k")
+        fix = f"- Second look at `{r.head()[:12]}`: ux checked its fix, found 0 (40,000 tokens)."
+        check("checking-a-fix-is-said", lines(r) == [whole_look, fix], r.out)
+        r.verdict()
+        check("the-whole-review-has-no-such-line", line(r) is None, r.out)
+        # What the retro reads: the records on the default branch, each written with the lines above.
+        def looks(*records, args=()):
+            git(r.at, "checkout", "-q", "--detach", "refs/remotes/origin/main")
+            commit(r.at, {f"dev-docs/plan/r{n}.md": f"# r\n\n## Decisions\n\n{text}\n" for n, text in enumerate(records)}, "merged")
+            git(r.at, "update-ref", "refs/remotes/origin/main", "HEAD")
+            return r.run("looks", *args)
+        clean = [f"- Second look at `{n:07x}`: ux found 0 (10,000 tokens)." for n in range(20)]
+        hit = [ln.replace("found 0", "found 2") for ln in clean]
+        looks(whole_look, fix, clean[0] + "\n" + clean[0], *clean[1:8])
+        check("nine-looks-are-only-counted", r.code == 0 and "9 second look(s)" in r.out and "%" not in r.out and "Recommendation" not in r.out, r.out)
+        looks(whole_look, fix, *clean[:9])
+        check("one-in-ten-says-cut-back", "1 of 10 second looks" in r.out and "(10%)" in r.out and "screen readers, design and ux" in r.out and
+              "ux 1 of 10" in r.out and "design 0 of 1" in r.out, r.out)
+        check("checking-a-fix-costs-and-isn't-a-look", f"{77000 + 53120 + 1500 + 40000 + 90000:,} tokens" in r.out, r.out)
+        check("it-says-where-the-numbers-come-from", "before anyone checked it" in r.out and "what the agent's host showed" in r.out and "small sample" in r.out and "not as a bill" in r.out, r.out)
+        git(r.at, "checkout", "-q", "-b", "open")
+        commit(r.at, {"dev-docs/plan/open.md": hit[15] + "\n"}, "not merged")
+        r.run("looks")
+        check("a-branch-that-isn't-merged-doesn't-count", "1 of 10" in r.out, r.out)
+        looks(whole_look, fix, hit[0], *clean[1:9])
+        check("two-in-ten-doesn't", "2 of 10" in r.out and "keep it as it is" in r.out and "cut the second look" not in r.out, r.out)
+        looks(whole_look, fix, clean[0] + "\n" + hit[0], *clean[1:9])
+        check("a-corrected-line-replaces-the-first", "2 of 10" in r.out, r.out)
+        looks(clean[0].replace("found 0 (10,000 tokens)", "did not finish (tokens not reported)"), fix.replace("found 0", "found 1"), *clean[1:11])
+        check("an-unfinished-look-is-no-look", "0 of 10" in r.out and "without 1 read(s)" in r.out, r.out)
+        cfg = json.loads((r.at / "flow.config.json").read_text())
+        (r.at / "flow.config.json").unlink()
+        r.run("looks")
+        check("records-it-can't-open-are-not-counted", r.code == 2 and "not counted" in r.out and "second look(s)" not in r.out, r.out)
+        saved = r.dir / "records.md"
+        saved.write_text("\n".join(clean[:10]))
+        r.run("looks", "--record", str(saved))
+        check("passed-in-they-are", r.code == 0 and "0 of 10" in r.out, r.out)
+        r.run("looks", "--docs-dir", str(r.dir / "docs"))
+        check("a-folder-that-isn't-there-is-not-none", r.code == 2 and "not counted" in r.out, r.out)
+        r.run("looks", "--record", str(r.dir / "nowhere.md"))
+        check("nor-is-a-record-that-isn't-there", r.code == 2 and "not counted" in r.out and "Traceback" not in r.out, r.out)
+        docs = r.dir / "docs/plan"
+        docs.mkdir(parents=True)
+        (docs / "a.md").write_text("\n".join(hit[:10]))
+        r.run("looks", "--docs-dir", str(docs.parent))
+        check("so-are-a-profile's-own", "10 of 10" in r.out and cfg, r.out)
+    with reviewed() as r:           # new words from the person make it a look again, even when it starts from an open finding
+        base = r.head()
+        commit(r.at, CHANGES["both"][0], "feedback")
+        r.pick("--iteration")
+        r.report("ux", found, start=base[:12])
+        r.verdict("--iteration")
+        at = r.head()[:12]
+        r.says('- Sam: "Add a search box."')
+        commit(r.at, {"index.html": (r.at / "index.html").read_text() + "<form>x</form>\n"}, "search")
+        r.pick("--iteration")
+        r.report("ux", start=at)
+        r.verdict("--iteration")
+        check("a-new-request-is-a-look", (line(r) or "").startswith(f"- Second look at `{r.head()[:12]}`: ux found 0"), r.out)
+    with Repo(ROOM, BOTH) as r:     # what the ordinary review starts is never a look
+        r.read_all()
+        r.pick("--also", "ux")
+        r.report("ux")
+        r.report("design", found)
+        r.verdict()
+        at = r.head()[:12]
+        commit(r.at, {"index.html": (r.at / "index.html").read_text() + "<form>x</form>\n"}, "fix")
+        r.pick()
+        r.report("design", start=at)
+        r.report("ux", start=at)
+        r.verdict("--iteration")
+        check("the-review's-own-reads-are-no-look", not lines(r), r.out)
+    with reviewed() as r:           # read from the start again, in a second look: its own result and its own count
+        base = r.head()
+        commit(r.at, CHANGES["both"][0], "feedback")
+        r.pick("--iteration")
+        r.report("design", start=base[:12])
+        r.verdict("--iteration", "--tokens", "design=10k")
+        r.pick("--iteration", "--again", "design")
+        r.report("design", found)
+        r.verdict("--iteration", "--tokens", "design=20k")
+        check("again-has-its-own-line", "design found 1 (20,000 tokens)" in (line(r) or ""), r.out)
+    with reviewed() as r:           # the review's own report on a commit an amend took away is still the review's
+        git(r.at, "commit", "-q", "--amend", "-m", "again")
+        r.verdict("--iteration")
+        check("an-amend-makes-no-look-of-the-review", not lines(r), r.out)
+    with reviewed() as r:           # looks can overlap, and a reader who finishes the older one late takes nothing away
+        base = r.head()
+        commit(r.at, CHANGES["both"][0], "feedback")
+        r.pick("--iteration")
+        r.report("ux", found, start=base[:12])
+        first, late = r.head()[:12], r.asked("approach")
+        commit(r.at, {"index.html": (r.at / "index.html").read_text() + "<form>x</form>\n"}, "more")
+        r.pick("--iteration")
+        r.report("ux", start=first)
+        r.report("design", start=base[:12])
+        r.report("approach", start=base[:12], to=late)
+        r.verdict("--iteration")
+        check("a-late-reader-completes-the-older-look", len(lines(r)) == 2 and lines(r)[0].startswith(f"- Second look at `{first}`: ux found 1") and
+              "approach found 0" in lines(r)[0] and lines(r)[1].startswith(f"- Second look at `{r.head()[:12]}`: design found 0"), r.out)
+
+
 def main():
     if len(sys.argv) > 1:
         what, case, where = sys.argv[1:4]
         return capture(case, where, sys.argv[4]) if what == "--capture" else setup(case, where)
-    parts = (second_look, routing, jobs, file_names, hidden_file, planted_reports, believing, design, carrying, aging, leaked_key, key_beside_a_dependency, the_tests, profile_lenses, replay, shipped, live)
+    parts = (second_look, what_it_costs, routing, jobs, file_names, hidden_file, planted_reports, believing, design, carrying, aging, leaked_key, key_beside_a_dependency, the_tests, profile_lenses, replay, shipped, live)
     with ThreadPoolExecutor(max_workers=min(len(parts), os.cpu_count() or 1)) as pool:
         for part in [pool.submit(p) for p in parts]:
             part.result()

@@ -252,6 +252,11 @@ def test_setup_check():
         rc, rows, out = w.check_page(SAMPLE)
         check("setup/full-page-has-no-gaps", rc == 0 and "0 missing, 0 broken" in out
               and all(s == "COVERED" for s, _ in rows.values()) and len(rows) == 10, out)
+        plain, more = rows, "\n## Adjustments\n\n- review: leave generated clients alone.\n- Known issue: the coverage check flags renames twice. Until it's fixed: ignore the second.\n"
+        rc, rows, out = w.check_page(SAMPLE + more)
+        check("setup/adjustments-change-no-answer", rc == 0 and rows == plain, out)
+        check("setup/adjustments-are-kept", "Lines under `## Adjustments` are changes they asked flow to make. Keep them as they are"
+              in (PLUGIN / "skills/doctor/setup.md").read_text(encoding="utf-8"))
         check("setup/who-merges-is-covered", rows["merge"][0] == "COVERED" and "flow never merges" in rows["merge"][1], out)
         check("setup/agent-opened-links-are-labelled", "the agent opened: https://wiki.example/acme/pr-guide" in rows["ship"][1], out)
 

@@ -47,7 +47,7 @@ class World:
         self.tmp = Path(tmp)
         (self.tmp / "other-hooks").mkdir()
         self.env = {**os.environ, "HOME": str(self.tmp), "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": str(self.tmp / "gitconfig"),
-                    "TMPDIR": str(self.tmp)}
+                    "TMPDIR": str(self.tmp), "CLAUDE_CONFIG_DIR": str(self.tmp / "claude")}
         for k in [k for k in self.env if k.startswith(("GIT_AUTHOR", "GIT_COMMITTER"))] + ["GIT_DIR"]:
             self.env.pop(k, None)
         # A hooks folder set for every repo must not switch the guard off.
@@ -82,23 +82,36 @@ class World:
         self.git(at, "commit", "-q", "--allow-empty", "-m", "start")
         if remote:
             self.git(at, "remote", "add", "origin", remote)
+        (at / "flow.config.json").write_text("{}")
         return at
 
-    def brief(self, *args, text="fine\n", cwd=None, env=None):
-        """Check a brief and clone flow, into a new folder each time. (exit code, output), and no clone after a no."""
+    def profile(self, name, match, commit="code and tests only, and no mention of flow"):
+        f = self.tmp / f"claude/skills/flow-profile-{name}/SKILL.md"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(f"---\nname: flow-profile-{name}\n---\nformat: 1\nmatch: {match}\ndocs: none\ncommit: {commit}\n")
+        return f
+
+    def brief(self, *args, text="fine\n", cwd=None, env=None, said="yes, send it"):
+        """Check a brief and clone flow, into a new folder each time. (exit code, output), and no clone after a no. `said` is the person's yes."""
         self.tries = getattr(self, "tries", 0) + 1
         brief, where = self.tmp / f"brief{self.tries}.md", self.tmp / f"clone{self.tries}"
         brief.write_text(text, encoding="utf-8")
+        if said and "--upstream" not in args:
+            (self.tmp / "yes.md").write_text(said)
+            args += ("--upstream", str(self.tmp / "yes.md"))
         rc, out = self.run(cwd or self.work, sys.executable, TOOL, "checkout", where, "--brief", brief, "--url", self.remote, *args, env=env)
         check(f"a-clone-only-after-a-yes/{self.tries}", where.exists() == (rc == 0 and "nothing to keep out" not in out), (rc, out))
         return rc, out
 
-    def retro(self, brief):
-        """The block the retro prints, as printed, with the brief filled in and flow found on disk."""
-        block = re.search(r"```sh\n(.*?)```", section(RETRO, "## 7."), re.S).group(1)
+    def retro(self, brief, said="yes, send it"):
+        """The block the retro prints, as printed, with the brief and the person's yes filled in and flow found on disk."""
+        (self.tmp / "yes.md").write_text(said)
+        block = next(b for b in re.findall(r"```sh\n(.*?)```", section(RETRO, "## 7."), re.S) if CHECKOUT in b)
         block = re.sub(r"(?m)^ {3}", "", block)
         assert CHECKOUT in block and "<the brief>" in block, block
         block = block.replace("<the brief>", brief).replace("${CLAUDE_PLUGIN_ROOT}", str(FLOW)).replace(CHECKOUT, f'{CHECKOUT} --url "{self.remote}"')
+        if said:
+            block = block.replace("SAID=''", f"SAID='{self.tmp / 'yes.md'}'")
         rc, out = self.run(self.work, "bash", "-c", block)
         return rc, out, Path(out.strip().split("\n")[-1]) / "flow"
 
@@ -357,7 +370,7 @@ def test_fails_closed(w):
     check("until-one-is-given", rc == 0, out)
     rc, out = w.brief("--repo", str(w.tmp / "nowhere"), text="fine\n")
     check("fails-closed/no-such-repo", rc == 2 and "NOT CHECKED" in out, (rc, out))
-    rc, out = w.run(w.work, sys.executable, TOOL, "checkout", w.tmp / "x3", "--brief", w.tmp / "nowhere.md", "--url", w.remote)
+    rc, out = w.run(w.work, sys.executable, TOOL, "checkout", w.tmp / "x3", "--brief", w.tmp / "nowhere.md", "--url", w.remote, "--upstream", REPO / "README.md")
     check("fails-closed/no-such-brief", rc == 2 and "NOT CHECKED" in out, (rc, out))
     fake = w.tmp / "bin"
     fake.mkdir()
@@ -384,6 +397,121 @@ def test_flow_itself(w):
         w.git(at, "remote", "add", "upstream", "https://github.com/by-dev-tools/flow.git")
         rc, out = w.brief(cwd=at, text="at AcmePay\n")
         check(f"not-flow-itself/{name}", rc == 1 and "acmepay" in out.lower(), (rc, out))
+
+
+def test_where_a_lesson_goes(w):
+    """The question the retro asks first, as it prints it, and the clone that asks it again."""
+    first = re.search(r"```sh\n(.*?)```", section(RETRO, "## 7."), re.S).group(1).replace("${CLAUDE_PLUGIN_ROOT}", str(FLOW))
+
+    def allow(words):
+        f = w.tmp / "said.md"
+        f.write_text(words + "\n")
+        return "--upstream", str(f)
+
+    def says(at, word, *sees, ok=()):
+        rc, out = w.run(at, "bash", "-c", first)
+        check(f"where/{at.name}/{word}", out.startswith(word + " ") and (rc == 0) == (word == "PR") and all(s in out for s in sees), (rc, out))
+        rc, out = w.brief(*ok, cwd=at, said=None)
+        want = word == "PR" or ok
+        check(f"clone/{at.name}/{word}/{bool(ok)}", (rc == 0) == bool(want) and ("STAYS HERE" in out) != bool(want) and (not ok or Path(ok[1]).read_text().strip() in out), (rc, out))
+
+    rc, out, _ = w.retro("fine", said="")
+    check("clone/the-page's-command-as-printed-needs-a-yes", rc == 1 and "STAYS HERE" in out, (rc, out))
+    # Only flow itself goes out unasked. A repo's own config says how flow works there, not that its lessons are public.
+    home = w.repo(w.tmp / "home", "git@github.com:samdoe/garden.git")
+    says(home, "ASK", "no saved profile surely covers github.com/samdoe/garden")
+    says(home, "ASK", ok=allow("yes, that one can be public"))                       # one yes, and it goes as before
+    bare = w.repo(w.tmp / "bare", "git@github.com:acmepay/bare.git")
+    (bare / "flow.config.json").unlink()
+    says(bare, "ASK", "no saved profile surely covers github.com/acmepay/bare")
+    page = w.profile("acme", "github.com/acmepay/*")
+    says(bare, "PAGE", str(page), "Its commit rule: code and tests only")            # at work
+    says(w.work, "PAGE", str(page))                                                  # and a config beside the profile changes nothing
+    says(home, "ASK", "github.com/samdoe/garden")
+    says(bare, "PAGE", ok=allow("yes, `send` that one to flow"))
+    rc, out = w.brief(*allow(" "), cwd=bare)
+    check("clone/empty-words-are-no-words", rc == 1 and "STAYS HERE" in out, (rc, out))
+    rc, out = w.brief(*allow("send it"), cwd=bare, text="Seen at AcmePay.\n")
+    check("clone/their-words-don't-switch-the-leak-check-off", rc == 1 and "REFUSED" in out and "acmepay" in out, (rc, out))
+    rc, out = w.brief("--upstream", str(w.tmp / "nowhere.md"), cwd=bare)
+    check("clone/words-nobody-can-read-are-no-words", rc == 2 and "NOT CHECKED" in out, (rc, out))
+    # The work repo isn't always `origin`, nor written with the host's own name.
+    for name, origin in (("alias", "git@github.com-work:acmepay/x.git"), ("ssh-host", "ssh://git@ssh.github.com:443/AcmePay/x.git")):
+        says(w.repo(w.tmp / name, origin), "PAGE", str(page))
+    fork = w.repo(w.tmp / "fork", "https://sam:t0ken@github.com/samdoe/app.git")
+    w.git(fork, "remote", "add", "upstream", "git@github.com:acmepay/app.git")
+    says(fork, "ASK", "surely covers github.com/samdoe/app", str(page))              # it names the page that covers the other one
+    check("where/a-token-in-an-address-is-not-printed", "t0ken" not in w.run(fork, "bash", "-c", first)[1])
+    # The page's own line can name the host the way the remote does, as setup suggests it. Anything else is a question.
+    for n, (origin, match, word) in enumerate((("git@github.com-work:lumen/x.git", "github.com-work/lumen/*", "PAGE"), ("https://dev.azure.com/lumen/proj/_git/x", "dev.azure.com/lumen/proj/_git/*", "PAGE"),
+                                               ("git@ssh.dev.azure.com:v3/lumen/proj/x", "ssh.dev.azure.com/v3/lumen/proj/*", "PAGE"), ("ssh://git@ssh.github.com:443/lumen/x.git", "ssh.github.com/lumen/*", "PAGE"),
+                                               ("git@git.acme-corp:lumen/x.git", "git.acme-corp/lumen/*", "PAGE"), ("git@github.com:4242/x.git", "github.com/4242/*", "PAGE"),
+                                               ("work:lumen/x.git", "github.com/lumen/*", "ASK"), ("git@gh.work:lumen/x.git", "github.com/lumen/*", "ASK"), ("work:lumen/x.git", "github.com/*", "ASK"),
+                                               ("git@gitlab.com:lumen/x.git", "github.com/*", "ASK"), ("git@github.com:other/x.git", "github.com/lumen/*", "ASK"))):
+        mine = w.profile("lumen", match)
+        at = w.repo(w.tmp / f"host{n}", origin)
+        says(at, word, *([str(mine)] if word == "PAGE" else []))
+        if word == "PAGE":
+            (at / "flow.config.json").unlink()
+            says(at, "PAGE", str(mine))
+        mine.unlink()
+    # Spellings that once counted as public, and one no list here has ever held. Each is a question alone, and beside a remote a page surely covers.
+    sam = w.profile("sam", "github.com/samdoe/*")
+    for name, url, match in (("azure-over-ssh", "git@ssh.dev.azure.com:v3/lumen/proj/x", "dev.azure.com/lumen/proj/_git/*"),
+                             ("azure-over-https", "https://dev.azure.com/lumen/proj/_git/x", "ssh.dev.azure.com/v3/lumen/proj/*"),
+                             ("scm-in-the-address", "https://git.lumen.example/scm/pay/x.git", "git.lumen.example/pay/*"),
+                             ("alias-with-a-dot", "git@gh.work:lumen/x.git", "github.com/*"),
+                             ("only-a-folder", "/srv/git/lumen/x.git", "github.com/lumen/*"),
+                             ("never-seen", "codecommit::eu-west-1://ledger", "git.lumen.example/pay/*")):
+        mine = w.profile("lumen", match)
+        says(w.repo(w.tmp / name, url), "ASK")
+        mine.write_text(mine.read_text().replace(match, "git.lumen.example/pay/*"))      # so that only sam's page fits the first remote
+        at = w.repo(w.tmp / f"beside-{name}", "git@github.com:samdoe/app.git")
+        says(at, "PAGE", str(sam))
+        w.git(at, "remote", "add", "upstream", url)
+        says(at, "ASK", str(sam))
+        mine.unlink()
+    # One profile's yes doesn't settle another one's doubt, also not when the owner and the name are the same.
+    for name, url, match in (("same-name", "work:samdoe/app.git", "git.corp.example/samdoe/*"), ("two-remotes", "work:lumen/app.git", "github.com/lumen/*")):
+        at = w.repo(w.tmp / name, "git@github.com:samdoe/app.git")
+        says(at, "PAGE", str(sam))
+        theirs = w.profile(name, match)
+        w.git(at, "remote", "add", "upstream", url)
+        says(at, "ASK", str(theirs))
+        if name == "same-name":
+            theirs.unlink()
+    w.git(at, "config", "url.git@github.com:lumen/.insteadOf", "work:lumen/")
+    w.git(at, "remote", "remove", "origin")
+    says(at, "PAGE", str(theirs))                                   # git itself says where that alias goes, so it is no doubt
+    sam.unlink()
+    theirs.unlink()
+    wide, theirs = w.profile("wide", "github.com/*"), w.profile("lumen", "github.com-work/lumen/*")
+    says(w.repo(w.tmp / "wide", "https://github.com/lumen/app.git"), "ASK", str(theirs))     # a page for all of a host doesn't outweigh one that fits the owner
+    wide.unlink()
+    theirs.unlink()
+    says(w.repo(w.tmp / "away"), "ASK", "no remote")
+    pointer = w.tmp / "claude/skills/flow-profile-moved/SKILL.md"
+    pointer.parent.mkdir(parents=True)
+    pointer.write_text("---\nname: x\n---\npage: /nowhere/page.md\n")
+    for at in (home, w.work):
+        says(at, "ASK", "no `match:` line can be read in /nowhere/page.md")          # it could cover this one too
+    pointer.unlink()
+    says(w.work, "PAGE", str(page))
+    ours = w.repo(w.tmp / "ours", "git@github.com:by-dev-tools/flow.git")
+    says(ours, "PR", "flow itself")
+    w.profile("mine", "github.com/by-dev-tools/*")
+    says(ours, "PR", "flow itself")
+    w.git(ours, "remote", "add", "private", "/srv/git/flow.git")
+    says(ours, "ASK", "surely covers /srv/git/flow.git")
+    w.profile("other", "github.com/acmepay/b*")
+    says(bare, "ASK", "more than one profile")
+    lone = w.tmp / "lone"                                                            # a flow without its lookup can't tell, which is a no
+    (lone / "scripts").mkdir(parents=True)
+    (lone / ".claude-plugin").mkdir()
+    (lone / "scripts/sanitize_tokens.py").write_bytes(TOOL.read_bytes())
+    (lone / ".claude-plugin/plugin.json").write_bytes((FLOW / ".claude-plugin/plugin.json").read_bytes())
+    rc, out = w.run(home, sys.executable, lone / "scripts/sanitize_tokens.py", "where")
+    check("where/no-lookup-is-no-yes", rc == 2 and "NOT CHECKED" in out, (rc, out))
 
 
 def test_the_pull_request(tmp):
@@ -433,7 +561,7 @@ def question_faults(text):
         "at the end of the hand-off": "End with §7's question" in " ".join(six.split()) and "as the last line of the hand-off" in flat,
         "once": "Ask it once, for the whole group, never per PR" in flat and not re.search(r"for (each|every) PR", flat),
         "no answer is a no": "No answer is a no: don't ask again, and save nothing for later" in flat,
-        "a yes becomes one PR through ship": "make one short PR against flow" in flat and "Open the PR with `/flow:ship`" in flat,
+        "a yes becomes one PR through ship": "**Make one short PR against flow.**" in flat and "Open the PR with `/flow:ship`" in flat,
         "with the title that was checked": 'which sends `gh` the title it checked' in flat,
         "and never merges": "Never merge it." in flat and not re.search(r"gh pr merge|(?<!Never )(?i:merge it)\b", text),
         "the brief is checked before the clone": 'checkout "$D/flow" --brief "$D/brief.md"' in block,
@@ -441,6 +569,18 @@ def question_faults(text):
         "the person sees the brief": "the PR link with the brief under it" in flat,
         "the check stays on": "Never pass `--no-verify`, and never turn the hook off" in flat,
         "only the person lets a word through": "use it only when the person says that word is fine" in flat,
+        "where it goes comes first": -1 < seven.find('sanitize_tokens.py" where') < seven.find("### On the profile's page") < seven.find("### A pull request against flow"),
+        "at work it stays on the page": "the lesson stays on the profile's page, below, and there is no PR" in flat and "In doubt, it stays." in flat,
+        "flow asks when it can't be certain": "flow can't be certain whose project this is. Give the reason and ask" in flat and "Never decide it yourself" in flat
+                                              and "**`PR`:** this is flow itself." in flat,
+        "one heading, by the rule": 'under one heading, `## Adjustments`, by the rule in `documentation` § "Consolidate before you add"' in flat
+                                    and "sharpen a line that is there before you add one" in flat and "`## Adjustments` on a profile's page" in DOCS,
+        "a bug is a known issue with a way round it": "- Known issue: <what goes wrong>. Until it's fixed: <the workaround>." in flat,
+        "a line that wasn't saved is said": "give them the line to paste and say it isn't saved" in flat,
+        "they can send it later": "now or at a later retro, make the PR, with their words as the allowance" in flat and "with that line as the allowance" in flat
+                                    and "never on a command line, and put its path in `SAID`" in flat and '--upstream "$SAID"' in block,
+        "a low rate is put to them once": "When it recommends cutting back, that is §7's recommendation, unless they already said to keep it" in " ".join(six.split()),
+        "the second looks are counted": 'review.py" looks' in six and "put what it prints in the detail block" in six and 'report "not counted", never "none"' in " ".join(six.split()),
     }
     return [k for k, ok in rules.items() if not ok]
 
@@ -473,6 +613,13 @@ def test_the_words():
         ("nothing else from this conversation", "this conversation", "the builder gets the brief and nothing else"),
         ("the title it checked", "a title", "with the title that was checked"),
         ("the PR link with the brief under it", "the PR link", "the person sees the brief"),
+        ('sanitize_tokens.py" where', 'sanitize_tokens.py" pr', "where it goes comes first"), ("and there is no PR", "beside a PR", "at work it stays on the page"),
+        ("Give the reason and ask", "Pick", "flow asks when it can't be certain"), ("this is flow itself.", "a public project.", "flow asks when it can't be certain"),
+        ("Never decide it yourself", "Decide it yourself", "flow asks when it can't be certain"), ("under one heading, `## Adjustments`", "at the end", "one heading, by the rule"),
+        ("sharpen a line that is there before you add one", "add a line", "one heading, by the rule"), ("Until it's fixed: <the workaround>.", "", "a bug is a known issue with a way round it"),
+        ("and say it isn't saved", "", "a line that wasn't saved is said"), ("now or at a later retro", "now", "they can send it later"),
+        ('review.py" looks', 'review.py" tests', "the second looks are counted"), ("put what it prints in the detail block", "read it", "the second looks are counted"),
+        ("that is §7's recommendation, unless they already said to keep it", "say so", "a low rate is put to them once"), ("never on a\n   command line", "on the command line", "they can send it later"), (' --upstream "$SAID"', "", "they can send it later"),
         ("Never pass `--no-verify`", "Pass `--no-verify`", "the check stays on"), ("use it only\n   when the person says", "use it when", "only the person lets a word through"),
     ):
         bad = RETRO.replace(old, new)
@@ -528,7 +675,7 @@ def test_nothing_is_left():
 
 
 def main():
-    for test in (test_the_brief, test_the_pushes, test_fails_closed, test_flow_itself):
+    for test in (test_the_brief, test_the_pushes, test_fails_closed, test_flow_itself, test_where_a_lesson_goes):
         with tempfile.TemporaryDirectory() as tmp:
             test(World(tmp))
     with tempfile.TemporaryDirectory() as tmp:
