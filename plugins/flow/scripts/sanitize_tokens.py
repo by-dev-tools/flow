@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """Keep the project a lesson came from out of the public pull request it becomes (`/flow:retro` § 7).
 
-    where [--repo DIR]     may a lesson from this project go to flow in public? `PR` (exit 0), or `PAGE` or `ASK` (exit 1)
+    where [--repo DIR]     may a lesson from this project go to flow in public? `PR` (exit 0, flow itself), or `PAGE` or `ASK` (exit 1)
     checkout DIR --brief FILE [--repo DIR] [--name N]... [--allow W]... [--upstream FILE]
                            asks that again, checks the brief, then clones flow into DIR with a guard on every push
     push              the guard: git's pre-push hook in that clone
     pr --title T      the pull request's title, and its text on stdin, from `pr-body.py`
 
-A project with a profile keeps its lessons on the profile's page, so `checkout` refuses there, and wherever it can't tell. `--upstream` is
-the way past that: a file with the page's own line that allows it, or what the person said.
+A project with a profile keeps its lessons on the profile's page. Anywhere else but in flow itself, and when any remote is in doubt, someone has
+to say so first. `checkout` refuses until then. `--upstream` is the way past that: a file with the page's own line that allows it, or what the
+person said.
 
 What it looks for comes from `--repo`, the project the lesson came from: its owner, name and host, its main folder, the full
 names of the other people in its log, and the domain of the work email. Public hosts and mail providers, the person's own full
@@ -130,40 +131,48 @@ def fits(prof, match, url):
 
 
 def profiles_of(repo):
-    """(what `profile.py find` says, every saved profile that covers any of this repo's remotes, why flow can't be sure or None).
+    """(what `profile.py find` says, every saved profile that covers any of this repo's remotes, why flow can't tell which page is this repo's or
+    None, why a lesson from here can't be placed without asking or None).
     `find` reads `origin` and lets a repo's own config win. That is right for how flow works there, and not for whose project it is."""
     spec = importlib.util.spec_from_file_location("flow_profile", str(Path(__file__).resolve().parent.parent / "lib/profile.py"))
     prof, here = importlib.util.module_from_spec(spec), os.getcwd()
     spec.loader.exec_module(prof)
     os.chdir(repo)              # it reads the repo it is run in
     try:
-        found, saved, urls = prof.find(), prof.pointers_saved(), remotes_of(".") + written(".")
+        found, saved, used, wrote = prof.find(), prof.pointers_saved(), remotes_of("."), written(".")
     finally:
         os.chdir(here)
-    says = {u: {p: fits(prof, p.match, u) for p in saved if p.match} for u in urls}
+    says = {u: {p: fits(prof, p.match, u) for p in saved if p.match} for u in used + wrote}
     pages = [p for p in saved if any(said.get(p) == "yes" for said in says.values())]
-    sure = {tuple(remote_parts(u)[1]) for u, said in says.items() if "yes" in said.values()}         # the same repo, spelled another way
-    near = sorted({p.where for u, said in says.items() if tuple(remote_parts(u)[1]) not in sure for p, fit in said.items() if fit == "maybe"})
+    near = sorted({p.where for said in says.values() for p, fit in said.items() if fit == "maybe" and p not in pages})
     lost = [p.where for p in saved if not p.match]
+    unread = "no `match:` line can be read in " + ", ".join(lost) if lost else None
     why = "more than one profile covers this project: " + ", ".join(p.where for p in pages) if len(pages) > 1 else \
         "the owner and name of one of this repo's remotes fit a profile, and its host doesn't: " + ", ".join(near) if near else \
-        None if pages else \
-        "no `match:` line can be read in " + ", ".join(lost) if lost else \
-        "this repo has no remote with a host, so no profile can be matched to it" if saved and not any(remote_parts(u)[0] for u in urls) else None
-    return found, pages, why
+        None if pages else unread or \
+        ("this repo has no remote with a host, so no profile can be matched to it" if saved and not any(remote_parts(u)[0] for u in says) else None)
+    # Every address git really uses has to be covered. One that nothing recognizes is a doubt, however it is spelled.
+    bare = sorted({shown(u) for u in used if "yes" not in says[u].values()})
+    ask = why or unread or ("this repo has no remote, so nothing says whose project it is" if not used else
+                            f"no saved profile surely covers {', '.join(bare)}" + "".join(f". {p.where} covers this repo's other remote" for p in pages) if bare else None)
+    return found, pages, why, ask
 
 
 def where(repo, flow):
-    """("PR" | "PAGE" | "ASK", why)."""
+    """("PR" | "PAGE" | "ASK", why). Only flow itself is public without a question: a wrong guess can't be taken back."""
     if flow_itself(map(remote_parts, remotes_of(repo)), flow):
         return "PR", "this is flow itself"
-    (state, found, _), pages, why = profiles_of(repo)
-    if why:
-        return "ASK", why
-    if pages:
-        rule = pages[0].fields.get("commit")
-        return "PAGE", f"profile {pages[0].name} covers this project: {pages[0].where}." + (f" Its commit rule: {rule}" if rule else "")
-    return ("PR", "this repo keeps flow's settings itself, and no profile covers it") if state == "config" else ("ASK", str(found))
+    _, pages, _, ask = profiles_of(repo)
+    if ask:
+        return "ASK", ask
+    rule = pages[0].fields.get("commit")
+    return "PAGE", f"profile {pages[0].name} covers this project: {pages[0].where}." + (f" Its commit rule: {rule}" if rule else "")
+
+
+def shown(url):
+    """An address without the name or token someone put in it."""
+    host, path = remote_parts(url)
+    return re.sub(r"[^/]*@", "", f"{host}/{'/'.join(path)}" if host else url)
 
 
 def remotes_of(repo):
@@ -329,7 +338,7 @@ def main(argv=None):
                 return 0 if place == "PR" else 1
             said = " ".join(Path(args.upstream).read_text(encoding="utf-8").split()) if args.upstream else ""
             if place != "PR" and not said:
-                print(f"[keep-out] STAYS HERE: {why}\nWrite the lesson on the profile's page. To send it to flow all the same, pass `--upstream` with "
+                print(f"[keep-out] STAYS HERE: {why}\nWrite the lesson on the profile's page, or ask. To send it to flow all the same, pass `--upstream` with "
                       "a file that holds the page's line that allows it, or what the person said.", file=sys.stderr)
                 return 1
             if place != "PR":

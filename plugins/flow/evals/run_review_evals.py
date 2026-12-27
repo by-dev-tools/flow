@@ -892,6 +892,13 @@ commit: code only
                 git(r.at, "config", "remote.origin.url", "https://github.com/acme/app.git" if name == "two-fit" else "https://github.com/sam/app.git")
                 r.pick()
                 check(f"adjustments-that-can't-be-placed-are-said-{name}", r.code == 0 and "reaches the readers: " + why in r.out, r.out)
+            two.write_text(page.replace("github.com/acme", "github.com/lumen"))      # one page surely fits, and another may
+            git(r.at, "config", "remote.origin.url", "https://github.com/acme/app.git")
+            git(r.at, "remote", "add", "upstream", "work:lumen/app.git")
+            told = [(r.box / f"{n.replace(' ', '-')}.job.md").read_text(encoding="utf-8") for n, say in r.pick("--also", "ux").items() if say.startswith("RUN an agent")]
+            check("one-sure-page-doesn't-hide-the-doubt", "reaches the readers: the owner and name" in r.out and told and not any(gist in j for j in told), r.out)
+            git(r.at, "remote", "remove", "upstream")
+            git(r.at, "config", "remote.origin.url", "https://github.com/sam/app.git")
             shutil.rmtree(str(two.parent))
             check("and-not-when-there-are-none", r.pick() and "reaches the readers" not in r.out, r.out)
             r.run("pick", "--adjustments", str(f))

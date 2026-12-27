@@ -311,8 +311,8 @@ class Change:
     @lru_cache(maxsize=None)
     def covered(self):
         """(that profile or None, why flow can't tell which it is or None)"""
-        (state, found, _), pages, why = WHOSE.profiles_of(RECORD.root())
-        return (found, None) if state == "profile" else (pages[0], None) if len(pages) == 1 else (None, why)
+        (state, found, _), pages, why, _ = WHOSE.profiles_of(RECORD.root())
+        return (found, None) if state == "profile" else (None, why) if why or not pages else (pages[0], None)
 
     def adjusted(self, stage):
         """What the person changed about flow for this repo: the lines under `## Adjustments` on the profile's page, or those the agent read out."""

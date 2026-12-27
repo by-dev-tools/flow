@@ -15,8 +15,9 @@ that its own flow improves without contributing to the repo directly?" On the se
 - **The clone refuses, not only the page's text.** `sanitize_tokens.py where` says `PR`, `PAGE` or `ASK`, and `checkout` asks it again. The way past is `--upstream` with a file that
   holds the page's line that allows it or the person's words, which it prints back. A file, because text on a command line in double quotes runs what sits in backticks. Cost: nothing checks that those words were really said.
 - **A profile that matches wins here, even beside a repo's own config.** `profile.py find` lets the config win, which is right for how flow works in the repo and wrong for what may leave it. The plan's audit found this.
-  Every remote counts, not only `origin`, and so does an SSH alias. Flow follows that page's adjustments beside a config too; the config still decides everything else.
-- **No profile and no config means asking.** Before, that opened a public pull request. Cost: one more question for someone who never set flow up.
+  Every remote counts, not only `origin`. Flow follows that page's adjustments beside a config too; the config still decides everything else.
+- **Public needs certainty.** Only flow's own repo goes to a pull request unasked. A lesson goes on a page when one profile surely covers every address git uses in the repo. Everything else is a question, a repo with its own
+  config included. Cost: one more question in every home repo without a profile, and a personal fork of a work repo now asks where it used to pick the work page. A home profile whose page says lessons go to flow saves the question.
 - **The script doesn't judge a `commit:` rule.** Any matching profile stops the clone, and the agent reads whether the page allows more. Guessing what prose means could leak.
 - **A page that is a link** can only be opened by the agent, so it passes the lines in with `--adjustments <file>`. Until it does, `pick` and every job say that nobody read them.
 - **The count lives in the feature record,** not beside the review's reports as the brief said: that folder goes with the workspace, and a branch has one to three second looks, so it would never reach ten. The
@@ -49,14 +50,16 @@ look is now marked when its reader is started.
 The pull request opened as a draft that named them. The orchestrator then had both fixes applied, and read by correctness and security only. A second look is now marked only when `pick --iteration` starts it, and that one held.
 Coverage and plan match did not read this last change; the orchestrator took on checking the two plan lines it added.
 
-**The last read** found that the first fix covers less than it says. Both are open, and their fixes are written and tested in a copy, not in this branch:
+**The fourth read** found that the first fix covered less than it said, and the draft named both problems:
 
-- When a personal and a work profile cover the same owner and repo name on two hosts, the personal one's match still settles the doubt about the work one. `where` answers `PAGE` and names only the personal page. Correctness called it
+- When a personal and a work profile cover the same owner and repo name on two hosts, the personal one's match still settled the doubt about the work one. `where` answered `PAGE` and named only the personal page. Correctness called it
   a blocker, security a smaller finding.
-- In a repo with its own config, the readers still get the personal page's adjustments, with no warning, while the retro asks.
+- In a repo with its own config, the readers still got the personal page's adjustments, with no warning, while the retro asked.
 
-Each round found another spelling that slips through, because beside a repo's own config the answer for anything unrecognized is `PR`. Five more give `PR` today (the first two follow-ups, and a remote that is a plain path).
-Listing spellings won't end that. Asking whenever a profile is saved and none covers the repo would. It costs a question in home repos on that machine, and it changes a "Done means" line, so it wasn't done here.
+**Then the default was turned round.** Each round had found another spelling that slipped through, because beside a repo's own config whatever flow didn't recognize was public. Five more did the same: Azure DevOps written the
+other way round (two cases), `/scm/` in the address, an SSH alias with a dot, and a remote that is only a folder. Listing spellings could not end that. The orchestrator's answer, not Ben's: "the public route needs certainty". So `where`
+no longer looks for signs of work. It looks for proof that a page covers every remote, and asks without it. Each of the five has a test, and so has an address no list here has held (`codecommit::`), alone and beside a remote that a page surely
+covers. The readers' page follows the same doubt, so both problems above are closed too.
 
 **Size.** 838 lines added and 41 removed: the plugin 312 and 28, its evals 329 and 8, docs 197 and 5. More than hoped. Most of the plugin's part is telling whose project a repo is, and the count.
 
@@ -64,10 +67,8 @@ Listing spellings won't end that. Asking whenever a profile is saved and none co
 
 ### Follow-ups
 
-- **One repo can have another path over https than over SSH** (Azure DevOps, or `/scm/` in the address). When the profile was written from one and the repo cloned with the other, and the repo has its own config, it still
-  counts as public. The names are still checked. Surfaces when: `plugins/flow/scripts/sanitize_tokens.py`
-- **So does an SSH alias with a dot in it (`gh.work`) when the profile covers a whole host (`github.com/*`).** Setup never suggests a whole host. Settling it needs `ssh -G`. Surfaces when: `plugins/flow/scripts/sanitize_tokens.py`
-- **A remote that is only a path (`/srv/git/lumen/app.git`) is no doubt while another remote has a host.** It needs a rule of its own, because backups look the same. Surfaces when: `plugins/flow/scripts/sanitize_tokens.py`
+- **When a repo has its own config and its address is spelled in a way its profile doesn't recognize,** the readers don't get that page's adjustments and nobody says so. The retro does ask there. Surfaces when:
+  `plugins/flow/scripts/sanitize_tokens.py`
 - **A token count can land on the wrong read** when the fix for a second look's finding is read through a plain `pick`: the older count is replaced and nothing says so. The hit rate stays right, the cost doesn't. Surfaces when:
   `plugins/flow/skills/review/lib/review.py`
 - **`pick --iteration --again design` reads the whole branch,** and what it finds in older code counts for the second look. Surfaces when: `plugins/flow/skills/review/lib/review.py`

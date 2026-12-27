@@ -2,7 +2,7 @@
 
 Branch: conductor/phase-p7b
 Deliverable: a PR
-Next: waiting for Ben: apply the two fixes the last read asked for, and ask whenever a saved profile doesn't cover the repo
+Next: correctness and security read revision 5, then the draft goes back to Ben
 
 ## Approvals
 
@@ -10,6 +10,10 @@ Next: waiting for Ben: apply the two fixes the last read asked for, and ask when
 - plan revision 2: "Yes to all three, as plan revision 2, recorded as the orchestrator's approval.", the orchestrator, 2026-12-27. The orchestrator's approval, not Ben's. "On line 3, make the PR body say that a profile's Adjustments now apply even where the repo has its own flow.config.json, since that's new."
 - plan revision 3: "Yes to all three, as plan revision 3, recorded as the orchestrator's approval. Round 3 is the last. If it finds a blocker, open the PR as a draft that names it.", the orchestrator, 2026-12-27. The orchestrator's approval, not Ben's.
 - plan revision 4: "Two readers. Apply both fixes and the two revision-4 lines (recorded as the orchestrator's approval), then have correctness and security read only the fixes. Skip coverage and plan match: I'll check the two new lines against the code myself.", the orchestrator, 2026-12-27. The orchestrator's approval, not Ben's. "If both readers are clean, leave #215 as a draft that says coverage and plan match didn't re-read". "a work lesson must never take the public route when any remote is in doubt."
+
+- plan revision 5: "Yes to both: apply the two fixes, and flip the default. Every round found another spelling because anything unrecognized counted as public.", the orchestrator, 2026-12-27. The orchestrator's approval, not Ben's. "New rule: the public route needs certainty. If any profile is saved on this machine and none certainly covers this repo, or any remote is in doubt, ask. Flow's own repo is the only automatic public case. Update the "Done means" line that said a config repo with no matching profile goes straight to a PR, and record it as revision 5, approved by the orchestrator. Pin it with one test per spelling from your list of five, plus one address the list has never seen."
+
+Revision 5 turns the default round: public only when certain. It changes "In" 1 and 2 and the "Done means" lines on home, on doubt and on a personal fork.
 
 Revision 4 adds two lines from the third round's coverage reader, for behavior already built.
 
@@ -21,7 +25,7 @@ Ben handed plan approval to a machine check on 2026-12-22 ("Yes on all", decisio
 
 What Ben asked for about lessons, in his words, 2026-12-26: "I don't expect to contribute back to flow from my work profile, at least not regularly. Is there a pathway for Devin/whatever client is using flow to accept and document feedback so that its own flow improves without contributing to the repo directly? Like could this be kept in the personal file that sets the workflow?" The orchestrator proposed routing work lessons to the profile page and folding it into Phase 7. The brief quotes no separate yes to that proposal.
 
-## Plan (revision 4)
+## Plan (revision 5)
 
 **Mode:** feature · **Surface:** non-visual
 
@@ -29,8 +33,8 @@ Goal. A lesson about flow learned at work improves flow there and stays there. A
 
 **In**
 
-1. **Where a yes goes.** `/flow:retro` § 7 runs `sanitize_tokens.py where` before anything else. Flow itself, and a repo with its own `flow.config.json` that no profile matches, keep today's route: a leak-checked PR. When a profile matches, also beside a config, the lesson goes on the profile page and no PR is made, unless the page says lessons go to flow or its `commit:` rule lets flow into the repo. When neither exists, or two profiles match, flow doesn't know whose project it is, so it asks.
-2. **A script holds that line.** `sanitize_tokens.py checkout`, the only way to a clone, asks the same question and refuses under a profile or when it can't tell, unless `--upstream <file>` carries the page's line that allows it or what the person said. It prints those words back.
+1. **Where a yes goes.** `/flow:retro` § 7 runs `sanitize_tokens.py where` before anything else. Only flow itself goes to a leak-checked PR unasked. When one profile surely covers every address git uses here, also beside a config, the lesson goes on the profile page and no PR is made, unless the page says lessons go to flow or its `commit:` rule lets flow into the repo. Everything else is a question: no profile, two profiles, a profile nobody can read, or any remote no profile surely covers.
+2. **A script holds that line.** `sanitize_tokens.py checkout`, the only way to a clone, asks the same question and refuses everywhere but in flow itself, unless `--upstream <file>` carries the page's line that allows it or what the person said. It prints those words back.
 3. **What goes on the page.** One heading, `## Adjustments`, by the rule in `documentation` § "Consolidate before you add": sharpen an adjustment that exists before adding one. Something the page can't change, such as a bug in flow's code, is a line that starts `Known issue:` with its workaround. The person can send one upstream later. A page the agent can't edit gets the line handed over to paste, and the retro says it isn't saved.
 4. **Flow reads it.** The loop page says adjustments win over flow's own pages, except on the approvals. `review.py` shows them when it asks about the profile, and puts them in every reader's job. When the page is a link, only the agent can read it, so the agent passes them in with `--adjustments <file>`; without that, `pick` says they weren't read and each job tells its reader to open the page for them. Ship reads the whole page first and lets it win, so it needs nothing. `skills/doctor/setup.md` § 3 gets one sentence: keep them, and quote one that answers a question.
 5. **The second look counts itself.** `review.py verdict --iteration` prints one line for the look: each reader, what it found to fix or ask, and its tokens. A read that only checks the fix for a reader's own finding is marked "checked its fix": its tokens count, and it isn't a new look. `--tokens design=77k` passes in what the host reported; without it the line says "tokens not reported". The agent keeps the line in the record, under Decisions: reader names, token counts and the number found, nothing else.
@@ -45,9 +49,9 @@ Goal. A lesson about flow learned at work improves flow there and stays there. A
 ### Done means
 
 - [x] At work (a profile whose `commit:` rule keeps flow out), no clone is made and the script names the page. With the person's words or the page's own line in `--upstream`, it clones as today. *Verify:* `run_retro_question_evals.py`, paired.
-- [x] At home (flow itself, or a repo with `flow.config.json` and no matching profile), the PR route is as it was. *Verify:* `run_retro_question_evals.py`, both kinds.
+- [x] Flow's own repo is the only one whose lessons go to a PR unasked. A repo with its own `flow.config.json` and no matching profile asks, whether or not a profile is saved, and after a yes the PR route is as it was. *Verify:* `run_retro_question_evals.py`, paired.
 - [x] A repo with a config that a work profile also matches is treated as work. *Verify:* `run_retro_question_evals.py`, paired with the same repo without the profile.
-- [ ] When flow can't tell whose project it is (no profile and no config, two profiles, or a lookup that fails), nothing is cloned and it says why. *Verify:* `run_retro_question_evals.py`, one case for each. *Open:* not when both profiles cover the same owner and repo name on two hosts, one through an alias.
+- [x] When flow isn't certain whose project it is (no profile, two profiles, one that can't be read, a remote that no profile surely covers, or a lookup that fails), nothing is cloned and it says why. *Verify:* `run_retro_question_evals.py`, one case for each: the five addresses that used to count as public, one that no list here has held, and the same owner and name on two hosts. Each address is tried alone and beside a remote a page surely covers.
 - [x] The retro's page writes the lesson under `## Adjustments` by the consolidate rule, writes a bug as a known issue with its workaround, and says when a line couldn't be saved. *Verify:* `run_retro_question_evals.py`, each sentence taken out as the planted break.
 - [x] An adjustment reaches every reader's job, and is listed when the review asks about the profile, also when it holds none of the words the review looks for. Without the heading, the job says nothing about it. For a linked page, the lines passed in reach the job, and without them `pick` and the job both say they weren't read. *Verify:* `run_review_evals.py`, paired.
 - [x] One adjustment changes what flow does. *Verify:* one live reader on the same change with and without it, in the history entry.
@@ -61,9 +65,9 @@ Goal. A lesson about flow learned at work improves flow there and stays there. A
 - [x] The report says where the numbers come from and how exact they are. *Verify:* `run_review_evals.py` for the sentence; the claim itself is measured against a reader's own transcript, in the history entry.
 - [x] When the count recommends cutting back, that is what the retro recommends in its question, unless the person already said to keep it. *Verify:* `run_retro_question_evals.py`, with that sentence taken out as the planted break.
 - [x] A token count that can't be placed (badly written, or for a reader who hasn't reported) is said and left out, and the findings still print. *Verify:* `run_review_evals.py`, one case for each.
-- [x] A project counts as work when a profile fits any of its remotes, also through an SSH alias or a personal fork, and flow follows that page's adjustments even when the repo has its own config. A saved profile nobody can read means asking. *Verify:* `run_retro_question_evals.py` and `run_review_evals.py`, one case for each.
+- [x] A profile that fits any of a repo's remotes keeps its lessons from going out unasked, also through an SSH alias or a personal fork, where flow asks and names the page. Flow follows that page's adjustments even when the repo has its own config. A saved profile nobody can read means asking. *Verify:* `run_retro_question_evals.py` and `run_review_evals.py`, one case for each.
 - [x] Adding, changing or removing an adjustment sends the code reviewers back to read again, because it is part of what they check against. *Verify:* `run_review_evals.py`.
-- [ ] When flow can't tell which profile applies beside a repo's own config, the review says that no adjustment reaches the readers, and why. *Verify:* `run_review_evals.py`, two profiles and one that can't be read. *Open:* not said when one page surely fits and another may.
+- [x] When flow can't tell which profile applies beside a repo's own config, the review says that no adjustment reaches the readers, and why. *Verify:* `run_review_evals.py`, two profiles, one that can't be read, and one page that surely fits beside another that may.
 - [x] In the count, a later line for the same commit replaces the earlier one, a look no reader finished isn't counted, and a read done again needs its own token count. *Verify:* `run_review_evals.py`, one case for each.
 - [x] In a repo with its own config only records on the default branch are counted; in a profile's docs folder all are. *Verify:* `run_review_evals.py`, a record on an unmerged branch and the same count without it, and a docs folder.
 - [x] `--adjustments` is refused, with the reason, when flow can read the page itself or no profile covers the repo. *Verify:* `run_review_evals.py`, one case for each.
@@ -93,11 +97,12 @@ Goal. A lesson about flow learned at work improves flow there and stays there. A
 ## Decisions
 
 - The clone step refuses, not only the page's text, because this is what keeps a work lesson out of a public repo and an agent can skip a sentence.
-- With no profile and no config, today's route would open a public PR. Now it asks. That is stricter than the brief's "at home" and "at work", which leave this case open.
+- Public needs certainty (revision 5). The first four rounds each found another address that slipped through, because whatever flow didn't recognize was public. Cost: one question in every home repo that no profile covers, each time the retro gets a yes. A home profile whose page says lessons go to flow saves it.
+- "Flow's own repo is the only automatic public case" is taken word for word, so a repo with a config asks also when no profile is saved on the machine.
+- A remote nothing covers is a doubt, so a personal fork of a work repo now asks and names the work page, where it used to go straight to that page.
 - The brief put the measurement "outside the repo, next to the review's own reports". A branch gets one to three second looks and that folder goes with the workspace, so it would never reach ten. The orchestrator's answer, not Ben's, 2026-12-27: "1: record. 'Outside the repo' was my wording, meant for work repos." "Keep the line to reader names, token counts and the number found". Cost: the count is per repo, and the agent has to copy the line.
 - The sentence in `skills/doctor/setup.md`: "yes, add that sentence to setup.md section 3", the orchestrator's answer, not Ben's, 2026-12-27.
 - A profile that matches wins over a repo's config for this one question. `profile.py find` lets the config win, which is right for how flow works in the repo and wrong for what may leave it.
-- Two repos with their own config are asked about where they used to go straight to a pull request, once any profile is saved: one with no remote that has a host, and one whose owner and name fit a profile while its host doesn't. Both are doubts, and doubt asks.
 - "Rarely" is fewer than two looks in ten. Ten looks is a small sample, so the report gives the counts beside the rate.
 
 ## Open questions

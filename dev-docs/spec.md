@@ -10,7 +10,7 @@ The plugin's design is shaped by a longer-term goal: enabling AI agents to make 
 
 - **The reviewers** identify the gaps that would erode trust if missed (unverified claims, plan misalignment).
 - **The two-citation discipline** keeps findings verifiable, not interpretive — a reviewer's claim can be falsified by inspecting its two quotes.
-- **The retro's question** ("Anything about flow itself that should change?") turns human pushback into a pull request against flow, or into a line on the profile's page when the project has one, so the reviewers' calibration improves with use.
+- **The retro's question** ("Anything about flow itself that should change?") turns human pushback into a line on the profile's page, or into a pull request against flow when the person says it may be public, so the reviewers' calibration improves with use.
 - **A planned verification sibling** (separate plugin, see plan.md) would close the loop further by executing the verification checks the auditor suggests — moving from "AI surfaces a concern" to "AI confirms or refutes the concern."
 
 Today the plugin informs human decisions; the user stays the approval authority. The long-term arc shifts load from human-as-final-approver toward agent-as-final-approver, one trust step at a time. No piece of that shift is rushed — each requires evidence that the previous step is reliable.

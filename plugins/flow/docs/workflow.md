@@ -435,7 +435,7 @@ The PR is **deliberately the last artifact created**, not the first:
 
 ### Lessons about flow itself
 
-The feedback above improves **your project**. Some lessons are about the workflow: a reviewer that keeps getting something wrong, a gate that stops the wrong thing. `/flow:retro` asks for those once per run: "Anything about flow itself that should change?" A yes becomes one short pull request to flow, through `/flow:ship`, for flow's maintainer to merge or close. In a project with a profile it goes on the profile's page instead, under `## Adjustments`, and nothing leaves; flow follows those lines from then on. No answer is a no. Nothing is queued.
+The feedback above improves **your project**. Some lessons are about the workflow: a reviewer that keeps getting something wrong, a gate that stops the wrong thing. `/flow:retro` asks for those once per run: "Anything about flow itself that should change?" In a project with a profile the lesson goes on the profile's page, under `## Adjustments`, and nothing leaves; flow follows those lines from then on. Everywhere else but in flow's own repo, and when any of the repo's remotes isn't covered by the profile, flow asks first. A yes to "in public" becomes one short pull request to flow, through `/flow:ship`, for flow's maintainer to merge or close. No answer is a no. Nothing is queued.
 
 Flow is public and your project may not be, so the pull request is made in a fresh clone whose every push is checked for your project's names, paths and links, and refused if the check can't run (`scripts/sanitize_tokens.py`). The check reads names, not meaning: read the pull request before you share anything sensitive about a project nobody should know exists.
 

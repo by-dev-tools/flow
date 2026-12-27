@@ -5,7 +5,7 @@
 
 **Rule.** Flow keeps self-reflection; a heavy, idle mechanism is replaced by a lighter one, not removed.
 - **Within a project:** feedback entries, `/flow:retro`'s merge-gate review, native memory.
-- **Across projects:** `/flow:retro` asks "anything about flow itself that should change?"; a yes opens one short PR against flow, project-agnostic, company details removed, for Ben to approve. No queue, scoring or flush. **From a work project nothing leaves by default:** the lesson goes on the profile page, under `## Adjustments`, and flow follows it there. A bug in flow is a known issue with a workaround until the person chooses to send it.
+- **Across projects:** `/flow:retro` asks "anything about flow itself that should change?"; a yes can open one short PR against flow, project-agnostic, company details removed, for Ben to approve. No queue, scoring or flush. **From a work project nothing leaves by default:** the lesson goes on the profile page, under `## Adjustments`, and flow follows it there. A bug in flow is a known issue with a workaround until the person chooses to send it. **Public needs certainty:** only flow's own repo goes there unasked; anything flow doesn't recognize is a question, not a yes.
 - If even that goes unused, find out why.
 
 **Surviving rules from the harvest it replaced**

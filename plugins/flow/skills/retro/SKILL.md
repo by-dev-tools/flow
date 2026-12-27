@@ -444,11 +444,12 @@ is a no: don't ask again, and save nothing for later.
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/sanitize_tokens.py" where
 ```
 
-- **`PR`:** make the pull request below.
+- **`PR`:** this is flow itself. Make the pull request below.
 - **`PAGE`:** the lesson stays on the profile's page, below, and there is no PR. The exception is a page that says lessons go to flow,
   or whose `commit:` rule lets flow into the repo: then make the PR, with that line as the allowance (below). In doubt, it stays.
-- **`ASK`:** flow can't tell whose project this is. Give the reason and ask whether to set up a profile (`/flow:doctor setup`) or
-  send this lesson to flow in public.
+- **`ASK`:** flow can't be certain whose project this is. Give the reason and ask: send this lesson to flow in public, put it on the page
+  the reason names, or set up a profile first (`/flow:doctor setup`)? Never decide it yourself, however public the project looks. A yes
+  to "in public" is the allowance (below).
 
 ### On the profile's page
 
@@ -460,8 +461,6 @@ A line there can't fix a bug in flow's own code. Write that as `- Known issue: <
 
 Read the page back and show the person the line. If you can't edit the page, give them the line to paste and say it isn't saved.
 **When they say to send one to flow,** now or at a later retro, make the PR, with their words as the allowance.
-**The allowance** is a file: write the line or the words to it with your file tool, never on a command line, and add
-`--upstream <that file>` to the `checkout` command.
 
 ### A pull request against flow
 
@@ -472,14 +471,16 @@ came from.
    invented example if one helps. No name, path, link, code or quote from this project.
 2. **Check the brief and get a clone of flow.** Run this here, because the names to keep out come
    from this repo. Add `--name <word>` for each product, customer or person git
-   can't know about.
+   can't know about. **The allowance** is a file: write the page's line or the person's words to it with your file tool, never on a
+   command line, and put its path in `SAID`. Without one this refuses, except in flow itself.
    ```sh
+   SAID=''
    D=$(mktemp -d)
    cat > "$D/brief.md" <<'EOF'
    <the brief>
    EOF
    T="${CLAUDE_PLUGIN_ROOT}/scripts/sanitize_tokens.py"
-   python3 "$T" checkout "$D/flow" --brief "$D/brief.md" && echo "$D"
+   python3 "$T" checkout "$D/flow" --brief "$D/brief.md" --upstream "$SAID" && echo "$D"
    ```
    If it says this project is flow itself, there is nothing to hide: do step 3 on a branch here.
 3. **Have a fresh agent build and ship it.** Give it the path to the brief and the clone, and
