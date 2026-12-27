@@ -21,7 +21,7 @@ On 2026-12-27 he approved the three values, and one way to merge for every agent
   exception for this repo. `profile.py` never decides what a sentence means, and a merge can't be taken back. Cost: a page that says the same in other words gets a hand-off and a reason. `/flow:doctor setup` writes the line,
   so nobody types it.
 - **The deny rule is for everybody.** It is in this repo's settings and in the baseline `/flow:doctor` offers. The seat used to merge on Ben's word, so the script had to learn to hear it: it looks in the session's own log for a message with
-  Conductor's block naming the workspace owner, and takes only a line that is exactly `merge 12`, alone or as an answer in a list. A line in text the person pasted counts too; that is the price of hearing "2. merge 12". Cost: about 105 lines, a dependency on that block's wording, and outside Conductor the person merges from the link. A forged log gets past it.
+  Conductor's block naming the workspace owner, and takes only `merge 12` as the whole message, or with a list number beside other text. A numbered list the person pasted counts too; that is the price of hearing "2. merge 12". Cost: about 105 lines, a dependency on that block's wording, and outside Conductor the person merges from the link. A forged log gets past it.
 - **The person's word covers what the pull request held when they typed it.** GitHub's activity list says when the branch last moved. A commit's own date only says when it was made, and its first check when it reached GitHub on any branch.
 - **Whatever they type next takes it back,** except a message of nothing but merges. The first version had a list of words such as "wait" and "stop", and "never mind" merged. Cost: a chat in between means typing it again.
 - **Two scripts.** `/flow:gate` classifies and can't merge; `ship.py` merges and has no second definition of documentation.
@@ -58,13 +58,15 @@ reader ran it live, with `--help`), and a profile's exception for `my_app` was l
 
 The sixth and last round read those fixes and the line form, and found five things to fix, all in how the script hears the person. The text of a skill they started could pass for their word. A "wait" typed while the agent was busy, one without Conductor's
 block, Stop, and a tool call they refused didn't take a merge back. A bare "merge 12" meant the repo the agent had last moved to, not the one the chat was opened in. And a branch that brought its own settings could get past a profile that says `repo`.
-The script now goes by when a message was typed, which the log keeps, and only a plain message with the owner's block can say yes. All are fixed, and 28 parts were broken on purpose to see a test fail. **No fresh reader has seen these fixes;** the orchestrator said it would read their diff itself.
+The script now goes by when a message was typed, which the log keeps, and only a plain message with the owner's block can say yes. All are fixed, and 28 parts were broken on purpose to see a test fail. **No fresh reader has seen these fixes.** The orchestrator read
+their diff itself and found one more: the default branch's settings were asked only for `repo`, so a branch could still give itself `flow` where `main` says `person`. The gate stopped such a pull request for another reason. Now the stricter of the two
+counts everywhere. It also narrowed what counts beside other text: "merge 12" with "but wait until 6 is in" below it merged #12.
 
 **The line is what loads itself.** The orchestrator drew it: a page every session starts with is behaviour, and one somebody looks up is documentation. `CLAUDE.md`, `AGENTS.md` and `.claude/` waited already. A page that one of them imports
-(`@docs/style.md`), or that a link in `.claude/rules/` leads to, didn't, and does now. Cost: any `@` mention of a page in the repo counts, also one that is only an example.
+(`@docs/style.md`), or that a symbolic link in `.claude/rules/` leads to, didn't, and does now. A markdown link doesn't count, or most of this repo's documents would wait. Cost: any `@` mention of a page in the repo counts, also one that is only an example.
 A page in a folder with a `SKILL.md` waits too, whatever the folder is called: it shapes what the agent does once the skill runs. A page elsewhere that a skill only names still merges, or most of this repo's documents would wait.
 
-**Size.** The plugin itself is 349 lines longer (556 added, 207 removed) and its evals 679. The plan hoped for less. The first build was 68 lines; the review rounds added about 120, the three values about 25, and merging on the person's word about 105.
+**Size.** The plugin itself is 351 lines longer (558 added, 207 removed) and its evals 699. The plan hoped for less. The first build was 68 lines; the review rounds added about 120, the three values about 25, and merging on the person's word about 105.
 
 **What isn't shown yet.** Every test runs against a stand-in for GitHub. The queue and its rules were read, and `gh`'s source was read for how it sends the commit, but no real pull request has merged this way: this one changes code, so it
 can't be the first.
