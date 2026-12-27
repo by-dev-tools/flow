@@ -226,24 +226,26 @@ READS_AS_DOCS = re.compile(r"\.(md|markdown|rst|adoc|png|jpe?g|gif|webp)$", re.I
 
 def loaded(files, base):
     """{file: what loads it} for those of `files` that load themselves because another file says so: a session's instructions pull in `@docs/style.md`,
-    and so does what they pull in, or a link such as `.claude/rules/style.md` leads to it. A mention that only looks like one counts too; it costs a
+    and so does what they pull in, or a link such as `.claude/rules/style.md` or a plugin's manifest leads to it. A mention that only looks like one counts too; it costs a
     person one merge. `base` is read as well: by now it may load a page that this branch only knows as documentation."""
     out, git = {}, ASK.RECORD.git
     for ref in (base, "HEAD"):
-        # A repo can mark its markdown as binary, and then only `-a` reads it.
-        said = [subprocess.run(["git", "grep", how, "-hoE", r"@(\\ |[^[:space:]])+", ref, *only], capture_output=True, text=True, errors="replace")
-                for how, *only in (("-I",), ("-a", "--", "*.md"))]
+        # `-a`, because a repo can mark any file as binary, and then its imports aren't seen.
+        said = subprocess.run(["git", "grep", "-ahoE", r"@(\\ |[^[:space:]])+", ref], capture_output=True, encoding="utf-8", errors="replace")
         tree = git("ls-tree", "-r", "-z", ref)
-        links = [f.split("\t", 1)[1] for f in (tree or "").split("\0") if f.startswith("120000 ")]
-        leads = {at: git("show", f"{ref}:{at}") for at in links}
-        if any(p.returncode not in (0, 1) or p.stderr for p in said) or tree is None or None in leads.values():      # 1 is nothing found, also when a file couldn't be read
+        kept = [f.split("\t", 1) for f in (tree or "").split("\0") if f.startswith("120000 ") or f.endswith(".claude-plugin/plugin.json")]
+        texts = {at: git("show", f"{ref}:{at}") for _, at in kept}
+        if said.returncode not in (0, 1) or said.stderr or tree is None or None in texts.values():      # 1 is nothing found, also when a file couldn't be read
             return {f: "something git couldn't read" for f in files}
-        named = {t.replace("\\ ", " ") for p in said for t in p.stdout.splitlines()}
+        # (what leads there, where to): a link, or a plugin's own list of its agents and commands, which starts at the plugin's folder.
+        leads = [(f"the link {at}", os.path.join(os.path.dirname(at), texts[at])) for what, at in kept if what.startswith("120000 ")]
+        leads += [(at, os.path.join(os.path.dirname(at), "..", to)) for what, at in kept if not what.startswith("120000 ") for to in re.findall(r'"(\./[^"]+)"', texts[at])]
+        named = {t.replace("\\ ", " ") for t in said.stdout.splitlines()}
         for f in files:
-            for at, to in leads.items():
-                to = os.path.normpath(os.path.join(os.path.dirname(at), to)).lower()
+            for by, to in leads:
+                to = os.path.normpath(to).lower()
                 if to in (".", f.lower()) or f.lower().startswith(to + "/"):
-                    out[f] = f"the link {at}"
+                    out[f] = by
             for t in named:
                 if re.search(r"[@/]" + re.escape(os.path.basename(f)) + r"(?![\w-])", t, re.I):
                     out[f] = f"`{t[:80]}` in another file"

@@ -39,10 +39,16 @@ that mentioned a merge counted as the merge, and a second pull request could sti
 named the default branch it was compared with, and on a Mac `Skills/` is `skills/`.
 
 The third found three that had to be fixed. Three readers met the same one: imports were looked up on the branch only, so a page `main` had begun to import since still counted as documentation. "Whether to merge #12" counted as this pull
-request's merge. And this branch's own tests were red, because an older test counted lookups; the full run now goes before the push, not after. Every fix was undone in a copy to see its test fail.
+request's merge. And this branch's own tests were red, because an older test counted lookups; the full run now goes before the push, not after.
+
+The fourth and last round, by correctness and security only, found nothing that had to be fixed. It found that three of the third round's fixes had no test that failed without them, though this entry said they all did. They have one now, and so does each
+small thing it found: an imported page with a non-ASCII name on a machine set to ASCII, imports in any file git calls binary, the merge line inside a comment or an example, and pages that a plugin's manifest names in a folder of another
+name. **Nobody has read those last changes.** They only send more to a person, except two in `ship.py` about when the label comes off.
 
 **The line is what loads itself.** The orchestrator drew it: a page every session starts with is behaviour, and one somebody looks up is documentation. `CLAUDE.md`, `AGENTS.md` and `.claude/` waited already. A page that one of them imports
 (`@docs/style.md`), or that a link in `.claude/rules/` leads to, didn't, and does now. Cost: any `@` mention of a page in the repo counts, also one that is only an example.
+
+**Size.** The plugin itself is 175 lines longer (370 added, 195 removed) and its evals 433. The plan hoped for less. The first build was 68; the rest is what the review rounds found missing.
 
 **What isn't shown yet.** Every test runs against a stand-in for GitHub. The queue and its rules were read, and `gh`'s source was read for how it sends the commit, but no real pull request has merged this way: this one changes code, so it
 can't be the first.
@@ -50,6 +56,9 @@ can't be the first.
 **Closes:** Merge-gate inputs are agent-declared where an artifact exists.
 
 ### Follow-ups
+
+- A page that sits beside a `SKILL.md` outside a `skills/` folder, such as `pdf/reference.md`, merges as documentation: an agent looks it up, and it doesn't load itself. The security reader would hold it (70% sure). It is a decision, so it isn't built. Surfaces when: `plugins/flow/skills/gate/lib/gate-classify.py`
+- Agents and commands that only `marketplace.json` names, not the plugin's own manifest, aren't recognised. Surfaces when: `plugins/flow/skills/gate/lib/gate-classify.py`
 
 - The review finds its base as `origin/main`, so a tag of that name can mislead it, and its file list leaves out an ignored submodule. The merge gate refuses both, but a person reading a review of such a branch isn't warned. It waits because
   another branch owns the review's files. Surfaces when: `plugins/flow/skills/review/lib/review.py`

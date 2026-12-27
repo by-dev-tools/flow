@@ -279,7 +279,8 @@ def self_merge():
         return False, "the profile is on a page flow's scripts can't open, and only a file can let flow merge"
     if in_repo(value.where):
         return False, "the profile's page is a file in this repo, so a branch could change what it says"
-    page = value.text.splitlines()
+    # A comment or an example isn't said.
+    page = re.sub(r"(?ms)<!--.*?(-->|\Z)|^[ \t]*(```|~~~).*?(^[ \t]*\2|\Z)", "", value.text).splitlines()
     plain = [squash(re.sub(r"[*_`]", "", ln)) for ln in page]
     lines = [ln for ln in plain if ln.lower().startswith("merging:")]
     # What still belongs to that line in markdown: the next one unless it starts something new, or an indented one after a gap.

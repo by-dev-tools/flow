@@ -159,8 +159,8 @@ def merge_repo(name, config=_ON):
     return at
 
 
-def merges(at):
-    p = subprocess.run([sys.executable, str(GATE_LIB), "merge"], cwd=at, env=_env, capture_output=True, text=True)
+def merges(at, **env):
+    p = subprocess.run([sys.executable, str(GATE_LIB), "merge"], cwd=at, env={**_env, **env}, capture_output=True, encoding="utf-8")
     return json.loads(p.stdout) if p.returncode == 0 else {"verdict": f"exit {p.returncode}", "why": p.stderr, "audit_line": ""}
 
 
@@ -237,6 +237,9 @@ check("merge: a runnable file named like a document ⇒ human", "docs/run.md isn
 # A page that another file loads into every session. The same page is documentation again once nothing loads it.
 for name, before, after, page, by in (
         ("an import", {"CLAUDE.md": "Read this. @docs/style.md, always.\n"}, {"CLAUDE.md": "Read docs/style.md.\n"}, "docs/style.md", "`@docs/style.md,` in another file"),
+        ("a plugin's own list", {"tool/.claude-plugin/plugin.json": '{"name": "t", "agents": ["./bots/r.md"], "commands": "./cmds/"}\n'}, {"tool/.claude-plugin/plugin.json": '{"name": "t"}\n'}, "tool/bots/r.md", "tool/.claude-plugin/plugin.json"),
+        ("a folder on a plugin's own list", {"tool/.claude-plugin/plugin.json": '{"name": "t", "commands": "./cmds/"}\n'}, {"tool/.claude-plugin/plugin.json": '{"name": "t"}\n'}, "tool/cmds/go.md", "tool/.claude-plugin/plugin.json"),
+        ("an import in a text file git calls binary", {"CLAUDE.md": "@docs/all.txt\n", "docs/all.txt": "@./style.md\n", ".gitattributes": "*.txt binary\n"}, {"docs/all.txt": "none\n"}, "docs/style.md", "`@./style.md`"),
         ("an import git calls binary", {"CLAUDE.md": "@docs/style.md\n", ".gitattributes": "*.md -diff\n"}, {"CLAUDE.md": "none\n"}, "docs/style.md", "`@docs/style.md`"),
         ("an import of an import", {"AGENTS.md": "@docs/all.md\n", "docs/all.md": "@./style.md\n"}, {"docs/all.md": "none\n"}, "docs/style.md", "`@./style.md`"),
         ("an import with a space in it", {"CLAUDE.md": "@My\\ Docs/the\\ style.md\n"}, {"CLAUDE.md": "none\n"}, "My Docs/the style.md", "`@My Docs/the style.md`"),
@@ -270,6 +273,22 @@ for name, how in (("import", {"CLAUDE.md": "@docs/old.md\n"}), ("link", {})):
     git(_at, "checkout", "-q", "feat/a")
     _r = merges(_at)
     check(f"merge: a page only the default branch loads, through its {name} ⇒ human", "docs/old.md may load itself" in _r["why"], str(_r))
+_at = merge_repo("unreadable-link")
+(_at / "docs/link").symlink_to("old.md")
+commit(_at, {}, "link")
+git(_at, "update-ref", "refs/remotes/origin/main", "HEAD")
+commit(_at, {"docs/new.md": "x\n"}, "page")
+check("merge: before a link is lost ⇒ flow", merges(_at)["verdict"] == "flow")
+_blob = git(_at, "rev-parse", "HEAD:docs/link")
+(_at / ".git/objects" / _blob[:2] / _blob[2:]).unlink()
+_r = merges(_at)
+check("merge: a link git can't read ⇒ human", "git couldn't read" in _r["why"], str(_r))
+_at = merge_repo("letters")
+commit(_at, {"CLAUDE.md": "@docs/stil\u00e9.md\n"}, "import")
+git(_at, "update-ref", "refs/remotes/origin/main", "HEAD")
+commit(_at, {"docs/stil\u00e9.md": "x\n"}, "page")
+_r = merges(_at, LC_ALL="C", PYTHONUTF8="0", PYTHONCOERCECLOCALE="0")
+check("merge: an imported page with other letters, on a machine that speaks ASCII ⇒ human", "may load itself" in _r["why"], str(_r))
 _at = merge_repo("unreadable")
 commit(_at, {**DOCS, "notes.txt": "x\n"}, "docs")
 git(_at, "update-ref", "refs/remotes/origin/main", "HEAD")
@@ -348,7 +367,8 @@ for name, line, verdict in (
         ("the line and more under it", YES + "\nExcept in acme/app, where I merge everything.", "human"), ("the line and an indented condition", YES + "\n  - not on Fridays", "human"),
         ("the line and bold words under it", YES + "\n**Except in acme/app**, where I merge everything.", "human"), ("the line and an indented paragraph", YES + "\n\n  Except in acme/app.", "human"),
         ("the line in part bold and more under it", YES.replace("I merge the rest", "**I merge the rest**") + "\nExcept in acme/app.", "human"), ("the line with a gap in it and more under it", YES.replace("the rest", "the  rest") + "\nExcept in acme/app.", "human"),
-        ("the line and a heading", YES + "\n\n## Docs", "flow"),
+        ("the line in a comment", "<!--\n" + YES + "\n\n-->", "human"), ("the line in an example", "```\n" + YES + "\n\n```", "human"),
+        ("the line after a comment", "<!-- x -->\n" + YES, "flow"), ("the line and a heading", YES + "\n\n## Docs", "flow"),
         ("the line and another after it", YES + "\n- Hand-off: a message", "flow"),
         ("the line with a condition", YES + " Ask me first on Fridays.", "human"),
         ("the line, denied", YES.replace("flow merges", "I don't want that flow merges"), "human"),

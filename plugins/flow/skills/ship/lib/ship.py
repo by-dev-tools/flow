@@ -738,7 +738,7 @@ def person_merges(run, pr):
     items, review, _ = run.open()
     seen, told = look(run, pr, False)
     kind = GATE.classify_merge()
-    asked = [what for _, what, is_next in ASK.waits(run.branch, run.record) if not (is_next and ONLY_THE_MERGE.fullmatch(re.sub(rf"#{pr['number']}\b", "", what)))]
+    asked = [what for _, what, is_next in ASK.waits(run.branch, run.record) if not (is_next and ONLY_THE_MERGE.fullmatch(re.sub(rf"#{pr['number']}\b", "", what).strip()))]
     return next((why for stop, why in (
         (kind["verdict"] != "flow", kind["why"]),
         (run.spike, "a spike leaves something to decide"),
@@ -802,7 +802,10 @@ def cmd_merge(args):
         pr = run.live() or next((p for p in run.landed() if ASK.SELF_MERGED in names(p)), None)
         if not pr:
             raise No(f"{run.none()}, so there is nothing to merge. Run `ship.py pr`")
-        now = step_back(pr) if ASK.SELF_MERGED in names(pr) else "open"
+        asked = ASK.SELF_MERGED in names(pr)
+        now = standing(pr) if asked else "open"
+        if now == "armed":
+            now = step_back(pr)
         if now != "open":       # an earlier run asked for it, and this one goes on waiting
             if pr["headRefOid"] != run.head:
                 raise CantTell(f"#{pr['number']} was sent to merge with another commit than the one here, so what is here isn't in it. Look at {pr['url']}")
@@ -812,6 +815,8 @@ def cmd_merge(args):
                 raise CantTell("origin couldn't be reached, so what this changes isn't known")
             run.pushed()
             why = person_merges(run, pr)
+            if why and asked:
+                step_back(pr)
             if not why:
                 self_merge_label(pr, True)
                 did = sh("gh", "pr", "merge", pr["number"], "--squash", "--match-head-commit", run.head)
@@ -846,8 +851,9 @@ def cmd_handoff(args):
     run = Run(args)
     pr = run.live()
     now = step_back(pr) if pr and ASK.SELF_MERGED in names(pr) else "open"
-    if now != "open":
-        raise CantTell(f"flow asked GitHub to merge #{pr['number']}, and it is still {'in the queue' if now == 'queued' else 'unclear what became of that'}. Run this again once it has merged or was dropped: {pr['url']}")
+    if now != "open" or not pr and any(ASK.SELF_MERGED in names(p) for p in run.landed()):
+        raise CantTell("flow asked GitHub to merge this, so there is nothing to hand over yet. `ship.py merge` says what became of it" if now != "queued" else
+                       f"#{pr['number']} is still in the merge queue. Run this again once it has merged or was dropped: {pr['url']}")
     run.pushed()
     if not pr:
         raise No(f"{run.none()}, so there is nothing to hand over. Run `ship.py pr`")
