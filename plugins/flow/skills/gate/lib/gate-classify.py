@@ -218,16 +218,18 @@ def classify_plan(
 
 
 # Documentation a person has to merge all the same. The line is what loads itself: a page every session starts with is behaviour, and one somebody
-# looks up is documentation. So: what agents take as instructions, what a test reads, who approves what, what the license allows,
+# looks up is documentation, unless it is part of a skill. So: what agents take as instructions, what a test reads, who approves what, what the license allows,
 # and anything a tool keeps in a folder of its own, such as `.github/`.
 WAITS = re.compile(r"(^|/)(SKILL|CLAUDE|AGENTS?|GEMINI|QWEN|WARP|CRUSH|REPLIT|CODEOWNERS|LICEN[CS]E|COPYING|NOTICE)\b[^/]*$|(^|/)(\.[^/]+|skills|agents|rules|commands|output-styles|prompts|evals?|(test[-_]?)?fixtures|_*tests?_*|test[-_]?data|_*snapshots_*|goldens?)/", re.I)
 READS_AS_DOCS = re.compile(r"\.(md|markdown|rst|adoc|png|jpe?g|gif|webp)$", re.I)
 
+LOADS = "may load itself into every session, through "
+
 
 def loaded(files, base):
-    """{file: what loads it} for those of `files` that load themselves because another file says so: a session's instructions pull in `@docs/style.md`,
-    and so does what they pull in, or a link such as `.claude/rules/style.md` or a plugin's manifest leads to it. A mention that only looks like one counts too; it costs a
-    person one merge. `base` is read as well: by now it may load a page that this branch only knows as documentation."""
+    """{file: why} for those of `files` that another file makes behaviour. A page in a skill's folder shapes what the skill does.
+    The others load themselves: a session's instructions pull in `@docs/style.md`, and so does what they pull in, or a link such as
+    `.claude/rules/style.md` or a plugin's manifest leads to it. A mention that only looks like one counts too; it costs a person one merge. `base` is read as well: by now it may load a page that this branch only knows as documentation."""
     out, git = {}, ASK.RECORD.git
     for ref in (base, "HEAD"):
         # `-a`, because a repo can mark any file as binary, and then its imports aren't seen.
@@ -236,19 +238,20 @@ def loaded(files, base):
         kept = [f.split("\t", 1) for f in (tree or "").split("\0") if f.startswith("120000 ") or f.endswith(".claude-plugin/plugin.json")]
         texts = {at: git("show", f"{ref}:{at}") for _, at in kept}
         if said.returncode not in (0, 1) or said.stderr or tree is None or None in texts.values():      # 1 is nothing found, also when a file couldn't be read
-            return {f: "something git couldn't read" for f in files}
-        # (what leads there, where to): a link, or a plugin's own list of its agents and commands, which starts at the plugin's folder.
-        leads = [(f"the link {at}", os.path.join(os.path.dirname(at), texts[at])) for what, at in kept if what.startswith("120000 ")]
-        leads += [(at, os.path.join(os.path.dirname(at), "..", to)) for what, at in kept if not what.startswith("120000 ") for to in re.findall(r'"(\./[^"]+)"', texts[at])]
+            return {f: LOADS + "something git couldn't read" for f in files}
+        # (why, where): a link, a plugin's own list of its agents and commands, which starts at the plugin's folder, and the folder a skill is in.
+        leads = [(f"{LOADS}the link {at}", os.path.join(os.path.dirname(at), texts[at])) for what, at in kept if what.startswith("120000 ")]
+        leads += [(LOADS + at, os.path.join(os.path.dirname(at), "..", to)) for what, at in kept if not what.startswith("120000 ") for to in re.findall(r'"(\./[^"]+)"', texts[at])]
+        leads += [(f"is in the folder of a skill, {at}", os.path.dirname(at)) for at in (f.split("\t", 1)[-1] for f in tree.split("\0")) if os.path.basename(at).lower() == "skill.md"]
         named = {t.replace("\\ ", " ") for t in said.stdout.splitlines()}
         for f in files:
-            for by, to in leads:
+            for why, to in leads:
                 to = os.path.normpath(to).lower()
                 if to in (".", f.lower()) or f.lower().startswith(to + "/"):
-                    out[f] = by
+                    out[f] = why
             for t in named:
                 if re.search(r"[@/]" + re.escape(os.path.basename(f)) + r"(?![\w-])", t, re.I):
-                    out[f] = f"`{t[:80]}` in another file"
+                    out[f] = f"{LOADS}`{t[:80]}` in another file"
     return out
 
 
@@ -290,7 +293,7 @@ def why_not_docs():
                       ("is prose that changes what an agent or a tool does", [f for f in files if WAITS.search(f) or any(re.search(p.pattern, f, re.I) for p in prose)])):
         if some:
             return f"{some[0]} {why}"
-    return next((f"{f} may load itself into every session, through {by}" for f, by in loaded(files, at).items()), "")
+    return next((f"{f} {why}" for f, why in loaded(files, at).items()), "")
 
 
 def classify_merge():

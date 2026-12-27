@@ -47,8 +47,9 @@ name. **Nobody has read those last changes.** They only send more to a person, e
 
 **The line is what loads itself.** The orchestrator drew it: a page every session starts with is behaviour, and one somebody looks up is documentation. `CLAUDE.md`, `AGENTS.md` and `.claude/` waited already. A page that one of them imports
 (`@docs/style.md`), or that a link in `.claude/rules/` leads to, didn't, and does now. Cost: any `@` mention of a page in the repo counts, also one that is only an example.
+A page in a folder with a `SKILL.md` waits too, whatever the folder is called: it shapes what the agent does once the skill runs. A page elsewhere that a skill only names still merges, or most of this repo's documents would wait.
 
-**Size.** The plugin itself is 184 lines longer (379 added, 195 removed) and its evals 463. The plan hoped for less. The first build was 68; the rest is what the review rounds found missing.
+**Size.** The plugin itself is 187 lines longer (382 added, 195 removed) and its evals 466. The plan hoped for less. The first build was 68; the rest is what the review rounds found missing.
 
 **What isn't shown yet.** Every test runs against a stand-in for GitHub. The queue and its rules were read, and `gh`'s source was read for how it sends the commit, but no real pull request has merged this way: this one changes code, so it
 can't be the first.
@@ -57,7 +58,6 @@ can't be the first.
 
 ### Follow-ups
 
-- A page that sits beside a `SKILL.md` outside a `skills/` folder, such as `pdf/reference.md`, merges as documentation: an agent looks it up, and it doesn't load itself. The security reader would hold it (70% sure). It is a decision, so it isn't built. Surfaces when: `plugins/flow/skills/gate/lib/gate-classify.py`
 - Agents and commands that only `marketplace.json` names, not the plugin's own manifest, aren't recognised. Surfaces when: `plugins/flow/skills/gate/lib/gate-classify.py`
 
 - The review finds its base as `origin/main`, so a tag of that name can mislead it, and its file list leaves out an ignored submodule. The merge gate refuses both, but a person reading a review of such a branch isn't warned. It waits because

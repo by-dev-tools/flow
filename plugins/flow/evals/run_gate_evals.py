@@ -175,7 +175,7 @@ CASES = (
         ("code", {**DOCS, "app.py": "a = 2\n"}, _ON, "human", "app.py isn't documentation"),
         ("a script among the documents", {**DOCS, "dev-docs/check.py": "a = 2\n"}, _ON, "human", "dev-docs/check.py isn't documentation"),
         ("a site's domain", {**DOCS, "docs/CNAME": "x.test\n"}, _ON, "human", "docs/CNAME isn't documentation"),
-        # The line is what loads itself. What somebody has to look up is documentation, also when agents are told to look.
+        # The line is what loads itself. What somebody has to look up is documentation, also when agents are told to look, unless it is part of a skill.
         ("what is looked up", {"dev-docs/feedback/2026-01-02-x.md": "s\n", "dev-docs/workflow.md": "s\n", "CONTRIBUTING.md": "s\n"}, _HERE, "flow", "docs-only"),
         *((f"what loads itself, {f}", {**DOCS, f: "s\n"}, on, "human", f"{f} is") for on in (_ON, _HERE) for f in (
             "CLAUDE.md", "sub/dir/CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", "sub/AGENTS.md", "GEMINI.md", ".claude/CLAUDE.md", ".claude/rules/x.md",
@@ -243,6 +243,9 @@ for name, before, after, page, by in (
         ("an import git calls binary", {"CLAUDE.md": "@docs/style.md\n", ".gitattributes": "*.md -diff\n"}, {"CLAUDE.md": "none\n"}, "docs/style.md", "`@docs/style.md`"),
         ("an import of an import", {"AGENTS.md": "@docs/all.md\n", "docs/all.md": "@./style.md\n"}, {"docs/all.md": "none\n"}, "docs/style.md", "`@./style.md`"),
         ("an import with a space in it", {"CLAUDE.md": "@My\\ Docs/the\\ style.md\n"}, {"CLAUDE.md": "none\n"}, "My Docs/the style.md", "`@My Docs/the style.md`"),
+        ("a skill in other letters, folders above", {"Pdf/skill.md": "s\n"}, {"Pdf/skill.md": None}, "pdf/more/reference.md", "the folder of a skill, Pdf/skill.md"),
+        ("a skill that is the whole repo", {"SKILL.md": "s\n"}, {"SKILL.md": None}, "docs/style.md", "the folder of a skill, SKILL.md"),
+        ("a skill beside it", {"pdf/SKILL.md": "s\n"}, {"pdf/SKILL.md": None, "pdfs/SKILL.md": "s\n", "pdf/notSKILL.md": "s\n"}, "pdf/reference.md", "the folder of a skill, pdf/SKILL.md"),
         ("a link to it", {".claude/rules/style.md": ("link", "../../docs/style.md")}, {".claude/rules/style.md": None}, "docs/style.md", "the link .claude/rules/style.md"),
         ("a link to the whole repo", {".claude/rules/all": ("link", "../..")}, {".claude/rules/all": None}, "docs/style.md", "the link .claude/rules/all"),
         ("a link to its folder", {".claude/rules": ("link", "../docs/rules-for-us")}, {".claude/rules": None}, "docs/rules-for-us/style.md", "the link .claude/rules")):
@@ -258,9 +261,9 @@ for name, before, after, page, by in (
         git(_at, "checkout", "-qB", "feat/a")
         commit(_at, {page: f"{turn}\n"}, "page")
         _r = merges(_at)
-        check(f"merge: a page loaded through {name}{'' if turn == 'human' else ', no longer'} ⇒ {turn}", _r["verdict"] == turn and (turn == "flow" or f"{page} may load itself" in _r["why"] and by in _r["why"]), str(_r))
+        check(f"merge: a page loaded through {name}{'' if turn == 'human' else ', no longer'} ⇒ {turn}", _r["verdict"] == turn and (turn == "flow" or f"{page} {'is in' if 'skill' in name else 'may load itself'}" in _r["why"] and by in _r["why"]), str(_r))
 # The default branch may load a page by now that this branch, cut earlier, only knows as documentation.
-for name, how in (("import", {"CLAUDE.md": "@docs/old.md\n"}), ("link", {})):
+for name, how in (("import", {"CLAUDE.md": "@docs/old.md\n"}), ("link", {}), ("skill", {"docs/SKILL.md": "s\n"})):
     _at = merge_repo("behind-" + name)
     commit(_at, {"docs/old.md": "new\n"}, "page")
     check(f"merge: before the default branch's {name} ⇒ flow", merges(_at)["verdict"] == "flow")
@@ -272,7 +275,7 @@ for name, how in (("import", {"CLAUDE.md": "@docs/old.md\n"}), ("link", {})):
     git(_at, "update-ref", "refs/remotes/origin/main", "HEAD")
     git(_at, "checkout", "-q", "feat/a")
     _r = merges(_at)
-    check(f"merge: a page only the default branch loads, through its {name} ⇒ human", "docs/old.md may load itself" in _r["why"], str(_r))
+    check(f"merge: a page only the default branch loads, through its {name} ⇒ human", f"docs/old.md {'is in the folder of a skill' if name == 'skill' else 'may load itself'}" in _r["why"], str(_r))
 _at = merge_repo("unreadable-link")
 (_at / "docs/link").symlink_to("old.md")
 commit(_at, {}, "link")
