@@ -81,7 +81,7 @@ changes in `[w:fub]`'s pull request; the orchestrator approved it and asked for 
 | #211 | Maintainers can't push to a pull request from a fork | Fixed, as the orchestrator decided |
 | #211 | A fork pushed without `-u` gets "no open pull request" | Fixed. It names the repos the open ones come from |
 | #211 | With `GH_REPO`, ship looks in one repo and opens in another | Fixed |
-| #211 | Tools that watch `gh pr create` don't see ship open one | Waits: it is for the tool to change. The PR says whether Conductor linked this one |
+| #211 | Tools that watch `gh pr create` don't see ship open one | Waits: it is for the tool to change. Conductor's command line doesn't say whether it linked this one (#214) |
 | #211 | Gaps in how ship reads its text back | Fixed |
 | #211 | On a spike, an unvetted dependency can't be taken | Fixed, as the orchestrator decided |
 | #211 | A visible spike's reason isn't shown; the third note is dropped | Fixed |

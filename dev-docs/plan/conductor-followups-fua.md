@@ -2,7 +2,7 @@
 
 Branch: conductor/followups-fua
 Deliverable: a PR
-Next: waiting for Ben: merge the pull request
+Next: waiting for Ben: whether to merge #214
 
 ## Approvals
 
@@ -93,7 +93,7 @@ Skills and docs:
 - [x] The "out of reach" paragraph is in the plugin's documentation skill, and the note about its absence is gone from the dev-side copy. *Verify:* `run_retro_question_evals.py`.
 - [x] `/flow:retro` takes a merged feature whose record is in a profile's folder off the "Waiting on you" list, and `/flow:orchestrate` says where finished items are when no history is kept. *Verify:* `run_retro_question_evals.py`; the `Next` line it writes is run through `ask.py waiting`.
 - [x] Every follow-up in the four entries has a line in the pull request's table and in the history entry: fixed, already done, or waiting and why. *Verify:* count them against the entries.
-- [ ] Every eval is green by exit code here and in CI, and the pull request reports the net line change for plugin and evals. *Verify:* the sweep and the PR's checks.
+- [x] Every eval is green by exit code here and in CI, and the pull request reports the net line change for plugin and evals. *Verify:* the sweep and the PR's checks.
 
 ### Assumptions
 
