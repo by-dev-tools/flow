@@ -2,7 +2,7 @@
 
 Branch: conductor/followups-fub
 Deliverable: a PR
-Next: finish the last read, by correctness only
+Next: waiting for Ben: merge #213 as it is, though security, coverage and plan match didn't read its last change
 
 ## Approvals
 
@@ -54,10 +54,10 @@ Goal. When Ben changes something the reviews already read, the right perspective
 
 ### Done means
 
-- [ ] A tweak starts no reader; a layout, flow or visual change starts the design and UX readers; a change to approach, data or failure handling starts the staff engineer. *Verify:* `run_review_evals.py`, one case for each, through `pick --iteration` on a repo that was already reviewed.
+- [x] A tweak starts no reader; a layout, flow or visual change starts the design and UX readers; a change to approach, data or failure handling starts the staff engineer. *Verify:* `run_review_evals.py`, one case for each, through `pick --iteration` on a repo that was already reviewed.
 - [x] Each reader's job names only the files and commits of that iteration, and the approved plan or prototype. *Verify:* `run_review_evals.py` reads the written jobs.
 - [x] After a second look, a full `pick` calls the same change `current` for those readers, and `verdict` prints a row for each. A second look that was needed and never ran keeps the review from being clean. *Verify:* `run_review_evals.py`, both ways.
-- [ ] Fixing what the review found starts no new reader: only a design, UX or engineering reader who found it checks the fix. The person's new words in the record do start them. *Verify:* `run_review_evals.py`, paired.
+- [x] Fixing what the review found starts no new reader: only a design, UX or engineering reader who found it checks the fix. The person's new words in the record do start them. *Verify:* `run_review_evals.py`, paired.
 - [x] A prototype changed after it was shown is sorted the same way, for the two readers a prototype has. A change to only its approach, data or failure handling starts nobody and says so, because an engineer reads the technical plan written from the approved prototype. *Verify:* `run_prototype_gate_evals.py`, a tweak, a moved button and a script that handles a failure.
 - [x] The loop page and the review page tell the agent to do this without being asked, and to keep working while the readers read. *Verify:* `run_loop_evals.py`, with the sentence taken out as the planted break.
 - [x] An ask that isn't the person's is refused, one below high confidence that doesn't say what only they can supply is refused, and each of the seven reasons still goes through. *Verify:* `run_ask_evals.py`, paired.
@@ -87,14 +87,14 @@ Goal. When Ben changes something the reviews already read, the right perspective
 | step | pass | result | commit | evidence |
 |---|---|---|---|---|
 | plan | fresh read | pass | e5035e5 | `/flow:critique-plan` and `/flow:audit-plan` read it; what they found is in revision 1 |
-| build | tests | not needed | dc44489 | flow.config.json has no preflightCmd |
-| review | correctness | fail | dc44489 | a fresh reader, 4 of 4 files: 3 open |
-| review | security | pass | dc44489 | a fresh reader, 4 of 4 files: 3 smaller findings |
-| review | accessibility | not needed | dc44489 | no file with an accessibility surface changed |
-| review | design | not needed | dc44489 | no UI/asset files in the diff: not visually significant |
-| verify | behavior | not needed | dc44489 | platform is library, so there is nothing to run |
-| review | coverage | unknown | dc44489 | what it checks against (the plan, or the project's instructions) changed after it ran |
-| review | plan match | unknown | dc44489 | what it checks against (the plan, or the project's instructions) changed after it ran |
+| build | tests | not needed | 0baddf5 | flow.config.json has no preflightCmd |
+| review | correctness | pass | 0baddf5 | a fresh reader, 4 of 4 files: 12 smaller findings |
+| review | security | unknown | 0baddf5 | the code changed after it ran |
+| review | accessibility | not needed | 0baddf5 | no file with an accessibility surface changed |
+| review | design | not needed | 0baddf5 | no UI/asset files in the diff: not visually significant |
+| verify | behavior | not needed | 0baddf5 | platform is library, so there is nothing to run |
+| review | coverage | unknown | 0baddf5 | what it checks against (the plan, or the project's instructions) changed after it ran |
+| review | plan match | unknown | 0baddf5 | what it checks against (the plan, or the project's instructions) changed after it ran |
 
 ## Decisions
 

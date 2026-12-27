@@ -63,7 +63,7 @@ blocks storage. All three found the second.
    the key wins, where it used to lose when the other came first. Telling a reader's words from a committed line's was tried three times, and each time something could be waved through. The cost: a finding that
    only quotes those words is asked about as a key or a dependency. Two needs after one marker ("needs: dep vetting and secret rotation") count both; only the first was read before.
 
-**Size.** 1,462 lines added and 144 removed. The plugin itself is 453 longer, its evals 602, and the docs 263. The sort is a new file, and an ask now has two more things to check; nothing old could go in exchange.
+**Size.** 1,467 lines added and 144 removed. The plugin itself is 453 longer, its evals 602, and the docs 268. The sort is a new file, and an ask now has two more things to check; nothing old could go in exchange.
 
 **What the review changed.** Its first round found twelve things that had to be fixed. The ones worth remembering: the sort missed a changed picture, `display: none` turned into `block`, a
 swapped dependency and logic inside a component's file, because each had been left to a rule about something else; a second look on one branch asked for readers on another; and the first
@@ -93,9 +93,14 @@ indented and for words that look like a call. The commit before them (0ffef4b) c
 a read for a re-indented call, or for text people read that says "fetch (". For the first, each report keeps the words that were in the record when its job was written, and a reader has heard only those. Nothing is kept per
 branch. The cost: when the person has said something more, a structural fix can start a reader who hasn't reported since, where it used to start only the one who found the problem.
 
-Correctness read this last change. Coverage and plan match did not: a read by all four was put at about 500k tokens, and the orchestrator judged that too much for a change that mostly deletes.
+Correctness read this last change and found nothing that has to be fixed. Security, coverage and plan match did not read it: a read by all four was put at about 500k tokens, and the orchestrator judged that too much for a change that mostly deletes.
 
 ### Follow-ups
+
+- **A fix can call back a reader who has heard everything,** when the review took more than one round with the person's words in between. It costs a read and misses nothing. Two parts of the rule about
+  their words have no eval yet: a full review with readers started on both sides of them, and words not committed yet. The sentence on the review page about when a fix starts nobody leaves out a reader
+  who had nothing to read before. Surfaces when: `plugins/flow/skills/review/**`
+- **A call behind a comment on the same line,** `/* go */ fetch('/x')`, sorts as a tweak. Older than the last change. Surfaces when: `plugins/flow/skills/review/lib/iteration.py`
 
 - **One small finding in a second look keeps "a fix is open" on** until the person says something new, so a later change the agent makes without quoting them starts nobody. Surfaces when: `plugins/flow/skills/review/lib/review.py`
 
