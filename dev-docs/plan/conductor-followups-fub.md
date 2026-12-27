@@ -2,7 +2,7 @@
 
 Branch: conductor/followups-fub
 Deliverable: a PR
-Next: waiting for Ben: apply the four fixes drafted for what the last review round found, and have only them read, before the merge
+Next: finish the read of the four fixes, then ship
 
 ## Approvals
 
@@ -12,6 +12,8 @@ Next: waiting for Ben: apply the four fixes drafted for what the last review rou
 
 - plan revision 3: "Yes to revision 3.", the orchestrator, 2026-12-26. The orchestrator's approval, not Ben's.
 - plan revision 4: "Yes to both: a fourth round on only what changed since round three, and plan revision 4", the orchestrator, 2026-12-27. The orchestrator's approval, not Ben's. "if the fourth round finds a blocker, open the PR as a draft that names it. No fifth round."
+- the fixes of the fourth round: "Apply the drafted fixes for all four blockers, with the eight checks. Then run one read, on only those fixes", the orchestrator, 2026-12-27. The orchestrator's approval, not Ben's. "If it finds anything, leave the PR as a draft naming it and stop."
+- plan revision 5: "Yes, that's what my last message says, including the plan wording that a prototype change to only its approach starts nobody, because autoplan's engineer reads it.", the orchestrator, 2026-12-27. The orchestrator's approval, not Ben's. "Two readers, correctness and security, on the fixes only."
 
 Revision 2 adds the four "Done means" lines before the last one and rewords the fourth and the eighth, because the review's coverage reader found behavior no line named.
 
@@ -19,13 +21,15 @@ Revision 3 adds the four "Done means" lines before the last one and rewords the 
 
 Revision 4 adds the "Done means" line about drafting before a hand-over and rewords the two about leaked keys beside a dependency and about autoplan's findings, from the third round. It was already built.
 
+Revision 5 rewords the "Done means" line about a prototype, from the fourth round's one question. The code already did it.
+
 What he asked for, in his words:
 
 - "if I give feedback/iterate after the reviews have already run, I may want a fast way to re-review or get a design/eng/design Eng opinion on changes. I probably shouldn't have to ask for this. If I make a major change through an iteration, it should use the relevant perspectives to make sure the change is properly reviewed. At the same time, I only want to do this when necessary. I don't want to burn tokens or add a lot of time to iteration cycles. This may get caught during shipping anyway, but I want those perspectives on hand when things are changing."
 - "when something isn't high confidence, I want you to get it there yourself if you can. If something isn't high confidence and only I can solve it, it makes sense to present that to me. It doesn't make sense to present something to me that isn't high confidence when the reason it isn't high confidence is because you haven't done enough work to figure it out. Only give me things that I need to act on."
 - And then: "But don't force it. If something needs me then I'd rather see it. I just don't want to see things where there's an obvious next step for you that doesn't need me that I'm going to ask for anyway"
 
-## Plan (revision 4)
+## Plan (revision 5)
 
 **Mode:** feature · **Surface:** non-visual
 
@@ -53,7 +57,7 @@ Goal. When Ben changes something the reviews already read, the right perspective
 - [x] Each reader's job names only the files and commits of that iteration, and the approved plan or prototype. *Verify:* `run_review_evals.py` reads the written jobs.
 - [x] After a second look, a full `pick` calls the same change `current` for those readers, and `verdict` prints a row for each. A second look that was needed and never ran keeps the review from being clean. *Verify:* `run_review_evals.py`, both ways.
 - [ ] Fixing what the review found starts no new reader: only a design, UX or engineering reader who found it checks the fix. The person's new words in the record do start them. *Verify:* `run_review_evals.py`, paired.
-- [ ] A prototype changed after it was shown is sorted the same way. *Verify:* `run_prototype_gate_evals.py`, a tweak and a moved button.
+- [ ] A prototype changed after it was shown is sorted the same way, for the two readers a prototype has. A change to only its approach, data or failure handling starts nobody and says so, because an engineer reads the technical plan written from the approved prototype. *Verify:* `run_prototype_gate_evals.py`, a tweak, a moved button and a script that handles a failure.
 - [x] The loop page and the review page tell the agent to do this without being asked, and to keep working while the readers read. *Verify:* `run_loop_evals.py`, with the sentence taken out as the planted break.
 - [x] An ask that isn't the person's is refused, one below high confidence that doesn't say what only they can supply is refused, and each of the seven reasons still goes through. *Verify:* `run_ask_evals.py`, paired.
 - [x] A gate escalation held up only by confidence, or by an axis nobody declared, is sent back; the same one with what only the person can supply goes out. *Verify:* `run_gate_evals.py`, paired.
@@ -107,9 +111,7 @@ Goal. When Ben changes something the reviews already read, the right perspective
 - The third round found four things to fix. Two were holes in fixes from the round before, both in code that guesses: whose `needs:` a line is, and whether a report answers a request. Both now decide by a rule that can't be fooled: a leaked key or a dependency is never dropped, and a report counts only from the commit that was asked about.
 - Three readers cost 62% of a full review on a small app, so the MEDIUM assumption came out wrong there, and the thresholds stay all the same. The review grows with the branch and the second look doesn't (this branch's own first review took 545k tokens), the design read counts at ship, and raising the thresholds would only let bigger changes pass unread.
 
-- The fourth round found four blockers and one question. The orchestrator's rule was a draft that names them and no fifth round, so the code stays as it was read. The three "Done means" lines they touch stay open.
+- The fourth round found four blockers and one question. The orchestrator's rule was a draft that names them and no fifth round, so the pull request opened that way. The orchestrator then allowed the drafted fixes and one read of only those.
 
 ## Open questions
 
-- Apply the four drafted fixes and have only them read? Recommended: yes.
-- May a prototype change to only its approach start nobody, because autoplan has an engineer read the plan? Recommended: yes, and say so in the fifth "Done means" line.

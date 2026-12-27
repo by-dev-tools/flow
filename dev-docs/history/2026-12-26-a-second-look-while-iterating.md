@@ -63,7 +63,7 @@ blocks storage. All three found the second.
    the key wins, where it used to lose when the other came first. Telling a reader's words from a committed line's was tried three times, and each time something could be waved through. The cost: a finding that
    only quotes those words is asked about as a key or a dependency. Two needs after one marker ("needs: dep vetting and secret rotation") count both; only the first was read before.
 
-**Size.** 1,334 lines added and 143 removed. The plugin itself is 443 longer, its evals 503, and the docs 245. The sort is a new file, and an ask now has two more things to check; nothing old could go in exchange.
+**Size.** 1,378 lines added and 143 removed. The plugin itself is 446 longer, its evals 542, and the docs 247. The sort is a new file, and an ask now has two more things to check; nothing old could go in exchange.
 
 **What the review changed.** Its first round found twelve things that had to be fixed. The ones worth remembering: the sort missed a changed picture, `display: none` turned into `block`, a
 swapped dependency and logic inside a component's file, because each had been left to a rule about something else; a second look on one branch asked for readers on another; and the first
@@ -71,14 +71,14 @@ fix for item 6 let a leaked key be waived. The second round found that the key f
 left the waiting list. The third found that a fix for the second look's own finding called everyone back, that a late report on an older commit
 answered for a newer one, and that a dependency question could still be waved through. Each has an eval now. Undoing a fix in a copy to see its eval fail also showed that a whole new block in `run_ask_evals.py` was never called.
 
-**What is open.** The fourth round was the last one agreed, and it found four things to fix and one question. The code is left as the reviewers read it. The fixes are drafted and
-tested in a copy, and the pull request shows them.
+**The fourth round** was to be the last, and it found four things to fix and one question. The pull request opened as a draft that named them, with the fixes drafted and tested in a copy. They were
+then applied, with an eval each, and read once more on their own.
 
-- Only a finding that must be fixed counts as "what the review found". Fixing a small one, or answering a question, with new structure starts readers again.
-- What the person says while the readers read is saved as already dealt with, so code written for it can go unread until ship.
-- A network call or a write inside an arrow function, in a screen's file, sorts as a tweak.
-- So does taking a call that sends data out from under its condition.
-- The question: a prototype change to only its approach, data or failure handling starts nobody, because autoplan has an engineer read the plan. The "Done means" line says it is sorted "the same way".
+- Only a finding that must be fixed counted as "what the review found", so fixing a small one with new structure started readers again.
+- What the person said while the readers read was saved as already dealt with. Their words now count from when the readers started.
+- A network call or a write inside an arrow function, in a screen's file, sorted as a tweak.
+- So did taking a call that sends data out from under its condition.
+- The question: a prototype change to only its approach, data or failure handling starts nobody, because autoplan has an engineer read the plan. The "Done means" line said "the same way"; it now says this.
 
 The last three of the four came from the third round's own fixes. Two of those narrowed the sort for one harmless case and let a real one through, and their evals tried only the harmless case.
 

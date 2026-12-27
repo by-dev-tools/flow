@@ -521,7 +521,7 @@ def test_second_look_after_feedback():
         kept = Path(out["diff"]).read_text(encoding="utf-8")
         f.write_text(page.replace("</body>", "<script>\ntry { save() } catch (e) { retry() }\n</script>\n</body>"), encoding="utf-8")
         _, late, _ = run("second-look", "--file", str(f))
-        check("second-look-says-why-it-is-nobody's", "tweak" in late["why"] or late["readers"] or "engineering read" in late["why"], late)
+        check("second-look-says-why-it-is-nobody's", not late["readers"] and "engineering read" in late["why"] and "tweak" not in late["why"], late)
         check("second-look-hands-over-only-the-change", "+<form>" in kept and "Your files" not in kept, kept)
         check("second-look-no-file", run("second-look", "--file", str(Path(tmp) / "no.html"))[0] == 2)
         (Path(tmp) / "victim").write_text("mine", encoding="utf-8")
