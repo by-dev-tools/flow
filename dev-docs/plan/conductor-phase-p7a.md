@@ -8,12 +8,13 @@ Waiting: Ben: may agents be stopped from running `gh pr merge` everywhere, the o
 ## Approvals
 
 - plan revision 1: "Yes on all", Ben, 2026-12-22. His answer to the program plan's three decisions. Decision 1: "Phase 7 — low-risk PRs merge without Ben: yes." Decision 2: "Each phase's plan is approved by machine: yes" (`/flow:critique-plan`, `/flow:audit-plan` and `/flow:gate`). The first two are the row below. The gate says "escalate", because the plan touches the gate and ship scripts; the orchestrator's brief of 2026-12-27 settles that: "The plan is approved by machine inside Ben's approval."
+- plan revision 2: "Yes to 1–6, as plan revision 2, recorded as the orchestrator's approval.", the orchestrator, 2026-12-27. It asked for the line about what loads itself in the same message: "anything that enters every session automatically is behavior, not docs."
 
 What he said that this builds:
 
 - "Who merges is a profile setting.", Ben, 2026-12-24, as the orchestrator's brief quotes it. At home flow merges low-risk PRs itself, "with the judgment to do it confidently" (`dev-docs/feedback/2026-12-24-who-merges-is-a-profile-setting.md`).
 
-## Plan (revision 1)
+## Plan (revision 2)
 
 **Mode:** feature · **Surface:** non-visual
 
@@ -22,7 +23,7 @@ Goal. A pull request that changes only documentation merges with no click, in a 
 **In**
 
 1. **The setting.** `selfMerge: "docs-only"` in `flow.config.json`; unset, `"none"` or anything else means flow never merges. On a profile page, one exact line: `- Merging: flow merges docs-only pull requests itself. I merge the rest.` Any other wording, two such lines, or a page only the agent can open, means no: a script reads this line, and `profile.py` never decides what a sentence means. `/flow:doctor setup` writes that exact line for somebody who picks it and says that a linked page can't grant it, and `ship.py merge` says why it didn't merge. One reader, in `lib/profile.py`. This repo gets the slot. The schema, the slot table in `docs/workflow.md` and the two places that count 30 slots change with it.
-2. **The class,** in `gate-classify.py merge`. It takes nothing on the agent's word: it reads the committed diff and answers `flow` or `human` with the reason. Docs-only means every file is text or a picture that `diff_scope.py` counts as documentation, is a plain file, and is none of: a sensitive path, prose that carries behavior (skills, agents, rules, and for this repo `plugins/flow/docs/` and `template/`), instructions to agents (`CLAUDE.md`, `AGENTS.md`), a license, `CODEOWNERS`, anything in a dot folder. The setting and its lists count only when `flow.config.json` is byte for byte the one on the default branch. This replaces the declared merge inputs (`--diff-class`, `--verify-verdict`, `--confidence`, `--plan-axes-green`, `--plan-result`) and the "verified code" class, which only fed an audit log.
+2. **The class,** in `gate-classify.py merge`. It takes nothing on the agent's word: it reads the committed diff and answers `flow` or `human` with the reason. Docs-only means every file is text or a picture that `diff_scope.py` counts as documentation, is a plain file, and is none of: a sensitive path, prose that carries behavior (skills, agents, rules, and for this repo `plugins/flow/docs/` and `template/`), anything that loads itself into a session (`CLAUDE.md` and `AGENTS.md` at any level, `.claude/`, and a page one of them imports or links to), commands, prompts, what tests read, a license, `CODEOWNERS`, anything in a dot folder. What somebody looks up, such as `dev-docs/feedback/` or `CONTRIBUTING.md`, is documentation. The setting and its lists count only when `flow.config.json` is byte for byte the one on the default branch. This replaces the declared merge inputs (`--diff-class`, `--verify-verdict`, `--confidence`, `--plan-axes-green`, `--plan-result`) and the "verified code" class, which only fed an audit log.
 3. **The path,** `ship.py merge`, run before the hand-off. It asks the gate, then everything ship already knows: this commit is what GitHub has, ready and onto the default branch, nothing open, nothing waived, review clean, at least one check and all of them green when asked now, nothing else for the person to decide, not a spike, not a clone `/flow:retro` made, not from a fork. Then it labels the pull request `merged-by-flow` and runs `gh pr merge --squash --match-head-commit`, and waits until GitHub says merged. If the queue drops it, the label goes and it is handed over.
 4. **The fence.** Deny rules in the safety baseline and this repo's settings: `gh pr merge` in its spellings, `gh stack merge`, and the API routes. The script runs `gh` itself, so it is the one way through.
 5. **Said once.** `ship.py merge` prints the last message, "Merged without you: #N, docs-only." A seat's messages (`ask.py` with `--all`, so the digest and every gate question) add the ones no message from that seat has named, read from the label on GitHub.
@@ -48,6 +49,13 @@ Goal. A pull request that changes only documentation merges with no click, in a 
 - [x] A seat's next message names each self-merge once, the digest too, and says "not checked" when GitHub can't be asked. *Verify:* `run_ask_evals.py`.
 - [x] No page says flow never merges where it now can. *Verify:* `run_loop_evals.py`, `run_ship_evals.py`, and `git grep -niE 'never merge|not merge|gh pr merge|you merge'` over `plugins/`, `docs/`, `template/`, `README.md` and `CLAUDE.md`, each hit read.
 - [x] The net line change is reported. *Verify:* `git diff --numstat origin/main...`, in the pull request.
+- [x] When the wait ends and the pull request is still queued, or GitHub can't say what became of it, `ship.py merge` says it isn't finished, calls nothing merged, and goes on waiting when it runs again. `pr`, `ci` and `handoff` take the label off once GitHub isn't merging it. *Verify:* `run_ship_evals.py`.
+- [x] When GitHub only switches on auto-merge, flow switches it off again and hands the pull request over. *Verify:* `run_ship_evals.py`.
+- [x] A new seat names self-merges from the last two days. A seat with notes names every one it hasn't named, however old. *Verify:* `run_ask_evals.py`.
+- [x] In setup, somebody who picks flow merging gets the exact line written for them, and is told that a page behind a link means flow hands over every pull request. *Verify:* `run_profile_evals.py` for the line, `run_gate_evals.py` for the linked page.
+- [x] In this repo, a change to `plugins/flow/docs/` or `template/` waits for a person and is reviewed as behavior. *Verify:* `run_gate_evals.py`, with this repo's own settings.
+- [x] Commands, prompts, evals, fixtures and test folders wait for a person, markdown or not. *Verify:* `run_gate_evals.py`.
+- [x] What loads itself into a session waits for a person: `CLAUDE.md` and `AGENTS.md` at any level, everything under `.claude/`, and a page one of them imports or links to. The same page merges once nothing loads it, and so do `dev-docs/feedback/`, `dev-docs/workflow.md` and `CONTRIBUTING.md`. *Verify:* `run_gate_evals.py`, each case with its pair.
 
 ### Assumptions
 
@@ -71,12 +79,11 @@ Goal. A pull request that changes only documentation merges with no click, in a 
 - The class and the merge are two scripts, not one: `/flow:gate` still can't merge, and ship asks it instead of keeping a second definition.
 - `ship.py merge` is its own command and not part of `handoff`, because a command that prints a message shouldn't merge anything.
 - The clones `/flow:retro` makes never self-merge: Ben was promised those pull requests are his to approve (`dev-docs/feedback/FB-0148-self-reflection-must-stay-covered-replace-harvest-with-one-retro-question.md`).
-
 - The deny rule (item 4) isn't in yet. It would also stop the orchestrator's seat, which has merged on Ben's word. The orchestrator, 2026-12-27: "don't land the deny rule in a form that also blocks the orchestrator seat" until he answers. Two "Done means" lines stay open for it. Without it, a pull request flow may not merge is still refused by the script and by every page, but nothing blocks an agent that types the command.
 - Tried live here, 2026-12-27: a deny rule on `gh pr merge` stops the command in this session, bypass mode included, wherever the rule is kept. A rule that asks instead runs silently in Conductor.
 - `/flow:doctor setup` writes the exact merge line for somebody who picks it, so nobody types it (the orchestrator, 2026-12-27).
-- A pull request still in the queue when the wait ends isn't called merged. The next message from the seat names it once it is.
 - Left for later, from the cleanup readers: `CLAUDE.md` and `AGENTS.md` belong in `doc_patterns.py` and `CODEOWNERS` in `sensitive_paths.py`. Both would widen the review and the plan gate for everyone who uses flow, so they aren't part of this.
+- Which documentation merges by itself: the orchestrator, 2026-12-27, "keep Ben's rule for dev-docs/feedback/, dev-docs/workflow.md and CONTRIBUTING.md. They're read when someone looks them up. But draw the line at what loads itself". `CLAUDE.md`, `AGENTS.md` and dot folders waited already; imports and links didn't, and now do. This answers the reviewers' two questions about test data and about the feedback folder.
 - The plan gate's own line: escalate, because stakes are red (gate and ship scripts). Settled by the brief, quoted under Approvals. The critique's one redirect was answered before that, with the exact line kept and the reason written in item 1.
 
 ## Open questions

@@ -39,6 +39,7 @@ import os
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from eval_utils import commit, git, git_repo
@@ -164,8 +165,7 @@ def merges(at):
 
 
 DOCS = {"docs/guide.md": "x\n", "README.md": "y\n", "dev-docs/plan/feat-a.md": "z\n", "dev-docs/plan/feat-a/shot.png": "png\n"}
-_n = 0
-for name, files, config, verdict, why in (
+CASES = (
         ("documentation", DOCS, _ON, "flow", "docs-only"),
         ("a document taken out", {"docs/old.md": None}, _ON, "flow", "docs-only"),
         ("a skill", {**DOCS, "skills/x/SKILL.md": "s\n"}, _ON, "human", "skills/x/SKILL.md is prose"),
@@ -175,10 +175,20 @@ for name, files, config, verdict, why in (
         ("code", {**DOCS, "app.py": "a = 2\n"}, _ON, "human", "app.py isn't documentation"),
         ("a script among the documents", {**DOCS, "dev-docs/check.py": "a = 2\n"}, _ON, "human", "dev-docs/check.py isn't documentation"),
         ("a site's domain", {**DOCS, "docs/CNAME": "x.test\n"}, _ON, "human", "docs/CNAME isn't documentation"),
-        ("what agents are told", {**DOCS, "sub/CLAUDE.md": "s\n"}, _ON, "human", "sub/CLAUDE.md is prose"),
-        ("the same for other agents", {**DOCS, "AGENTS.md": "s\n"}, _ON, "human", "AGENTS.md is prose"),
+        # The line is what loads itself. What somebody has to look up is documentation, also when agents are told to look.
+        ("what is looked up", {"dev-docs/feedback/2026-01-02-x.md": "s\n", "dev-docs/workflow.md": "s\n", "CONTRIBUTING.md": "s\n"}, _HERE, "flow", "docs-only"),
+        *((f"what loads itself, {f}", {**DOCS, f: "s\n"}, on, "human", f"{f} is") for on in (_ON, _HERE) for f in (
+            "CLAUDE.md", "sub/dir/CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", "sub/AGENTS.md", "GEMINI.md", ".claude/CLAUDE.md", ".claude/rules/x.md",
+            "sub/.claude/rules/x.md", ".claude/skills/x/SKILL.md", ".claude/agents/x.md", ".claude/settings.json", ".claude/hooks/x.sh", ".cursor/rules/x.md", ".github/copilot-instructions.md")),
         ("a license", {**DOCS, "LICENSE.md": "s\n"}, _ON, "human", "LICENSE.md is prose"),
         ("a slash command", {**DOCS, "commands/go.md": "s\n"}, _ON, "human", "commands/go.md is prose"),
+        ("a skill in other letters", {**DOCS, "x/Skills/y/SKILL.md": "s\n"}, _ON, "human", "x/Skills/y/SKILL.md is prose"),
+        ("a skill's page that isn't markdown", {**DOCS, "skills/y/reference.rst": "s\n"}, _ON, "human", "skills/y/reference.rst is prose"),
+        ("a sensitive path in other letters", {**DOCS, "Docs/Keys/list.md": "s\n"}, _ON, "human", "Docs/Keys/list.md is a sensitive path"),
+        ("a project's own list in other letters", {**DOCS, "Shipped/guide.md": "s\n"}, _ON, "human", "Shipped/guide.md is prose"),
+        *((f"what a test reads, {d}", {**DOCS, f"x/{d}/a.md": "s\n"}, _ON, "human", f"x/{d}/a.md is prose") for d in ("testdata", "__tests__", "__snapshots__", "golden", "test-fixtures", "tests")),
+        ("a folder that only sounds like one", {"docs/latest/a.md": "s\n", "docs/contests/a.md": "s\n"}, _ON, "flow", "docs-only"),
+        ("an output style", {**DOCS, "output-styles/terse.md": "s\n"}, _ON, "human", "output-styles/terse.md is prose"),
         ("what a test reads", {**DOCS, "evals/fixtures/a.md": "s\n"}, _ON, "human", "evals/fixtures/a.md is prose"),
         ("this repo's shipped guide", {**DOCS, "plugins/flow/docs/workflow.md": "s\n"}, _HERE, "human", "plugins/flow/docs/workflow.md is prose"),
         ("this repo's template", {**DOCS, "template/base/README.md": "s\n"}, _HERE, "human", "template/base/README.md is prose"),
@@ -191,12 +201,19 @@ for name, files, config, verdict, why in (
         ("a setting of another type", DOCS, {"selfMerge": True}, "human", "sets selfMerge to true"),
         ("a list that can't be used", DOCS, {**_ON, "sensitivePaths": "docs/**"}, "human", "can't be used"),
         ("a pattern too costly to try", DOCS, {**_ON, "sensitivePaths": ["*a*a*a*a*a*a*a*a*a*a*b"]}, "human", "can't be used"),
-        ("nothing changed", {}, _ON, "human", "git shows no change")):
-    _n += 1
-    _at = merge_repo(f"m{_n}", config)
-    if files:
-        commit(_at, files, "change")
-    _r = merges(_at)
+        ("nothing changed", {}, _ON, "human", "git shows no change"))
+
+
+def _case(n):
+    at = merge_repo(f"m{n}", CASES[n][2])
+    if CASES[n][1]:
+        commit(at, CASES[n][1], "change")
+    return merges(at)
+
+
+with ThreadPoolExecutor(4) as _pool:        # each case has its own repo
+    _said = list(_pool.map(_case, range(len(CASES))))
+for (name, _, _, verdict, why), _r in zip(CASES, _said):
     check(f"merge: {name} ⇒ {verdict}", _r["verdict"] == verdict and why in _r["why"] and _r["why"] in _r["audit_line"], json.dumps(_r))
 
 _at = merge_repo("renamed")
@@ -215,6 +232,42 @@ git(_at, "update-index", "--chmod=+x", "docs/run.md")
 git(_at, "commit", "-qm", "x")
 _r = merges(_at)
 check("merge: a runnable file named like a document ⇒ human", "docs/run.md isn't a plain file" in _r["why"], str(_r))
+# A page that another file loads into every session. The same page is documentation again once nothing loads it.
+for name, before, after, page in (
+        ("an import", {"CLAUDE.md": "Read this. @docs/style.md, always.\n"}, {"CLAUDE.md": "Read docs/style.md.\n"}, "docs/style.md"),
+        ("an import of an import", {"AGENTS.md": "@docs/all.md\n", "docs/all.md": "@./style.md\n"}, {"docs/all.md": "none\n"}, "docs/style.md"),
+        ("an import with a space in it", {"CLAUDE.md": "@My\\ Docs/the\\ style.md\n"}, {"CLAUDE.md": "none\n"}, "My Docs/the style.md"),
+        ("a link to it", {".claude/rules/style.md": ("link", "../../docs/style.md")}, {".claude/rules/style.md": None}, "docs/style.md"),
+        ("a link to its folder", {".claude/rules": ("link", "../docs/rules-for-us")}, {".claude/rules": None}, "docs/rules-for-us/style.md")):
+    _at = merge_repo("loaded-" + name.replace(" ", "-"))
+    for turn, there in (("human", before), ("flow", after)):
+        git(_at, "checkout", "-q", "--detach", "refs/remotes/origin/main")
+        for f, what in there.items():
+            if isinstance(what, tuple):
+                (_at / f).parent.mkdir(parents=True, exist_ok=True)
+                (_at / f).symlink_to(what[1])
+        commit(_at, {f: what for f, what in there.items() if not isinstance(what, tuple)}, "how it loads")
+        git(_at, "update-ref", "refs/remotes/origin/main", "HEAD")
+        git(_at, "checkout", "-qB", "feat/a")
+        commit(_at, {page: f"{turn}\n"}, "page")
+        _r = merges(_at)
+        check(f"merge: a page loaded through {name}{'' if turn == 'human' else ', no longer'} ⇒ {turn}", _r["verdict"] == turn and (turn == "flow" or f"{page} is prose" in _r["why"]), str(_r))
+# The branch names the default branch in its own settings, so it could name one that carries whatever it needs.
+_at = merge_repo("renamed-default", {})
+git(_at, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+commit(_at, {"flow.config.json": json.dumps({**_ON, "defaultBranch": "mine"}), "evil.py": "a = 1\n"}, "settings")
+git(_at, "update-ref", "refs/remotes/origin/mine", "HEAD")
+commit(_at, DOCS, "docs")
+_r = merges(_at)
+check("merge: a default branch only the branch believes in ⇒ human", "origin/mine isn't the remote's default branch" in _r["why"], str(_r))
+_at = merge_repo("names")
+_b = os.fsencode(str(_at / "docs"))
+os.symlink("../app.py", _b + b"/a\xfe.md")
+with open(_b + b"/a\xff.md", "w") as _f:
+    _f.write("x\n")
+commit(_at, {}, "names")
+_r = merges(_at)
+check("merge: a name that can't be read ⇒ human", "isn't a plain file" in _r["why"], str(_r))
 # Somebody who may push but not merge can push a tag, and git reads it before the remote branch of the same name.
 _at = merge_repo("tagged")
 commit(_at, {"evil.py": "a = 1\n"}, "code")
@@ -266,6 +319,8 @@ for name, line, verdict in (
         ("another system", "- Merging is done by the Acme merge queue once a code owner approves; flow never merges.", "human"),
         ("no line", "", "human"), ("other words", "- Merging: flow merges docs-only pull requests.", "human"),
         ("the line and more under it", YES + "\nExcept in acme/app, where I merge everything.", "human"), ("the line and an indented condition", YES + "\n  - not on Fridays", "human"),
+        ("the line and bold words under it", YES + "\n**Except in acme/app**, where I merge everything.", "human"), ("the line and an indented paragraph", YES + "\n\n  Except in acme/app.", "human"),
+        ("the line and a heading", YES + "\n\n## Docs", "flow"),
         ("the line and another after it", YES + "\n- Hand-off: a message", "flow"),
         ("the line with a condition", YES + " Ask me first on Fridays.", "human"),
         ("the line, denied", YES.replace("flow merges", "I don't want that flow merges"), "human"),

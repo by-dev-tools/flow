@@ -216,10 +216,22 @@ def classify_plan(
     return result
 
 
-# Documentation a person has to merge all the same: what agents take as instructions, what a test reads, who approves what, what the license allows,
+# Documentation a person has to merge all the same. The line is what loads itself: a page every session starts with is behaviour, and one somebody
+# looks up is documentation. So: what agents take as instructions, what a test reads, who approves what, what the license allows,
 # and anything a tool keeps in a folder of its own, such as `.github/`.
-WAITS = re.compile(r"(^|/)(CLAUDE|AGENTS|GEMINI|CODEOWNERS|LICEN[CS]E|COPYING|NOTICE)\b[^/]*$|(^|/)(\.[^/]+|commands|prompts|evals|fixtures|tests?)/", re.I)
+WAITS = re.compile(r"(^|/)(CLAUDE|AGENTS?|GEMINI|QWEN|WARP|CRUSH|REPLIT|CODEOWNERS|LICEN[CS]E|COPYING|NOTICE)\b[^/]*$|(^|/)(\.[^/]+|skills|agents|rules|commands|output-styles|prompts|evals?|(test[-_]?)?fixtures|_*tests?_*|test[-_]?data|_*snapshots_*|goldens?)/", re.I)
 READS_AS_DOCS = re.compile(r"\.(md|markdown|rst|adoc|png|jpe?g|gif|webp)$", re.I)
+
+
+def loaded(files):
+    """Those of `files` that load themselves because another file says so: a session's instructions pull in `@docs/style.md`, and so does what they pull
+    in, or a link such as `.claude/rules/style.md` leads to it. A mention that only looks like one counts too; it costs a person one merge."""
+    git = ASK.RECORD.git
+    named = {t.replace("\\ ", " ") for t in (git("grep", "-hIoE", r"@(\\ |[^[:space:]])+", "HEAD") or "").splitlines()}
+    links = [f.split("\t", 1)[1] for f in (git("ls-tree", "-r", "-z", "HEAD") or "").split("\0") if f.startswith("120000 ")]
+    leads = [os.path.normpath(os.path.join(os.path.dirname(at), git("show", f"HEAD:{at}") or "")).lower() for at in links]
+    return [f for f in files if any(f.lower() == to or f.lower().startswith(to + "/") for to in leads)
+            or any(re.search(r"[@/]" + re.escape(os.path.basename(f)) + r"(?![\w-])", t, re.I) for t in named)]
 
 
 def why_not_docs():
@@ -229,6 +241,8 @@ def why_not_docs():
     if not base.startswith("origin/"):      # a local `main` can hold anything; the remote's copy is the one a merge goes onto
         return "there is no copy of the remote's default branch to compare with"
     at = f"refs/remotes/{base}"
+    if (git("symbolic-ref", "-q", "refs/remotes/origin/HEAD") or at).strip() != at:       # the branch's own settings name `base`, so they could name another
+        return f"{base} isn't the remote's default branch"
     if git("rev-parse", "--verify", "-q", base) != git("rev-parse", "--verify", "-q", at):      # git reads a tag of that name first, and anybody who can push can make one
         return f"something else here is named {base} too, so what this was compared with isn't known"
     try:        # the lists below come from this file, and a branch must not bring its own
@@ -241,19 +255,21 @@ def why_not_docs():
     files = dict(zip(raw[1::2], (what.split() for what in raw[::2])))
     if not files:
         return f"git shows no change against {base}"
-    odd = [f for f, what in files.items() if {what[0].lstrip(":"), what[1]} - {"100644", "000000"}]
+    odd = [f for f, what in files.items() if {what[0].lstrip(":"), what[1]} - {"100644", "000000"} or "\ufffd" in f]       # two names that can't be read look like one
     if odd:
         return f"{odd[0]} isn't a plain file"
     scope = diff_scope.classify(cfg, files=sorted(files))
     prose, warned = doc_patterns.doc_patterns_list()
     patterns, _, more = sensitive_paths.load_patterns()
-    held = sensitive_paths.classify(sorted(files), patterns)
+    # On a Mac `Skills/` is `skills/`, so no pattern here minds the case.
+    low = {f.lower(): f for f in files}
+    held = sensitive_paths.classify(sorted(low), [p.lower() for p in patterns])
     broken = scope["warnings"] + warned + more + ([held["reason"]] if "reason" in held else [])
     if broken:
         return f"a list in flow.config.json can't be used: {broken[0]}"
     for why, some in (("isn't documentation", scope["matched"] + [f for f in files if not READS_AS_DOCS.search(f)]),
-                      ("is a sensitive path", [m["path"] for m in held["matches"]]),
-                      ("is prose that changes what an agent or a tool does", [f for f in files if WAITS.search(f) or any(p.search(f) for p in prose)])):
+                      ("is a sensitive path", [low[m["path"]] for m in held["matches"]]),
+                      ("is prose that changes what an agent or a tool does", [f for f in files if WAITS.search(f) or any(re.search(p.pattern, f, re.I) for p in prose)] + loaded(files))):
         if some:
             return f"{some[0]} {why}"
     return ""

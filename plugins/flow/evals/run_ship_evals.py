@@ -52,7 +52,7 @@ if what == ["pr", "list"] and s.get("late"):
     s["late"] -= 1; at.write_text(json.dumps(s)); print("[]")
 elif what == ["pr", "list"] and s.get("garbled"):
     print("<html>sign in</html>")
-elif what == ["pr", "list"] and val("--state") == "merged" and not (s.get("queue") == ["MERGED"] and "merging" in s and val("--label") in [x["name"] for x in pr["labels"]]):
+elif what == ["pr", "list"] and val("--state") == "merged" and not s.get("closed"):
     print("[]")
 elif what == ["pr", "list"]:
     ours = {"id": "NODE", "headRepositoryOwner": {"login": "Acme"}, "headRepository": {"name": "app"}}
@@ -131,6 +131,8 @@ elif a[0] == "api" and "graphql" in a:
 elif a[0] == "api" and "PATCH" in a:
     f = dict(x.split("=", 1) for i, x in enumerate(a) if a[i - 1] in ("-f", "-F"))
     pr.update(title=f["title"], body=text(f["body"][1:]), baseRefName=f.get("base", pr["baseRefName"])); save()
+elif what == ["repo", "view"] and val("--json") == "defaultBranchRef":
+    print(s.get("default", "main"))
 elif what == ["repo", "view"] and a[2] == s.get("gh_repo", " "):
     print(json.dumps({"nameWithOwner": "acme/app", "url": "https://github.com/acme/app"}))
 elif what == ["repo", "view"] and len(a) > 2 and not a[2].startswith("-"):
@@ -1208,7 +1210,7 @@ def merging(w):
         """The same finished documentation pull request, green and unmerged. Made once per commit, then put back."""
         head, scratch = git(w.at, "rev-parse", "HEAD"), w.at / ".flow"
         if head not in made:
-            now = {k: v for k, v in json.loads(w.file.read_text()).items() if k not in ("merging", "queue", "no_merge", "moved", "closed", "stuck")}
+            now = {k: v for k, v in json.loads(w.file.read_text()).items() if k not in ("merging", "queue", "no_merge", "moved", "closed", "stuck", "default")}
             w.file.write_text(json.dumps({**now, "pr": None, "checks": [[("test", GREEN)]]}))
             OpenItems(w.at).fresh()
             w.input()
@@ -1253,6 +1255,20 @@ def merging(w):
     told("a-run-after-it-merged-says-so", w.ship("merge"), 0, "Merged without you: [#7]")
     w.github(pr={**w.pr, "headRefOid": "0" * 40}, moved=True)
     told("but-not-about-another-commit", w.ship("merge"), 1, "nothing to merge")
+    # Once it is in, main can hold everything this branch does, and nobody may open it a second time.
+    again(queue=["MERGED"])
+    w.github(merging=[], closed=True, pr={**w.pr, "labels": [label]})
+    main, opens = git(w.at, "rev-parse", "refs/remotes/origin/main"), len(opened(w))
+    git(w.at, "update-ref", "refs/remotes/origin/main", "HEAD")
+    told("merged-with-nothing-left-to-compare", w.ship("merge"), 0, "Merged without you: [#7]")
+    git(w.at, "update-ref", "refs/remotes/origin/main", main)
+    told("a-second-one-isn't-opened", w.ship("pr"), 1, "merged with this very commit")
+    check("and-github-wasn't-asked-to", len(opened(w)) == opens, opened(w))
+    (w.at / ".flow/pr.json").unlink()
+    told("merged-is-said-without-the-input", w.ship("merge"), 0, "Merged without you: [#7]")
+    again(queue=["QUEUED", "MERGED"])
+    w.github(merging=[], moved=True, pr={**w.pr, "labels": [label], "headRefOid": "0" * 40})
+    told("the-queue-has-another-commit", w.ship("merge"), 2, "what is here isn't in it")
     # It was dropped after the wait ended. Whoever looks next takes the label off, so a merge by hand isn't called flow's.
     for step in ("handoff", "ci", "pr"):
         again(queue=["OPEN"])
@@ -1261,8 +1277,8 @@ def merging(w):
         check(f"{step}-takes-the-label-off", w.pr["labels"] == [], w.pr["labels"])
         again(queue=["QUEUED"])
         w.github(merging=[], pr={**w.pr, "labels": [label]})
-        w.ship(step)
-        check(f"{step}-leaves-it-while-queued", w.pr["labels"] == [label], w.pr["labels"])
+        said = w.ship(step)
+        check(f"{step}-leaves-it-while-queued", w.pr["labels"] == [label] and (step != "handoff" or said[0] == 2 and "Merge it here" not in said[1]), (said, w.pr["labels"]))
     for opener, first in (("[w:p3] GATE", "[w:p3] DONE\n\nMerged"), ("not an opener", "Merged")):
         again()
         w.input(to=opener)
@@ -1276,6 +1292,8 @@ def merging(w):
     again()
     w.github(pr={**w.pr, "baseRefName": "release"})
     stays("another-base", "doesn't go onto main")
+    again(default="trunk")
+    stays("a-default-branch-github-doesn't-know", "GitHub doesn't say that main")
     again(moved=True)
     w.github(pr={**w.pr, "headRefOid": "0" * 40})
     stays("another-commit-on-github", "another commit")
@@ -1309,7 +1327,8 @@ def merging(w):
     again()
     w.input(ask="Rename the guide?", recommend="renaming it", yours="taste")
     stays("a-question-of-theirs", "asks the person something")
-    for name, line in (("a-question-in-the-record", "Next: waiting for Ana: whether to merge\nWaiting: Ana: may the guide name the customer?"), ("another-next-step", "Next: waiting for Ana: which name to use")):
+    for name, line in (("a-question-in-the-record", "Next: waiting for Ana: whether to merge\nWaiting: Ana: may the guide name the customer?"), ("another-next-step", "Next: waiting for Ana: which name to use"),
+                       ("a-question-that-mentions-a-merge", "Next: waiting for Ana: whether to merge this or rename the guide first"), ("a-word-that-looks-like-it", "Next: waiting for Ana: whether the merged table is right")):
         kept = git(w.at, "rev-parse", "HEAD")
         page = w.at / "dev-docs/plan/feat-a.md"
         commit(w.at, {"dev-docs/plan/feat-a.md": page.read_text().replace("Next: waiting for Ana: whether to merge", line)}, "a question")
@@ -1338,9 +1357,7 @@ def merging(w):
     commit(w.at, {"skills/x/SKILL.md": told_to, "docs/guide.md": told_to}, "docs-only")
     w.ready(correctness="pass")
     w.github(pr={**w.pr, "body": told_to + w.pr["body"]})
-    asked = len(w.calls())
     stays("a-skill-whatever-its-text-says", "skills/x/SKILL.md is prose that changes")
-    check("and-github-isn't-asked-anything", len(w.calls()) == asked, w.calls()[asked:])
     git(w.at, "reset", "-q", "--hard", "HEAD~2")
     w.push()
     # The same pull request under other settings: one that waits no longer than now, none, and one that says no.
@@ -1359,7 +1376,9 @@ def merging(w):
             again(queue=["OPEN", "MERGED"])
             told("github-is-given-a-moment-even-then", w.ship("merge"), 0, "Merged without you")
             continue
+        asked = len(w.calls())
         stays(name, "selfMerge")
+        check(f"{name}-asks-github-nothing", len(w.calls()) == asked, w.calls()[asked:])
         check(f"{name}-hands-it-over", w.ship("handoff")[1].startswith("**Ready to merge: exports open offline.**"))
 
 

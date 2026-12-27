@@ -34,6 +34,13 @@ never. With no setting, flow doesn't merge.
   `pr`, `ci` and `handoff` take the label off once GitHub isn't merging it. What is left: if nobody runs any of them again, the label stays.
 - **A quiet weekend hid what was merged.** The two-day limit is for a seat with no notes only.
 
+Its second round found six more, and four were in the fixes for the first: running `ship.py merge` again could call the work merged when the newest commit wasn't in it, `handoff` offered a pull request that was still queued, a question
+that mentioned a merge counted as the merge, and a second pull request could still be opened for merged work. `merge` now looks for one it already asked for before it decides anything. The other two were older: the branch's own settings
+named the default branch it was compared with, and on a Mac `Skills/` is `skills/`.
+
+**The line is what loads itself.** The orchestrator drew it: a page every session starts with is behaviour, and one somebody looks up is documentation. `CLAUDE.md`, `AGENTS.md` and `.claude/` waited already. A page that one of them imports
+(`@docs/style.md`), or that a link in `.claude/rules/` leads to, didn't, and does now. Cost: any `@` mention of a page in the repo counts, also one that is only an example.
+
 **What isn't shown yet.** Every test runs against a stand-in for GitHub. The queue and its rules were read, and `gh`'s source was read for how it sends the commit, but no real pull request has merged this way: this one changes code, so it
 can't be the first.
 
