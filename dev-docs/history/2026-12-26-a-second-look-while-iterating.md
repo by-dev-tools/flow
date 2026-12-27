@@ -63,7 +63,7 @@ blocks storage. All three found the second.
    the key wins, where it used to lose when the other came first. Telling a reader's words from a committed line's was tried three times, and each time something could be waved through. The cost: a finding that
    only quotes those words is asked about as a key or a dependency. Two needs after one marker ("needs: dep vetting and secret rotation") count both; only the first was read before.
 
-**Size.** 1,467 lines added and 144 removed. The plugin itself is 453 longer, its evals 602, and the docs 268. The sort is a new file, and an ask now has two more things to check; nothing old could go in exchange.
+**Size.** 1,467 lines added and 140 removed. The plugin itself is 453 longer, its evals 604, and the docs 270. The sort is a new file, and an ask now has two more things to check; nothing old could go in exchange.
 
 **What the review changed.** Its first round found twelve things that had to be fixed. The ones worth remembering: the sort missed a changed picture, `display: none` turned into `block`, a
 swapped dependency and logic inside a component's file, because each had been left to a rule about something else; a second look on one branch asked for readers on another; and the first
