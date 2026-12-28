@@ -8,7 +8,8 @@
     ship.py pr [--base NUMBER]    write the pull request, a draft while anything is open, and read it back. `--base` is the number of the
                                   open one it goes onto, or `default`
     ship.py ci                    wait for GitHub's checks, then write the pull request again with what they said
-    ship.py merge [NUMBER]        merge it, when the owner's setting lets flow merge this kind of change; 3 when somebody else merges it.
+    ship.py merge [NUMBER]        merge it, when the owner's setting lets flow and it clears the bar; 3 when somebody else merges it.
+                                  1 with a job for one fresh reader when only that is left.
                                   With a number: merge that one, whatever it changes, when the person typed "merge NUMBER" in this chat
     ship.py handoff               the message that asks for the decision
     ship.py coherent              does the open pull request still say what flow wrote? `/flow:doctor` asks this
@@ -734,32 +735,144 @@ ONLY_THE_MERGE = re.compile(r"(?=.*\bmerg)((whether|if|to|the|this|it|you|can|ma
 OPEN_REVIEW = ("CHANGES_REQUESTED", "REVIEW_REQUIRED")
 
 
+YOURS = GATE.YOURS
+NO_READER = "no fresh reader has said yet whether a revert undoes it and whether it holds a taste call"
+GOAL = re.compile(r"^(?:\*\*Goal[.:]?\*\*[.:]?|Goal[.:])[ \t]+(\S.*?)(?=\n[ \t]*\n|\n#|\Z)", re.M | re.S)
+ANSWER = re.compile(r"(yes|no|unknown)\s*·\s*(\S.*)", re.I)
+
+
 def person_merges(run, pr):
-    """Why a person merges this one, or "". Every doubt is a reason."""
+    """(why a person merges this one, what clears that), or None. Every doubt is a reason. The fresh reader comes last, and only for code: nobody reads one that waits anyway."""
     base, onto_repo = default_branch(), "/".join(pr["url"].split("/")[3:5]).lower()
     origin = REVIEW.flow_profile.normalize_remote(git("remote", "get-url", "origin"))
     items, review, _ = run.open()
     seen, told = look(run, pr, False)
     kind = GATE.classify_merge()
     asked = [what for _, what, is_next in ASK.waits(run.branch, run.record) if not (is_next and ONLY_THE_MERGE.fullmatch(re.sub(rf"#{pr['number']}\b", "", what).strip()))]
-    return next((why for stop, why in (
-        (kind["verdict"] != "flow", kind["why"]),
-        (run.spike, "a spike leaves something to decide"),
-        (BODY.guard(), "this clone was made for a pull request a person was promised"),
-        (BODY.own_ask(pr_input()), "it asks the person something besides the merge"),
-        (asked, f"the record waits on a person: {''.join(asked[:1])}"),
-        (source(pr) != onto_repo, "it comes from a fork"),
-        ("/".join(origin.split("/")[-2:]) != onto_repo, "`origin` isn't the repo it goes onto, or has its old name, so what this was compared with may be the wrong one"),
-        (pr["baseRefName"] != base, f"it doesn't go onto {base}"),
+    held = next(((why, clears) for stop, why, clears in (
+        (kind["verdict"] != "flow", kind["why"], kind["clears"]),
+        (run.spike, "a spike leaves something to decide", YOURS),
+        (BODY.guard(), "this clone was made for a pull request a person was promised", YOURS),
+        (BODY.own_ask(pr_input()), "it asks the person something besides the merge", "your answer"),
+        (asked, f"the record waits on a person: {''.join(asked[:1])}", "that answer"),
+        (source(pr) != onto_repo, "it comes from a fork", YOURS),
+        ("/".join(origin.split("/")[-2:]) != onto_repo, "`origin` isn't the repo it goes onto, or has its old name, so what this was compared with may be the wrong one", "pointing `origin` at that repo"),
+        (pr["baseRefName"] != base, f"it doesn't go onto {base}", YOURS),
         (sh("gh", "repo", "view", "/".join(pr["url"].split("/")[2:5]), "--json", "defaultBranchRef", "-q", ".defaultBranchRef.name").stdout.strip() != base,
-         f"GitHub doesn't say that {base} is the default branch, and this branch's own settings do"),
-        (pr["headRefOid"] != run.head, "GitHub has another commit than the one here"),
-        (pr["isDraft"], "it is a draft"),
-        (pr["reviewDecision"] in OPEN_REVIEW, "a reviewer's answer is still open on GitHub"),
-        (items["residual"], f"{len(items['residual'])} open"),
-        (items["waived"] or review.returncode, "the review isn't clean without the person's answers"),
-        (seen != "some" or told["kind"], f"GitHub's checks aren't green: {told['reason']}"),
-        (coherent(pr), "what it says contradicts its state")) if stop), "")
+         f"GitHub doesn't say that {base} is the default branch, and this branch's own settings do", "the right `defaultBranch` in the settings"),
+        (pr["headRefOid"] != run.head, "GitHub has another commit than the one here", "pushing this one"),
+        (pr["isDraft"], "it is a draft", "settling what is open"),
+        (pr["reviewDecision"] in OPEN_REVIEW, "a reviewer's answer is still open on GitHub", "that review"),
+        (items["residual"], f"{len(items['residual'])} open", "settling it"),
+        (items["waived"] or review.returncode, "the review isn't clean without the person's answers", YOURS),
+        (seen != "some" or told["kind"], f"GitHub's checks aren't green: {told['reason']}", "green checks"),
+        (coherent(pr), "what it says contradicts its state", "running `ship.py pr`")) if stop), None)
+    return held or (kind["kind"] == "code" and (plan_doubt(run) or reader_doubt(run))) or None
+
+
+def quoted(text, most):
+    """": <text>", or nothing when it could pass for a question or a link: the change's author, or the change, may have written it."""
+    text = re.sub(r"[^\w\s.,;:'/-]", "", RECORD.shown(text, most)).strip(" -.")
+    return f": {text}" if text and not ASK.ASKING.search(text) and not re.search(r"://|www\.", text, re.I) else ""
+
+
+def under(text, name):
+    """What stands under every heading that has `name` in it, the smaller headings in there too."""
+    depth, out = 0, []
+    for line in text.split("\n"):
+        head = re.match(r"\s{0,3}(#+)\s", line)
+        if head and not 0 < depth < len(head[1]):
+            depth = len(head[1]) if name in line.lower() else 0
+        elif depth and line.strip():
+            out.append(line)
+    return out
+
+
+RATED = re.compile(r"(?-i:(?<!\bwas )(\(|[\u2014\u2013-]\s*|\bis )\**MEDIUM\b|(?<!\bwas )\bMEDIUM\W*$)|(?<!\bwas )\*\*medium\b|\bmedium\b\W{0,3}[·:|]|^\s*([-*+|#]+|\d+[.)])\W*medium\b|\bconfidence\W{1,6}medium\b|\bmedium[- ]confidence\b", re.I)
+
+
+def assumed(plan):
+    """(what stands under a heading about assumptions, the lines there that aren't a list item with HIGH as its first word). A lone "None." is fine.
+    It names what passes, not what doesn't: there is always one more way to write a doubt."""
+    lines = under(plan, "assumption")
+    fine = r"\s*([-*+]\s+)?None\.\s*$" if len(lines) == 1 else r"(?!)"
+    return lines, [ln for ln in lines if not re.match(rf"\s*([-*+]|\d+[.)])\s+\**HIGH\**[:.,]?\**\s|{fine}", ln)]
+
+
+def open_questions(record):
+    """Every line under a heading about open questions, but for "None." and a bold "Open questions" with nothing or "None." after it. Elsewhere, what stands in or after a bold label that has those words, but for "No open questions"."""
+    none = r"[-*\s]*None(\.[^?]*)?$"
+    asked = [ln for ln in under(record, "open question") if not re.match(rf"[-*\s]*\*\*(No )?open questions?[:.]?\*\*[:.\s]*(None(\.[^?]*)?)?$|{none}", ln, re.I)]
+    label = re.compile(r"[-*\s]*\*\*(?!no open questions?[:.]?\*\*\s*$)([^*]*open question[^*:?]*)([:?]?)([^*]*)\*\*\s*(:?)(.*)", re.I)
+    lines = [ln for ln in record.split("\n") if ln.strip()] + [""]
+    for line, after in zip(lines, lines[1:]):
+        m = label.match(line)
+        if m and (m[2] or m[4] or re.search(r"open questions?\W*$", m[1], re.I)):
+            asked.append(f"{m[3]}{m[5]}".strip() or after or line)
+    return [ln for ln in asked if not re.match(none, ln, re.I)]
+
+
+def left_note(why, clears):
+    """The hand-off's one line. A long path loses its first folders, never the file's name or what is the matter with it."""
+    says, end = "Flow left this to you: ", f". What clears it: {clears}"
+    path, _, rest = why.partition(" ")
+    while "/" in path.replace("…/", "") and len(f"{says}{path} {rest.split(', ')[0]}{end}") > ASK.NOTE_MAX:
+        path = "…/" + path.replace("…/", "").split("/", 1)[1]
+    return ASK.clip(f"{says}{path} {rest}", ASK.NOTE_MAX - len(end)) + end
+
+
+def plan_doubt(run):
+    """The same, for what the record says about the plan. `record.py check` already refused a LOW assumption and an unticked line."""
+    parts, _ = RECORD.sections(run.record.replace("\r\n", "\n").split("\n"), [])
+    plan, rows = "\n".join(parts.get("plan", [])), RECORD.rows(parts.get("steps", []), [])
+    lines, loose = assumed(plan)
+    weak = next((ln for ln in plan.split("\n") if RATED.search(ln)), "") or next((ln for ln in lines if re.search(r"(?<!\bwas )\bMEDIUM\b", ln)), "")
+    left = open_questions(run.record)
+    return next(((why, clears) for stop, why, clears in (
+        (loose, f"each assumption must be one line that starts with HIGH{quoted(loose[0], 40) if loose else ''}", "settling it and writing it so"),
+        (weak, f"the plan isn't sure of something{quoted(weak, 60)}", "settling it and saying so there"),
+        (not lines, "the plan doesn't say how sure it is of what it rests on", "a list of assumptions, each rated HIGH"),
+        (rows.get(("plan", "fresh read"), ("",))[0] != "pass", "nobody who didn't write the plan read it and passed it", "a fresh read of the plan that passes"),
+        (left, f"the record has an open question{quoted(left[0], 60) if left else ''}", "its answer"),
+        (len(GOAL.findall(plan)) != 1, "the plan doesn't start with one goal to hold this against", "one paragraph that starts with \"Goal.\"")) if stop), None)
+
+
+def reader_job(run):
+    """(the file that tells the fresh reader what to do, the file it writes, the files it has to read). It holds the goal and the diff. Flow's own documents are
+    left out, because they argue for the change; None when nothing is left. The report's name carries the commit and a digest of all of it, so an answer to anything else is never found."""
+    ch = run.change()
+    files = [f for f in (RECORD.git("diff", "-z", "--name-only", "--no-renames", ch.base, run.head) or "").split("\0") if f and not RECORD.is_doc(f, ch.skip)]
+    diff = RECORD.git("--literal-pathspecs", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", ch.base, run.head, "--", *files) if files else None
+    if not diff:
+        return None
+    plan = "\n".join(RECORD.sections(run.record.replace("\r\n", "\n").split("\n"), [])[0]["plan"])
+    parts = {"goal": GOAL.search(plan)[1], "files": "\n".join(f"- `{f}`" for f in files), "diff": diff}
+    page = (HERE.parent / "merge-reader.md").read_text(encoding="utf-8")
+    report = REVIEW.scratch(f"merge.{run.head}.{REVIEW.digest(page, *parts.values())}.md")
+    job = REVIEW.scratch("merge.job.md")
+    job.write_text(re.sub(r"\{(goal|files|diff|report)\}", lambda m: {**parts, "report": str(report)}[m[1]], page), encoding="utf-8")
+    return job, report, set(files)
+
+
+def reader_doubt(run):
+    """The same, for what the fresh reader said about this very commit. Anything but two plain answers sends it to a person."""
+    job = reader_job(run)
+    if not job:
+        return "there is nothing in it to show a fresh reader", YOURS
+    _, report, files = job
+    if not report.exists():
+        return NO_READER, "a fresh reader's answer, which `ship.py merge` asks for"
+    lines = [ln.strip().partition(":") for ln in report.read_text(encoding="utf-8", errors="replace").splitlines() if ln.strip()]
+    said = {name.lower(): rest.strip() for name, _, rest in lines}
+    two = [ANSWER.fullmatch(said.get(k, "")) for k in ("reversible", "taste call")]
+    if len(lines) != 3 or len(said) != 3 or not all(two):
+        return "the fresh reader's answer isn't in the shape it was asked for", YOURS
+    if files - {f.strip(" `") for f in said.get("read", "").split(",")}:
+        return "the fresh reader didn't read every file", YOURS
+    for (word, why), good, bad in ((two[0].groups(), "yes", "a revert doesn't undo it"), (two[1].groups(), "no", "it holds a taste call")):
+        if word.lower() != good:
+            return f"a fresh reader {'cannot tell whether' if word.lower() == 'unknown' else 'says'} {bad}{quoted(why, 90)}", YOURS
+    return None
 
 
 def standing(pr):
@@ -778,7 +891,9 @@ def self_merge_label(pr, on):
     """Every merge is made with the person's own login, so this label is what tells flow's apart, for them and for the next message."""
     at, labels = pr["url"].split("/")[2], f"repos/{{owner}}/{{repo}}/issues/{pr['number']}/labels"
     if on:
-        sh("gh", "label", "create", ASK.SELF_MERGED, "--description", "Flow merged this without a person: documentation only")
+        said = ("--description", "Flow merged this without a person")
+        if sh("gh", "label", "create", ASK.SELF_MERGED, *said).returncode:       # it is there, maybe from when this meant documentation only
+            sh("gh", "label", "edit", ASK.SELF_MERGED, *said)
         write(pr, sh("gh", "api", "--hostname", at, labels, "-f", f"labels[]={ASK.SELF_MERGED}"))
     else:
         sh("gh", "api", "--hostname", at, "-X", "DELETE", f"{labels}/{ASK.SELF_MERGED}")
@@ -953,10 +1068,14 @@ def cmd_merge(args):
             if sh("git", "fetch", "-q", "origin").returncode:
                 raise CantTell("origin couldn't be reached, so what this changes isn't known")
             run.pushed()
-            why = person_merges(run, pr)
-            if why and asked:
+            held = person_merges(run, pr)
+            why = held and f"{held[0]}. What clears it: {held[1]}"
+            if held and asked:
                 step_back(pr)
-            if not why:
+            if held and held[0] == NO_READER:
+                raise No("everything else holds, and one read is left. Start one fresh agent on this and give it nothing else, not what you think of the change:\n"
+                         f"  Read `{reader_job(run)[0]}` and do what it says.\nThen run `ship.py merge` again. If you can't start one, run `ship.py handoff`")
+            if not held:
                 self_merge_label(pr, True)
                 did = sh("gh", "pr", "merge", pr["number"], "--squash", "--match-head-commit", run.head)
                 now = standing(pr)
@@ -992,8 +1111,8 @@ def cmd_handoff(args):
         raise No(f"#{pr['number']} doesn't show how things are now, so the message would contradict it. Run `ship.py pr`, then `ship.py ci`")
     who, why = whose_merge(default_branch())[0], ""
     if who == "flow" and not pr["isDraft"]:
-        why = person_merges(run, pr)
-        why = why and f"Flow left this merge to you: {why}"
+        held = person_merges(run, pr)
+        why = held and left_note(*held)
     if who == "repo" and not pr["isDraft"]:
         why = "This repo's own checks and approvals decide when it merges" + (", and a review is still open" if pr["reviewDecision"] in OPEN_REVIEW else "")
     print(BODY.handoff(pr_input(), facts, [ASK.clip(why, ASK.NOTE_MAX)] if why else []))

@@ -5,6 +5,7 @@ Canonical cloud-workflow plan §4.8 says the orchestrator may approve a worker's
 plan iff **all four** axes are green — stakes low, reversible yes, confidence
 high, taste low — with an always-human carve-out when a prototype is attached.
 The merge gate is stricter: the owner's setting and the files decide it, and nothing is declared.
+For code, `ship.py merge` then asks a fresh reader the two axes a script can't compute.
 
 That policy is prose everywhere it is currently written down, and prose is the
 wrong medium for it: **a wrong answer here fails silently.** An axis mis-read as
@@ -36,8 +37,8 @@ This is the same fail-safe direction `sensitive_paths.py` takes and for the same
 reason — a wrong escalation costs one human decision, a wrong approval costs the
 gate.
 
-**This module never merges, and could not.** It classifies and formats. Its merge verdict is `flow` only for documentation, where the
-owner's setting says so (`lib/profile.py`); `ship.py merge` asks for it, checks the rest, and is the one thing here that merges.
+**This module never merges, and could not.** It classifies and formats. Its merge verdict is `flow` only where the owner's setting says so
+(`lib/profile.py`), for documentation and for code that touches nothing listed below; `ship.py merge` asks for it, checks the rest, and is the one thing here that merges.
 
 **Deletion criterion (FB-0088):** delete with `/flow:gate`, or earlier if the
 combination rule collapses to a single mechanical predicate (all four axes
@@ -69,6 +70,7 @@ try:
     import ask as ASK  # type: ignore
     import diff_scope  # type: ignore
     import doc_patterns  # type: ignore
+    from file_patterns import DEFAULT_UI_PATTERN  # type: ignore
 except ImportError as exc:  # pragma: no cover - exercised by the broken-install eval
     print(
         f"[gate-classify] ⚠️ BLOCKER: could not import the shared sensitivePaths predicate "
@@ -220,89 +222,145 @@ def classify_plan(
 # Documentation a person has to merge all the same. The line is what loads itself: a page every session starts with is behaviour, and one somebody
 # looks up is documentation, unless it is part of a skill. So: what agents take as instructions, what a test reads, who approves what, what the license allows,
 # and anything a tool keeps in a folder of its own, such as `.github/`.
-WAITS = re.compile(r"(^|/)(SKILL|CLAUDE|AGENTS?|GEMINI|QWEN|WARP|CRUSH|REPLIT|CODEOWNERS|LICEN[CS]E|COPYING|NOTICE)\b[^/]*$|(^|/)(\.[^/]+|skills|agents|rules|commands|output-styles|prompts|evals?|(test[-_]?)?fixtures|_*tests?_*|test[-_]?data|_*snapshots_*|goldens?)/", re.I)
-READS_AS_DOCS = re.compile(r"\.(md|markdown|rst|adoc|png|jpe?g|gif|webp)$", re.I)
+NAMES = r"(^|/)(CLAUDE|AGENTS?|GEMINI|QWEN|WARP|CRUSH|REPLIT|CODEOWNERS|LICEN[CS]E|COPYING|NOTICE)\b[^/]*$"
+PROMPTS = re.compile(r"(^|/)(rules|commands|output-styles|prompts)/", re.I)
+TESTED = r"(^|/)(evals?|(test[-_]?)?fixtures|_*tests?_*|test[-_]?data|_*snapshots_*|goldens?)/"
+HOLDS = re.compile(f"{PROMPTS.pattern}|{TESTED}", re.I)
+WAITS = re.compile(rf"{NAMES}|(^|/)(SKILL\b[^/]*$|(skills|agents)/)|{PROMPTS.pattern}|{TESTED}", re.I)
+# What agents take as instructions wherever it is, and who approves what. A code change that touches one waits, also where skills merge themselves.
+INSTRUCTS = re.compile(NAMES, re.I)
+SHIPPED = re.compile(r"(^|/)(skills|agents)/|(^|/)SKILL\.md$", re.I)
+SOURCE = re.compile(diff_scope.DEFAULT_SOURCE_PATTERN)
+IMPORTS = re.compile(f"{diff_scope.DEFAULT_SOURCE_PATTERN}|{DEFAULT_UI_PATTERN}")
+DATA = re.compile(r"\.(json|toml|ya?ml)$", re.I)      # the review reads these as code, and a prompt or an agent can be written in one
+LOCKS = re.compile(r"(^|/)([^/]*[-.](lock(b|file)?|locked|resolved)(\.[^/]+)?|pylock[^/]*\.toml|npm-shrinkwrap\.json|go(\.work)?\.sum|[^/]*(requirements|constraints)([^/]*|/.*)\.txt)$", re.I)
+CODE = re.compile(rf"{IMPORTS.pattern}|\.(c|h|cc|cpp|hpp|cs|php|kts|lua|svg)$")      # `scroll-lock.vue` is no lock file
+TEXT = re.compile(r"\.(md|markdown|rst|adoc)$", re.I)
+READS_AS_DOCS = re.compile(TEXT.pattern + r"|\.(png|jpe?g|gif|webp)$", re.I)
+
+
+def is_test(f):
+    """By its name or a folder's, word by word, `FooTest` and `foo_unittest` too. A word like `latest` that this takes for one costs a person a look; a test it misses can be weakened unseen."""
+    words = re.findall(r"[a-z]+", re.sub(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", " ", f).lower())
+    return any(w.startswith("test") or re.search(r"tests?$|^(specs?|evals?|fixtures?|snap(shots?)?|goldens?|cypress|playwright)$", w) and w not in ("latest", "contest", "contests") for w in words) or bool(
+        re.search(r"(?i:e2e|\.cy\.)|IT\.\w+$", f))
+
 
 LOADS = "may load itself into every session, through "
+A_SKILL = "is in the folder of a skill"
+YOURS, LIST = "only your merge", "its folder in `codeMergesIn`"
 
 
-def loaded(files, base):
+def loaded(files, base, free=()):
     """{file: why} for those of `files` that another file makes behaviour. A page in a skill's folder shapes what the skill does.
     The others load themselves: a session's instructions pull in `@docs/style.md`, and so does what they pull in, or a link such as
-    `.claude/rules/style.md` or a plugin's manifest leads to it. A mention that only looks like one counts too; it costs a person one merge. `base` is read as well: by now it may load a page that this branch only knows as documentation."""
+    `.claude/rules/style.md` or a plugin's manifest leads to it. A mention that only looks like one counts too; it costs a person one merge. A script that a hook runs isn't seen: the owner leaves its folder out of `codeMergesIn`.
+    For a file of code, only an import in prose counts: `@/lib/a.js` in a script is that script's own. `base` is read as well: by now it may load a page
+    that this branch only knows as documentation. `free`: those in a folder the owner listed."""
     out, git = {}, ASK.RECORD.git
     for ref in (base, "HEAD"):
         # `-a`, because a repo can mark any file as binary, and then its imports aren't seen.
-        said = subprocess.run(["git", "grep", "-ahoE", r"@(\\ |[^[:space:]])+", ref], capture_output=True, encoding="utf-8", errors="replace")
+        said = subprocess.run(["git", "grep", "-aozE", r"@(\\ |[^[:space:]])+", ref], capture_output=True, encoding="utf-8", errors="replace")
         tree = git("ls-tree", "-r", "-z", ref)
         kept = [f.split("\t", 1) for f in (tree or "").split("\0") if f.startswith("120000 ") or f.endswith((".claude-plugin/plugin.json", ".claude-plugin/marketplace.json"))]
         texts = {at: git("show", f"{ref}:{at}") for _, at in kept}
         if said.returncode not in (0, 1) or said.stderr or tree is None or None in texts.values():      # 1 is nothing found, also when a file couldn't be read
             return {f: LOADS + "something git couldn't read" for f in files}
         # (why, where): a link; a plugin's own list of its agents and commands, which starts at the plugin's folder, or a marketplace's, which starts at
-        # each plugin's `source`; and the folder a skill is in.
+        # each plugin's `source`, and what a plugin runs from a folder nothing has to list; and the folder a skill is in.
         leads = [(f"{LOADS}the link {at}", os.path.join(os.path.dirname(at), texts[at])) for what, at in kept if what.startswith("120000 ")]
         leads += [(LOADS + at, os.path.join(os.path.dirname(at), "..", start, to)) for what, at in kept if not what.startswith("120000 ")
                   for start in ["", *re.findall(r'"source"\s*:\s*"([^"]*)"', texts[at])] for to in re.findall(r'"(\./[^"]+)"', re.sub(r'"source"\s*:\s*"[^"]*"', "", texts[at]))]
-        leads += [(f"is in the folder of a skill, {at}", os.path.dirname(at)) for at in (f.split("\t", 1)[-1] for f in tree.split("\0")) if os.path.basename(at).lower() == "skill.md"]
-        named = {t.replace("\\ ", " ") for t in said.stdout.splitlines()}
+        plugs = {os.path.normpath(os.path.join(os.path.dirname(at), "..", start)): LOADS + at for what, at in kept if not what.startswith("120000 ") for start in ["", *re.findall(r'"source"\s*:\s*"([^"]*)"', texts[at])]}
+        leads += [(f"{A_SKILL}, {at}", os.path.dirname(at)) for at in (f.split("\t", 1)[-1] for f in tree.split("\0")) if os.path.basename(at).lower() == "skill.md"]
+        named = {(t.replace("\\ ", " "), bool(t and IMPORTS.search(at))) for at, _, t in (ln.partition("\0") for ln in said.stdout.splitlines())}
         for f in files:
             for why, to in leads:
                 to = os.path.normpath(to).lower()
+                if f in free and why.startswith(A_SKILL):
+                    continue
                 if to in (".", f.lower()) or f.lower().startswith(to + "/"):
                     out[f] = why
-            for t in named:
-                if re.search(r"[@/]" + re.escape(os.path.basename(f)) + r"(?![\w-])", t, re.I):
+            for top, why in plugs.items():
+                if not READS_AS_DOCS.search(f) and re.match(r"(hooks|monitors|bin)/|settings\.json$", os.path.relpath(f.lower(), top.lower())):
+                    out[f] = why
+            for t, in_code in named:
+                if not (in_code and IMPORTS.search(f)) and re.search(r"[@/]" + re.escape(os.path.basename(f)) + r"(?![\w-])", t, re.I):
                     out[f] = f"{LOADS}`{t[:80]}` in another file"
     return out
 
 
-def why_not_docs():
-    """Why this branch isn't documentation only, or "". Read from its commits; nobody declares it."""
+def what_merges():
+    """(`docs` or `code`, why a person merges this branch whatever else holds or "", what clears that). Read from its commits; nobody declares it."""
     git, cfg = ASK.RECORD.git, ASK.RECORD.config()
     base = diff_scope.resolve_base(cfg) or ""
     if not base.startswith("origin/"):      # a local `main` can hold anything; the remote's copy is the one a merge goes onto
-        return "there is no copy of the remote's default branch to compare with"
+        return "code", "there is no copy of the remote's default branch to compare with", "`git fetch origin`"
     at = f"refs/remotes/{base}"
     if (git("symbolic-ref", "-q", "refs/remotes/origin/HEAD") or at).strip() != at:       # the branch's own settings name `base`, so they could name another
-        return f"{base} isn't the remote's default branch"
+        return "code", f"{base} isn't the remote's default branch", YOURS
     if git("rev-parse", "--verify", "-q", base) != git("rev-parse", "--verify", "-q", at):      # git reads a tag of that name first, and anybody who can push can make one
-        return f"something else here is named {base} too, so what this was compared with isn't known"
+        return "code", f"something else here is named {base} too, so what this was compared with isn't known", "deleting that tag or branch"
     try:        # the lists below come from this file, and a branch must not bring its own
         here = Path("flow.config.json").read_bytes().decode() if Path("flow.config.json").exists() else None
     except (OSError, UnicodeDecodeError):
-        return "flow.config.json can't be read"
+        return "code", "flow.config.json can't be read", "fixing that file"
     if here != git("show", f"{at}:flow.config.json"):
-        return f"flow.config.json here isn't the one on {base}, and only that one counts"
+        return "code", f"flow.config.json here isn't the one on {base}, and only that one counts", YOURS
     raw = (git("diff", "--raw", "--no-abbrev", "--no-renames", "--ignore-submodules=none", "-z", f"{at}...HEAD") or "").split("\0")
     files = dict(zip(raw[1::2], (what.split() for what in raw[::2])))
     if not files:
-        return f"git shows no change against {base}"
-    odd = [f for f, what in files.items() if {what[0].lstrip(":"), what[1]} - {"100644", "000000"} or "\ufffd" in f]       # two names that can't be read look like one
+        return "code", f"git shows no change against {base}", "a commit with a change"
+    page = {f for f in files if READS_AS_DOCS.search(f)}
+    counts = git("diff", "--numstat", "--no-renames", "-z", f"{at}...HEAD")
+    if counts is None:
+        return "code", "git can't count what this changes", YOURS
+    cut = {f for _, gone, f in (ln.split("\t", 2) for ln in counts.split("\0") if ln) if gone != "0" and is_test(f) and files.get(f, "M")[-1] != "A"
+           and not (f in page and (TEXT.search(f) or re.search(diff_scope.DOCS_ONLY_PATTERN, f)))}      # the picture a test compares with is part of it
+    odd = [f for f, what in files.items() if {what[0].lstrip(":"), what[1]} - {"100644", "000000", "" if f in page else "100755"} or "\ufffd" in f]       # two names that can't be read look like one
     if odd:
-        return f"{odd[0]} isn't a plain file"
+        return "code", f"{odd[0]} isn't a plain file", YOURS
     scope = diff_scope.classify(cfg, files=sorted(files))
     prose, warned = doc_patterns.doc_patterns_list()
     patterns, _, more = sensitive_paths.load_patterns()
     # On a Mac `Skills/` is `skills/`, so no pattern here minds the case.
     low = {f.lower(): f for f in files}
     held = sensitive_paths.classify(sorted(low), [p.lower() for p in patterns])
+    may, said = PROFILE.code_merges_in()
+    listed = sensitive_paths.classify(sorted(files), may)
+    odd = [p for p in may if sensitive_paths.is_unreadable_glob(p)] or [p["pattern"] for p in listed.get("unsafe_patterns", ())]
+    unlisted, clears = (f"waits, because {said or f'`{odd[0]}` in codeMergesIn is a pattern flow cannot use'}", "fixing that list") if said or odd else ("isn't in a folder where code may merge itself", LIST)
+    listed = set() if said or odd else {m["path"] for m in listed["matches"]}
     broken = scope["warnings"] + warned + more + ([held["reason"]] if "reason" in held else [])
     if broken:
-        return f"a list in flow.config.json can't be used: {broken[0]}"
-    for why, some in (("isn't documentation", scope["matched"] + [f for f in files if not READS_AS_DOCS.search(f)]),
-                      ("is a sensitive path", [low.get(m["path"], m["path"]) for m in held["matches"]]),
-                      ("is prose that changes what an agent or a tool does", [f for f in files if WAITS.search(f) or any(re.search(p.pattern, f, re.I) for p in prose)])):
+        return "code", f"a list in flow.config.json can't be used: {broken[0]}", "fixing that list"
+    agents = {f for f in files if any(re.search(p.pattern, f, re.I) for p in prose)}
+    code = set(scope["matched"]) | agents       # what the review reads as code: `Change.sort` in review.py
+    text = {f for f in files if f in page or DATA.search(f) or not SOURCE.search(f)}
+    kept = {f for f in text if INSTRUCTS.search(f)} | {f for f in files if re.search(r"(^|/)\.[^/]", f)}
+    skill = {f for f in text - kept if SHIPPED.search(f)}
+    prose = "is prose an agent or a tool follows"
+    for why, clears, some in (("is a sensitive path", YOURS, [low.get(m["path"], m["path"]) for m in held["matches"]]),
+                              (prose, YOURS, skill - code),
+                              (unlisted if said or odd else prose, clears, skill - listed),
+                              (prose, YOURS, page & kept | {f for f in set(files) - kept if f in agents and f not in skill & page or f in page - skill and WAITS.search(f) or f in text and (HOLDS if f in page else PROMPTS).search(f)}),
+                              ("sets up an agent or a tool, or says who may use or approve this", YOURS, kept - page),
+                              ("isn't documentation, and the review doesn't read it as code", YOURS, set(files) - page - code),
+                              ("is a lock file, and nobody read what the new versions bring", YOURS, {f for f in set(files) - page if LOCKS.search(f) and (DATA.search(f) or not CODE.search(f))}),
+                              ("is named like a test, and this changes or removes lines it had", YOURS, cut),
+                              (unlisted, clears, (set(files) - page | set(scope["matched"])) - listed)):
         if some:
-            return f"{some[0]} {why}"
-    return next((f"{f} {why}" for f, why in loaded(files, at).items()), "")
+            return "code", f"{min(some)} {why}", clears
+    f, why = next(iter(loaded(files, at, listed & code).items()), ("", ""))
+    return "code" if code else "docs", f"{f} {why}".strip(), YOURS
 
 
 def classify_merge():
-    """Who merges this branch: `flow` only when the owner's setting allows it and the change is documentation only."""
+    """Who merges this branch. `flow` only when the owner's setting allows it and the change is documentation, or code that touches nothing a person has to see."""
     who, said = PROFILE.who_merges()
-    waits = why_not_docs() if who == "flow" else said
-    result = {"gate": "merge", "verdict": "human" if waits else "flow", "why": waits or "docs-only, and " + said}
+    kind, waits, clears = what_merges() if who == "flow" else ("", said, YOURS)
+    result = {"gate": "merge", "verdict": "human" if waits else "flow", "kind": kind, "clears": clears if waits else "",
+              "why": waits or ("docs-only, and " if kind == "docs" else "code that touches nothing a person has to see, and ") + said}
     result["audit_line"] = render_audit_line(result)
     return result
 

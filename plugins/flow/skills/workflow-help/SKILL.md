@@ -60,7 +60,7 @@ Flow is a managed-autonomy loop: the agent does the work it can do well; you sta
 10. /flow:ship       /flow:review on whatever it hasn't read yet →
                      synthesize feedback → update docs → commit → push →
                      open PR
-11. STOP             whoMerges: the user, the repo, or flow's script for docs; Claude never does it by hand
+11. STOP             whoMerges: the user, the repo, or flow's script; Claude never does it by hand
 ```
 
 **Two load-bearing human gates** (non-negotiable): the **pre-execution gate** (step 2) and Merge (step 11). The pre-execution gate is **plan approval**, or **prototype approval** when `/flow:prototype` routes a UI change down the prototype-first path — exactly one of the two, never both and never neither. A third automatic gate fires on LOW-confidence assumptions in the plan: the agent settles each one with work and writes down what it found, or asks when only the person can settle it.
@@ -102,7 +102,7 @@ To customize: edit `flow.config.json` at the project root. The schema lives at `
 | `/flow:review` | The one review of a finished change: a script picks the lenses from the diff and refuses any without a report; one verdict |
 | `/flow:verify-build` | Plan-driven behavioral gate: tests declared `**Spec-walk:**` criteria via bundled `/verify` |
 | `/flow:audit-coverage` | Coverage auditor: flags behavior no declared `**Spec-walk:**` criterion covers (under-declaration). No argument → the workspace diff; `<path>` → an approved prototype's source tree |
-| `/flow:ship` | `/flow:review` → synthesize feedback → update docs → push → open PR. Merges documentation where the owner allows it |
+| `/flow:ship` | `/flow:review` → synthesize feedback → update docs → push → open PR. Merges what clears its bar where the owner allows it |
 | `/flow:workflow-help` | (This skill) print the loop and project config |
 | `/flow:doctor` | Verify flow is installed + configured (PASS/FAIL/WARN punch-list) |
 | `/flow:orchestrate` | Boot/re-boot an orchestrator seat: re-derive live workers, sweep open branches + PRs, silent-worker sweep, re-address the ping channel, load the gate policy. Also a **digest-only path** — ask for "status" and it prints where things stand, derived on demand, skipping the boot-only steps |

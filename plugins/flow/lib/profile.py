@@ -261,11 +261,27 @@ def find():
 
 
 # The one wording for who merges. A script reads it, so nothing near it counts. With "in owner/repo" it is about that repo only.
-WHO_MERGES = re.compile(r"Merging(?: in ([\w-]+/[\w.-]+(?<!\.git)))?: (flow|person|repo)")
+WHO_MERGES = re.compile(r"Merging(?: in ([\w-]+/[\w.-]+(?<!\.git)))?: (flow|person|repo)(?:, code in ([\w./-]+(?:, [\w./-]+)*))?")
 
 
 def who_merges(settings=None):
-    """(who merges here, the words that say so or don't): `flow` what clears its bar, `person` everything, or `repo`, its own process. Every doubt is `person`.
+    return merge_line(settings)[:2]
+
+
+def code_merges_in():
+    """(the patterns for the files where code may merge itself, what is wrong with that list). This repo's settings say it, else the profile's merge line. No list is no code."""
+    try:
+        said = json.loads(read_text(os.path.join(repo_root(), "flow.config.json")) or "{}").get("codeMergesIn")
+    except (ValueError, AttributeError):
+        return [], "flow.config.json can't be read"
+    if said is None:
+        return ["%s/**" % f.strip("/") for f in re.split(", ", (merge_line() + ("",))[2]) if f.strip("/")], ""
+    ok = isinstance(said, list) and all(isinstance(p, str) and p.strip() for p in said)
+    return (said, "") if ok else ([], "codeMergesIn isn't a list of patterns")
+
+
+def merge_line(settings=None):
+    """(who merges here, the words that say so or don't, and the folders that line names for code): `flow` what clears its bar, `person` everything, or `repo`, its own process. Every doubt is `person`.
     `settings` is the text of another copy of flow.config.json to go by."""
     state, value, remote = find()
     if settings is not None or state == "config":
@@ -300,7 +316,7 @@ def who_merges(settings=None):
     after = page[here[0][0] + 1:]
     if after and after[0].strip() and not re.match(r"([-*+]|#+|\d+\.)\s", after[0]) or next((ln for ln in after if ln.strip()), "")[:1].isspace():
         return "person", "the profile's merge line goes on after \"%s\"" % here[0][1]
-    return here[0][2][2], said
+    return here[0][2][2], said, here[0][2][3] or ""
 
 
 def docs_kept(page):
