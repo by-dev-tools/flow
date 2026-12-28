@@ -2,7 +2,7 @@
 
 Branch: conductor/phase-p7c
 Deliverable: a PR
-Next: plan
+Next: waiting for Ben: the merge, and whether a last read comes first
 
 ## Approvals
 
@@ -89,9 +89,18 @@ Goal. In a repo whose owner set who merges to `flow` and listed the folders wher
 | step | pass | result | commit | evidence |
 |---|---|---|---|---|
 | plan | fresh read | pass | ca55007 | `/flow:critique-plan` approved revision 4. Revision 5 is the orchestrator's own change, and nobody else read it as a plan. On revision 1, `/flow:audit-plan` had two findings, both answered in the plan: the goal is the whole paragraph, and the reader is tried on cases it must refuse |
+| build | tests | not needed | 6a59e79 | flow.config.json has no preflightCmd |
+| review | correctness | unknown | 6a59e79 | the code changed after it ran. At ee01f16 it found one blocker, fixed since; nobody but the author has read that fix |
+| review | security | unknown | 6a59e79 | the code changed after it ran. Clean at ee01f16 |
+| review | accessibility | not needed | 6a59e79 | no file with an accessibility surface changed |
+| review | design | not needed | 6a59e79 | no UI/asset files in the diff: not visually significant |
+| verify | behavior | not needed | 6a59e79 | platform is library, so there is nothing to run |
+| review | coverage | unknown | 6a59e79 | the code changed after it ran. One question at ee01f16: no "Done means" line or test for code that a plugin's own list points to |
+| review | plan match | unknown | 6a59e79 | the code changed after it ran. Clean at ee01f16 |
 
 ## Decisions
 
+- The pull request goes up as a draft. The orchestrator, 2026-12-27: "code changes are for blockers only, and a blocker means a draft that names the missing read." The last bug read found one, and fixing it made all four reads out of date. Nothing is waived.
 - The reader starts from `ship.py merge`, not from the review. It is needed only when nothing else stops the merge, so most pull requests never pay for it.
 - The two questions go to a reader because nothing computes them. Stakes and confidence stay computed.
 - `codeMergesIn` took the place of a search for what runs by itself, and of a switch for skills. The search counted whatever it didn't recognise as safe.

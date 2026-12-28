@@ -85,7 +85,6 @@ Each fix has a test that fails without it: about 90 parts were broken on purpose
 - Under Open questions, "- none. Ana has to say which folder" counts as none, as "- None. …" always has. Count only "None." with nothing after it, as for assumptions. Surfaces when: `plugins/flow/skills/ship/lib/ship.py`
 - The hand-off's line loses its reason when an unusable `codeMergesIn` meets a long path: it cuts at the comma in "waits, because". Surfaces when: `plugins/flow/skills/gate/lib/gate-classify.py`
 - Code named like a lock in Dart, Zig, Elixir or Objective-C waits as a lock file. Surfaces when: `plugins/flow/skills/gate/lib/gate-classify.py`
-
 - Lock-file bumps could merge themselves once a check reads what changed in the dependency. Until then they wait. Surfaces when: `plugins/flow/skills/gate/lib/gate-classify.py`
 - The record's row for the plan's fresh read doesn't say which revision was read, so a plan revised after it still counts as read. Surfaces when: `plugins/flow/skills/flow/lib/record.py`
 - A `tiny` plan could carry one line that says how sure it is, so that tiny fixes can merge themselves. Today they all wait. Surfaces when: `plugins/flow/skills/plan-discipline/SKILL.md`, `plugins/flow/skills/ship/lib/ship.py`
