@@ -68,7 +68,8 @@ Its fourth round read the version with the list of folders. Security, coverage a
 - **Setup wrote the folders for every repo a profile matches.** Now only for one.
 - **This repo's own list held `plugins/flow/scripts/**`.** The plan readers' input is made there, and so is the check that keeps private names out of public pull requests. The orchestrator took it off.
 
-A last read of those fixes, for bugs only, found that one of them had undone another: a question in bold under the record's own "Open questions" heading was dropped. Every line there counts now, but for "None.".
+A last read of those fixes, for bugs only, found that one of them had undone another: a question in bold under the record's own "Open questions" heading was dropped. Every line there counts now, but for "None.". The same reader, on that fix, found the next one: "**No answer yet to the open question:** which folder?" passed, because it starts
+with "No". Now only the whole phrase "No open questions" is let out. The orchestrator had said no more rounds, so nobody but the author has read that last fix.
 
 Each fix has a test that fails without it: about 90 parts were broken on purpose to see that. The patterns for wordings and names will miss one again. What limits the damage is the owner's list and the fresh reader, not those patterns.
 
@@ -79,6 +80,11 @@ Each fix has a test that fails without it: about 90 parts were broken on purpose
 **What it doesn't stop.** An agent that writes the reader's answer itself. As with every review report, this catches one that misread something, not one that lies.
 
 ### Follow-ups
+
+- Code that a plugin's own list points to waits for a person, but no "Done means" line says so and no test holds it for a file of code. The same test is missing for a linked file of code. Surfaces when: `plugins/flow/skills/gate/lib/gate-classify.py`
+- Under Open questions, "- none. Ana has to say which folder" counts as none, as "- None. …" always has. Count only "None." with nothing after it, as for assumptions. Surfaces when: `plugins/flow/skills/ship/lib/ship.py`
+- The hand-off's line loses its reason when an unusable `codeMergesIn` meets a long path: it cuts at the comma in "waits, because". Surfaces when: `plugins/flow/skills/gate/lib/gate-classify.py`
+- Code named like a lock in Dart, Zig, Elixir or Objective-C waits as a lock file. Surfaces when: `plugins/flow/skills/gate/lib/gate-classify.py`
 
 - Lock-file bumps could merge themselves once a check reads what changed in the dependency. Until then they wait. Surfaces when: `plugins/flow/skills/gate/lib/gate-classify.py`
 - The record's row for the plan's fresh read doesn't say which revision was read, so a plan revised after it still counts as read. Surfaces when: `plugins/flow/skills/flow/lib/record.py`

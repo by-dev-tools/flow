@@ -800,10 +800,10 @@ def assumed(plan):
 
 
 def open_questions(record):
-    """Every line under a heading about open questions, but for "None." and a label in bold with nothing or "None." after it. Elsewhere, what stands in or after such a label."""
+    """Every line under a heading about open questions, but for "None." and a bold "Open questions" with nothing or "None." after it. Elsewhere, what stands in or after a bold label that has those words, but for "No open questions"."""
     none = r"[-*\s]*None(\.[^?]*)?$"
-    asked = [ln for ln in under(record, "open question") if not re.match(rf"[-*\s]*\*\*[^*:?]*open questions?[:.]?\*\*[:.\s]*(None(\.[^?]*)?)?$|{none}", ln, re.I)]
-    label = re.compile(r"[-*\s]*\*\*(?!(?:no|settled|answered|closed)\b)([^*]*open question[^*:?]*)([:?]?)([^*]*)\*\*\s*(:?)(.*)", re.I)
+    asked = [ln for ln in under(record, "open question") if not re.match(rf"[-*\s]*\*\*(No )?open questions?[:.]?\*\*[:.\s]*(None(\.[^?]*)?)?$|{none}", ln, re.I)]
+    label = re.compile(r"[-*\s]*\*\*(?!no open questions?[:.]?\*\*\s*$)([^*]*open question[^*:?]*)([:?]?)([^*]*)\*\*\s*(:?)(.*)", re.I)
     lines = [ln for ln in record.split("\n") if ln.strip()] + [""]
     for line, after in zip(lines, lines[1:]):
         m = label.match(line)

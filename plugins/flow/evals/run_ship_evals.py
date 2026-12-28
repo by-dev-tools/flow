@@ -1582,10 +1582,11 @@ def code_waits(w):
             *((f"a-question-{name}", "- None.", f"- None.\n\n{said}", "the record has an open question", "its answer") for name, said in (
                 ("in-the-plan", "### Risks / open questions\n\n- Which folder do exports go in? Ana has to say."), ("in-bold", "### Risks\n\n**Open questions:** which folder?"), ("under-a-bold-label", "### Risks\n\n**Open questions**\n\n- Which folder?"),
                 ("answered-with-none", "### Open questions\n\n- **Which folder do exports go in?** None. Ana has to say."), ("under-a-smaller-heading", "### Open questions\n\n#### Which folder?"),
-                ("for-somebody", "### Risks\n\n**Open question for Ana:** which folder?"), ("counted", "### Risks\n\n**Open questions (2):** which folder?"), ("numbered", "### Risks\n\n- **Open question 1:** which folder?"), ("all-in-bold", "### Risks\n\n- **Open question: which folder do exports go in?**"),
+                ("for-somebody", "### Risks\n\n**Open question for Ana:** which folder?"), ("counted", "### Risks\n\n**Open questions (2):** which folder?"), ("not-answered-yet", "### Risks\n\n- **No answer yet to the open question:** which folder?"), ("that-starts-with-closed", "### Risks\n\n- **Closed-source exports are an open question:** may we ship them?"),
+                ("after-none-of-them", "### Risks\n\n**No open questions.** Except which?"), ("numbered", "### Risks\n\n- **Open question 1:** which folder?"), ("all-in-bold", "### Risks\n\n- **Open question: which folder do exports go in?**"),
                 ("beside-a-none", "### Risks\n\n**Open question:** None. Which folder?"))),
             *((f"a-question-under-its-heading-{n}", "## Decisions", f"## Open questions\n\n{said}\n\n## Decisions", "the record has an open question", "its answer") for n, said in enumerate((
-                "- **Open question for Ana.** Which folder?", "- **Open question 1** - which folder", "- **The open question is which folder exports go in.**"))),
+                "- **Open question for Ana.** Which folder?", "- **Open question 1** - which folder", "- **The open question is which folder exports go in.**", "- **No decision yet on this open question.**"))),
             ("a-question-among-the-decisions", "## Decisions", "## Decisions\n\n- **Open question:** delete old exports?", "the record has an open question", "its answer"),
             ("a-question-after-none", "## Decisions", "## Open questions\n\n- None. Except which folder it goes in?\n\n## Decisions", "the record has an open question", "its answer"),
             ("a-plan-nobody-else-read", "| plan | fresh read | pass", "| plan | fresh read | not needed", "nobody who didn't write the plan", "a fresh read of the plan"),
@@ -1625,8 +1626,8 @@ def code_waits(w):
     ship = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(ship)
     check("none-alone-is-an-answer", all(ship.assumed(f"### Assumptions\n\n{x}\n\n### Risks\n\n- a\n") == ([x], []) for x in ("None.", "- None.")))
-    quiet = ("## Open questions\n\n- none\n", "**Open questions:** none\n", "## Open questions\n\n**Open questions:** None.\n", "## Decisions\n\n- **Settled the open question:** exports go in docs.\n", "**No open questions.**\n\n## Steps\n")
-    check("a-question-that-is-none-or-settled-isn't-open", [ship.open_questions(x) for x in quiet] == [[]] * 5, [ship.open_questions(x) for x in quiet])
+    quiet = ("## Open questions\n\n- none\n", "**Open questions:** none\n", "## Open questions\n\n**Open questions:** None.\n", "**No open questions.**\n\n## Steps\n")
+    check("a-question-that-is-none-or-settled-isn't-open", [ship.open_questions(x) for x in quiet] == [[]] * 4, [ship.open_questions(x) for x in quiet])
     check("none-beside-anything-is-not", all(ship.assumed(f"### Assumptions\n\n{x}\n")[1] for x in ("- None. We think.", "- None.\n- Files may be large.", "- high · Files are small.", "None")))
     check("the-whole-goal-is-given", "Exports open offline,\nalso on a **plane**.\n" in text and "In: files" not in text, text)
 
